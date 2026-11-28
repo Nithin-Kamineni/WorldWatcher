@@ -80,6 +80,12 @@ export interface OverviewGroup {
   icon: ReactNode;
   headingKey: string;
   items: OverviewGroupItem[];
+  /** Article categories the group's heading spans beyond its items' - Codex's lore templates
+   * have no sub-item of their own. Offered in the New menu alongside the items' categories. */
+  categories?: ArticleCategory[];
+  /** Articles in `categories` that no item counts, so the card total does not read "Nothing
+   * yet" over a group full of lore entries. */
+  extraCount?: number;
 }
 
 interface WorldOverviewProps {
@@ -117,11 +123,10 @@ function groupAccent(theme: Theme, group: string): string {
   }
 }
 
+/** The taxonomy's groups ARE the sidebar's now (F2.7), so this is a straight lookup - it used
+ * to translate Powers & Things / Story into Factions / Codex by hand. */
 function groupForCategory(category: ArticleCategory): string {
-  const g = ARTICLE_TEMPLATES[category].group;
-  if (g === 'People' || g === 'Places') return g;
-  if (category === 'faction') return 'Factions';
-  return 'Codex';
+  return ARTICLE_TEMPLATES[category]?.group ?? 'Codex';
 }
 
 const ACTION_META: Record<RevisionAction, { label: string; icon: ReactNode }> = {
@@ -656,8 +661,8 @@ export function WorldOverview({
             <Box sx={{ display: 'grid', gap: 2, gridTemplateColumns: { xs: '1fr', md: 'repeat(2, minmax(0, 1fr))' } }}>
               {groups.map((g) => {
                 const accent = groupAccent(theme, g.group);
-                const creatable = Array.from(new Set(g.items.flatMap((i) => i.categories ?? [])));
-                const total = g.items.reduce((sum, i) => sum + (i.compendium ? 0 : (i.count ?? 0)), 0);
+                const creatable = Array.from(new Set([...g.items.flatMap((i) => i.categories ?? []), ...(g.categories ?? [])]));
+                const total = g.items.reduce((sum, i) => sum + (i.compendium ? 0 : (i.count ?? 0)), g.extraCount ?? 0);
                 return (
                   <Paper
                     key={g.group}

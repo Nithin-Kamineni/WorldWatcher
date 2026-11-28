@@ -36,11 +36,18 @@ export interface ArticleSectionDef {
   fields: ArticleFieldDef[];
 }
 
-export type ArticleGroup = 'People' | 'Places' | 'Powers & Things' | 'Story';
+/** The four groups the World Manager sidebar shows (People / Places / Factions / Codex) - the
+ * one vocabulary for "where does this kind of article live". It used to declare People /
+ * Places / Powers & Things / Story while the sidebar said People / Places / Factions / Codex,
+ * so an article created as "Powers & Things > Item" turned up under "Codex" (F2.7). The
+ * sidebar won: it is what the user navigates by, and WorldManagerPage now derives its
+ * article-backed headings from getArticleTemplatesByGroup, so the two cannot drift again. */
+export type ArticleGroup = 'People' | 'Places' | 'Factions' | 'Codex';
 
 export type ArticleCategory =
   | 'character'
   | 'deity'
+  | 'species'
   | 'settlement'
   | 'geography'
   | 'building'
@@ -48,9 +55,18 @@ export type ArticleCategory =
   | 'dungeon'
   | 'faction'
   | 'item'
+  | 'material'
   | 'spell'
+  | 'technology'
+  | 'vehicle'
+  | 'language'
+  | 'tradition'
+  | 'profession'
+  | 'myth'
+  | 'document'
   | 'plot'
-  | 'event';
+  | 'event'
+  | 'conflict';
 
 export interface ArticleTemplate {
   category: ArticleCategory;
@@ -63,10 +79,12 @@ export interface ArticleTemplate {
   sections: ArticleSectionDef[];
 }
 
-/** A representative slice of World Anvil-style article categories (not all ~20 from the
- * reference screenshot) - each hand-tuned like FactionFormDialog's layout, just declared as
- * data so ArticleForm can render every category from one generic component instead of one
- * bespoke dialog per type. Adding a new category later is a new entry here, not new code. */
+/** World Anvil-style article categories (22 of them, covering the useful part of the reference
+ * screenshot's ~20 - "Organization" is Faction here, and Ethnicity folds into Species) - each
+ * hand-tuned like FactionFormDialog's layout, just declared as data so ArticleForm can render
+ * every category from one generic component instead of one bespoke dialog per type. Adding a
+ * new category is a new entry here plus a body scaffold in articleBodyTemplates.ts, not new
+ * code; `articles.category` is free TEXT server-side, so no migration either. */
 export const ARTICLE_TEMPLATES: Record<ArticleCategory, ArticleTemplate> = {
   character: {
     category: 'character',
@@ -340,7 +358,7 @@ export const ARTICLE_TEMPLATES: Record<ArticleCategory, ArticleTemplate> = {
   faction: {
     category: 'faction',
     label: 'Faction',
-    group: 'Powers & Things',
+    group: 'Factions',
     icon: 'Groups',
     sections: [
       {
@@ -364,7 +382,7 @@ export const ARTICLE_TEMPLATES: Record<ArticleCategory, ArticleTemplate> = {
   item: {
     category: 'item',
     label: 'Item',
-    group: 'Powers & Things',
+    group: 'Codex',
     icon: 'Diamond',
     sections: [
       {
@@ -398,7 +416,7 @@ export const ARTICLE_TEMPLATES: Record<ArticleCategory, ArticleTemplate> = {
   spell: {
     category: 'spell',
     label: 'Spell',
-    group: 'Powers & Things',
+    group: 'Codex',
     icon: 'AutoFixHigh',
     sections: [
       {
@@ -429,7 +447,7 @@ export const ARTICLE_TEMPLATES: Record<ArticleCategory, ArticleTemplate> = {
   plot: {
     category: 'plot',
     label: 'Plot',
-    group: 'Story',
+    group: 'Codex',
     icon: 'Route',
     sections: [
       {
@@ -456,7 +474,7 @@ export const ARTICLE_TEMPLATES: Record<ArticleCategory, ArticleTemplate> = {
   event: {
     category: 'event',
     label: 'Event',
-    group: 'Story',
+    group: 'Codex',
     icon: 'Event',
     sections: [
       {
@@ -475,9 +493,272 @@ export const ARTICLE_TEMPLATES: Record<ArticleCategory, ArticleTemplate> = {
       },
     ],
   },
+
+  species: {
+    category: 'species',
+    label: 'Species / Ethnicity',
+    group: 'People',
+    icon: 'Diversity3',
+    sections: [
+      {
+        label: 'Overview',
+        fields: [
+          { key: 'kind', label: 'Kind', type: 'select', options: ['Species', 'Subspecies', 'Ethnicity / Culture', 'Bloodline'] },
+          { key: 'parentSpecies', label: 'Parent species', type: 'text', placeholder: 'Elf (for Sea Elves)' },
+          { key: 'lifespan', label: 'Lifespan', type: 'text', placeholder: '~350 years' },
+          { key: 'size', label: 'Typical size', type: 'text', placeholder: 'Medium, 5-6 ft' },
+          { key: 'homeland', label: 'Homeland', type: 'text', placeholder: 'The Sundered Coast' },
+          { key: 'languages', label: 'Languages', type: 'text', placeholder: 'Common, Elvish, Aquan' },
+        ],
+      },
+      {
+        label: 'Biology & society',
+        fields: [
+          { key: 'appearance', label: 'Appearance', type: 'textarea', placeholder: 'Build, coloring, distinguishing features…' },
+          { key: 'traits', label: 'Notable traits', type: 'itemlist' },
+          { key: 'society', label: 'Society & customs', type: 'textarea', placeholder: 'How they organize, what they value…' },
+          { key: 'relations', label: 'Relations with others', type: 'textarea', placeholder: 'Old grudges, alliances, stereotypes…' },
+        ],
+      },
+    ],
+  },
+
+  material: {
+    category: 'material',
+    label: 'Material / Resource',
+    group: 'Codex',
+    icon: 'Layers',
+    sections: [
+      {
+        label: 'Overview',
+        fields: [
+          { key: 'materialType', label: 'Type', type: 'select', options: ['Metal', 'Gem / Mineral', 'Plant', 'Animal product', 'Magical substance', 'Fabric', 'Other'] },
+          { key: 'rarity', label: 'Rarity', type: 'select', options: ['Common', 'Uncommon', 'Rare', 'Very rare', 'Legendary'] },
+          { key: 'value', label: 'Value', type: 'text', placeholder: '50 gp per ingot' },
+          { key: 'sources', label: 'Where it is found', type: 'text', placeholder: 'Deep veins under the Ember Reaches' },
+        ],
+      },
+      {
+        label: 'Properties & use',
+        fields: [
+          { key: 'properties', label: 'Properties', type: 'textarea', placeholder: 'Hardness, color, magical resonance…' },
+          { key: 'uses', label: 'Uses', type: 'itemlist' },
+          { key: 'tradeControl', label: 'Who controls the trade', type: 'text', placeholder: 'The Silver Hand' },
+        ],
+      },
+    ],
+  },
+
+  technology: {
+    category: 'technology',
+    label: 'Technology / Invention',
+    group: 'Codex',
+    icon: 'PrecisionManufacturing',
+    sections: [
+      {
+        label: 'Overview',
+        fields: [
+          { key: 'techType', label: 'Type', type: 'select', options: ['Mechanical', 'Arcane', 'Alchemical', 'Divine', 'Agricultural', 'Military', 'Other'] },
+          { key: 'inventor', label: 'Inventor / Origin', type: 'text', placeholder: 'Gnomish tinkerers of Brassholm' },
+          { key: 'dateOrEra', label: 'Invented', type: 'text', placeholder: 'Year 380' },
+          { key: 'availability', label: 'Availability', type: 'select', options: ['Widespread', 'Regional', 'Rare', 'Secret', 'Lost'] },
+        ],
+      },
+      {
+        label: 'Function & impact',
+        fields: [
+          { key: 'function', label: 'How it works', type: 'textarea', placeholder: 'What it does and what powers it…' },
+          { key: 'impact', label: 'Impact on society', type: 'textarea', placeholder: 'Who benefits, who it put out of work…' },
+          { key: 'drawbacks', label: 'Drawbacks / dangers', type: 'textarea' },
+        ],
+      },
+    ],
+  },
+
+  vehicle: {
+    category: 'vehicle',
+    label: 'Vehicle',
+    group: 'Codex',
+    icon: 'Sailing',
+    sections: [
+      {
+        label: 'Overview',
+        fields: [
+          { key: 'vehicleType', label: 'Type', type: 'select', options: ['Ship', 'Airship', 'Wagon / Carriage', 'Mount', 'Submersible', 'Construct', 'Other'] },
+          { key: 'owner', label: 'Owner / Captain', type: 'text', placeholder: 'Captain Thorne' },
+          { key: 'crew', label: 'Crew', type: 'text', placeholder: '20 sailors' },
+          { key: 'passengers', label: 'Passengers / cargo', type: 'text', placeholder: '40 passengers, 100 tons' },
+          { key: 'speed', label: 'Speed', type: 'text', placeholder: '4 mph' },
+        ],
+      },
+      {
+        label: 'Details',
+        fields: [
+          { key: 'armament', label: 'Armament & defenses', type: 'text', placeholder: '2 ballistae, reinforced hull' },
+          { key: 'notableFeatures', label: 'Notable features', type: 'textarea', placeholder: 'A figurehead that whispers, a hidden smuggling hold…' },
+          { key: 'history', label: 'History', type: 'textarea' },
+        ],
+      },
+    ],
+  },
+
+  language: {
+    category: 'language',
+    label: 'Language',
+    group: 'Codex',
+    icon: 'Translate',
+    sections: [
+      {
+        label: 'Overview',
+        fields: [
+          { key: 'speakers', label: 'Spoken by', type: 'text', placeholder: 'Sea elves, coastal traders' },
+          { key: 'script', label: 'Script', type: 'text', placeholder: 'Elvish runes' },
+          { key: 'family', label: 'Language family', type: 'text', placeholder: 'Old Elvish' },
+          { key: 'status', label: 'Status', type: 'select', options: ['Living', 'Trade tongue', 'Liturgical', 'Secret', 'Dead'] },
+        ],
+      },
+      {
+        label: 'Usage',
+        fields: [
+          { key: 'phrases', label: 'Common phrases', type: 'itemlist' },
+          { key: 'naming', label: 'Naming conventions', type: 'textarea', placeholder: 'How names are built, sample names…' },
+        ],
+      },
+    ],
+  },
+
+  tradition: {
+    category: 'tradition',
+    label: 'Tradition / Ritual',
+    group: 'Codex',
+    icon: 'Celebration',
+    sections: [
+      {
+        label: 'Overview',
+        fields: [
+          { key: 'traditionType', label: 'Type', type: 'select', options: ['Festival', 'Rite of passage', 'Religious ritual', 'Custom', 'Taboo', 'Other'] },
+          { key: 'observedBy', label: 'Observed by', type: 'text', placeholder: 'Every Silverport household' },
+          { key: 'when', label: 'When', type: 'text', placeholder: 'The first new moon of spring' },
+          { key: 'origin', label: 'Origin', type: 'text', placeholder: 'Thanksgiving after the Great Flood' },
+        ],
+      },
+      {
+        label: 'Practice',
+        fields: [
+          { key: 'steps', label: 'What happens', type: 'itemlist' },
+          { key: 'meaning', label: 'Meaning', type: 'textarea', placeholder: 'What participants believe it accomplishes…' },
+        ],
+      },
+    ],
+  },
+
+  profession: {
+    category: 'profession',
+    label: 'Profession / Title',
+    group: 'Codex',
+    icon: 'Work',
+    sections: [
+      {
+        label: 'Overview',
+        fields: [
+          { key: 'professionType', label: 'Type', type: 'select', options: ['Trade', 'Title / Rank', 'Office', 'Religious', 'Military', 'Criminal', 'Other'] },
+          { key: 'organization', label: 'Granted by / guild', type: 'text', placeholder: "The Shipwrights' Guild" },
+          { key: 'pay', label: 'Typical income', type: 'text', placeholder: '2 gp a day' },
+          { key: 'status', label: 'Social standing', type: 'text', placeholder: 'Respected, feared, invisible…' },
+        ],
+      },
+      {
+        label: 'Duties',
+        fields: [
+          { key: 'duties', label: 'Duties', type: 'itemlist' },
+          { key: 'requirements', label: 'Requirements / training', type: 'textarea' },
+          { key: 'notableHolders', label: 'Notable holders', type: 'textarea' },
+        ],
+      },
+    ],
+  },
+
+  myth: {
+    category: 'myth',
+    label: 'Myth / Legend',
+    group: 'Codex',
+    icon: 'HistoryEdu',
+    sections: [
+      {
+        label: 'Overview',
+        fields: [
+          { key: 'mythType', label: 'Type', type: 'select', options: ['Creation myth', 'Legend', 'Folk tale', 'Prophecy', 'Parable', 'Other'] },
+          { key: 'toldBy', label: 'Told by', type: 'text', placeholder: 'Fisherfolk of the coast' },
+          { key: 'dateOrEra', label: 'Set in', type: 'text', placeholder: 'Before the Sundering' },
+          { key: 'truth', label: 'How true is it', type: 'select', options: ['True', 'Partly true', 'Distorted', 'False', 'Unknown'] },
+        ],
+      },
+      {
+        label: 'The story',
+        fields: [
+          { key: 'summary', label: 'Summary', type: 'textarea', placeholder: 'The tale as it is usually told…' },
+          { key: 'figures', label: 'Key figures', type: 'textarea' },
+          { key: 'variants', label: 'Variants', type: 'itemlist' },
+        ],
+      },
+    ],
+  },
+
+  document: {
+    category: 'document',
+    label: 'Document / Text',
+    group: 'Codex',
+    icon: 'Article',
+    sections: [
+      {
+        label: 'Overview',
+        fields: [
+          { key: 'documentType', label: 'Type', type: 'select', options: ['Book', 'Letter', 'Treaty', 'Map', 'Scroll', 'Inscription', 'Journal', 'Other'] },
+          { key: 'author', label: 'Author', type: 'text', placeholder: 'High Warden Cael' },
+          { key: 'language', label: 'Language', type: 'text', placeholder: 'Old Elvish' },
+          { key: 'dateOrEra', label: 'Written', type: 'text', placeholder: 'Year 402' },
+          { key: 'location', label: 'Current location', type: 'text', placeholder: 'The Concordat library' },
+        ],
+      },
+      {
+        label: 'Contents',
+        fields: [
+          { key: 'contents', label: 'Contents', type: 'textarea', placeholder: 'What it says - or the handout text itself…' },
+          { key: 'significance', label: 'Significance', type: 'textarea' },
+        ],
+      },
+    ],
+  },
+
+  conflict: {
+    category: 'conflict',
+    label: 'Conflict / War',
+    group: 'Codex',
+    icon: 'MilitaryTech',
+    sections: [
+      {
+        label: 'Overview',
+        fields: [
+          { key: 'conflictType', label: 'Type', type: 'select', options: ['War', 'Battle', 'Rebellion', 'Feud', 'Cold war', 'Siege', 'Other'] },
+          { key: 'status', label: 'Status', type: 'select', options: ['Brewing', 'Ongoing', 'Ceasefire', 'Ended'] },
+          { key: 'dateOrEra', label: 'Date / Era', type: 'text', placeholder: 'Years 410-414' },
+          { key: 'location', label: 'Theater', type: 'text', placeholder: 'The Ember Reaches' },
+        ],
+      },
+      {
+        label: 'Sides & outcome',
+        fields: [
+          { key: 'belligerents', label: 'Belligerents', type: 'itemlist' },
+          { key: 'cause', label: 'Cause', type: 'textarea' },
+          { key: 'casualties', label: 'Casualties / cost', type: 'text' },
+          { key: 'outcome', label: 'Outcome', type: 'textarea' },
+        ],
+      },
+    ],
+  },
 };
 
-export const ARTICLE_GROUPS: ArticleGroup[] = ['People', 'Places', 'Powers & Things', 'Story'];
+export const ARTICLE_GROUPS: ArticleGroup[] = ['People', 'Places', 'Factions', 'Codex'];
 
 export function getArticleTemplatesByGroup(group: ArticleGroup): ArticleTemplate[] {
   return Object.values(ARTICLE_TEMPLATES).filter((t) => t.group === group);

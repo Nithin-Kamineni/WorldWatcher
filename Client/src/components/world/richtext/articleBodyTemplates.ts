@@ -102,6 +102,73 @@ const ARTICLE_BODY_TEMPLATES: Record<ArticleCategory, string> = {
     section('Causes', 'What led to this - who or what set it in motion…') +
     section('Aftermath', 'What changed afterward, and who was affected…') +
     secret('Hidden truth', 'What really happened, versus what most people believe…'),
+  species:
+    section('Appearance', 'Build, coloring, how to tell one apart at a glance…') +
+    section('Biology & Lifecycle', 'Lifespan, diet, how they are born, come of age and die…') +
+    section('Society & Culture', 'How they organize, what they value, their customs and arts…') +
+    section('History', 'Where they came from, and how they came to live where they do…') +
+    section('Relations', 'How other peoples see them, and how they see everyone else…') +
+    secret('Secrets', 'A forgotten origin, a hidden bloodline, what they hide from outsiders…'),
+
+  material:
+    section('Description', 'What it looks, feels, smells like - how to recognize it…') +
+    section('Properties', 'What makes it special, mundane or magical…') +
+    section('Sourcing & Trade', 'Where it comes from, who harvests it, who profits…') +
+    secret('Hidden property', 'A side effect or danger only a few people know about…'),
+
+  technology:
+    section('Description', 'What it is and what it looks like in use…') +
+    section('How It Works', 'The mechanism, power source, or magic behind it…') +
+    section('History', 'Who invented it, how it spread - or why it did not…') +
+    section('Impact', 'How it changed daily life, war, trade or power…') +
+    secret('Hidden flaw', 'A danger, a cost, or a use its makers never intended…'),
+
+  vehicle:
+    section('Description', 'Size, build, how it looks arriving in port or on the road…') +
+    section('Layout', 'Decks, cabins, holds - where the party will actually be…') +
+    section('Crew & Passengers', 'Who runs it, who rides it, who is not supposed to be aboard…') +
+    section('History', 'Where it has been, and what reputation follows it…') +
+    secret('Secrets', 'A smuggling hold, a cursed figurehead, a captain with a past…'),
+
+  language:
+    section('Overview', 'Who speaks it, where, and how it sounds to outsiders…') +
+    section('Writing System', 'Script, materials, who is literate in it…') +
+    section('Common Phrases', 'Greetings, curses, idioms a traveler would pick up…') +
+    section('History', 'Where it came from and the languages it is related to…') +
+    secret('Hidden meanings', 'A cant, a code, or words that should not be spoken aloud…'),
+
+  tradition:
+    section('Overview', 'What it is, who observes it, and when…') +
+    section('The Practice', 'What actually happens, step by step…') +
+    section('Origins & Meaning', 'Why it started, and what people believe it does…') +
+    section('Variations', 'How different places or groups do it differently…') +
+    secret('Forgotten truth', 'What the ritual originally meant, or really accomplishes…'),
+
+  profession:
+    section('Overview', 'What the job or title is, and who holds it…') +
+    section('Duties', 'What a typical day or obligation looks like…') +
+    section('Training & Advancement', 'How one gets in, rises, or loses the position…') +
+    section('Social Standing', 'How others treat those who hold it…') +
+    secret('Open secret', 'The corruption, perk, or danger everyone in the trade knows about…'),
+
+  myth:
+    section('The Tale', 'The story as it is usually told around the fire…') +
+    section('Who Tells It', 'Which peoples or faiths keep this story, and why it matters to them…') +
+    section('Variants', 'How the story changes from place to place…') +
+    secret('What really happened', 'The truth behind the legend, and who would kill to keep it buried…'),
+
+  document:
+    section('Description', 'What it looks like - material, condition, seals or marks…') +
+    section('Contents', 'What it says. Paste player handout text here…') +
+    section('Provenance', 'Who wrote it, for whom, and how it travelled to where it is now…') +
+    secret('Hidden content', 'A cipher, invisible ink, a forged signature…'),
+
+  conflict:
+    section('Overview', 'Who fought whom, where, and when…') +
+    section('Causes', 'The grievances and ambitions that started it…') +
+    section('Course of the Conflict', 'Key battles, turning points, heroes and atrocities…') +
+    section('Aftermath', 'Who won, what changed, and the scars it left…') +
+    secret('Hidden truth', 'Who really profited, or what actually triggered it…'),
 };
 
 export function getArticleBodyTemplate(category: ArticleCategory): string {

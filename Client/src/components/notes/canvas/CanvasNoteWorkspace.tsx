@@ -17,7 +17,7 @@ import DashboardCustomizeIcon from '@mui/icons-material/DashboardCustomizeOutlin
 import AccountTreeIcon from '@mui/icons-material/AccountTreeOutlined';
 import { WhiteboardEditor } from './WhiteboardEditor';
 import { ContentTreeEditor } from './ContentTreeEditor';
-import { NoteTagsField } from '../NoteTagsField';
+import { TagListField } from '../../dm/TagListField';
 import { useNoteStore, getFoldersForCampaign } from '../../../store/useNoteStore';
 import { NOTE_DOC_TYPE_META } from '../../../types/noteCanvas';
 import type { Note, NoteFolder } from '../../../types/note';
@@ -135,7 +135,7 @@ export function CanvasNoteWorkspace({ worldId, campaignId, note }: CanvasNoteWor
               </MenuItem>
             ))}
           </TextField>
-          <NoteTagsField value={note.tags} onChange={(tags) => updateNote(note.id, { tags })} />
+          <TagListField value={note.tags} onChange={(tags) => updateNote(note.id, { tags })} />
           <Typography variant="caption" color="text.secondary">
             {meta.description} Changes to the canvas save themselves as you work.
           </Typography>

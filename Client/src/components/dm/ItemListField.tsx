@@ -16,8 +16,10 @@ interface ItemListFieldProps {
   items: string[];
   onChange: (items: string[]) => void;
   /** Returns one candidate value from the randomizer bank; called a few times to try to
-   * avoid appending an exact duplicate of what's already in the list. */
-  onPickRandom: () => string;
+   * avoid appending an exact duplicate of what's already in the list. Omit when the field has
+   * no bank behind it (e.g. an article template's itemlist with no bankKey) - the dice button
+   * is hidden rather than shown doing nothing. */
+  onPickRandom?: () => string;
   /** Omit for callers with no "randomize all" lock concept (e.g. ArticleForm) - defaults to
    * unlocked with no lock toggle shown. */
   locked?: boolean;
@@ -46,7 +48,7 @@ export function ItemListField({ label, items, onChange, onPickRandom, locked = f
   };
 
   const handleRandomAdd = () => {
-    if (locked) return;
+    if (locked || !onPickRandom) return;
     let pick = '';
     for (let i = 0; i < MAX_RANDOM_ATTEMPTS; i++) {
       pick = onPickRandom();
@@ -72,13 +74,15 @@ export function ItemListField({ label, items, onChange, onPickRandom, locked = f
             </IconButton>
           </Tooltip>
         )}
-        <Tooltip title={locked ? 'Field is locked' : 'Add a random entry'}>
-          <span>
-            <IconButton size="small" onClick={handleRandomAdd} disabled={locked}>
-              <CasinoIcon fontSize="small" />
-            </IconButton>
-          </span>
-        </Tooltip>
+        {onPickRandom && (
+          <Tooltip title={locked ? 'Field is locked' : 'Add a random entry'}>
+            <span>
+              <IconButton size="small" onClick={handleRandomAdd} disabled={locked}>
+                <CasinoIcon fontSize="small" />
+              </IconButton>
+            </span>
+          </Tooltip>
+        )}
       </Stack>
 
       <Stack direction="row" spacing={0.5} sx={{ flexWrap: 'wrap', alignItems: 'center', gap: 0.5, mb: 0.5 }}>

@@ -6,8 +6,6 @@ import TextField from '@mui/material/TextField';
 import MenuItem from '@mui/material/MenuItem';
 import Button from '@mui/material/Button';
 import Typography from '@mui/material/Typography';
-import Autocomplete from '@mui/material/Autocomplete';
-import Chip from '@mui/material/Chip';
 import IconButton from '@mui/material/IconButton';
 import Tooltip from '@mui/material/Tooltip';
 import ToggleButtonGroup from '@mui/material/ToggleButtonGroup';
@@ -25,6 +23,7 @@ import { toEditorHtml } from './richtext/bbcodeMigration';
 import { getArticleBodyTemplate } from './richtext/articleBodyTemplates';
 import { ArticleContentView } from './ArticleContentView';
 import { ItemListField } from '../dm/ItemListField';
+import { TagListField } from '../dm/TagListField';
 import { useArticleRandomBankStore, pickRandomFromBank, randomTavernName } from '../../store/useArticleRandomBankStore';
 import {
   ARTICLE_TEMPLATES,
@@ -58,20 +57,6 @@ function parseItems(text: string): string[] {
     .split('\n')
     .map((s) => s.trim())
     .filter(Boolean);
-}
-
-function TagListField({ value, onChange }: { value: string[]; onChange: (v: string[]) => void }) {
-  return (
-    <Autocomplete<string, true, false, true>
-      multiple
-      freeSolo
-      options={[]}
-      value={value}
-      onChange={(_e, next) => onChange(next as string[])}
-      renderValue={(vals, getItemProps) => vals.map((tag, index) => <Chip label={tag} size="small" {...getItemProps({ index })} key={tag} />)}
-      renderInput={(params) => <TextField {...params} label="Tags" placeholder="Type and press Enter" />}
-    />
-  );
 }
 
 const COVER_BANNER_HEIGHT = 280;
@@ -305,7 +290,7 @@ export function ArticleForm({ worldId, category, folders, initialArticle, linked
                                 label={field.label}
                                 items={items}
                                 onChange={(next) => setField(field.key, next.join('\n'))}
-                                onPickRandom={() => (field.bankKey ? pickRandomFromBank(field.bankKey) : '')}
+                                onPickRandom={field.bankKey ? () => pickRandomFromBank(field.bankKey!) : undefined}
                               />
                             </Box>
                           );

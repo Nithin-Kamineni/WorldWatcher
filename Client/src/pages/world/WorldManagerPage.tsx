@@ -62,7 +62,7 @@ import {
   getFoldersForWorld,
 } from '../../store/useArticleStore';
 import { useRevisionStore, getRevisionsForWorld } from '../../store/useRevisionStore';
-import { ARTICLE_TEMPLATES, type ArticleCategory } from '../../types/article';
+import { ARTICLE_TEMPLATES, getArticleTemplatesByGroup, type ArticleCategory, type ArticleGroup } from '../../types/article';
 import type { EntityRevision } from '../../types/revision';
 
 type Folder =
@@ -71,6 +71,7 @@ type Folder =
   | 'npcs'
   | 'deities'
   | 'characters'
+  | 'species'
   | 'monsters'
   | 'places'
   | 'places-countries'
@@ -131,6 +132,12 @@ interface FolderGroupDef {
   items: FolderItemDef[];
 }
 
+/** Every article category the taxonomy (types/article.ts) files under one sidebar group. The
+ * group headings and catch-all items below read this rather than listing categories by hand,
+ * so a template added to ARTICLE_TEMPLATES shows up under the group it declares without a
+ * second edit here - which is how the two vocabularies drifted apart before (F2.7). */
+const groupCategories = (group: ArticleGroup): ArticleCategory[] => getArticleTemplatesByGroup(group).map((t) => t.category);
+
 /** Sidebar structure for the context sidebar's collapsible group headings (People/Places/
  * Factions/Codex). The groups behave as an accordion - at most one is open at a time, and
  * opening one closes the other three - and each heading is itself a navigable "everything in
@@ -153,6 +160,7 @@ const FOLDER_TREE: FolderGroupDef[] = [
       { key: 'npcs', label: 'NPCs' },
       { key: 'characters', label: 'Players', categories: ['character'] },
       { key: 'deities', label: 'Deities', categories: ['deity'] },
+      { key: 'species', label: 'Species', categories: ['species'] },
       { key: 'monsters', label: 'Monsters', compendium: 'monsters' },
     ],
   },
@@ -160,7 +168,7 @@ const FOLDER_TREE: FolderGroupDef[] = [
     group: 'Places',
     icon: <PublicIcon fontSize="small" />,
     headingKey: 'places',
-    categories: ['country', 'settlement', 'building', 'dungeon', 'geography'],
+    categories: groupCategories('Places'),
     createLabel: 'Create place',
     placeBuilder: true,
     items: [
@@ -188,18 +196,18 @@ const FOLDER_TREE: FolderGroupDef[] = [
       // leave every Faction article reachable only from the Articles tree / All entries. These
       // are what the faction form's "also create a world article" checkbox and the faction
       // card's "Add article" button write.
-      { key: 'factions-articles', label: 'Faction articles', categories: ['faction'] },
+      { key: 'factions-articles', label: 'Faction articles', categories: groupCategories('Factions') },
     ],
   },
   {
     group: 'Codex',
     icon: <MenuBookIcon fontSize="small" />,
     headingKey: 'codex',
-    // Items and Lore were removed from the Codex (2026-09-25). Their article categories
-    // ('item', 'plot', 'event') still exist - magic items and quests write linked articles in
-    // them - they just no longer get a Codex page of their own; those entries stay reachable
-    // from All entries and the Articles tree.
-    categories: ['spell'],
+    // Items and Lore lost their own Codex sub-items (HM2, 2026-09-25), but the heading's
+    // combined table spans every category the taxonomy files under Codex - item, spell, plot,
+    // event and the lore templates (myth, language, tradition, document, ...). Before F2.7 it
+    // was just 'spell', which left every other Codex article reachable only by search.
+    categories: groupCategories('Codex'),
     createLabel: 'Create codex entry',
     items: [
       { key: 'codex-magic-items', label: 'Magic Items', compendium: 'items' },
@@ -424,26 +432,32 @@ export function WorldManagerPage() {
   const bastionCount = primaryCampaign ? (bastionsByCampaignId[primaryCampaign.id] ?? []).length : 0;
   /** FOLDER_TREE with a count on every item the page already holds in memory. The Overview
    * counts the Compendium-backed items itself, from the server's totals. */
-  const overviewGroups: OverviewGroup[] = FOLDER_TREE.map((g) => ({
-    group: g.group,
-    icon: g.icon,
-    headingKey: g.headingKey ?? g.items[0].key,
-    items: g.items.map((item) => ({
-      key: item.key,
-      label: item.label,
-      compendium: item.compendium,
-      categories: item.categories,
-      count: item.categories
-        ? worldArticles.filter((a) => item.categories!.includes(a.category)).length
-        : item.factionType
-          ? factions.filter((f) => f.factionType === item.factionType).length
-          : item.key === 'npcs'
-            ? npcs.length
-            : item.key === 'places-bastions'
-              ? bastionCount
-              : undefined,
-    })),
-  }));
+  const overviewGroups: OverviewGroup[] = FOLDER_TREE.map((g) => {
+    const itemCategories = new Set(g.items.flatMap((i) => i.categories ?? []));
+    const extraCategories = (g.categories ?? []).filter((c) => !itemCategories.has(c));
+    return {
+      group: g.group,
+      icon: g.icon,
+      headingKey: g.headingKey ?? g.items[0].key,
+      categories: extraCategories,
+      extraCount: worldArticles.filter((a) => extraCategories.includes(a.category)).length,
+      items: g.items.map((item) => ({
+        key: item.key,
+        label: item.label,
+        compendium: item.compendium,
+        categories: item.categories,
+        count: item.categories
+          ? worldArticles.filter((a) => item.categories!.includes(a.category)).length
+          : item.factionType
+            ? factions.filter((f) => f.factionType === item.factionType).length
+            : item.key === 'npcs'
+              ? npcs.length
+              : item.key === 'places-bastions'
+                ? bastionCount
+                : undefined,
+      })),
+    };
+  });
 
   const selectedArticleFolderName = articleFolderId ? worldFolders.find((f) => f.id === articleFolderId)?.name : undefined;
 

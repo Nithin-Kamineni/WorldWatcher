@@ -11,7 +11,6 @@ import Grid from '@mui/material/Grid';
 import Typography from '@mui/material/Typography';
 import Divider from '@mui/material/Divider';
 import Autocomplete from '@mui/material/Autocomplete';
-import Chip from '@mui/material/Chip';
 import Collapse from '@mui/material/Collapse';
 import MenuItem from '@mui/material/MenuItem';
 import Slider from '@mui/material/Slider';
@@ -21,6 +20,7 @@ import AddPhotoAlternateIcon from '@mui/icons-material/AddPhotoAlternate';
 import { isAllowedImageFile } from '../../utils/fileValidation';
 import { FACTION_INFLUENCE_OPTIONS, FACTION_TYPE_PRESETS, type Faction, type FactionInfluence } from '../../types/faction';
 import { FactionRelationsField } from './FactionRelationsField';
+import { TagListField } from './TagListField';
 import type { FactionRelation } from '../../types/factionRelation';
 import { useArticleStore } from '../../store/useArticleStore';
 import { buildLinkedArticle, type ArticleLinkOutcome } from '../../types/article';
@@ -106,29 +106,6 @@ function StatSlider({ label, value, onChange }: { label: string; value: number; 
       </Stack>
       <Slider size="small" value={value} min={0} max={100} onChange={(_e, v) => onChange(v as number)} />
     </Stack>
-  );
-}
-
-interface TagListFieldProps {
-  label: string;
-  placeholder: string;
-  value: string[];
-  onChange: (value: string[]) => void;
-}
-
-function TagListField({ label, placeholder, value, onChange }: TagListFieldProps) {
-  return (
-    <Autocomplete<string, true, false, true>
-      multiple
-      freeSolo
-      options={[]}
-      value={value}
-      onChange={(_e, next) => onChange(next as string[])}
-      renderValue={(vals, getItemProps) =>
-        vals.map((tag, index) => <Chip label={tag} size="small" {...getItemProps({ index })} key={tag} />)
-      }
-      renderInput={(params) => <TextField {...params} label={label} placeholder={placeholder} />}
-    />
   );
 }
 
