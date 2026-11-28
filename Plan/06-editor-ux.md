@@ -29,7 +29,7 @@ and standards that make it "refined and well usable".
 │    │                                                         │ minimap ▭│   │ ▾ Terrain          │
 │    │                                                         └──────────┘   │   👁 🔓 Grass&Sand │
 ├────┴────────────────────────────────────────────────────────────────────────┴────────────────────┤
-│ 4096×2048 · 1 px = 0.42 mi · x 2210 y 980 · zoom 125% · Layer: Grass & Sand · B Texture brush    │  StatusBar
+│ 8192×4096 · 1 px = 0.21 mi · x 2210 y 980 · zoom 125% · Layer: Grass & Sand · B Texture brush    │  StatusBar
 └──────────────────────────────────────────────────────────────────────────────────────────────────┘
 ```
 
@@ -112,14 +112,25 @@ Hotkeys can be remapped in Preferences (P1) and are listed by `?`.
 | U11 | **Snapping** (grid, guides, object edges, coastline) that can be switched off by holding Alt | Unit tests on snap math |
 | U12 | **Keyboard-complete**: every tool and every panel action is reachable without the mouse | Review |
 
-## 4. New-map dialog
+## 4. Hardware consent and performance UI
+
+| Where | What you see |
+|---|---|
+| First time the editor or the Pixi play map opens | The **"Use this PC's graphics card?"** dialog ([04 §2.1](04-engine-and-architecture.md#21-first-run-hardware-consent)): detected GPU, CPU threads and RAM, a suggested profile, Allow or Not now |
+| Settings > Performance | Profile (High / Balanced / Low), GPU cache size, undo RAM and disk caps, Force WebGL2, show the performance HUD, run the benchmark again |
+| StatusBar (only when it happens) | A **"Performance mode"** chip when the Memory Governor lowers quality; click it for the reason and a "Restore quality" button |
+| Toasts | "Graphics restarted, nothing was lost" after a context loss · "Recovered N unsaved changes" after a crash |
+| Settings > Automation (desktop shell) | Turn the AI automation bridge on or off, show or reset its token, see the log of automated commands. Automated steps show in the history panel tagged "via automation". |
+| Long jobs | Progress with cancel: landmass, export, imports, pyramid builds. These run in a worker or the local backend, and the canvas stays interactive. |
+
+## 5. New-map dialog
 
 ```
 ┌ New map ───────────────────────────────────────────────────────────┐
 │ Mode   (●) Atlas map   ( ) Battlemap                               │
 │ ─ Atlas ─────────────────────────────  ─ Battlemap ─────────────── │
-│ Size   [4096] × [2048] px  🔗  presets ▾  Squares [30] × [20]      │
-│        2K · 4K · 8K · A3 300dpi            px/square [140] (VTT)   │
+│ Size   [8192] × [4096] px  🔗  presets ▾  Squares [58] × [58]      │
+│        8K (default) · 4K · 2K · A3 300dpi  px/square [140] (VTT)   │
 │ Units  1 px = [0.5] [mi ▾]                 5 ft per square         │
 │ Start  ( ) Blank water  (●) Generate   Floor material [Stone ▾]    │
 │        ( ) From template ▾  ( ) Detail of: [parent map ▾] [rect]   │

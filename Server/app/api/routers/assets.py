@@ -1,11 +1,13 @@
+import asyncio
 import hashlib
+import logging
 import mimetypes
 import os
 import uuid
 from typing import Optional, get_args
 
 from fastapi import APIRouter, Depends, HTTPException, UploadFile
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, JSONResponse
 from starlette.concurrency import run_in_threadpool
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -17,9 +19,11 @@ from app.models import Asset
 from app.models.map_projects import AssetTilePyramid
 from app.schemas.common import Page, PageMeta
 from app.schemas.map_projects import PyramidRead
+from app.services.pyramid import build_pyramid
 from app.schemas.reference import AssetRead, AssetType, AssetUpdate
 
 router = APIRouter(prefix="/assets", tags=["assets"])
+logger = logging.getLogger(__name__)
 
 
 def _with_url(asset: Asset) -> AssetRead:
@@ -246,6 +250,35 @@ async def get_asset_pyramid(asset_id: uuid.UUID, db: AsyncSession = Depends(get_
     if row is None:
         raise HTTPException(status_code=404, detail=f"Asset '{asset_id}' has no tile pyramid")
     return row
+
+
+#: Pyramid builds in flight, so a page opened twice (or by two tabs) asks once.
+_PYRAMID_BUILDS: set = set()
+
+
+@router.post("/{asset_id}/pyramid")
+async def request_asset_pyramid(asset_id: uuid.UUID, db: AsyncSession = Depends(get_db)):
+    """Build this image's pyramid if it has none (Phase P: the Pixi play map asks the first time
+    it opens a floor, and uses the full image meanwhile). 200 + meta when it already exists,
+    202 when a build was started or is running. The build runs after the response, in its own
+    session, so the request returns at once."""
+    row = await db.get(AssetTilePyramid, asset_id)
+    if row is not None:
+        return JSONResponse(PyramidRead.model_validate(row).model_dump(), status_code=200)
+    await get_or_404(db, Asset, asset_id)
+    if asset_id not in _PYRAMID_BUILDS:
+        _PYRAMID_BUILDS.add(asset_id)
+
+        async def _build() -> None:
+            try:
+                await build_pyramid(asset_id)
+            except Exception:  # noqa: BLE001 - a bad image must not take the server down
+                logger.exception("pyramid build failed for %s", asset_id)
+            finally:
+                _PYRAMID_BUILDS.discard(asset_id)
+
+        asyncio.get_running_loop().create_task(_build())
+    return JSONResponse({"status": "building"}, status_code=202)
 
 
 @router.get("/{asset_id}/pyramid/{level:int}/{x:int}_{y:int}")

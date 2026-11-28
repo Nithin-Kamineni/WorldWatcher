@@ -1,5 +1,5 @@
 import { defineConfig, devices } from '@playwright/test';
-import { BASE_URL, OWN_SERVERS, TEST_API_PORT, TEST_APP_PORT } from './env';
+import { APP_BUILD_DIR, BASE_URL, OWN_SERVERS, TEST_API_PORT, TEST_APP_PORT } from './env';
 
 /** Fast by construction:
  * - one command, headless, every test in parallel (one browser context per test);
@@ -19,7 +19,9 @@ const repo = '..';
 function perfUse(discreteGpu: boolean) {
   const args = ['--enable-gpu', '--ignore-gpu-blocklist', '--enable-unsafe-webgpu'];
   if (discreteGpu) args.push('--force_high_performance_gpu');
-  return { ...devices['Desktop Chrome'], channel: 'chromium', viewport: { width: 1600, height: 900 }, launchOptions: { args } };
+  // trace off: a Playwright trace snapshots the DOM inside the page on every action, which was
+  // ~10% of main-thread time in the play-map drag and landed right on the pointer-up it measures.
+  return { ...devices['Desktop Chrome'], channel: 'chromium', viewport: { width: 1600, height: 900 }, launchOptions: { args }, trace: 'off' as const };
 }
 
 export default defineConfig({
@@ -54,7 +56,8 @@ export default defineConfig({
         },
         {
           // Always rebuild: a reused preview would test yesterday's code. ~1-2 s.
-          command: `npx vite build --outDir ../e2e/.app-build --emptyOutDir --logLevel warn && npx vite preview --outDir ../e2e/.app-build --port ${TEST_APP_PORT} --strictPort`,
+          // E2E_NO_MINIFY=1 keeps function names readable in a CPU profile (still a production React build).
+          command: `npx vite build --outDir ../e2e/${APP_BUILD_DIR} --emptyOutDir --logLevel warn${process.env.E2E_NO_MINIFY ? ' --minify false' : ''} &&npx vite preview --outDir ../e2e/${APP_BUILD_DIR} --port ${TEST_APP_PORT} --strictPort`,
           cwd: `${repo}/Client`,
           url: `http://localhost:${TEST_APP_PORT}`,
           env: {

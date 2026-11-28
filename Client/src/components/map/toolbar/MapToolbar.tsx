@@ -1,4 +1,6 @@
 import { useState, type ReactNode } from 'react';
+import { ShortcutQuickBar } from '../ShortcutQuickBar';
+import type { ShortcutOverride } from '../../../store/useShortcutStore';
 import Paper from '@mui/material/Paper';
 import Stack from '@mui/material/Stack';
 import IconButton from '@mui/material/IconButton';
@@ -62,8 +64,12 @@ interface MapToolbarProps {
    * has not discovered the right-click yet, and for touch. */
   onOpenMapMenu: (anchor: HTMLElement) => void;
   /** The combat shortcut buttons (ShortcutQuickBar), which used to be a second toolbar in
-   * the map's top-right corner. */
-  extraActions?: ReactNode;
+   * the map's top-right corner. Flat props rather than a ReactNode so MapPage can memoise
+   * the toolbar (an element prop is a new object every render). Omit onQuickBarAction to hide. */
+  quickBarOverrides?: Record<string, ShortcutOverride>;
+  quickBarHasTarget?: boolean;
+  onQuickBarAction?: (actionId: string) => void;
+  quickBarUnavailableReason?: (actionId: string) => string | null;
   canUndo: boolean;
   canRedo: boolean;
   onUndo: () => void;
@@ -143,7 +149,10 @@ export function MapToolbar({
   markerWidth,
   onMarkerWidthChange,
   onOpenMapMenu,
-  extraActions,
+  quickBarOverrides,
+  quickBarHasTarget,
+  onQuickBarAction,
+  quickBarUnavailableReason,
   canUndo,
   canRedo,
   onUndo,
@@ -317,9 +326,15 @@ export function MapToolbar({
 
       <Divider orientation="vertical" flexItem sx={{ mx: 0.5, borderColor: 'rgba(255,255,255,0.3)' }} />
 
-      {extraActions && (
+      {onQuickBarAction && (
         <>
-          {extraActions}
+          <ShortcutQuickBar
+            embedded
+            overrides={quickBarOverrides ?? {}}
+            hasTarget={!!quickBarHasTarget}
+            onAction={onQuickBarAction}
+            unavailableReason={quickBarUnavailableReason}
+          />
           <Divider orientation="vertical" flexItem sx={{ mx: 0.5, borderColor: 'rgba(255,255,255,0.3)' }} />
         </>
       )}

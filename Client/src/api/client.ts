@@ -150,3 +150,15 @@ export function assetThumbUrl(assetId: string | null | undefined, size: 240 | 48
   if (!assetId) return '';
   return `${API_BASE_URL}/assets/${assetId}/thumb?size=${size}`;
 }
+
+/** One 512² WebP tile of an asset's pyramid (Phase P). Immutable, long-cached by the server. */
+export function assetPyramidTileUrl(assetId: string, level: number, x: number, y: number): string {
+  return `${API_BASE_URL}/assets/${assetId}/pyramid/${level}/${x}_${y}`;
+}
+
+/** The asset id inside one of our own file URLs (`.../assets/<uuid>/file`), else null - how the
+ * play map finds a floor's pyramid from the background URL MapCanvas is given. */
+export function assetIdFromFileUrl(url: string): string | null {
+  const m = /\/assets\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\/file(?:[?#]|$)/i.exec(url);
+  return m ? m[1].toLowerCase() : null;
+}

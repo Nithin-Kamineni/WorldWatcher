@@ -25,8 +25,9 @@ while the prompt is still running rather than only at the end.
 ## Stack
 
 - **Client** — React 19 + TypeScript + Vite 8, MUI v9 (`@mui/material`),
-  Zustand v5 for state, React Router v7, TipTap v3 for rich text, Konva +
-  react-konva for the map canvas. Lint is **oxlint**, not ESLint.
+  Zustand v5 for state, React Router v7, TipTap v3 for rich text, PixiJS v8
+  for the map canvas and the map editor (Konva was retired 2026-11-28). Lint is
+  **oxlint**, not ESLint.
 - **Server** — FastAPI, async SQLAlchemy 2.0 (`asyncpg`), Pydantic v2,
   Alembic for migrations, WebSockets for live map/combat updates.
 - **Database** — PostgreSQL 16, database name `WorldWatcher_DB`.
@@ -83,8 +84,8 @@ contents were authored against in `MapFloor.authoredStage` (persisted in
 the live canvas, which makes it a pure function of stored data — a token's
 coordinates mean the same thing forever.
 
-Adapting to whatever window is actually open is a single transform on the Konva
-**Stage**, so background, tokens, grid, fog and walls all move together.
+Adapting to whatever window is actually open is a single **stage view** transform
+(pan/zoom, on the Pixi stage), so background, tokens, grid, fog and walls all move together.
 
 - This is why a token used to reappear somewhere else after reopening a map at
   a different window size (`FOG13`). Don't reintroduce a fit derived from the
@@ -107,9 +108,9 @@ Adapting to whatever window is actually open is a single transform on the Konva
 per token move than `npm run build` + `npm run preview` (224 ms vs a 21.8 ms
 median), because React's dev build is slow and `main.tsx` wraps the app in
 `<StrictMode>`, which double-renders everything. Profile perf complaints
-against the production build before believing them. Konva is rarely the
-culprit — canvas raster measured at 1% of blocked time; it is React
-reconciliation.
+against the production build before believing them. The canvas is rarely the
+culprit — it is React reconciliation (see "Play map on Pixi" for what a token drop
+costs and why MapPage's children are memoised).
 
 ### Fog of war (map page)
 
@@ -128,9 +129,8 @@ See `I-FOG` in `checklist.txt`.
   the fog mask live in **image** pixels. Image space is what makes them survive
   a re-fit — a wall traced onto a boulder has to stay on that boulder. Convert
   with `utils/mapFit.ts` (`imagePointToStage` / `stagePointToImage`).
-- **`MapCanvas` owns the background fit** and passes it to
-  `MapBackgroundLayer`, `MapFogLayer` and `MapWallsLayer`, so all of them read
-  *the same* one. It derives from `authoredStage` (see the section above), not
+- **`MapCanvas` (`PixiMapCanvas`) owns the background fit** and hands it to the
+  background, fog and walls in `map/render/`, so all of them read *the same* one. It derives from `authoredStage` (see the section above), not
   from the live canvas, which is what stops any of it drifting.
 - `utils/fogMask.ts` — the explored mask is a **bit-packed boolean grid** over
   the image (~120 cells on the long edge), base64'd into `map_floors.raw_data`
@@ -142,9 +142,9 @@ See `I-FOG` in `checklist.txt`.
 - `utils/visibility.ts` — angular-sweep visibility polygon. Recomputed only
   when a token moves or a wall changes, never per frame. ~3ms against 1300
   segments.
-- `MapFogLayer` gets its own Konva layer so `destination-out` erases *fog* and
-  nothing else. Explored areas are punched partially (dim), live line-of-sight
-  fully (clear); order matters.
+- Fog (`map/render/fog.ts`) is composited into its own render texture so `erase`
+  (destination-out) erases *fog* and nothing else. Explored areas are punched
+  partially (dim), live line-of-sight fully (clear); order matters.
 - Fog defaults OFF. On the DM page every token is a sight source at the map
   default range (an explicit `visionRadius` wins, including an explicit 0 =
   Blind). Vision polygons are memoised PER TOKEN so moving one does not
@@ -181,11 +181,10 @@ see `FOG9`, and keep these when touching it):
   re-runs the whole sweep for a payload that did not change.
 - **`syncFloorContentChange` sends only changed fields.** `walls` on an
   auto-detected map is ~25 kB; it must not ride along on fog-only PATCHes.
-- **Prefer one Konva node over many.** The explored mask is painted into a
-  90×120 canvas and drawn as a single `Image`, not one `Rect` per cell run.
-- **Watch for object literals passed to layers.** `flipPivot` is a prop on
-  every layer; as a fresh literal per render it marked all five layers dirty,
-  redrawing the full-size background bitmap on any unrelated page change.
+- **Prefer one scene node over many.** The explored mask is painted into a
+  90×120 canvas and drawn as a single sprite, not one rect per cell run.
+- **The Pixi layers diff their inputs by identity** (`map/render/*`), so a fresh
+  array or object literal per render redraws the layer. Keep props stable.
 
 ### Battle-map library (Maps page > "Map library")
 
@@ -321,6 +320,36 @@ definition of done, measured by `cd e2e; npm run perf` (discrete GPU) / `npm run
 - Headless Playwright renders on SwiftShader (CPU). The perf projects and the editor flows use
   Chromium's new headless mode with the real GPU; on this laptop `--force_high_performance_gpu`
   is what reaches the RTX - by default Chrome uses the Intel iGPU.
+
+### Play map on Pixi (Phase P, EDP)
+
+Built and made the only renderer 2026-11-28 - **Konva, react-konva and use-image are gone**.
+Status, numbers and traps: `Plan/phaseP-handoff.md`; behaviour-by-behaviour parity:
+`Plan/phaseP-parity.md`.
+
+- `components/map/MapCanvas.tsx` lazy-loads `PixiMapCanvas.tsx`; the props and the
+  `MapStageHandle` callers drive zoom / Reset View through (`stageRef`: `scaleX x y width height
+  scale() position() batchDraw()`) live in `mapCanvasTypes.ts`. `?renderer=` no longer exists.
+- `map/render/` is the scene (`PlayMapView.ts` renders on demand; `background.ts` streams the
+  512² WebP pyramid, `tokens.ts`, `overlay.ts`, `fog.ts`). Coordinate maths (rotation/flip,
+  framing, drafts, hit tests) is in `utils/mapCanvasMath.ts`, unit-tested.
+- The canvas shows the hardware consent dialog on first use; `e2e/tests/base.ts` pre-answers it
+  for smoke and flows (not perf - one perf test is about that dialog).
+- **The drop cost is the page, not the canvas.** MapPage rebuilds every handler each render, so
+  its children are wrapped in `utils/withStableHandlers.tsx` (memo + stable proxies that call
+  the latest handler), SectionLayout memoises its chrome, and `useMapSession`'s `mapTokens`
+  keeps each enriched token's identity while its inputs do. Before that a token drop
+  re-rendered the toolbar, menus, dialogs and shell (~2/3 of the commit). New MapPage children
+  with handler props should go through `withStableHandlers`; an element prop (a ReactNode)
+  defeats the memo, which is why MapToolbar takes the quick bar as flat `quickBar*` props.
+- `e2e/tests/perf/playmap.perf.spec.ts`: 20 tokens, 300 walls, fog, 9800x6720 floor. Asserts
+  Pixi work p95 <= 8 ms and a drop commit below Konva's last same-run median
+  (`KONVA_COMMIT_MS`: RTX 21.1, Iris Xe 16.3 ms; Pixi now ~10-12 ms on both).
+  `PLAYMAP_PROFILE=1 E2E_NO_MINIFY=1` writes a `.cpuprofile`. The perf projects run with
+  Playwright tracing off: a trace snapshots the DOM in-page on every action and skews exactly
+  this.
+- `E2E_APP_PORT` / `E2E_API_PORT` / `E2E_BUILD_DIR` let two Playwright suites run side by side
+  (5178 is taken on this PC by another app - use 5177).
 
 ### The Play page
 
@@ -534,7 +563,7 @@ component testing; UI still means running the app.
 
 `npm run build` no longer produces one big bundle: every page in `routes.tsx`
 is a `React.lazy` import, so the entry chunk is ~197 kB (62 kB gzipped) across
-~114 chunks, with Konva in MapPage's chunk and TipTap in a shared editor one.
+~114 chunks, with Pixi in its own lazily-loaded chunks and TipTap in a shared editor one.
 Vite still warns about a chunk over 500 kB — that is the TipTap chunk, not a
 regression.
 

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams, Navigate } from 'react-router-dom';
 import { useRouteIds } from '../routes/useRouteIds';
-import type Konva from 'konva';
+import type { MapStageHandle } from '../components/map/mapCanvasTypes';
 import Box from '@mui/material/Box';
 import CircularProgress from '@mui/material/CircularProgress';
 import Stack from '@mui/material/Stack';
@@ -19,21 +19,20 @@ import FullscreenIcon from '@mui/icons-material/Fullscreen';
 import FullscreenExitIcon from '@mui/icons-material/FullscreenExit';
 import { SectionLayout } from '../components/shell/SectionLayout';
 import { Breadcrumbs } from '../components/layout/Breadcrumbs';
-import { MapCanvas } from '../components/map/MapCanvas';
+import { MapCanvas as MapCanvasBase } from '../components/map/MapCanvas';
 import { MapTokenScreenReaderList } from '../components/map/MapTokenScreenReaderList';
-import { InitiativeBar } from '../components/map/InitiativeBar';
-import { MapSidebar, type SidebarOpenRequest } from '../components/map/sidebar/MapSidebar';
+import { InitiativeBar as InitiativeBarBase } from '../components/map/InitiativeBar';
+import { MapSidebar as MapSidebarBase, type SidebarOpenRequest } from '../components/map/sidebar/MapSidebar';
 import { usePlayItemsStore, compositeId } from '../store/usePlayItemsStore';
-import { MapToolbar } from '../components/map/toolbar/MapToolbar';
-import { ShortcutQuickBar } from '../components/map/ShortcutQuickBar';
-import { MapContextMenu } from '../components/map/MapContextMenu';
+import { MapToolbar as MapToolbarBase } from '../components/map/toolbar/MapToolbar';
+import { MapContextMenu as MapContextMenuBase } from '../components/map/MapContextMenu';
 import { MapNumberInputPopover } from '../components/map/MapNumberInputPopover';
 import { MapTextInputPopover } from '../components/map/MapTextInputPopover';
 import { QuickHpPopover } from '../components/map/QuickHpPopover';
 import { QuickAddCreaturePopover } from '../components/map/QuickAddCreaturePopover';
-import { TokenQuickMenu } from '../components/map/TokenQuickMenu';
+import { TokenQuickMenu as TokenQuickMenuBase } from '../components/map/TokenQuickMenu';
 import { AoeTargetBar } from '../components/map/AoeTargetBar';
-import { ShortcutsSettingsDialog } from '../components/settings/ShortcutsSettingsDialog';
+import { ShortcutsSettingsDialog as ShortcutsSettingsDialogBase } from '../components/settings/ShortcutsSettingsDialog';
 import { useCampaignStore, getCampaignById } from '../store/useCampaignStore';
 import { useWorldStore, getWorldById } from '../store/useWorldStore';
 import { useNavMemoryStore } from '../store/useNavMemoryStore';
@@ -62,6 +61,18 @@ import { su } from '../theme/uiScale';
 import { usePaletteCommands } from '../hooks/usePaletteCommands';
 import type { PaletteRegistration } from '../store/usePaletteCommandStore';
 import { campaignPath, mapPath, worldPath } from '../routes/paths';
+import { withStableHandlers } from '../utils/withStableHandlers';
+
+/* Every handler here is rebuilt each render, so these children are memoised through
+   withStableHandlers: a token drop re-renders only what the move actually changed instead of
+   the toolbar, menus and dialogs as well (Phase P perf proof). */
+const MapCanvas = withStableHandlers(MapCanvasBase);
+const MapToolbar = withStableHandlers(MapToolbarBase);
+const MapSidebar = withStableHandlers(MapSidebarBase);
+const InitiativeBar = withStableHandlers(InitiativeBarBase);
+const TokenQuickMenu = withStableHandlers(TokenQuickMenuBase);
+const MapContextMenu = withStableHandlers(MapContextMenuBase);
+const ShortcutsSettingsDialog = withStableHandlers(ShortcutsSettingsDialogBase);
 
 const ZOOM_STEP = 1.2;
 const MIN_SCALE = 0.2;
@@ -153,7 +164,7 @@ export function MapPage() {
   const snapTokensToGrid = useMapUiStore((state) => state.snapTokensToGrid);
   const setSnapTokensToGrid = useMapUiStore((state) => state.setSnapTokensToGrid);
 
-  const stageRef = useRef<Konva.Stage>(null);
+  const stageRef = useRef<MapStageHandle>(null);
   const viewCenterRef = useRef<(() => StagePoint | null) | null>(null);
   const keyHandlersRef = useRef<{
     undo: () => void;
@@ -1131,17 +1142,10 @@ export function MapPage() {
                 const rect = anchor.getBoundingClientRect();
                 setMapMenuAt({ top: rect.top, left: rect.left + rect.width / 2 });
               }}
-              extraActions={
-                activeFloor && (
-                  <ShortcutQuickBar
-                    embedded
-                    overrides={shortcutOverrides}
-                    hasTarget={actionTargetIds.length > 0}
-                    onAction={dispatchShortcutAction}
-                    unavailableReason={encounterActionUnavailable}
-                  />
-                )
-              }
+              quickBarOverrides={shortcutOverrides}
+              quickBarHasTarget={actionTargetIds.length > 0}
+              onQuickBarAction={activeFloor ? dispatchShortcutAction : undefined}
+              quickBarUnavailableReason={encounterActionUnavailable}
               canUndo={canUndo}
               canRedo={canRedo}
               onUndo={handleUndo}

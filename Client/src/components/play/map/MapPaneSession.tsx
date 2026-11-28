@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useNavigate } from "react-router-dom";
-import type Konva from "konva";
+import type { MapStageHandle } from "../../map/mapCanvasTypes";
 import Box from "@mui/material/Box";
 import Paper from "@mui/material/Paper";
 import Button from "@mui/material/Button";
@@ -205,7 +205,7 @@ export function MapPaneSession({
   ...closeProps
 }: MapPaneSessionProps) {
   const navigate = useNavigate();
-  const stageRef = useRef<Konva.Stage>(null);
+  const stageRef = useRef<MapStageHandle>(null);
   const viewCenterRef = useRef<(() => StagePoint | null) | null>(null);
   const bodyRef = useRef<HTMLDivElement>(null);
   /** Strip + canvas together - what the tier is measured on, so showing the strip (which takes

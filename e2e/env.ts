@@ -21,8 +21,11 @@ function readClientEnv(key: string): string | undefined {
   }
 }
 
-export const TEST_APP_PORT = 5179;
-export const TEST_API_PORT = 8019;
+// Overridable so two suites can run side by side (both must stay in the CORS range 5173-5180).
+export const TEST_APP_PORT = Number(process.env.E2E_APP_PORT ?? 5179);
+export const TEST_API_PORT = Number(process.env.E2E_API_PORT ?? 8019);
+/** Where the production build for vite preview goes; per-suite so parallel runs don't clobber it. */
+export const APP_BUILD_DIR = process.env.E2E_BUILD_DIR ?? '.app-build';
 export const OWN_SERVERS = !process.env.E2E_BASE_URL;
 
 export const BASE_URL = process.env.E2E_BASE_URL ?? `http://localhost:${TEST_APP_PORT}`;

@@ -11,7 +11,22 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 const stub = (name: string) => readFileSync(path.join(here, 'stubs', name), 'utf8');
 
 export const test = base.extend({
-  page: async ({ page }, use) => {
+  page: async ({ page }, use, testInfo) => {
+    // The play map (Pixi) asks "Use this PC's graphics card?" on first use and the modal would
+    // swallow clicks: remember "allowed". Merged, not replaced, so a test's own seeding survives.
+    // Not in the perf projects: they seed it themselves, and one of them tests that dialog.
+    if (!testInfo.project.name.startsWith('perf')) await page.context().addInitScript(() => {
+      const key = 'worldwatcher-editor-ui';
+      let rec: { state?: Record<string, unknown>; version?: number } = {};
+      try {
+        rec = JSON.parse(localStorage.getItem(key) ?? '{}');
+      } catch {
+        rec = {};
+      }
+      rec.state = { rememberedConsent: 'allowed', ...(rec.state ?? {}) };
+      rec.version = 1;
+      localStorage.setItem(key, JSON.stringify(rec));
+    });
     await page.route('**/api/external/github/**', (route) =>
       route.fulfill({ status: 200, contentType: 'application/json', body: stub('github.json') }),
     );

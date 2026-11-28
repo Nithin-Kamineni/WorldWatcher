@@ -224,3 +224,27 @@ async def test_compressed_chunks_are_inflated_and_bounded(client, ok, world):
     decoded = cv2.imdecode(np.frombuffer(png, np.uint8), cv2.IMREAD_UNCHANGED)
     rgba = cv2.cvtColor(decoded, cv2.COLOR_BGRA2RGBA) if decoded.shape[2] == 4 else None
     assert rgba is not None and np.array_equal(rgba, img)
+
+
+async def test_request_pyramid_builds_once_then_serves_meta(client, ok, world):
+    """POST /assets/{id}/pyramid on an image without one starts a build (202) and the play map
+    gets meta once it lands; asking again then answers 200 with the meta."""
+    import asyncio as _asyncio
+    import cv2 as _cv2
+
+    img = np.zeros((600, 900, 3), np.uint8)
+    img[:, :450] = (40, 120, 200)
+    ok_png, buf = _cv2.imencode(".png", img)
+    up = await client.post("/assets/upload", params={"asset_type": "map"}, files={"file": ("floor.png", buf.tobytes(), "image/png")})
+    asset = await ok(up, 201)
+    first = await client.post(f"/assets/{asset['id']}/pyramid")
+    assert first.status_code == 202
+    for _ in range(100):
+        meta = await client.get(f"/assets/{asset['id']}/pyramid")
+        if meta.status_code == 200:
+            break
+        await _asyncio.sleep(0.05)
+    assert meta.status_code == 200 and meta.json()["width"] == 900
+    again = await client.post(f"/assets/{asset['id']}/pyramid")
+    assert again.status_code == 200 and again.json()["levels"] == meta.json()["levels"]
+    assert (await client.post("/assets/00000000-0000-0000-0000-000000000000/pyramid")).status_code == 404

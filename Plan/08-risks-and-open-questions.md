@@ -2,56 +2,47 @@
 
 [← Plan index](README.md)
 
-## Risks
+> The top priority across every risk: **the app runs smoothly, without crashes or lag.**
+> When a feature and smoothness conflict, smoothness wins and the feature waits.
+
+## Risks and the decisions made
+
+| # | Risk | Your decision | What the plan does now |
+|---|---|---|---|
+| R1 | Wonderdraft EULA | Go ahead; in-house use | Extract and use all the art. Art is git-ignored only because of its size. No rule about the DB backup. |
+| R2 | No battlemap-scale art in Wonderdraft | Use, in order: **1 community Wonderdraft-format packs → 2 your own PNG packs → 3 generated floor textures** | A priority resolver plus browser sort ([05 §4.3](05-data-model-and-integration.md#43-where-art-comes-from-in-your-priority-order-r2)) |
+| R3 | GPU memory and power at 8K | **8K is the default.** Use the PC's GPU (ask the first time) and its hardware like a desktop app. | WebGPU-first, a consent dialog with hardware profiles, workers sized to the CPU, heavy jobs on the local backend, optional Electron shell ([04 §2](04-engine-and-architecture.md#2-using-the-pcs-hardware-r3)) |
+| R4 | Undo and memory growth | Optimise so it never lags or crashes | Memory Governor with degrade steps, undo spill to disk (OPFS), crash journal, context-loss rebuild ([04 §4.2](04-engine-and-architecture.md#42-tile-cache-and-the-memory-governor), [§6](04-engine-and-architecture.md#6-stability-and-smoothness-charter)) |
+| R5 | 8K on the Konva play map | **Upgrade from Konva** | The play map moves to the same Pixi engine with tiled 8K backgrounds; Konva is removed after parity ([04 §5](04-engine-and-architecture.md#5-the-play-map-moves-to-pixi-r5)) |
+| R6 | Wonderdraft formats are harder than expected | Take the time to sort it out properly | Its own phase (0A): md5 verify, a decoder per format, quarantine + report, contact sheets for your review, a fallback ladder ([05 §4.1](05-data-model-and-integration.md#41-steps)) |
+| R7 | Scope | Accepted | Phased roadmap with usable checkpoints |
+| R8 | Two tabs editing one project | OK | `revision` + `If-Match`, 409 dialog |
+| R9 | Many fonts (MSDF generation cost) | OK | On-demand MSDF atlases, cached in IndexedDB |
+
+## Risks that remain, and how they're watched
 
 | # | Risk | Likelihood | Impact | Mitigation |
 |---|---|---|---|---|
-| R1 | Wonderdraft EULA (see below) | — | Legal/terms | Your call (in-house). Keep the art out of git, Docker and backups. |
-| R2 | **No battlemap-scale art** in Wonderdraft | Certain | Battlemaps look empty | Decide a source (below); custom upload and WD-pack import ship in Phase 4 regardless |
-| R3 | WebGL memory on integrated GPUs at 8K | Medium | Crashes or "context lost" | Sparse tiles, LRU VRAM budget with a low-memory mode, handle `webglcontextlost` (rebuild from the document), test on the weakest machine you use |
-| R4 | Undo memory for big raster edits | Medium | Tab memory grows | Compressed before-tiles, 512 MB history cap, oldest steps dropped with a notice |
-| R5 | 8K backgrounds on the play map | High at 8K | Konva map page slows | Send-to-map defaults to ≤ 4096 px; follow-up item `R-PLAY8K` to tile MapCanvas's background |
-| R6 | The `.stex` / `.wonderdraft_image` formats differ from expectations | Low–Medium | Some assets don't extract | Phase 0 spike covers every category before anything depends on it; fall back to GDRE Tools for stragglers |
-| R7 | Scope (two full apps' worth of features) | High | Long project | Phased plan with usable checkpoints; the "quickest route" table in [07](07-roadmap.md#quickest-route-to-something-useful) |
-| R8 | Two tabs editing one project | Low | Lost work | `revision` + `If-Match`, 409 dialog (U7) |
-| R9 | Text rendering of many fonts (MSDF generation cost) | Low | Slow label tool | Generate MSDF atlases on demand per font and size bucket, cache them in IndexedDB |
+| N1 | **Play-map migration regresses a live-session feature** | Medium | A bad session | Konva stays selectable (`?renderer=konva`) until the parity list and e2e flows pass and you've run one real session on Pixi; only then is Konva deleted |
+| N2 | WebGPU driver bugs on some GPUs | Low–Medium | Glitches or crashes | Automatic WebGL2 fallback; a "Force WebGL2" switch in Settings > Performance; `device.lost` → rebuild (S4) |
+| N3 | Browser memory limits even with good hardware | Medium at 16K | Tab crash | Big bitmaps never live in the tab (backend stitching); the desktop shell raises limits; 16K stays experimental |
+| N4 | The desktop shell drifts from the web build | Low | Two behaviours | The shell only wraps the same `dist/`; shell-only features are gated by a capability check and each has a browser fallback |
+| N5 | Community packs vary in quality and format | Medium | Odd-looking assets | The importer validates (size, alpha, blank check) and quarantines like the WD pipeline; review before they appear in the browser |
+| N6 | Phase sizes grow with the Pixi play-map work | High | Longer to the first editor release | Accepted on purpose: P comes first because it makes every session smoother (M1). The editor's first mode (atlas) follows. |
+| N7 | The automation bridge is a way into the app | Low | Unwanted edits | Off by default, 127.0.0.1 only, per-session token, every command logged and undoable, no file access outside project and asset folders |
+| N8 | `.wonderdraft_map` format is undocumented | Medium | Partial imports | Researched in 0A against your own backup map; the import report lists anything it couldn't map; the original file is kept |
 
-### R1. Wonderdraft EULA
+## Open questions
 
-You said licences aren't a concern because this is in-house. One clause is still worth
-knowing about. Restriction 5 of Wonderdraft's EULA says you *"may not reverse engineer,
-decompile, or disassemble the SOFTWARE"*. Extracting the art from `Wonderdraft.pck` is
-arguably covered by that clause. The plan does **not** decompile code or shaders; it only
-reads images out of the resource pack.
-
-Practical safeguards, the same as the map library's:
-- Extracted art goes to `Database/Maintainance/assets/editor/wonderdraft/` (git-ignored).
-- It's never baked into Docker images or `WorldWatcher_DB_Backup_v1.sql`.
-- Every `editor_assets` row keeps `source='wonderdraft'`, so the art can be removed in one
-  query if that's ever needed.
-- A lower-risk route with the same result: export art through Wonderdraft itself, or use
-  community packs from `%APPDATA%\Wonderdraft\assets\`, which carry their own licences.
-
-### R2. Battlemap art source
-
-Wonderdraft's ~2,400 assets are world-map art: mountains, trees and town icons seen from
-far away. Battlemaps need top-down floors, walls, furniture and props at about 140 px per
-5 ft. Options:
-
-| Option | Notes |
-|---|---|
-| Your own PNG packs (drag and drop) | Always supported (Phase 4) |
-| Community Wonderdraft-format packs | Many include battlemap-style sets; the same importer handles them |
-| Generated floor textures | Procedural stone, wood, grass and dirt materials in the splat shader (no art needed, decent results) |
-| A purchased or free top-down asset library you already own | Imported as a custom pack |
-
-## Open questions for you
-
-| # | Question | Default if you don't say |
+| # | Question | Status |
 |---|---|---|
-| Q1 | Which track first: **battlemap** (fog payoff every session) or **atlas** (fills the empty Atlas page)? | Battlemap |
-| Q2 | Where should battlemap art come from (R2)? | Custom upload + generated floors |
-| Q3 | Default resolution for "Send to map": 4096 px (fast play) or full 8K? | 4096 |
-| Q4 | Should atlas pins be visible to players in a player view, or GM-only at first? | GM-only first |
-| Q5 | Should the editor be reachable outside a campaign (world-level battlemaps for the library)? | Yes |
-| Q6 | Import existing `.wonderdraft_map` files (you have a backup map in `%APPDATA%`)? | Phase 9, best effort |
+| Q1 | Which track first? | ✅ **Atlas first**, then battlemap |
+| Q2 | Battlemap art source | ✅ Community WD packs → your PNGs → generated |
+| Q3 | Send-to-map resolution | ✅ **8K default** (the tile pyramid makes it cheap) |
+| Q4 | Atlas pins visible to players? | ✅ **Yes, visible by default**, with a GM-only switch per pin and per group |
+| Q5 | Editor reachable outside a campaign? | ✅ Yes: world-level projects and straight-to-library battlemaps |
+| Q6 | Import existing `.wonderdraft_map` files? | ✅ Yes, in Phase 8 (atlas track); format researched in 0A |
+| Q7 | Play-map migration (Phase P) right after Phase 1? | ✅ Yes: **0 → 1 → P** is the first milestone (smoother sessions first) |
+| Q8 | Desktop shell early? | ✅ Yes, Phase 1b right after P, **with an AI automation bridge** so an AI can drive the app ([04 §2.3](04-engine-and-architecture.md#23-ai-automation-bridge)) |
+
+No questions are open. New ones will be added here as phases reveal them.

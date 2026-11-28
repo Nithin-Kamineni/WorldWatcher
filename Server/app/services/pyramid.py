@@ -89,6 +89,22 @@ def _encode_webp(tile: np.ndarray, quality: int) -> bytes:
     return buf.tobytes()
 
 
+def _replace_with_retry(src: str, dst: str, attempts: int = 8) -> None:
+    """os.replace, retried briefly: on Windows a just-written directory is often held for a
+    moment by antivirus or the search indexer, and the rename fails with WinError 5 (7 of 1,189
+    floors in the first backlog run). The files are complete; only the rename has to wait."""
+    import time
+
+    for i in range(attempts):
+        try:
+            os.replace(src, dst)
+            return
+        except PermissionError:
+            if i == attempts - 1:
+                raise
+            time.sleep(0.05 * (2 ** i))
+
+
 def build_pyramid_files(
     img: np.ndarray,
     out_dir: str,
@@ -148,7 +164,7 @@ def build_pyramid_files(
             raise Cancelled()
         if os.path.isdir(out_dir):
             shutil.rmtree(out_dir, ignore_errors=True)
-        os.replace(tmp_dir, out_dir)
+        _replace_with_retry(tmp_dir, out_dir)
     except BaseException:
         shutil.rmtree(tmp_dir, ignore_errors=True)
         raise

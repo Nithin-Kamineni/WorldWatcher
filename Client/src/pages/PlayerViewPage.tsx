@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { useRouteIds } from '../routes/useRouteIds';
-import type Konva from 'konva';
+import type { MapStageHandle } from '../components/map/mapCanvasTypes';
 import Box from '@mui/material/Box';
 import Typography from '@mui/material/Typography';
 import IconButton from '@mui/material/IconButton';
@@ -61,7 +61,7 @@ export function PlayerViewPage() {
   const [fit, setFit] = useState<BackgroundFit | null>(null);
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [chromeVisible, setChromeVisible] = useState(true);
-  const stageRef = useRef<Konva.Stage>(null);
+  const stageRef = useRef<MapStageHandle>(null);
   const hideTimer = useRef<number | null>(null);
 
   const loadMap = useCallback(async () => {

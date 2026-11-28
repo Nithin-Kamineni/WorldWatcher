@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { useEffect } from 'react';
+import { memo, useEffect } from 'react';
 import { useLocation } from 'react-router-dom';
 import Box from '@mui/material/Box';
 import IconButton from '@mui/material/IconButton';
@@ -18,6 +18,12 @@ import { useWorldStore, getWorldById } from '../../store/useWorldStore';
 import { useCampaignStore, getCampaignById } from '../../store/useCampaignStore';
 import { SIDEBAR_WIDTH, COLLAPSED_SIDEBAR_WIDTH, RIGHT_PANEL_DETAIL_WIDTH } from '../../theme/layout';
 import { maskEntitySegments } from '../../routes/slugs';
+
+/* The chrome takes only ids, so it need not re-render when a page re-renders its children -
+   which the map page does on every token drop (Phase P perf proof). */
+const TopBarMemo = memo(TopBar);
+const IconRailMemo = memo(IconRail);
+const CommandPaletteMemo = memo(CommandPalette);
 
 
 interface SectionLayoutProps {
@@ -90,9 +96,9 @@ export function SectionLayout({ worldId, campaignId, sidebar, right, children, d
 
   return (
     <Box sx={{ display: 'flex', flexDirection: 'column', height: '100vh' }}>
-      <TopBar worldId={worldId} campaignId={effectiveCampaignId} />
+      <TopBarMemo worldId={worldId} campaignId={effectiveCampaignId} />
       <Box sx={{ flexGrow: 1, display: 'flex', minHeight: 0 }}>
-        <IconRail worldId={worldId} campaignId={effectiveCampaignId} />
+        <IconRailMemo worldId={worldId} campaignId={effectiveCampaignId} />
         {sidebar &&
           (sidebarCollapsed ? (
             <Box
@@ -171,7 +177,7 @@ export function SectionLayout({ worldId, campaignId, sidebar, right, children, d
       </Box>
       {/* The effective campaign, not just the URL's: on World Home or the World manager the
           palette's campaign commands (Play, New quest...) used to be missing entirely. */}
-      <CommandPalette worldId={worldId} campaignId={effectiveCampaignId} />
+      <CommandPaletteMemo worldId={worldId} campaignId={effectiveCampaignId} />
     </Box>
   );
 }

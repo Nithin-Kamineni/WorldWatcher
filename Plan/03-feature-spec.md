@@ -18,7 +18,7 @@ by default, its priority, and the roadmap phase ([07](07-roadmap.md)).
 
 | Feature | Source | Mode | Pri | Phase |
 |---|---|---|---|---|
-| New map: preset sizes (2K/4K/8K, A-series print, VTT 1 in = 70/100/140 px), custom W×H, orientation, mode, theme, asset packs | WD IN | A B | P0 | 1 |
+| New map: **8K default**, preset sizes (2K/4K/8K, A-series print, VTT 1 in = 70/100/140 px), custom W×H, orientation, mode, theme, asset packs | WD IN | A B | P0 | 1 |
 | Battlemap new map **by grid**: "30 × 20 squares at 140 px/square" → 4200 × 2800 | WW | B | P0 | 1 |
 | Autosave (debounced) + manual save, "unsaved" indicator | WW | A B | P0 | 1 |
 | Undo / redo with a **history panel** (named steps, click to rewind) | WD+ | A B | P0 | 1 |
@@ -26,7 +26,8 @@ by default, its priority, and the roadmap phase ([07](07-roadmap.md)).
 | Change map size: canvas resize with anchor, and scale content | WD IN | A B | P1 | 9 |
 | **Create detail map**: crop a region into a new linked map at higher resolution | WD | A | P1 | 8 |
 | Duplicate map / save as template / start from template | IN | A B | P1 | 9 |
-| Import a Wonderdraft `.wonderdraft_map` (best effort: landmass, symbols, labels) | WW | A | P2 | 9 |
+| **Import `.wonderdraft_map`** files: landmass, water, colour paint, symbols, paths, regions, labels, theme; anything not understood goes in an import report (Q6) | WW | A | P1 | 8 |
+| Projects **outside a campaign**: world-level atlas and battlemaps, or straight into the map library (Q5) | WW | A B | P0 | 1 |
 | Recent maps and thumbnails on the Atlas and Maps pages | WW | A B | P0 | 1 |
 
 ## 2. Canvas and navigation
@@ -34,7 +35,7 @@ by default, its priority, and the roadmap phase ([07](07-roadmap.md)).
 | Feature | Source | Mode | Pri | Phase |
 |---|---|---|---|---|
 | Pan (Space-drag, middle-drag), zoom to the cursor (wheel), zoom % box, fit, 100% | WD | A B | P0 | 1 |
-| Zoom range **3% → 800%** with crisp detail when zoomed in (see [04 §4](04-engine-and-architecture.md#4-8k-maps-and-deep-zoom)) | WW | A B | P0 | 1 |
+| Zoom range **3% → 800%** with crisp detail when zoomed in (see [04 §4](04-engine-and-architecture.md#4-8k-maps-and-deep-zoom-8k-is-the-default)) | WW | A B | P0 | 1 |
 | **Minimap** with the viewport rectangle; drag to move around | WW | A B | P1 | 9 |
 | Rulers and guides, snapping to grid / guides / objects | IN+ | B | P1 | 6 |
 | Collapsible side panels (Tab), distraction-free mode | WD | A B | P0 | 1 |
@@ -97,7 +98,8 @@ that fits the group.
 
 | Feature | Source | Mode | Pri | Phase |
 |---|---|---|---|---|
-| **Asset browser**: packs, sets, categories, **search**, tags, **favorites**, recent; ranked by usefulness (reuses `tableSearch`-style ranking) | WD IN WW | A B | P0 | 4 |
+| **Asset browser**: packs, sets, categories, **search**, tags, **favorites**, recent; sorted by **source priority** (community WD packs → your PNGs → generated), then usefulness (`tableSearch`-style ranking) | WD IN WW | A B | P0 | 4 |
+| **Art-source fallback** for battlemap categories: community WD packs, then your PNG packs, then generated materials ([05 §4.3](05-data-model-and-integration.md#43-where-art-comes-from-in-your-priority-order-r2)) | WW | B | P0 | 0A/4 |
 | **Stamp tool** with ghost preview; scale, rotation, mirror, **shuffle** (random variant from a set), random rotate/scale/flip ranges | WD IN | A B | P0 | 4 |
 | **Scatter brushes** (trees, mountains, rocks, grass): rate, density, spray, spacing, scale jitter, Y-sorting so lower items overlap upper ones | WD | A B | P0 | 4 |
 | **Area / density fill**: fill a lasso or region with a set density | IN | A B | P1 | 4 |
@@ -140,11 +142,11 @@ that fits the group.
 |---|---|---|---|---|
 | **Atlas page** lists the world's maps (hero map + others), replacing the "Coming soon" page | WW | A | P0 | 8 |
 | **Viewer** (read-only): pan/zoom, layer toggles, pins, search places | WW | A | P0 | 8 |
-| **Pins**: place a marker linked to an **article, NPC, faction, quest, map or note** (FK; never free text). Hover for a preview, click to open. | WW | A | P0 | 8 |
+| **Pins**: place a marker linked to an **article, NPC, faction, quest, map or note** (FK; never free text). Hover for a preview, click to open. **Visible to players by default**, with a GM-only switch per pin and per group (Q4). | WW | A | P0 | 8 |
 | Pin groups as toggleable layers (Cities, Dungeons, Quests, GM notes) with custom icons | WW | A | P1 | 8 |
 | **Nested maps**: a pin or region links to a detail map; breadcrumb world → region → city → dungeon | WD WW | A | P1 | 8 |
 | Map units and scale (miles/km per px) feed the scale bar, measure tool and territory area | WD | A | P0 | 6 |
-| Player view of an atlas map (GM-only layers and pins hidden) | WW | A | P1 | 8 |
+| **Player view** of an atlas map: pins shown, GM-only layers and pins hidden; live over WS | WW | A | P0 | 8 |
 
 ## 10. Battlemap mode specifics
 
@@ -156,7 +158,7 @@ that fits the group.
 | **Light sources** (radius, colour, intensity, flicker in the preview) | IN | B | P1 | 7 |
 | **Filters as layers**: night, fog, vignette, colour grade, each with a mask | IN | A B | P1 | 7 |
 | **Multi-floor** projects (one project → several floors of one campaign map) | WW | B | P1 | 7 |
-| **Send to campaign map**: creates or updates a `maps` row and floor, image asset, grid, walls, doors | WW | B | P0 | 7 |
+| **Send to campaign map** at **8K** by default: creates or updates a `maps` row and floor, image asset + 512² tile pyramid, grid, walls, doors, lights | WW | B | P0 | 7 |
 | Save to the **Map library** (campaign-less, tagged with the existing `map_tag` vocabulary) | WW | B | P1 | 7 |
 | **VTT export** (`.dd2vtt` / Universal VTT JSON: image, grid, walls, doors, lights) | IN | B | P2 | 7 |
 
@@ -173,12 +175,37 @@ that fits the group.
 
 | Feature | Source | Mode | Pri | Phase |
 |---|---|---|---|---|
-| Export PNG / JPEG / WebP at **1K–8K** (16K experimental), tiled offscreen rendering | WD IN | A B | P0 | 1 → 9 |
+| Export PNG / JPEG / WebP at **1K–8K** (16K experimental): chunked GPU render, stitched and encoded by the local backend, with progress and cancel | WD IN | A B | P0 | 1 → 9 |
 | Export only some layers (e.g. without grid, without GM layers, with or without the trace image) | WD+ | A B | P1 | 9 |
 | Export a **region** (crop rectangle) | WW | A B | P2 | 9 |
 | Print layout: A4 / A3 / Letter tiles with overlap and crop marks | WW | B | P2 | 9 |
 
-## 13. Usability ("refined and well usable")
+## 13. Performance, hardware and stability (top priority)
+
+| Feature | Source | Mode | Pri | Phase |
+|---|---|---|---|---|
+| **Hardware consent** on first run, with detected GPU/CPU/RAM and a High / Balanced / Low profile; Settings > Performance | WW | A B | P0 | 0 |
+| WebGPU renderer (discrete GPU preferred) with automatic WebGL2 fallback; "Force WebGL2" switch | WW | A B | P0 | 0 |
+| **Memory Governor**: budgets and degrade steps instead of crashes; "Performance mode" chip | WW | A B | P0 | 0 → 1 |
+| **Crash recovery**: OPFS journal, "Recover unsaved changes" on reopen | WW | A B | P0 | 1 |
+| **Undo spill to disk** (OPFS) instead of dropping history | WW | A B | P0 | 1 |
+| Context-loss / device-lost rebuild with nothing lost | WW | A B | P0 | 0 |
+| Heavy jobs on the local backend (export encode, pyramids, imports) with progress | WW | A B | P0 | 1 |
+| **Desktop shell** (Electron): forced discrete GPU, raised memory limits, direct asset-folder access, supervised backend | WW | A B | P0 | 1b |
+| **AI automation bridge**: localhost, token-protected API over the editor command bus, document queries, screenshots, DevTools port, optional MCP wrapper (Q8) | WW | A B | P0 | 1b |
+| Performance HUD (dev toggle): fps, frame ms, VRAM/heap use, tiles cached | WW | A B | P1 | 0 |
+
+## 14. Play map on the shared engine (Konva retired)
+
+| Feature | Source | Mode | Pri | Phase |
+|---|---|---|---|---|
+| `MapCanvas` re-implemented on Pixi with **the same props** (MapPage, Play pane, Player view unchanged) | WW | — | P0 | P |
+| **8K backgrounds** streamed from 512² tile pyramids (low-res first, sharpen in view) | WW | — | P0 | P |
+| Fog of war as one shader pass (explored dim + live LOS clear) | WW | — | P0 | P |
+| **Lights** on the play map from `map_floors.lighting` (editor lights carry over) | IN WW | — | P1 | P |
+| Konva fallback (`?renderer=konva`) until parity, then `konva` / `react-konva` removed | WW | — | P0 | P |
+
+## 15. Usability ("refined and well usable")
 
 These are part of the definition of done for **every** phase. Details are in [06](06-editor-ux.md).
 

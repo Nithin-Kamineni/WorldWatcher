@@ -65,7 +65,7 @@ test('right-click a token: the condition menu ticks a condition on', async ({ pa
 });
 
 test('AoE drawn from empty canvas shows "Apply to N" at once (MP20) and applies damage', async ({ page, scratch }) => {
-  // MP21: Konva's "drawImage ... width or height of 0" while drawing a circle.
+  // MP21: no console errors while drawing a circle.
   const consoleWatch = watchConsole(page);
   const { hp } = await runningFight(page, scratch);
   const tokens = await tokenScreenPoints(page);

@@ -59,8 +59,7 @@ export function watchConsole(page: Page, ignore: RegExp[] = []) {
   page.on('console', (m) => {
     if (m.type() !== 'error' && m.type() !== 'warning') return;
     const text = m.text();
-    // Konva reports MP21 ("drawImage ... width or height of 0") as a console.error.
-    if (m.type() === 'warning' && !/konva/i.test(text)) return;
+    if (m.type() === 'warning') return;
     if (ignored.some((re) => re.test(text))) return;
     found.push(`${m.type()}: ${text}`);
   });
@@ -75,33 +74,26 @@ export function tokenList(page: Page) {
 
 export type ScreenPoint = { x: number; y: number };
 
-/** Viewport coordinates of every token on the (first) Konva stage, read from Konva itself -
- * tokens are the draggable Groups react-konva renders for each PlacedToken. */
+/** Viewport coordinates of every token on the play map, asked of the Pixi view itself; its
+ * canvas is [data-testid=play-map-canvas]. */
 export async function tokenScreenPoints(page: Page, stageIndex = 0): Promise<ScreenPoint[]> {
   return page.evaluate((index) => {
-    const K = (window as unknown as { Konva?: { stages: KonvaStage[] } }).Konva;
-    type KonvaNode = { getClassName(): string; draggable(): boolean; getAbsolutePosition(): { x: number; y: number }; isVisible(): boolean };
-    type KonvaStage = { container(): HTMLElement; find(fn: (n: KonvaNode) => boolean): KonvaNode[] };
-    const stage = K?.stages?.[index];
-    if (!stage) return [];
-    const rect = stage.container().getBoundingClientRect();
-    return stage
-      .find((n) => n.getClassName() === 'Group' && n.draggable() && n.isVisible())
-      .map((n) => {
-        const p = n.getAbsolutePosition();
-        return { x: rect.left + p.x, y: rect.top + p.y };
-      });
+    const pm = (window as unknown as { __wwPlayMap?: { view: { tokenScreenPoints(): Array<{ x: number; y: number }> } } }).__wwPlayMap;
+    const pc = document.querySelectorAll('[data-testid="play-map-canvas"]')[index] as HTMLElement | undefined;
+    if (!pm || !pc) return [];
+    const r = pc.getBoundingClientRect();
+    return pm.view.tokenScreenPoints().map((p) => ({ x: r.left + p.x, y: r.top + p.y }));
   }, stageIndex);
 }
 
-/** The visible map canvas box (the Konva container), for drawing on empty floor. */
+/** The visible map canvas box, for drawing on empty floor. */
 export async function stageBox(page: Page, stageIndex = 0) {
   const box = await page.evaluate((index) => {
-    const K = (window as unknown as { Konva?: { stages: { container(): HTMLElement }[] } }).Konva;
-    const r = K?.stages?.[index]?.container().getBoundingClientRect();
+    const pc = document.querySelectorAll('[data-testid="play-map-canvas"]')[index] as HTMLElement | undefined;
+    const r = pc?.getBoundingClientRect();
     return r ? { x: r.left, y: r.top, width: r.width, height: r.height } : null;
   }, stageIndex);
-  expect(box, 'no Konva stage on the page').not.toBeNull();
+  expect(box, 'no map canvas on the page').not.toBeNull();
   return box!;
 }
 
@@ -116,31 +108,32 @@ export async function openMap(page: Page, url: string) {
   await page.goto(url);
   await expect(page.locator('canvas').first()).toBeVisible();
   await expect(page.locator('section[aria-label^="Tokens on"]')).toBeAttached();
+  await waitForMapCanvas(page);
 }
 
-/** Puts the mouse over the middle of the map (Konva stacks one canvas per layer, so a plain
- * locator hover is "intercepted" by the layer above). */
+/** The Pixi play map exists and has drawn (it starts asynchronously, a frame or two after the
+ * page). */
+export async function waitForMapCanvas(page: Page) {
+  await page.waitForFunction(
+    () =>
+      !!document.querySelector('[data-testid="play-map-canvas"]') &&
+        ((window as unknown as { __wwPlayMap?: { view: { framesRendered: number } } }).__wwPlayMap?.view.framesRendered ?? 0) > 0,
+    null,
+    { timeout: 20_000 },
+  );
+}
+
+/** Puts the mouse over the middle of the map. */
 export async function hoverMap(page: Page, stageIndex = 0) {
   const box = await stageBox(page, stageIndex);
   await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
 }
 
-/** True once a Konva Image on the stage has a loaded, non-empty bitmap - i.e. the floor's
- * background actually rendered, not just an empty canvas. */
+/** True once the floor's background has actually rendered, not just an empty canvas. */
 export async function backgroundLoaded(page: Page, stageIndex = 0): Promise<boolean> {
   return page.evaluate((index) => {
-    type Img = { getClassName(): string; image(): HTMLImageElement | HTMLCanvasElement | undefined };
-    const K = (window as unknown as { Konva?: { stages: { find(fn: (n: Img) => boolean): Img[] }[] } }).Konva;
-    const stage = K?.stages?.[index];
-    if (!stage) return false;
-    return stage
-      .find((n) => n.getClassName() === 'Image')
-      .some((n) => {
-        const img = n.image();
-        if (!img) return false;
-        const w = img instanceof HTMLImageElement ? img.naturalWidth : img.width;
-        return w > 200;
-      });
+    const pm = (window as unknown as { __wwPlayMap?: { view: { backgroundReady(): boolean } } }).__wwPlayMap;
+    return !!pm && !!document.querySelectorAll('[data-testid="play-map-canvas"]')[index] && pm.view.backgroundReady();
   }, stageIndex);
 }
 

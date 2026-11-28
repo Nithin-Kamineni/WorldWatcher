@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type MutableRefObject } from 'react';
-import useImage from 'use-image';
+import { useImageSize } from './useImageSize';
 import { useCampaignStore, getMapsForCampaign } from '../store/useCampaignStore';
 import { useEncounterStore, getEncountersForCampaign } from '../store/useEncounterStore';
 import { useCreatureStore, getCreaturesForCampaign } from '../store/useCreatureStore';
@@ -169,10 +169,9 @@ export function useMapSession(campaignId: string | undefined, mapId: string | un
   const maps = getMapsForCampaign(mapsByCampaignId, campaignId);
   const map = maps.find((m) => m.id === mapId);
   const activeFloor = map ? (map.floors.find((f) => f.id === activeFloorId) ?? getPrimaryFloor(map) ?? map.floors[0]) : undefined;
-  // Shares use-image's internal cache with MapBackgroundLayer's own useImage(src) call for
-  // the same URL, so this doesn't trigger a second fetch - just gives Reset View / fog sizing
-  // the image's natural (unscaled) dimensions.
-  const [backgroundImage] = useImage(activeFloor?.imageSrc ?? '');
+  // The image's natural (unscaled) size, for Reset View and fog sizing before the canvas has
+  // reported a fit.
+  const backgroundImage = useImageSize(activeFloor?.imageSrc);
 
   useEffect(() => {
     if (!campaignId) return;
@@ -292,7 +291,7 @@ export function useMapSession(campaignId: string | undefined, mapId: string | un
    * walls and fit are all unchanged reuses its previous polygon, including its array
    * identity, so downstream memos see it as unchanged too.
    *
-   * Never runs mid-drag either: Konva moves the token node itself while dragging and only
+   * Never runs mid-drag either: the canvas moves the token sprite itself while dragging and only
    * commits to the store on drop, so this runs once per move rather than once per frame. */
   const visionPolygons = useMemo(() => {
     if (!fit || !fogEnabled || !floorTokens) return [];
@@ -1215,21 +1214,34 @@ export function useMapSession(campaignId: string | undefined, mapId: string | un
   /** Placed tokens enriched with render-only fields the map/initiative bar need but that are
    * never persisted: which token is acting right now (golden highlight) and, for tokens linked
    * to a favorited "Player" creature, a relation tint - both derived here from state that's
-   * already in scope rather than threaded as separate props through Konva/the initiative bar. */
-  const mapTokens: PlacedToken[] = (activeFloor?.placedTokens ?? []).map((token) => {
-    const creature = findLinkedCreature(
-      token,
-      getCreaturesForCampaign(creaturesByCampaignId, campaignId),
-      getEncountersForCampaign(encountersByCampaignId, campaignId),
-    );
-    const currentEntry = activeFloor?.initiative.entries.find((e) => e.id === activeFloor.initiative.currentEntryId);
-    return {
-      ...token,
-      relationTint: creature ? getCreatureRelationOption(creature.relation).tint : undefined,
-      isCurrentTurn: activeFloor?.initiative.status === 'active' && currentEntry?.tokenId === token.id,
-      ac: creature?.ac,
-    };
-  });
+   * already in scope rather than threaded as separate props through the canvas/the initiative bar. */
+  const campaignCreatures = getCreaturesForCampaign(creaturesByCampaignId, campaignId);
+  const campaignEncounters = getEncountersForCampaign(encountersByCampaignId, campaignId);
+  const placedTokens = activeFloor?.placedTokens;
+  const initiative = activeFloor?.initiative;
+  // Memoised, and each enriched token keeps its identity while its inputs do: a drop changes
+  // one token, so the other nineteen are neither re-derived nor handed down as new objects.
+  const enrichedCache = useRef(new Map<string, { source: PlacedToken; out: PlacedToken }>());
+  const mapTokens: PlacedToken[] = useMemo(() => {
+    const currentEntry = initiative?.entries.find((e) => e.id === initiative.currentEntryId);
+    const prev = enrichedCache.current;
+    const next = new Map<string, { source: PlacedToken; out: PlacedToken }>();
+    const list = (placedTokens ?? []).map((token) => {
+      const creature = findLinkedCreature(token, campaignCreatures, campaignEncounters);
+      const relationTint = creature ? getCreatureRelationOption(creature.relation).tint : undefined;
+      const isCurrentTurn = initiative?.status === 'active' && currentEntry?.tokenId === token.id;
+      const ac = creature?.ac;
+      const old = prev.get(token.id);
+      const out =
+        old && old.source === token && old.out.relationTint === relationTint && old.out.isCurrentTurn === isCurrentTurn && old.out.ac === ac
+          ? old.out
+          : { ...token, relationTint, isCurrentTurn, ac };
+      next.set(token.id, { source: token, out });
+      return out;
+    });
+    enrichedCache.current = next;
+    return list;
+  }, [placedTokens, initiative, campaignCreatures, campaignEncounters]);
 
   return {
     map,

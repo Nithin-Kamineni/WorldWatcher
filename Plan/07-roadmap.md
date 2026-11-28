@@ -2,157 +2,241 @@
 
 [← Plan index](README.md)
 
-Both modes share one engine, so the plan builds the **engine first** and then runs a
-**battlemap track** and an **atlas track** that reuse it. Every phase ends with something
-you can use, and it passes the repo gates: `npm test`, `npx tsc -b`, `npx oxlint src`,
-`npm run build`, and `cd e2e; npm run smoke` plus that phase's flow test.
+> **Priority: smooth, with no crashes and no lag.** Every phase must pass the
+> [stability and smoothness charter](04-engine-and-architecture.md#6-stability-and-smoothness-charter)
+> and its performance budgets on the **production build** before the next phase starts.
+> Features never jump the queue ahead of smoothness.
+
+All phases share one engine. **Build order (decided 2026-11-28):**
+
+1. **The fastest win first: 0 → 1 → P.** Prove the engine, build the core, and move the
+   play map onto it, so every session gets smoother before any editor tool exists.
+2. **The desktop shell early (1b)**, including the AI automation bridge.
+3. **The atlas track**: 2 → 3 → 4 → 5 → 6 → 8.
+4. **Then the battlemap track**: 7, which reuses everything the atlas track built.
+5. **Then 9**: polish and soak tests.
+
+**0A (asset extraction)** is Python on the local backend and needs no engine, so it runs **in
+parallel** from the start. It must be finished and signed off before Phase 2 needs textures
+and Phase 4 needs stamps.
 
 ```
-            Phase 0        Phase 1          Phase 2–6 (shared tools)                 Phase 7 / 8 (modes)        Phase 9
-         ┌──────────┐  ┌────────────┐  ┌──────────────────────────────────────┐  ┌─────────────────────┐  ┌──────────┐
- shared  │ Spike +  │─►│ Editor     │─►│ 2 Terrain & coast  3 Paint & water   │─►│                     │─►│ Polish,  │
- engine  │ assets   │  │ core shell │  │ 4 Stamps & scatter 5 Paths & regions │  │                     │  │ perf,    │
-         └──────────┘  └────────────┘  │ 6 Labels & overlays                  │  │                     │  │ snapshots│
-                                       └──────────────┬───────────────────────┘  │                     │  └──────────┘
-                                                      │                          │ 7 Battlemap mode    │
- battlemap track ─────────── usable after 1+3+4+6 ────┼─────────────────────────►│ (walls, lights,     │
-                                                      │                          │  send-to-map)       │
- atlas track ─────────────── usable after 1+2+4+5+6 ──┴─────────────────────────►│ 8 Atlas mode        │
-                                                                                 │ (page, pins, nest)  │
-                                                                                 └─────────────────────┘
+ MAIN TRACK (one at a time)
+
+ Phase 0        Phase 1          Phase P                Phase 1b
+┌─────────┐   ┌───────────┐   ┌──────────────────┐   ┌──────────────────┐
+│ Engine  │──►│ Editor    │──►│ Play map on Pixi │──►│ Desktop shell +  │──┐
+│ spike + │   │ core      │   │ Konva retired    │   │ AI automation    │  │
+│ hardware│   │ shell     │   │ 8K tiles, fog,   │   │ bridge           │  │
+│ profile │   │           │   │ lights           │   │                  │  │
+└─────────┘   └───────────┘   └──────────────────┘   └──────────────────┘  │
+     ▲  fastest win: sessions get smoother here ─────────┘                    │
+     │                                                                        ▼
+     │        ATLAS TRACK (first)                                                       
+     │   ┌──────────┐  ┌───────────┐  ┌──────────┐  ┌───────────┐  ┌──────────┐  ┌───────────────┐
+     │   │2 Terrain │─►│3 Paint &  │─►│4 Stamps &│─►│5 Paths &  │─►│6 Labels &│─►│8 Atlas mode   │
+     │   │ & coast  │  │ freshwater│  │ scatter  │  │ regions   │  │ overlays │  │ page, pins,   │
+     │   └──────────┘  └───────────┘  └──────────┘  └───────────┘  └──────────┘  │ nesting, WD   │
+     │        ▲ needs 0A textures          ▲ needs 0A stamps                     │ map import    │
+     │        │                            │                                     └───────┬───────┘
+     │   ┌────┴────────────────────────────┴────┐                                        ▼
+     └───│ Phase 0A Wonderdraft asset pipeline  │                     BATTLEMAP TRACK: 7 Battlemap mode
+         │ (parallel, Python, open-ended)       │                                        │
+         └──────────────────────────────────────┘                                        ▼
+                                                                         9 Polish, soak tests, snapshots
 ```
+
+## Progress (updated 2026-11-28)
+
+✅ done · 🟡 in progress · ⬜ not started. Overall ≈ **29%**, weighting each phase by its size
+(S=1, M=2.5, L=5, XL=8; 0A counted as 6).
+
+| Phase | Status |
+|---|---|
+| 0 · Spike and hardware profile | ✅ done (`194310a`) |
+| 0A · Wonderdraft asset pipeline | ✅ done, signed off (`fe266f2`, `2ede88a`) — community-pack importer still ⬜ |
+| 1 · Editor core shell | ✅ done (`9348d33`) |
+| P · Play map on Pixi | ✅ done — Konva retired 2026-11-28 |
+| 1b · Desktop shell + AI bridge | ⬜ |
+| 2 · Terrain and coastline | ⬜ |
+| 3 · Painting and freshwater | ⬜ |
+| 4 · Stamps and scatter | ⬜ |
+| 5 · Paths, shapes and regions | ⬜ |
+| 6 · Labels and overlays | ⬜ |
+| 7 · Battlemap mode | ⬜ |
+| 8 · Atlas mode | ⬜ |
+| 9 · Polish, soak and performance | ⬜ |
 
 Size key: **S** ≈ one focused session · **M** ≈ 2–3 · **L** ≈ 4–6 · **XL** ≈ 7+.
-These are relative sizes, not dates.
+These are relative sizes, not dates. Phase 0A is deliberately open-ended (R6).
+
+Every phase ends green on: `npm test` · `npx tsc -b` · `npx oxlint src` · `npm run build` ·
+`cd e2e; npm run smoke` + its own flow tests + **its perf/memory checks**.
 
 ---
 
-## Phase 0 · Spike and asset pipeline  `M`
+## ✅ Phase 0 · Spike and hardware profile  `M`
 
-**Goal:** prove the risky parts before building the UI.
-
-| Deliverable | Detail |
-|---|---|
-| Pixi spike page (`/editor-spike`, dev only) | An 8192² canvas, sparse 512² mask tiles, a land brush with a coast shader, 50k sprites, pan/zoom 3–800% |
-| Wonderdraft extractor | `importer/wonderdraft/extract.py`: pck index → `.stex` / `.wonderdraft_image` decode → PNG tree + `manifest.json` |
-| Seed script | `scripts/seed_editor_assets.py` → `assets` + `editor_assets` (idempotent) |
-| Dependency pins | `pixi.js`, `rbush`, `simplex-noise`, `clipper2-js`, `comlink`, `fflate` at exact versions |
-
-**Exit criteria (go / no-go):** the budgets in [04 §4.3](04-engine-and-architecture.md#43-performance-budgets-acceptance-tests-in-07)
-are met for brush, pan and 50k sprites on your machine, and all ~2,400 Wonderdraft assets
-are extracted and viewable. If the brush budget fails, adjust tile size or LOD first;
-switching engines is the last resort.
-
-## Phase 1 · Editor core shell  `L`
+**Goal:** prove the engine and the hardware path before building any UI.
 
 | Deliverable | Detail |
 |---|---|
-| Route + page | `EditorPage` (lazy), `editorPath()` in `routes/paths.ts`, entry points from the Atlas and Maps pages |
-| Core | `Document` + `schemaVersion` + `migrate`, `Command`/`History` (undo, redo, merge), Tool registry, Camera |
-| Chrome | TopBar, ToolRail, ToolOptions, LayerPanel (groups + user layers: visible, lock, opacity, rename, reorder), StatusBar, panel collapse |
-| Persistence | `map_projects` + tiles + API; autosave; 409 conflict dialog; unload guard |
-| Export v1 | PNG/WebP at 1×, chunked (proves the tiler) |
-| New-map dialog | Both modes, sizes, units, grid spec |
+| ✅ Engine spike (`/editor-spike`, dev only) | 8192² canvas, sparse 512² mask tiles, land brush + coast shader, 50k sprites, pan/zoom 3–800%, on **WebGPU and WebGL2** |
+| ✅ `engine/hardware.ts` | Detect adapter (WebGPU info and limits), CPU threads, `deviceMemory`; 2-second micro-benchmark; pick a High / Balanced / Low profile |
+| ✅ Hardware consent dialog | First-run "Use this PC's graphics card?" ([04 §2.1](04-engine-and-architecture.md#21-first-run-hardware-consent)); stored per PC; Settings > Performance |
+| ✅ Memory Governor v0 | VRAM/heap budgets, the degrade steps, forced context loss → rebuild |
+| ✅ Perf harness | e2e helper that records frame times and memory on the production build (used by every later phase) |
+| ✅ Dependency pins | `pixi.js`, `rbush`, `simplex-noise`, `clipper2-js`, `comlink`, `fflate` at exact versions |
 
-**Tests:** `migrate.test.ts`, `History.test.ts`, `TileGrid.test.ts`, `Camera.test.ts` (zoom-to-cursor
-math); e2e flow `editor-create-save-reload.spec.ts` using the `scratch` fixture.
+**Exit (go / no-go):** brush, pan and 50k-sprite budgets ([04 §4.3](04-engine-and-architecture.md#43-performance-budgets-release-blockers-measured-on-the-production-build))
+are met on your PC on both WebGPU and WebGL2, and a forced context loss recovers with
+nothing lost.
 
-## Phase 2 · Terrain and coastline  `L`  *(atlas look)*
+## ✅ Phase 0A · Wonderdraft asset pipeline  `L–XL, open-ended, runs in parallel`
 
-Land brush and eraser · raise/lower coast · lasso (fill, erase, cut, copy, paste, mirror) ·
-**landmass wizard** (worker) · distance field (JFA) · **coast shader** (hatch, ripple, ring,
-glow, outline) · water style · **themes v1** (8 WD themes + battle day/night/dungeon) ·
-vignette and colour grading.
+Takes as long as it needs (R6). It runs alongside 0 → 1 → P → 1b (Python on the local
+backend, no engine needed). It must be signed off before Phase 2. It also researches the
+`.wonderdraft_map` format, for the import in Phase 8 (Q6). Full detail is in [05 §4](05-data-model-and-integration.md#4-wonderdraft-asset-pipeline).
 
-**Tests:** `landmass.test.ts` (seeded output is stable), `sdf.test.ts` (CPU reference against
-the expected distance), lasso polygon ops. Flow: generate → paint → undo → reload, and the
-pixels match (`page.screenshot` diff tolerance).
+| Step | Deliverable |
+|---|---|
+| ✅ Format research | Survey every `.stex` format flag and `.wonderdraft_image` variant in the pack; a decoder per format; unit tests per decoder with fixture files |
+| ✅ Extract + verify | md5 check against the pack table; per-folder counts == index counts |
+| ✅ Validate | opens, alpha correct, non-blank, size matches metadata; anything else is quarantined with a reason |
+| ✅ Classify + tag + pair masks | trees ↔ colour masks; paintable and custom-colour flags |
+| ✅ **Review** | HTML contact sheets per category + extraction report, **for your sign-off** |
+| ✅ Atlas packing + seed | Sprite atlases, `editor_assets` rows, idempotent re-seed |
+| ⬜ Community-pack importer | Same pipeline for `%APPDATA%\Wonderdraft\assets\*` and pack zips (source priority 1, R2) |
 
-## Phase 3 · Painting and freshwater  `L`  *(battlemap floors and atlas tint)*
+**Exit:** 100% of the 2,404 entries accounted for, 0 unexplained image entries, contact
+sheets approved.
 
-Multi-material **texture brush** (splat shader, up to 16 materials per layer, noise-broken
-edges, random tiling) · **colour brush** (soft, hard, cloud; velocity) · fill · eyedropper ·
-blend modes · freshwater brush and eraser · **lake tool** · **river tool** (meander, taper,
-source fade-in).
+## ✅ Phase 1 · Editor core shell  `L`
 
-**Tests:** `strokeSampler.test.ts`, `meander.test.ts`, `lake.test.ts`; perf flow: a 5 s
-scripted stroke at 8K must average ≥ 55 fps.
+| Deliverable | Detail |
+|---|---|
+| ✅ Route + page | `EditorPage` (lazy), `editorPath()` in `routes/paths.ts`, entry points from the Atlas and Maps pages |
+| ✅ Core | Document + `schemaVersion` + `migrate`, Command/History, Tool registry, Camera |
+| ✅ Chrome | TopBar, ToolRail, ToolOptions, LayerPanel, StatusBar, panel collapse |
+| ✅ Persistence | `map_projects` + tiles on disk + API; autosave; **OPFS journal + crash recovery**; **undo spill to OPFS**; 409 dialog |
+| ✅ Export v1 | Chunked GPU render → backend export job (stitch + encode + pyramid) |
+| ✅ New-map dialog | Both modes, **8K default**, units, grid spec |
+
+**Tests:** `migrate`, `History` (including spill/restore), `TileGrid`, `Camera`, journal
+replay; e2e `editor-create-save-reload`, **kill-the-tab-mid-stroke → recover** flow.
+
+## ✅ Phase P · Play map on Pixi (Konva retired)  `L`
+
+Detail is in [04 §5](04-engine-and-architecture.md#5-the-play-map-moves-to-pixi-r5).
+
+| Step | Deliverable |
+|---|---|
+| ✅ Parity list | Every MapCanvas behaviour enumerated and ticked off |
+| ✅ `map/render/PlayMapView` | BackgroundTiles (pyramid streaming), grid, tokens, AoE, selection, fog shader, walls/doors. **Lights deferred to Phase 7** (nothing authors `map_floors.lighting` yet) |
+| ✅ `MapCanvas` swap | Same props, so MapPage, MapPaneSession and PlayerViewPage don't change; `?renderer=konva` fallback |
+| ✅ Pyramids for existing floors | Backend job generates 512² pyramids for all current floor images (library maps included) |
+| ✅ Tests | Coordinate tests (stage ↔ image ↔ screen with rotation/flip/authoredStage); e2e token drag, fog reveal, wall blocks sight, player view |
+| ✅ Perf proof | Pixi work ≤ 8 ms/frame while dragging (p95 0.5 ms), and the drop commit beats Konva's (measured on the same run before it was retired): RTX ~11 vs 21.1 ms, Iris Xe ~10 vs 16.3 ms — `e2e/tests/perf/playmap.perf.spec.ts` |
+| ✅ Retire Konva | Done 2026-11-28 on your go: removed `konva`, `react-konva` and `use-image` and the renderer switch; updated the `CLAUDE.md` map sections |
+
+## Phase 1b · Desktop shell and AI automation bridge  `M`
+
+| Deliverable | Detail |
+|---|---|
+| Electron shell | Wraps the same `dist/`: forces the high-performance GPU, enables WebGPU, raises memory limits, native save/export dialogs |
+| Backend supervision | Starts and supervises the local backend (`dev-backend.ps1` behaviour: port from `Client/.env`, restart with backoff) so the app is one double-click |
+| Asset folders | Reads `%APPDATA%\Wonderdraft\assets` and pack folders directly (feeds 0A's community-pack importer) |
+| **AI automation bridge** (Q8) | See [04 §2.3](04-engine-and-architecture.md#23-ai-automation-bridge): a localhost-only, token-protected API over the editor's **command bus** (the same commands the UI dispatches); document queries; canvas screenshots; a DevTools debugging port for Playwright / browser-automation tools |
+| Fallbacks | Every shell-only capability has a browser fallback |
+
+**Exit:** the same e2e suite passes inside the shell; the 8K budgets have more headroom
+than in the browser; a scripted AI session (create a map → generate a landmass → place a
+forest → label it → export) completes through the bridge alone.
+
+## Phase 2 · Terrain and coastline  `L`
+
+Land brush/eraser · raise/lower coast · lasso ops · **landmass wizard** (worker) · distance
+field via **GPU compute** (JFA) · coast shader (hatch, ripple, ring, glow, outline) · water
+style · themes v1 · vignette and grading.
+
+**Tests:** seeded landmass stability, JFA vs CPU reference, lasso polygon ops; flow:
+generate → paint → undo → reload, pixels match.
+
+## Phase 3 · Painting and freshwater  `L`
+
+Atlas needs first: **colour brush** (Wonderdraft ground/water tint), rivers and lakes. Built
+in the same phase, because the battlemap track depends on it: multi-material texture brush
+(splat, 16 materials/layer) · **generated floor materials** (source priority 3) · colour brush · fill · eyedropper · blend modes · freshwater brush/eraser
+· lake tool · river tool (meander, taper, fade-in).
+
+**Tests:** stroke sampler, meander, lake; perf: a 5 s scripted 8K stroke averages ≥ 55 fps.
 
 ## Phase 4 · Stamps and scatter  `XL`
 
-**Asset browser** (packs, sets, search, tags, favorites, recent, usefulness ranking) · stamp
-tool (ghost, shuffle, random ranges) · **scatter brushes** (rate, density, spray, Y-sort) ·
-area/density fill · object eraser · **select/transform** (marquee, lasso, handles,
-align/distribute, z-order, group) · recolour (3 custom colours, HSV, tint, paintable
-ground-tint) · drop shadows · custom upload · **Wonderdraft custom-pack import**.
+Asset browser with **source priority** (community → yours → generated) then usefulness ·
+stamp tool · scatter brushes (GPU-compute placement, CPU fallback) · area fill · object
+eraser · select/transform · recolour + paintable tint · drop shadows · custom upload.
 
-**Tests:** `scatter.test.ts` (Poisson-disk spacing, density), `ObjectIndex.test.ts`,
-transform math; flow: place 1,000 trees, select 100, rotate, undo.
+**Tests:** `editorAssetPriority`, scatter spacing/density, `ObjectIndex`, transforms; flow:
+place 1,000 trees, select 100, rotate, undo; perf: pan with 50k stamps ≥ 55 fps.
 
 ## Phase 5 · Paths, shapes and regions  `L`
 
-Spline path tool (10 styles, roughness, over/under objects) · **textured paths** (roads,
-streams, cliffs, walls) · point editing (insert, delete, split, join, reverse) · **shape
-tool** (material fill + border) · **territory tool** (smoothing, border styles, area in
-units², coast snapping).
-
-**Tests:** `spline.test.ts`, `polygon.test.ts` (area, smoothing, clip to coast), snapping.
+Spline paths (10 styles) · textured paths · point editing · shape tool · territory tool
+(smoothing, borders, area, coast snapping).
 
 ## Phase 6 · Labels and cartography overlays  `L`
 
-Label tool (MSDF fonts, outline, glow, shadow, curvature, text on a path, presets) · **name
-generator** (random tables) · boxes/cartouches (9-patch) · frames (18 WD styles) · compass
-roses + windrose rhumb lines · scale bar · **grid** (square, flat hex, pointed hex) ·
-measure (distance and area) · trace image.
+MSDF labels (curved, presets) · name generator (random tables) · boxes/cartouches · frames ·
+compass + rhumb lines · scale bar · grids (square/hex) · measure · trace image.
 
-**Tests:** `textOnPath.test.ts`, `grid.test.ts` (hex math), `scaleBar.test.ts`.
+## Phase 7 · Battlemap mode  `L`  *(after the atlas track)*
 
-## Phase 7 · Battlemap mode  `L`
+Grid in squares · walls/doors · auto-walls · lights + filter layers with masks · multi-floor
+· **Send to campaign map at 8K with tile pyramid** · save to library · VTT export.
 
-Grid in squares · **wall tool** (polyline, snap to grid/corners) and **door tool** · auto-walls
-from shapes and paths marked "blocks sight" · **light sources** + **filter layers** (night,
-fog, vignette, grade) with **layer masks** · multi-floor projects · **Send to campaign map**
-(create or update `maps` / `map_floors`, grid math, walls/doors copied, lights →
-`map_floors.lighting`) · **Save to library** with `map_tag` tags · VTT export (`.dd2vtt`).
+**Tests:** grid-alignment proof, walls round-trip, re-send keeps tokens and fog; flow:
+build a room → send → map page → the wall blocks sight; perf: the 8K battlemap's token
+drag ≤ 8 ms/frame.
 
-**Tests:** `sendToMap.test.ts`: the **grid-alignment proof** (square corners land on
-stage multiples of `gridSize`), walls round-trip unchanged, and a re-send keeps tokens and
-fog. Flow: build a 10×10 room → send → open the map page → fog of war blocks sight at the
-drawn wall.
+## Phase 8 · Atlas mode  `L`  *(the first mode to ship)*
 
-## Phase 8 · Atlas mode  `L`
+| Deliverable | Detail |
+|---|---|
+| Atlas page | List, hero map, light viewer on the shared engine with pyramid streaming |
+| Pins | Linked to articles, NPCs, factions, quests, maps and notes; hover preview, click to open; pin groups as toggleable layers |
+| **Player-visible pins** (Q4) | Pins and pin groups show in the player view **by default**. A per-pin and per-group **GM-only** switch hides secrets (and GM-only layers stay hidden too). |
+| Territories ↔ factions | Colour from the faction, click opens it |
+| Detail maps | Crop → child project at higher resolution, breadcrumb world → region → city |
+| Player view | Read-only atlas view for a second screen or for players, live over WS like the battle player view |
+| **`.wonderdraft_map` import** (Q6) | Import your existing Wonderdraft maps: landmass, water, ground colour, symbols, paths, regions, labels, theme. Format researched in 0A alongside the pack. Unknown parts are reported, never silently dropped. |
+| **World-level projects** (Q5) | Atlas maps belong to a world; battlemaps can also be made outside any campaign (world-level, or straight to the map library) |
+| Smoke routes | Add the new routes to `ROUTES` in `smoke.spec.ts` |
 
-**Atlas page** (list + hero map + light viewer) · **pins** linked to articles, NPCs,
-factions, quests, maps and notes (hover preview, click to open) · pin groups as toggleable
-layers · territories linked to factions · **detail maps** (crop → child project at higher
-resolution, breadcrumb) · GM-only layers and pins · player view.
+**Tests:** pin link validation and "missing link" handling; player view hides GM-only pins
+and layers; detail-map rect math; `.wonderdraft_map` import of your backup map in
+`%APPDATA%\Wonderdraft\maps\backup\` round-trips into a project that renders.
 
-**Tests:** pin link validation, "missing link" handling, detail-map rect math (parent ↔
-child coordinates). Flow: create a world atlas → pin an NPC → click it → the NPC opens;
-create a detail map → breadcrumb back. Add the new routes to `ROUTES` in `smoke.spec.ts`.
+## Phase 9 · Polish, soak and performance  `L`
 
-## Phase 9 · Polish and performance  `L`
-
-Minimap · snapshots UI · change map size / crop · templates and duplicate · theme manager
-(partial apply, import/export) · export options (layers, region, up to 16K experimental,
-print tiles) · save as stamp · custom brushes · hotkey remapping · command palette ·
-preferences (VRAM budget, low-memory mode) · Wonderdraft `.wonderdraft_map` import (best
-effort) · first-run tour.
-
-**Exit:** every budget in [04 §4.3](04-engine-and-architecture.md#43-performance-budgets-acceptance-tests-in-07)
-is met on the **production build** (`npm run build` + `npm run preview`, per `CLAUDE.md`),
-and the U1–U12 standards in [06](06-editor-ux.md#3-interaction-standards-definition-of-done-for-every-tool)
-are verified.
+Minimap · snapshots UI · resize/crop · templates · theme manager · export options (16K
+experimental) · save as stamp · custom brushes · hotkey remapping · command palette · tour.
+**60-minute soak test** for the editor and the play map (no budget growth, 0 crashes) is
+the release gate.
 
 ---
 
-## Quickest route to something useful
+## Milestones in build order
 
-| If you want first… | Do phases | You get |
+| # | After phases | You get |
 |---|---|---|
-| **Battlemaps for next session** | 0 → 1 → 3 → 4 → 6 (grid only) → 7 | Paint floors, stamp props, walls/doors, send to the campaign map with fog working |
-| **A world map on the Atlas page** | 0 → 1 → 2 → 4 → 5 → 6 → 8 | Generate a continent, coastlines, forests, mountains, borders, labels, pins to NPCs |
-| Everything | 0 → 9 in order | Full parity with both apps, plus the WorldWatcher-only features |
+| ✅ M1 | **0 → 1 → P** | **Smoother sessions right away**: the play map on Pixi with 8K backgrounds, faster token drag, fog in one shader pass, lights. Konva is retired after a real session. |
+| M2 | + 1b | The **desktop app**, with the discrete GPU forced, higher memory limits, and the **automation bridge** so an AI can drive the app |
+| M3 | + 0A (parallel) + 2 + 3 | Atlas basics: generate a continent, coastlines, ground colour, rivers and lakes, using Wonderdraft textures |
+| M4 | + 4 + 5 + 6 | Atlas parity with Wonderdraft: forests, mountains, towns, roads, borders, labels, frames, compass, scale bar |
+| M5 | + 8 | **The Atlas page goes live**: pins visible to players, nested detail maps, your Wonderdraft maps imported |
+| M6 | + 7 | Battlemaps: floors, props, walls/doors, lights, send to the campaign map at 8K |
+| M7 | + 9 | Polish, and the soak-test release gate |
 
-Each phase also updates `checklist.txt` (item `ED*`) and the relevant `CLAUDE.md` section.
-The Map Editor gets its own section, as the fog and Play features have.
+Each phase updates `checklist.txt` (item `ED`, sub-items `ED0`…`ED9`, `EDP`) and the
+relevant `CLAUDE.md` section.

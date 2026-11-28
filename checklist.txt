@@ -190,6 +190,28 @@ ED1a ❌ Phase 1 follow-ups: snapshots API exists but has no UI; rename a
         coast ripple rings stair-step from the 1:4 CPU field (Phase 2 JFA);
         localhost requests take ~200 ms on this PC (IPv6-first resolution?
         try 127.0.0.1 in Client/.env).
+EDP  ✅ DONE 2026-11-28: play map on Pixi, Konva retired (user's go).
+        PixiMapCanvas + map/render/ (pyramid streaming, tokens, overlay,
+        fog in one render texture); 1,189 floor pyramids built; konva,
+        react-konva, use-image removed. Parity (Plan/phaseP-parity.md):
+        20 tested, 27 manual/code-read, 0 missing; lights deferred to ED7.
+        Drop commit (20 tokens, 300 walls, fog, 9800x6720): Konva 21.1 /
+        16.3 ms -> Pixi ~11 / ~10 ms (RTX / Iris Xe), Pixi work p95 0.5 ms;
+        the win was mostly the page (withStableHandlers on MapPage children,
+        memo'd shell chrome, stable mapTokens). e2e playmap + playmap-parity
+        flows, playmap.perf.spec.ts.
+EDPa ❌ Phase P follow-ups: 27 parity rows are manual-check only (visual
+        rows; C9 tap-to-place, N4 zoom buttons, D4 marker, D6 eraser, P2
+        map right-click, X1 pyramid levels, X3 context-loss rebuild, T7
+        double-click have no flow yet). D11 differs on purpose: Pixi keeps
+        pointer capture, so a release outside the canvas still commits.
+MP22 ❌ A floor echo can revert a newer local change. REST writes echo back
+        over WS (no sender exclusion) and applyApiFloorMetaPatch takes the
+        echo's fog/initiative wholesale, so the echo of a write made BEFORE
+        a fog toggle can land after it and switch fog back off (seen in
+        playmap.spec under load; the test now waits for network idle).
+        Pre-existing. Fix: ignore echoes older than the last local write
+        (a per-floor revision or a pending-write counter).
 MP20 ✅ DONE 2026-11-28: MapCanvas swallowNextStageClick ref, set when a
         template is committed on mouse-up, cleared on every pointer-down.
      A freshly drawn AoE template is deselected straight away when the

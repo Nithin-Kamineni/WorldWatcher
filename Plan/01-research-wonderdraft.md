@@ -21,7 +21,7 @@ I launched the installed copy and tried every layer, tool, dialog and menu on a 
 |---|---|---|
 | Mountains (`sprites/mountains`) | 402 | inked / penned / penciled / brushed-colored / playful mountains and hills; clouds (comic, swirl, sketch, fluffy) in colour and mono |
 | Symbols (`sprites/symbols`) | 338 | colored_town, paper_town, farm_village (colored and paintable), rocks_and_more, cliffs, compass_roses, wall_stone, wall_boulders, custom_colors |
-| Trees (`sprites/trees` + `textures/trees`) | 324 + 324 | inked, penciled and hatch oak / pine / ash / shrub / palm, playful cypress and grass, marshy grass, toon cactus, HD sets. Each sprite has a matching *texture* (its colour mask, used for ground-colour tinting). |
+| Trees (`sprites/trees` + `textures/trees`) | 324 + 324 | inked, penciled and hatch oak / pine / ash / shrub / palm, playful cypress and grass, marshy grass, toon cactus, HD sets. Each sprite has a matching *texture* - found in Phase 0A to be **byte-identical to the sprite**, not a colour mask: Wonderdraft tints trees in `colorize.shader` (desaturate, then mix with the sampled ground colour). |
 | Bonus packs | 164 / 140 / 112 | **Tang Dynasty by Chan**, **Arabia by Chan**, **Gothic Horror** |
 | Ground textures | 6 | Black & White, Equirectangular, Feudal, Paper, Vintage, Worn |
 | Water textures | 7 | the same plus Imagination |
