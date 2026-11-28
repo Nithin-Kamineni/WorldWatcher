@@ -64,7 +64,11 @@ LEGEND
 
 --- CONTENT + DATA ---------------------------------------------------
 
-❌  WK3b  Five random tables the first sorting pass misfiled - move each to
+✅  WK3b  DONE 2026-11-28: exact-name OVERRIDES in categorize_sourced_tables.py
+          moved all five (Coins -> Omens, Martial Tricks + Arcane Focuses ->
+          Character Options, Effective HP + XP Thresholds -> Rules &
+          Mechanics); revert log logs/...-20261128-000225.json.
+          Five random tables the first sorting pass misfiled - move each to
           the category in brackets (scripts/categorize_sourced_tables.py,
           or by hand in the Tables page):
             - "Manipulating Fate; Coins" - in Coins / Currency (Omens)

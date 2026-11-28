@@ -17,6 +17,9 @@ It also adds a small "Reference" branch to the tree: a third of the imported
 tables are rules and lore charts (DC tables, XP by CR, pantheons, feat lists)
 that nothing else in the tree describes.
 
+Tables the rules put in the wrong node get an exact-name entry in OVERRIDES, which
+also corrects them after the fact (see there).
+
 Idempotent and reversible:
 
     python scripts/categorize_sourced_tables.py --dry-run   # counts + samples, no writes
@@ -226,12 +229,48 @@ RULES: list[tuple[str, str]] = [
 ]
 _COMPILED = [(re.compile(pattern, re.I), slug) for pattern, slug in RULES]
 
+# Exact-name corrections for tables the RULES put in the wrong node (WK3b). Checked
+# before RULES, so a re-import sorts these right too. Unlike RULES these also apply to
+# tables that already left sourced-tables - but only to one still sitting in the node
+# RULES alone would give it, i.e. where this script put it. A table the DM has moved
+# by hand since is never touched.
+OVERRIDES: dict[str, str] = {
+    # "Coins" is the omen medium, not money (XGE's fate-reading tables, cf. its siblings).
+    "Manipulating Fate; Coins": "dreams-visions-omens",
+    # Matched "\btricks?\b" -> puzzles, then "keeps?" -> buildings; it is a list of fighter maneuvers.
+    "Keeping them Guessing; Martial Tricks": "reference-character-options",
+    "Focusing with Flair; Unusual Arcane Focuses": "reference-character-options",
+    "Damage Vulnerabilities, Resistances, and Immunities; "
+    "Effective Hit Points Based on Resistances and Immunities": "reference-rules",
+    "Combat Encounter Difficulty; XP Thresholds by Character Level": "reference-rules",
+}
 
-def classify(name: str) -> str | None:
+
+def classify_by_rules(name: str) -> str | None:
     for regex, slug in _COMPILED:
         if regex.search(name):
             return slug
     return None
+
+
+def classify(name: str) -> str | None:
+    return OVERRIDES.get(name) or classify_by_rules(name)
+
+
+async def plan_override_fixes(conn: asyncpg.Connection, unsorted_id) -> list[tuple]:
+    """(table id, name, from category id, from slug, to slug) for each OVERRIDES table
+    still in the node RULES gave it. Tables in sourced-tables are left to the main pass."""
+    rows = await conn.fetch(
+        "SELECT t.id, t.name, t.category_id, c.slug FROM random_tables t "
+        "JOIN category c ON c.id = t.category_id WHERE t.name = ANY($1::text[])",
+        list(OVERRIDES),
+    )
+    fixes = []
+    for r in rows:
+        target, ruled = OVERRIDES[r["name"]], classify_by_rules(r["name"])
+        if r["category_id"] != unsorted_id and r["slug"] == ruled and ruled != target:
+            fixes.append((r["id"], r["name"], r["category_id"], r["slug"], target))
+    return fixes
 
 
 async def _connect() -> asyncpg.Connection:
@@ -302,6 +341,10 @@ async def run(dry_run: bool) -> None:
         print(f"{len(rows)} tables in '{UNSORTED_SLUG}'.")
         for slug, n in by_slug.most_common():
             print(f"  {n:5}  {slug}")
+        fixes = await plan_override_fixes(conn, unsorted_id)
+        print(f"{len(fixes)} already-sorted tables to correct (OVERRIDES):")
+        for _id, name, _from_id, from_slug, to_slug in fixes:
+            print(f"  {from_slug} -> {to_slug}: {name}")
         if dry_run:
             random.seed(0)
             for _id, name, slug in random.sample(planned, min(40, len(planned))):
@@ -311,7 +354,7 @@ async def run(dry_run: bool) -> None:
         async with conn.transaction():
             await ensure_reference_branch(conn)
             await ensure_extra_nodes(conn)
-            slugs = {slug for _, _, slug in planned if slug}
+            slugs = {slug for _, _, slug in planned if slug} | {f[4] for f in fixes}
             ids = dict(await conn.fetch("SELECT slug, id FROM category WHERE slug = ANY($1::text[])", list(slugs)))
             missing = slugs - ids.keys()
             if missing:
@@ -321,12 +364,22 @@ async def run(dry_run: bool) -> None:
                 "UPDATE random_tables SET category_id = $2 WHERE id = $1 AND category_id = $3",
                 [(table_id, category_id, unsorted_id) for table_id, category_id in moves],
             )
+            await conn.executemany(
+                "UPDATE random_tables SET category_id = $2 WHERE id = $1 AND category_id = $3",
+                [(table_id, ids[to_slug], from_id) for table_id, _n, from_id, _f, to_slug in fixes],
+            )
 
         log_dir = Path(__file__).resolve().parent.parent / "logs"
         log_dir.mkdir(exist_ok=True)
         log = log_dir / f"categorize_sourced_tables-{datetime.datetime.now():%Y%m%d-%H%M%S}.json"
-        log.write_text(json.dumps({"from": str(unsorted_id), "moved": [str(t) for t, _ in moves]}, indent=1))
-        print(f"Moved {len(moves)} tables; {len(rows) - len(moves)} stay unsorted. Revert log: {log}")
+        log.write_text(json.dumps({
+            "from": str(unsorted_id),
+            "moved": [str(t) for t, _ in moves],
+            # Each corrected table goes back to its own previous node, not to sourced-tables.
+            "corrected": {str(t): str(from_id) for t, _n, from_id, _f, _s in fixes},
+        }, indent=1))
+        print(f"Moved {len(moves)} tables; {len(rows) - len(moves)} stay unsorted; "
+              f"corrected {len(fixes)}. Revert log: {log}")
     finally:
         await conn.close()
 
@@ -339,7 +392,13 @@ async def revert(log_path: str) -> None:
             "UPDATE random_tables SET category_id = $1 WHERE id = ANY($2::uuid[])",
             uuid.UUID(data["from"]), [uuid.UUID(t) for t in data["moved"]],
         )
-        print(f"Reverted: {result}. The Reference branch and EXTRA_NODES categories are left in place.")
+        corrected = data.get("corrected", {})
+        await conn.executemany(
+            "UPDATE random_tables SET category_id = $2 WHERE id = $1",
+            [(uuid.UUID(t), uuid.UUID(c)) for t, c in corrected.items()],
+        )
+        print(f"Reverted: {result}, plus {len(corrected)} corrected. "
+              "The Reference branch and EXTRA_NODES categories are left in place.")
     finally:
         await conn.close()
 
