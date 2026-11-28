@@ -110,7 +110,7 @@ export function SessionNotesPanel({
             )}
             <Tooltip title="Switch note">
               <span>
-                <IconButton size="small" onClick={(e) => setAnchorEl(e.currentTarget)} disabled={editing}>
+                <IconButton aria-label="Switch note" size="small" onClick={(e) => setAnchorEl(e.currentTarget)} disabled={editing}>
                   <SwapHorizIcon fontSize="small" />
                 </IconButton>
               </span>

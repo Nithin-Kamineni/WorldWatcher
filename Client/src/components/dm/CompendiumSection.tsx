@@ -100,7 +100,7 @@ function SectionHeader({
     <Stack direction="row" sx={{ alignItems: 'center', justifyContent: 'space-between', mb: 3 }}>
       <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
         {onBack && (
-          <IconButton size="small" onClick={onBack}>
+          <IconButton aria-label="Back" size="small" onClick={onBack}>
             <ArrowBackIcon fontSize="small" />
           </IconButton>
         )}

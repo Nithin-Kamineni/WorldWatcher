@@ -54,6 +54,7 @@ import type { DoorSegment, WallDetectMode, WallSegment } from '../types/fog';
 import { DEFAULT_VISION_SQUARES, FOG_BRUSH_RADIUS, FOG_PERSIST_DEBOUNCE_MS, createFogState } from '../types/fog';
 import type { StagePoint } from '../utils/tokenDrag';
 import { snapTokenToGrid } from '../utils/gridSnap';
+import { screenNudgeToLocal } from '../utils/floorTransform';
 import { computeBestFitRotation, stagePointToImage, type BackgroundFit, type MapRotation } from '../utils/mapFit';
 import type { FogGrid } from '../utils/fogMask';
 import { cloneFogGrid, decodeFogGrid, encodeFogGrid, markCircle, markPolygon, setAllCells } from '../utils/fogMask';
@@ -216,7 +217,9 @@ export function MapPage() {
     shortcuts: Record<string, () => void>;
     fullscreenCombo: string;
     toggleFullscreen: () => void;
-  }>({ undo: () => {}, redo: () => {}, blocked: false, shortcuts: {}, fullscreenCombo: 'f11', toggleFullscreen: () => {} });
+    /** Moves the selected tokens by whole cells in screen direction; false when nothing moved. */
+    nudge: (cellsX: number, cellsY: number) => boolean;
+  }>({ undo: () => {}, redo: () => {}, blocked: false, shortcuts: {}, fullscreenCombo: 'f11', toggleFullscreen: () => {}, nudge: () => false });
 
   const campaign = getCampaignById(campaigns, campaignId);
   const maps = getMapsForCampaign(mapsByCampaignId, campaignId);
@@ -340,6 +343,21 @@ export function MapPage() {
       if (handler) {
         e.preventDefault();
         handler();
+        return;
+      }
+      // Arrow keys move the selected tokens one cell (checklist U6b: the map had no keyboard
+      // way to move a token). Not while focus is in a widget that owns its arrow keys -
+      // a menu, list, slider, tab strip or radio group in the sidebar.
+      const ARROWS: Record<string, [number, number]> = { ArrowUp: [0, -1], ArrowDown: [0, 1], ArrowLeft: [-1, 0], ArrowRight: [1, 0] };
+      const arrow = ARROWS[e.key];
+      if (
+        arrow &&
+        !ctrlOrCmd &&
+        !e.altKey &&
+        !target?.closest('[role=menu],[role=listbox],[role=slider],[role=tablist],[role=radiogroup],[role=tree],[role=grid],[role=combobox]') &&
+        keyHandlersRef.current.nudge(arrow[0], arrow[1])
+      ) {
+        e.preventDefault();
       }
     };
     window.addEventListener('keydown', handleKeyDown);
@@ -1425,6 +1443,25 @@ export function MapPage() {
     }));
   };
 
+  /** Keyboard move (arrow keys): every selected token shifts one grid cell - or 10px with no
+   * grid - in SCREEN direction, so "up" is up on a rotated or flipped floor too. Repeated
+   * presses coalesce into one undo step, like a drag. */
+  const handleNudgeSelected = (cellsX: number, cellsY: number): boolean => {
+    if (!activeFloor || selectedTokenIds.length === 0) return false;
+    const step = map.gridEnabled && map.gridSize > 0 ? map.gridSize : 10;
+    const d = screenNudgeToLocal(cellsX, cellsY, step, activeFloor);
+    mutateActiveFloorWithHistory(
+      (floor) => ({
+        ...floor!,
+        placedTokens: floor!.placedTokens.map((t) =>
+          selectedTokenIds.includes(t.id) ? { ...t, ...placeOnGrid(t.x + d.x, t.y + d.y, t.size) } : t,
+        ),
+      }),
+      'keyboard-nudge',
+    );
+    return true;
+  };
+
   const handleSelectRelative = (direction: 1 | -1) => {
     const tokens = activeFloor?.placedTokens ?? [];
     if (tokens.length === 0) return;
@@ -1614,6 +1651,7 @@ export function MapPage() {
     shortcuts: shortcutComboMap,
     fullscreenCombo: getEffectiveCombo(shortcutOverrides, 'toggleFullScreen'),
     toggleFullscreen,
+    nudge: handleNudgeSelected,
   };
 
   /* No page title above the canvas: the breadcrumb trail already ends in the map's name, and
@@ -1683,7 +1721,7 @@ export function MapPage() {
               onCanvasContextMenu={(clientX, clientY) => setMapMenuAt({ top: clientY, left: clientX })}
             />
           )}
-          {activeFloor && <MapTokenScreenReaderList tokens={mapTokens} floorName={activeFloor.name} />}
+          {activeFloor && <MapTokenScreenReaderList tokens={mapTokens} floorName={activeFloor.name} selectedIds={selectedTokenIds} />}
           {activeFloor && (
             <Box
               sx={{

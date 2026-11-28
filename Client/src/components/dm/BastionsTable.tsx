@@ -192,7 +192,7 @@ export function BastionsTable({
                   sx={{ '& > td': { borderBottom: expanded ? 0 : undefined }, cursor: onSelect ? 'pointer' : undefined }}
                 >
                   <TableCell sx={{ width: su(40) }}>
-                    <IconButton size="small" onClick={() => toggleExpand(bastion)}>
+                    <IconButton aria-label={expanded ? 'Collapse' : 'Expand'} size="small" onClick={() => toggleExpand(bastion)}>
                       {expanded ? <ExpandMoreIcon fontSize="small" /> : <ChevronRightIcon fontSize="small" />}
                     </IconButton>
                   </TableCell>

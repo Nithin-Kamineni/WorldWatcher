@@ -107,7 +107,7 @@ export function FactionDetailPanel({ center, selected, relation, onClose, onEdit
           <Typography variant="overline" color="text.secondary">
             Diplomatic status
           </Typography>
-          <IconButton size="small" onClick={onClose}>
+          <IconButton aria-label="Close" size="small" onClick={onClose}>
             <CloseIcon fontSize="small" />
           </IconButton>
         </Stack>

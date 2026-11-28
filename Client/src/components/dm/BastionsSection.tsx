@@ -125,7 +125,7 @@ export function BastionsSection({ campaignId, worldId }: BastionsSectionProps) {
       <Box>
         <Stack direction="row" sx={{ alignItems: 'center', justifyContent: 'space-between', mb: 3 }}>
           <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
-            <IconButton size="small" onClick={() => setView('menu')}>
+            <IconButton aria-label="Back" size="small" onClick={() => setView('menu')}>
               <ArrowBackIcon fontSize="small" />
             </IconButton>
             <Typography variant="h5" component="h2">
@@ -171,7 +171,7 @@ export function BastionsSection({ campaignId, worldId }: BastionsSectionProps) {
     <Box>
       <Stack direction="row" sx={{ alignItems: 'center', justifyContent: 'space-between', mb: 3 }}>
         <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
-          <IconButton size="small" onClick={() => setView('menu')}>
+          <IconButton aria-label="Back" size="small" onClick={() => setView('menu')}>
             <ArrowBackIcon fontSize="small" />
           </IconButton>
           <Typography variant="h5" component="h2">

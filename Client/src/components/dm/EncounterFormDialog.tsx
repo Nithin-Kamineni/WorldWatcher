@@ -946,7 +946,7 @@ export function EncounterFormDialog({ open, onClose, onSubmit, initialEncounter,
                       onChange={(e) => updateReward({ quantity: Math.max(1, Number(e.target.value) || 1) })}
                       sx={{ width: su(100) }}
                     />
-                    <IconButton onClick={() => set('rewards', state.rewards.filter((_, i) => i !== index))}>
+                    <IconButton aria-label="Remove reward" onClick={() => set('rewards', state.rewards.filter((_, i) => i !== index))}>
                       <DeleteOutlineIcon />
                     </IconButton>
                   </Stack>
@@ -1076,13 +1076,13 @@ export function EncounterFormDialog({ open, onClose, onSubmit, initialEncounter,
                             </Typography>
                           )}
                         </Typography>
-                        <IconButton size="small" onClick={() => updateQuantity(entry.id, -1)}>
+                        <IconButton aria-label="Decrease quantity" size="small" onClick={() => updateQuantity(entry.id, -1)}>
                           <RemoveIcon fontSize="small" />
                         </IconButton>
                         <Box sx={{ minWidth: su(24), textAlign: 'center' }}>
                           <Typography variant="body2">{entry.quantity}</Typography>
                         </Box>
-                        <IconButton size="small" onClick={() => updateQuantity(entry.id, 1)}>
+                        <IconButton aria-label="Increase quantity" size="small" onClick={() => updateQuantity(entry.id, 1)}>
                           <AddIcon fontSize="small" />
                         </IconButton>
                         <Tooltip title="Remove">
@@ -1246,7 +1246,7 @@ export function EncounterFormDialog({ open, onClose, onSubmit, initialEncounter,
                                 placeholder="2d4 or 1"
                                 sx={{ width: su(90) }}
                               />
-                              <IconButton
+                              <IconButton aria-label="Remove creature"
                                 size="small"
                                 onClick={() => removeRowCreature(tableIndex, rowIndex, creatureIndex)}
                               >
@@ -1344,7 +1344,7 @@ export function EncounterFormDialog({ open, onClose, onSubmit, initialEncounter,
                           placeholder="the bridge collapses…"
                           sx={{ flex: 1 }}
                         />
-                        <IconButton size="small" onClick={() => removeDynamicEvent(i)}>
+                        <IconButton aria-label="Remove event" size="small" onClick={() => removeDynamicEvent(i)}>
                           <DeleteOutlineIcon fontSize="small" />
                         </IconButton>
                       </Stack>
@@ -1534,7 +1534,7 @@ export function EncounterFormDialog({ open, onClose, onSubmit, initialEncounter,
                         <Stack direction="row" spacing={1} sx={{ alignItems: 'center', mb: 0.5 }}>
                           <EnumSelect label="Skill" value={c.skill || null} options={SKILLS} onChange={(value) => updateKeyCheck(i, { skill: value ?? '' })} />
                           <TextField size="small" type="number" label="DC" value={c.dc} onChange={(e) => updateKeyCheck(i, { dc: Number(e.target.value) })} sx={{ width: su(90) }} />
-                          <IconButton size="small" onClick={() => removeKeyCheck(i)}>
+                          <IconButton aria-label="Remove check" size="small" onClick={() => removeKeyCheck(i)}>
                             <DeleteOutlineIcon fontSize="small" />
                           </IconButton>
                         </Stack>
@@ -1600,7 +1600,7 @@ export function EncounterFormDialog({ open, onClose, onSubmit, initialEncounter,
                       <Stack key={i} direction="row" spacing={1} sx={{ alignItems: 'center' }}>
                         <TextField size="small" label="Fact" value={g.fact} onChange={(e) => updateGatedInfo(i, { fact: e.target.value })} sx={{ flex: 1 }} />
                         <TextField size="small" label="Reveal when" value={g.revealWhen} onChange={(e) => updateGatedInfo(i, { revealWhen: e.target.value })} sx={{ flex: 1 }} />
-                        <IconButton size="small" onClick={() => removeGatedInfo(i)}>
+                        <IconButton aria-label="Remove gated info" size="small" onClick={() => removeGatedInfo(i)}>
                           <DeleteOutlineIcon fontSize="small" />
                         </IconButton>
                       </Stack>
@@ -1685,7 +1685,7 @@ export function EncounterFormDialog({ open, onClose, onSubmit, initialEncounter,
                           onChange={(e) => updateSensoryClue(i, { perceiveDc: e.target.value ? Number(e.target.value) : null })}
                           sx={{ width: su(110) }}
                         />
-                        <IconButton size="small" onClick={() => removeSensoryClue(i)}>
+                        <IconButton aria-label="Remove clue" size="small" onClick={() => removeSensoryClue(i)}>
                           <DeleteOutlineIcon fontSize="small" />
                         </IconButton>
                       </Stack>
@@ -1709,7 +1709,7 @@ export function EncounterFormDialog({ open, onClose, onSubmit, initialEncounter,
                             control={<Checkbox size="small" checked={!!p.hidden} onChange={(e) => updatePoi(i, { hidden: e.target.checked })} />}
                             label="Hidden"
                           />
-                          <IconButton size="small" onClick={() => removePoi(i)}>
+                          <IconButton aria-label="Remove point of interest" size="small" onClick={() => removePoi(i)}>
                             <DeleteOutlineIcon fontSize="small" />
                           </IconButton>
                         </Stack>

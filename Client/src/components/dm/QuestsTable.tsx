@@ -79,7 +79,7 @@ function ObjectiveRow({
   return (
     <Box>
       <Stack direction="row" spacing={0.5} sx={{ alignItems: 'center', pl: depth * 3, py: 0.25 }}>
-        <IconButton size="small" onClick={() => setExpanded((v) => !v)} sx={{ visibility: hasChildren ? 'visible' : 'hidden' }}>
+        <IconButton aria-label={expanded ? 'Collapse' : 'Expand'} size="small" onClick={() => setExpanded((v) => !v)} sx={{ visibility: hasChildren ? 'visible' : 'hidden' }}>
           {expanded ? <ExpandMoreIcon fontSize="small" /> : <ChevronRightIcon fontSize="small" />}
         </IconButton>
         <Checkbox size="small" checked={node.done} onChange={() => onToggleDone(node.id)} />
@@ -192,7 +192,7 @@ function QuestRow({
         sx={{ '& > td': { borderBottom: expanded ? 0 : undefined }, cursor: onSelect ? 'pointer' : undefined }}
       >
         <TableCell sx={{ width: su(40) }}>
-          <IconButton size="small" onClick={() => setExpanded((v) => !v)}>
+          <IconButton aria-label={expanded ? 'Collapse' : 'Expand'} size="small" onClick={() => setExpanded((v) => !v)}>
             {expanded ? <ExpandMoreIcon fontSize="small" /> : <ChevronRightIcon fontSize="small" />}
           </IconButton>
         </TableCell>

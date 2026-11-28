@@ -289,7 +289,7 @@ export function InitiativePanel({
                     )}
                     <Tooltip title={token.creatureId ? 'Open stat block in Reference' : 'No linked creature to show'}>
                       <span>
-                        <IconButton
+                        <IconButton aria-label={token.creatureId ? 'Open stat block in Reference' : 'No linked creature to show'}
                           size="small"
                           disabled={!token.creatureId}
                           onClick={(e) => {
@@ -301,7 +301,7 @@ export function InitiativePanel({
                         </IconButton>
                       </span>
                     </Tooltip>
-                    <IconButton
+                    <IconButton aria-label={isExpanded ? 'Collapse' : 'Expand'}
                       size="small"
                       onClick={(e) => {
                         e.stopPropagation();

@@ -36,7 +36,7 @@ export function SizeControl({ currentSize, defaultSize, onCurrentChange, size = 
       />
       <Tooltip title={isModified ? `Reset to default (${defaultSize}×)` : 'At default size'}>
         <span>
-          <IconButton size="small" disabled={!isModified} onClick={() => onCurrentChange(defaultSize)}>
+          <IconButton aria-label={isModified ? `Reset to default (${defaultSize}×)` : 'At default size'} size="small" disabled={!isModified} onClick={() => onCurrentChange(defaultSize)}>
             <RestartAltIcon fontSize="small" />
           </IconButton>
         </span>

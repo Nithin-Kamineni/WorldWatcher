@@ -217,7 +217,7 @@ export function CampaignSwitcher({ worldId, campaignId }: CampaignSwitcherProps)
                   {c.name}
                 </Typography>
               </Tooltip>
-              <IconButton
+              <IconButton aria-label="Rename campaign"
                 size="small"
                 onClick={(e) => {
                   e.stopPropagation();

@@ -562,14 +562,14 @@ export function MapFormDialog({ open, onClose, onSubmit, initialMap }: MapFormDi
                       <Stack direction="row" sx={{ flexShrink: 0 }}>
                         <Tooltip title="Move up">
                           <span>
-                            <IconButton size="small" disabled={index === 0} onClick={() => moveFloor(index, -1)}>
+                            <IconButton aria-label="Move up" size="small" disabled={index === 0} onClick={() => moveFloor(index, -1)}>
                               <ArrowUpwardIcon fontSize="small" />
                             </IconButton>
                           </span>
                         </Tooltip>
                         <Tooltip title="Move down">
                           <span>
-                            <IconButton size="small" disabled={index === floors.length - 1} onClick={() => moveFloor(index, 1)}>
+                            <IconButton aria-label="Move down" size="small" disabled={index === floors.length - 1} onClick={() => moveFloor(index, 1)}>
                               <ArrowDownwardIcon fontSize="small" />
                             </IconButton>
                           </span>
@@ -667,7 +667,7 @@ export function MapFormDialog({ open, onClose, onSubmit, initialMap }: MapFormDi
                         onChange={(e) => updateCustomDetail(detail.id, { value: e.target.value })}
                         fullWidth
                       />
-                      <IconButton size="small" onClick={() => removeCustomDetail(detail.id)}>
+                      <IconButton aria-label="Remove detail" size="small" onClick={() => removeCustomDetail(detail.id)}>
                         <DeleteOutlineIcon fontSize="small" />
                       </IconButton>
                     </Stack>

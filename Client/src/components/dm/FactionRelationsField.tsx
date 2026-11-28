@@ -105,7 +105,7 @@ export function FactionRelationsField({
               </MenuItem>
             ))}
           </TextField>
-          <IconButton size="small" onClick={() => onDeleteRelation(campaignId, relation.id)}>
+          <IconButton aria-label="Delete relation" size="small" onClick={() => onDeleteRelation(campaignId, relation.id)}>
             <DeleteOutlineIcon fontSize="small" />
           </IconButton>
         </Stack>

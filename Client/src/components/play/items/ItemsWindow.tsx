@@ -266,7 +266,7 @@ export function ItemsWindow({ worldId, campaignId, slot, kindSwitcher, ...closeP
             <Typography variant="body2" color="text.secondary">
               No sub-windows open.
             </Typography>
-            <IconButton size="small" onClick={(e) => setAddAnchor(e.currentTarget)}>
+            <IconButton aria-label="Open a sub-window" size="small" onClick={(e) => setAddAnchor(e.currentTarget)}>
               <AddIcon fontSize="small" />
             </IconButton>
           </Stack>

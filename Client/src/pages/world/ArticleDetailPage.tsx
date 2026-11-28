@@ -250,7 +250,7 @@ export function ArticleDetailPage() {
       <SectionLayout worldId={world.id}>
         <Stack direction="row" spacing={0.5} sx={{ alignItems: 'flex-start' }}>
           {backHref && (
-            <IconButton size="small" onClick={() => navigate(backHref)} sx={{ mt: 0.25 }}>
+            <IconButton aria-label="Back" size="small" onClick={() => navigate(backHref)} sx={{ mt: 0.25 }}>
               <ArrowBackIcon fontSize="small" />
             </IconButton>
           )}
@@ -373,7 +373,7 @@ export function ArticleDetailPage() {
     >
       <Stack direction="row" spacing={0.5} sx={{ alignItems: 'flex-start' }}>
         {backHref && (
-          <IconButton size="small" onClick={() => navigate(backHref)} sx={{ mt: 0.25 }}>
+          <IconButton aria-label="Back" size="small" onClick={() => navigate(backHref)} sx={{ mt: 0.25 }}>
             <ArrowBackIcon fontSize="small" />
           </IconButton>
         )}

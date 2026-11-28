@@ -280,7 +280,7 @@ export function RecentChangesTimeline({
           />
           <Tooltip title="Reload history">
             <span>
-              <IconButton size="small" onClick={onRefresh} disabled={loading}>
+              <IconButton aria-label="Reload history" size="small" onClick={onRefresh} disabled={loading}>
                 <RefreshIcon fontSize="small" />
               </IconButton>
             </span>

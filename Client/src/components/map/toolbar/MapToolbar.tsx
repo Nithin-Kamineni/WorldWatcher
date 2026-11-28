@@ -221,14 +221,14 @@ export function MapToolbar({
       </Tooltip>
       <Tooltip title="Undo (Ctrl+Z)">
         <span>
-          <IconButton size="small" onClick={onUndo} disabled={!canUndo}>
+          <IconButton aria-label="Undo (Ctrl+Z)" size="small" onClick={onUndo} disabled={!canUndo}>
             <UndoIcon fontSize="small" />
           </IconButton>
         </span>
       </Tooltip>
       <Tooltip title="Redo (Ctrl+Y)">
         <span>
-          <IconButton size="small" onClick={onRedo} disabled={!canRedo}>
+          <IconButton aria-label="Redo (Ctrl+Y)" size="small" onClick={onRedo} disabled={!canRedo}>
             <RedoIcon fontSize="small" />
           </IconButton>
         </span>

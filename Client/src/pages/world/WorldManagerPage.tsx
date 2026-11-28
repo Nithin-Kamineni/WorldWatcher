@@ -867,7 +867,7 @@ export function WorldManagerPage() {
                     input: { startAdornment: <InputAdornment position="start"><SearchIcon fontSize="small" /></InputAdornment> },
                   }}
                 />
-                <IconButton
+                <IconButton aria-label="Filter by category"
                   size="small"
                   color={articleCategoryFilter.length > 0 ? 'primary' : 'default'}
                   onClick={() => setArticleFilterBarOpen((v) => !v)}

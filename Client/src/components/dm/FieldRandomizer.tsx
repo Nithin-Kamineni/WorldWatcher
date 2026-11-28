@@ -24,7 +24,7 @@ export function FieldRandomizer({ locked, onToggleLock, onRandomize, size = 'sma
       </Tooltip>
       <Tooltip title={locked ? 'Field is locked' : 'Randomize this field'}>
         <span>
-          <IconButton size={size} onClick={onRandomize} disabled={locked}>
+          <IconButton aria-label={locked ? 'Field is locked' : 'Randomize this field'} size={size} onClick={onRandomize} disabled={locked}>
             <CasinoIcon fontSize={size} />
           </IconButton>
         </span>

@@ -547,10 +547,10 @@ export function NotesFolderExplorer({ campaignId }: NotesFolderExplorerProps) {
                   if (e.key === 'Escape') setAddingKind(null);
                 }}
               />
-              <IconButton size="small" onClick={commitAddFolder}>
+              <IconButton aria-label="Add folder" size="small" onClick={commitAddFolder}>
                 <CheckIcon fontSize="small" />
               </IconButton>
-              <IconButton size="small" onClick={() => setAddingKind(null)}>
+              <IconButton aria-label="Cancel" size="small" onClick={() => setAddingKind(null)}>
                 <CloseIcon fontSize="small" />
               </IconButton>
             </Stack>
@@ -614,10 +614,10 @@ export function NotesFolderExplorer({ campaignId }: NotesFolderExplorerProps) {
                           <TableCell align="right" onClick={(e) => e.stopPropagation()}>
                             {isEditing ? (
                               <Stack direction="row" sx={{ justifyContent: 'flex-end' }}>
-                                <IconButton size="small" onClick={commitRename}>
+                                <IconButton aria-label="Save name" size="small" onClick={commitRename}>
                                   <CheckIcon fontSize="small" />
                                 </IconButton>
-                                <IconButton size="small" onClick={() => setEditing(null)}>
+                                <IconButton aria-label="Cancel rename" size="small" onClick={() => setEditing(null)}>
                                   <CloseIcon fontSize="small" />
                                 </IconButton>
                               </Stack>
@@ -673,10 +673,10 @@ export function NotesFolderExplorer({ campaignId }: NotesFolderExplorerProps) {
                           <TableCell align="right" onClick={(e) => e.stopPropagation()}>
                             {isEditing ? (
                               <Stack direction="row" sx={{ justifyContent: 'flex-end' }}>
-                                <IconButton size="small" onClick={commitRename}>
+                                <IconButton aria-label="Save name" size="small" onClick={commitRename}>
                                   <CheckIcon fontSize="small" />
                                 </IconButton>
-                                <IconButton size="small" onClick={() => setEditing(null)}>
+                                <IconButton aria-label="Cancel rename" size="small" onClick={() => setEditing(null)}>
                                   <CloseIcon fontSize="small" />
                                 </IconButton>
                               </Stack>
@@ -725,10 +725,10 @@ export function NotesFolderExplorer({ campaignId }: NotesFolderExplorerProps) {
                           <TableCell align="right" onClick={(e) => e.stopPropagation()}>
                             {isEditing ? (
                               <Stack direction="row" sx={{ justifyContent: 'flex-end' }}>
-                                <IconButton size="small" onClick={commitRename}>
+                                <IconButton aria-label="Save name" size="small" onClick={commitRename}>
                                   <CheckIcon fontSize="small" />
                                 </IconButton>
-                                <IconButton size="small" onClick={() => setEditing(null)}>
+                                <IconButton aria-label="Cancel rename" size="small" onClick={() => setEditing(null)}>
                                   <CloseIcon fontSize="small" />
                                 </IconButton>
                               </Stack>
@@ -839,10 +839,10 @@ export function NotesFolderExplorer({ campaignId }: NotesFolderExplorerProps) {
                     </Stack>
                     {isEditing && (
                       <Stack direction="row" spacing={0.5} sx={{ mt: 0.75 }}>
-                        <IconButton size="small" onClick={(e) => { e.stopPropagation(); commitRename(); }}>
+                        <IconButton aria-label="Save name" size="small" onClick={(e) => { e.stopPropagation(); commitRename(); }}>
                           <CheckIcon fontSize="small" />
                         </IconButton>
-                        <IconButton size="small" onClick={(e) => { e.stopPropagation(); setEditing(null); }}>
+                        <IconButton aria-label="Cancel rename" size="small" onClick={(e) => { e.stopPropagation(); setEditing(null); }}>
                           <CloseIcon fontSize="small" />
                         </IconButton>
                       </Stack>
@@ -913,10 +913,10 @@ export function NotesFolderExplorer({ campaignId }: NotesFolderExplorerProps) {
                     </Stack>
                     {isEditing ? (
                       <Stack direction="row" spacing={0.5} sx={{ mt: 0.75 }}>
-                        <IconButton size="small" onClick={(e) => { e.stopPropagation(); commitRename(); }}>
+                        <IconButton aria-label="Save name" size="small" onClick={(e) => { e.stopPropagation(); commitRename(); }}>
                           <CheckIcon fontSize="small" />
                         </IconButton>
-                        <IconButton size="small" onClick={(e) => { e.stopPropagation(); setEditing(null); }}>
+                        <IconButton aria-label="Cancel rename" size="small" onClick={(e) => { e.stopPropagation(); setEditing(null); }}>
                           <CloseIcon fontSize="small" />
                         </IconButton>
                       </Stack>
@@ -999,10 +999,10 @@ export function NotesFolderExplorer({ campaignId }: NotesFolderExplorerProps) {
                     </Stack>
                     {isEditing && (
                       <Stack direction="row" spacing={0.5} sx={{ mt: 0.75 }}>
-                        <IconButton size="small" onClick={(e) => { e.stopPropagation(); commitRename(); }}>
+                        <IconButton aria-label="Save name" size="small" onClick={(e) => { e.stopPropagation(); commitRename(); }}>
                           <CheckIcon fontSize="small" />
                         </IconButton>
-                        <IconButton size="small" onClick={(e) => { e.stopPropagation(); setEditing(null); }}>
+                        <IconButton aria-label="Cancel rename" size="small" onClick={(e) => { e.stopPropagation(); setEditing(null); }}>
                           <CloseIcon fontSize="small" />
                         </IconButton>
                       </Stack>

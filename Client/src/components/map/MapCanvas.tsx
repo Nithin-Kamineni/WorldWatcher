@@ -17,6 +17,7 @@ import type { GridType } from '../../types/map';
 import type { DoorSegment, FogState, WallSegment } from '../../types/fog';
 import type { MapToolMode } from '../../types/tool';
 import { computeBackgroundFit, gridBoundsFor, stagePointToImage, type BackgroundFit } from '../../utils/mapFit';
+import { toLocalVector } from '../../utils/floorTransform';
 import {
   ENCOUNTER_ENTRY_DRAG_MIME,
   FAVORITE_CREATURE_DRAG_MIME,
@@ -135,15 +136,6 @@ interface FloorTransform {
   rotation?: number;
 }
 
-/** Standard 2D rotation of a vector by `deg` degrees. */
-function rotateVec(x: number, y: number, deg: number): StagePoint {
-  if (!deg) return { x, y };
-  const rad = (deg * Math.PI) / 180;
-  const cos = Math.cos(rad);
-  const sin = Math.sin(rad);
-  return { x: x * cos - y * sin, y: x * sin + y * cos };
-}
-
 /**
  * Converts a point in VISUAL (screen/rendered) stage space into LOCAL
  * (stored) space, undoing the same rotate+flip transform the render-time
@@ -152,15 +144,6 @@ function rotateVec(x: number, y: number, deg: number): StagePoint {
 function toLocalPoint(visual: StagePoint, t: FloorTransform): StagePoint {
   const v = toLocalVector(visual.x - t.pivot.x, visual.y - t.pivot.y, t);
   return { x: t.pivot.x + v.x, y: t.pivot.y + v.y };
-}
-
-/** Same as `toLocalPoint` but for a direction/offset vector (no translation). */
-function toLocalVector(dx: number, dy: number, t: FloorTransform): StagePoint {
-  const unrotated = rotateVec(dx, dy, -(t.rotation ?? 0));
-  return {
-    x: t.flippedHorizontal ? -unrotated.x : unrotated.x,
-    y: t.flippedVertical ? -unrotated.y : unrotated.y,
-  };
 }
 
 /** Converts a freshly-drafted (visual-space) shape into local/stored space. */

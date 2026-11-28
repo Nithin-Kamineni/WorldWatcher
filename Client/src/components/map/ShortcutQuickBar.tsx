@@ -42,7 +42,7 @@ export function ShortcutQuickBar({ overrides, hasTarget, onAction, embedded, una
           return (
             <Tooltip key={action.id} title={reason ? `${label} - ${reason}` : label}>
               <span>
-                <IconButton
+                <IconButton aria-label={reason ? `${label} - ${reason}` : label}
                   size="small"
                   disabled={!!reason}
                   onClick={() => onAction(action.id)}
@@ -70,7 +70,7 @@ export function ShortcutQuickBar({ overrides, hasTarget, onAction, embedded, una
               title={hasTarget ? `${action.label} (${combo})` : `${action.label} (${combo}) - select a combatant first`}
             >
               <span>
-                <IconButton
+                <IconButton aria-label={hasTarget ? `${action.label} (${combo})` : `${action.label} (${combo}) - select a combatant first`}
                   size="small"
                   disabled={!hasTarget}
                   onClick={() => onAction(action.id)}

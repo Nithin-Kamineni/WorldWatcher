@@ -135,7 +135,7 @@ export function ArticleTable({ articles, folders, onOpen, onMoveToFolder }: Arti
                           </IconButton>
                         </Tooltip>
                       )}
-                      <IconButton size="small" onClick={(e) => { e.stopPropagation(); onOpen(article.id); }}>
+                      <IconButton aria-label="Edit" size="small" onClick={(e) => { e.stopPropagation(); onOpen(article.id); }}>
                         <EditIcon fontSize="small" />
                       </IconButton>
                     </TableCell>

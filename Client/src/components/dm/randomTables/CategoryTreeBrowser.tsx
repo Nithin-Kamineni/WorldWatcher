@@ -112,7 +112,7 @@ export function CategoryTreeBrowser({ selectedId, onSelect }: CategoryTreeBrowse
             '&:hover': { bgcolor: isSelected ? 'action.selected' : 'action.hover' },
           }}
         >
-          <IconButton
+          <IconButton aria-label="Toggle subcategories"
             size="small"
             sx={{ visibility: hasChildren ? 'visible' : 'hidden', p: 0.25 }}
             onClick={(e) => {

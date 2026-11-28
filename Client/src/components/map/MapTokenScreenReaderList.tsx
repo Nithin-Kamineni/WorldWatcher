@@ -44,16 +44,35 @@ function summarize(tokens: PlacedToken[]): string {
   return tokens.map((t) => `${t.id}\u0000${describeToken(t)}`).join('\u0001');
 }
 
-function MapTokenScreenReaderListImpl({ tokens, floorName }: { tokens: PlacedToken[]; floorName?: string }) {
+interface MapTokenScreenReaderListProps {
+  tokens: PlacedToken[];
+  floorName?: string;
+  selectedIds?: string[];
+}
+
+function MapTokenScreenReaderListImpl({ tokens, floorName, selectedIds = [] }: MapTokenScreenReaderListProps) {
   const label = floorName ? `Tokens on ${floorName}` : 'Tokens on this map';
+  const selected = tokens.filter((t) => selectedIds.includes(t.id));
   return (
     <Box component="section" aria-label={label} sx={visuallyHiddenSx}>
+      <p>
+        Select a token with the Select Next and Select Previous shortcuts (J and K by default), then move it one
+        square with the arrow keys.
+      </p>
+      {/* Announces what the selection shortcuts and arrow keys act on. Only the selection, so a
+          change elsewhere on the board does not read the whole list out. */}
+      <p aria-live="polite">
+        {selected.length === 0 ? 'No token selected.' : `Selected: ${selected.map(describeToken).join('; ')}`}
+      </p>
       {tokens.length === 0 ? (
         <p>No tokens on this floor.</p>
       ) : (
         <ul>
           {tokens.map((token) => (
-            <li key={token.id}>{describeToken(token)}</li>
+            <li key={token.id}>
+              {describeToken(token)}
+              {selectedIds.includes(token.id) ? ', selected' : ''}
+            </li>
           ))}
         </ul>
       )}
@@ -63,5 +82,8 @@ function MapTokenScreenReaderListImpl({ tokens, floorName }: { tokens: PlacedTok
 
 export const MapTokenScreenReaderList = memo(
   MapTokenScreenReaderListImpl,
-  (prev, next) => prev.floorName === next.floorName && summarize(prev.tokens) === summarize(next.tokens),
+  (prev, next) =>
+    prev.floorName === next.floorName &&
+    (prev.selectedIds ?? []).join() === (next.selectedIds ?? []).join() &&
+    summarize(prev.tokens) === summarize(next.tokens),
 );

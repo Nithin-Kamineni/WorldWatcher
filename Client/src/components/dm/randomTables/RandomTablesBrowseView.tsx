@@ -123,7 +123,7 @@ function TableRollDialog({ table, onClose, onOpenEncounter, onRolled }: { table:
       <DialogTitle sx={{ px: 3, py: 2 }}>
         <Stack direction="row" sx={{ alignItems: 'center', justifyContent: 'space-between' }}>
           <Box><Typography variant="h6" sx={{ fontWeight: 800 }}>Roll table</Typography><Typography variant="caption" color="text.secondary">Review every result before the dice decide.</Typography></Box>
-          <IconButton onClick={onClose}><CloseIcon /></IconButton>
+          <IconButton aria-label="Close" onClick={onClose}><CloseIcon /></IconButton>
         </Stack>
       </DialogTitle>
       <DialogContent dividers sx={{ p: 0 }}>
@@ -446,7 +446,7 @@ export function RandomTablesBrowseView({ campaignId, openTableId, onGoToEncounte
             return (
               <Paper key={table.id} variant="outlined" sx={{ borderRadius: 3, overflow: 'hidden', bgcolor: 'background.paper' }}>
                 <Stack direction="row" spacing={1.25} sx={{ p: 1.5, alignItems: 'center' }}>
-                  <IconButton onClick={() => void toggleTable(table)}>{expanded ? <ExpandMoreIcon /> : <ChevronRightIcon />}</IconButton>
+                  <IconButton aria-label={expanded ? 'Collapse' : 'Expand'} onClick={() => void toggleTable(table)}>{expanded ? <ExpandMoreIcon /> : <ChevronRightIcon />}</IconButton>
                   <Box onClick={() => void toggleTable(table)} sx={{ flexGrow: 1, minWidth: 0, cursor: 'pointer' }}>
                     <Stack direction="row" spacing={1} useFlexGap sx={{ alignItems: 'center', flexWrap: 'wrap' }}><Typography variant="subtitle1" sx={{ fontWeight: 800 }}>{table.name}</Typography>{format && <Chip size="small" color="primary" variant="outlined" label={format.name} />}{table.isSystem && <Chip size="small" label="Curated" />}</Stack>
                     <Typography variant="body2" color="text.secondary" noWrap>{table.description || categoryPath(flatCategories, table.categoryId) || 'No description'}</Typography>

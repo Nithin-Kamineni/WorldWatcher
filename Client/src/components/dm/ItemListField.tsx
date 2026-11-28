@@ -77,7 +77,7 @@ export function ItemListField({ label, items, onChange, onPickRandom, locked = f
         {onPickRandom && (
           <Tooltip title={locked ? 'Field is locked' : 'Add a random entry'}>
             <span>
-              <IconButton size="small" onClick={handleRandomAdd} disabled={locked}>
+              <IconButton aria-label={locked ? 'Field is locked' : 'Add a random entry'} size="small" onClick={handleRandomAdd} disabled={locked}>
                 <CasinoIcon fontSize="small" />
               </IconButton>
             </span>
@@ -112,7 +112,7 @@ export function ItemListField({ label, items, onChange, onPickRandom, locked = f
         />
         <Tooltip title="Add entry">
           <span>
-            <IconButton size="small" onClick={handleAddDraft} disabled={!draft.trim()}>
+            <IconButton aria-label="Add entry" size="small" onClick={handleAddDraft} disabled={!draft.trim()}>
               <AddIcon fontSize="small" />
             </IconButton>
           </span>
