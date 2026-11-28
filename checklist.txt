@@ -19,14 +19,6 @@ LEGEND
 
 --- MAP + COMBAT -----------------------------------------------------
 
-❌  F1.9  Any client token edit wipes unknown map_tokens.raw_data keys.
-          mapSync.ts tokenExtrasRawData() rebuilds raw_data from four
-          fields (tempHp, reactionSpent, visionRadius, resources), so a
-          resize / resource spend / undo drops everything else - notably
-          MP7's raw_data.pre_mp7, which the alembic c6f1a3e8b2d4
-          downgrade needs. Fix: carry the token's other raw_data keys
-          through, or merge server-side. Quietly loses data - do first.
-
 ❌  F1.8  Rotating a floor 90/270 moves tokens off their spot on the map.
           computeBackgroundFit(..., rotation) re-fits the rotated image
           smaller (Riverside: 568x379 -> 379x252 node units) but tokens
@@ -54,9 +46,6 @@ LEGEND
           the 5e instant-death case (leftover damage >= max HP). Flagging
           it would need its own marker on the token / initiative row.
 
-⚠️  F1.5b The resource editor's Edit/Done tooltip sits over the pips until
-          the mouse moves away, so the first pip click can miss.
-
 
 --- NOTES, ARTICLES, WORLD MANAGER ------------------------------------
 
@@ -67,17 +56,6 @@ LEGEND
           does not exist anywhere; it would be its own feature, not part
           of the Characters article table. Decide whether to build either
           or drop the Plots toggle.
-
-❌  F2.6b Bulk deletes (e.g. a whole campaign) do not run
-          services/article_links.unlink_articles, so they can leave
-          articles pointing at deleted entities. One known dead link:
-          faction article "Frost Gaints" (shows under Needs attention) -
-          check it is still there before acting.
-
-⚠️  F2.5b About 27 places index ARTICLE_TEMPLATES[category] with no
-          fallback. Categories are free text server-side, so an article
-          with a category the client does not know could crash those
-          views. The 22 known categories all work (browser-checked).
 
 
 --- PLAY PAGE --------------------------------------------------------
@@ -137,14 +115,3 @@ LEGEND
           still has the old, smaller randomizer banks (36/5/5 rather than
           50/30/30) and predates the other 2026-11-27 data migrations.
           Regenerate it so a fresh `docker compose up` matches.
-
-
---- CLEANUP ----------------------------------------------------------
-
-⚠️  CL1   Dead code, safe to delete:
-            - components/layout/AppShell.tsx has no callers (the comments
-              in TutorialOverlay.tsx / tutorialSteps.ts that point at it
-              should move to TopBar).
-            - WorldManagerPage.tsx's `folderItem?.comingSoon` branch is
-              unreachable - no World Manager item sets comingSoon since
-              HM8.

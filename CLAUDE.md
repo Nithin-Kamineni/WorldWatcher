@@ -443,12 +443,9 @@ schemas) is **gone** — deleted, and unregistered from `api/router.py`. That wa
 `E5`, and it is done. Don't reintroduce them; random tables are one unified
 system now (`models/random_tables.py`).
 
-`components/layout/AppShell.tsx` has **no callers left**. It was the pre-redesign
-shell (a bare "WorldWatcher" AppBar); `MapPage` was the last page on it and moved to
-`SectionLayout` on 2026-09-22 (`M3` in `checklist.txt`). It is still in the tree, and
-two comments in `TutorialOverlay.tsx` / `tutorialSteps.ts` still point at it for the
-`data-tour` targets - `TopBar` carries `data-tour="navbar-brand"` now. Deleting it is a
-safe, separate cleanup; don't route a new page through it.
+`components/layout/AppShell.tsx` (the pre-redesign shell) is **gone**, deleted
+2026-11-27 once it had no callers. Every page uses `SectionLayout`; the tour's
+`data-tour` targets live on `shell/TopBar.tsx`.
 
 `BBCodeEditor.tsx` is **gone** too, along with `utils/bbcode.ts`'s
 `BBCODE_TOOLBAR_TAGS` (its only remaining caller). That was `N7`. The rest of

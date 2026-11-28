@@ -760,6 +760,19 @@ export const ARTICLE_TEMPLATES: Record<ArticleCategory, ArticleTemplate> = {
   },
 };
 
+/** The template for a category, safe for ANY string (F2.5b). `articles.category` is free
+ * text server-side, so an article can carry a category this client has never heard of - one
+ * written by a newer client, the importer, or a direct DB edit - and a bare
+ * ARTICLE_TEMPLATES[category] index then hands `undefined` to code that reads `.label` and
+ * crashes the view. An unknown category renders as a plain Codex document labelled with its
+ * own name; its stored category is left alone, so nothing is rewritten on save. */
+export function articleTemplate(category: string): ArticleTemplate {
+  const known = (ARTICLE_TEMPLATES as Record<string, ArticleTemplate | undefined>)[category];
+  if (known) return known;
+  const label = category ? category.charAt(0).toUpperCase() + category.slice(1) : 'Article';
+  return { ...ARTICLE_TEMPLATES.document, category: category as ArticleCategory, label };
+}
+
 export const ARTICLE_GROUPS: ArticleGroup[] = ['People', 'Places', 'Factions', 'Codex'];
 
 export function getArticleTemplatesByGroup(group: ArticleGroup): ArticleTemplate[] {

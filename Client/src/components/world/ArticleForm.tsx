@@ -27,7 +27,7 @@ import { TagListField } from '../dm/TagListField';
 import { getFolderTreeOrder } from '../../store/useArticleStore';
 import { useArticleRandomBankStore, pickRandomFromBank, randomTavernName } from '../../store/useArticleRandomBankStore';
 import {
-  ARTICLE_TEMPLATES,
+  articleTemplate,
   ARTICLE_VISIBILITY_OPTIONS,
   DEFAULT_ARTICLE_COVER_IMAGE,
   getVisibleSections,
@@ -68,7 +68,7 @@ function parseItems(text: string): string[] {
 
 const COVER_BANNER_HEIGHT = 280;
 
-/** One generic editor, driven entirely by ARTICLE_TEMPLATES[category].sections (types/
+/** One generic editor, driven entirely by articleTemplate(category).sections (types/
  * article.ts) - renders every category from the same component. Laid out like a blog-post
  * editor: a page-level Write/Preview toggle gates the whole page (not just the BBCode box),
  * a full-width cover banner replaces the old avatar-style picker, and everything besides
@@ -76,7 +76,7 @@ const COVER_BANNER_HEIGHT = 280;
  * the per-category template fields - filtered through getVisibleSections so fields that
  * duplicate a linked NPC's own Combat/Roleplay card never appear here or in Preview). */
 export function ArticleForm({ worldId, category, folders, initialArticle, linkedEntity, linkBroken, onCancel, onSubmit }: ArticleFormProps) {
-  const template = ARTICLE_TEMPLATES[category];
+  const template = articleTemplate(category);
   const isEditMode = !!initialArticle;
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [mode, setMode] = useState<'write' | 'preview'>('write');

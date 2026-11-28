@@ -686,14 +686,17 @@ function tokenExtrasFromRawData(rawData: unknown): {
   reactionSpent?: boolean;
   visionRadius?: number;
   resources?: PlacedToken['resources'];
+  rawDataExtra?: Record<string, unknown>;
 } {
-  if (!rawData || typeof rawData !== 'object') return {};
-  const o = rawData as Record<string, unknown>;
+  if (!rawData || typeof rawData !== 'object' || Array.isArray(rawData)) return {};
+  const { tempHp, reactionSpent, visionRadius, resources, ...rest } = rawData as Record<string, unknown>;
   return {
-    tempHp: typeof o.tempHp === 'number' ? o.tempHp : undefined,
-    reactionSpent: typeof o.reactionSpent === 'boolean' ? o.reactionSpent : undefined,
-    visionRadius: typeof o.visionRadius === 'number' ? o.visionRadius : undefined,
-    resources: normalizeTokenResources(o.resources),
+    tempHp: typeof tempHp === 'number' ? tempHp : undefined,
+    reactionSpent: typeof reactionSpent === 'boolean' ? reactionSpent : undefined,
+    visionRadius: typeof visionRadius === 'number' ? visionRadius : undefined,
+    resources: normalizeTokenResources(resources),
+    // Keys the client does not model, kept so a save writes them back (F1.9).
+    rawDataExtra: Object.keys(rest).length > 0 ? rest : undefined,
   };
 }
 

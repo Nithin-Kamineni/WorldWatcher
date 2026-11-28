@@ -1,6 +1,6 @@
 /** Top-level guided tour: the navbar controls plus the DM Panel's main tabs. Each step
- * targets an element carrying a matching `data-tour="..."` attribute (see AppShell.tsx and
- * DMPanelPage.tsx). A step is skipped automatically if its target isn't in the DOM (e.g. the
+ * targets an element carrying a matching `data-tour="..."` attribute (see shell/TopBar.tsx; the
+ * DM Panel tab targets are gone with DMPanelPage, so those steps skip). A step is skipped automatically if its target isn't in the DOM (e.g. the
  * tour was started from a page with no DM tabs), so this list is safe to walk from anywhere
  * in the app. */
 export interface TutorialStep {

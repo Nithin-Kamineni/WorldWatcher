@@ -9,7 +9,7 @@ import NoteIcon from '@mui/icons-material/StickyNote2Outlined';
 import ChatIcon from '@mui/icons-material/ChatBubbleOutlineOutlined';
 import { listArticleBacklinks } from '../../api/resources/articles';
 import { apiArticleBacklinkToBacklink } from '../../api/adapters';
-import { ARTICLE_TEMPLATES, type ArticleBacklink, type ArticleCategory } from '../../types/article';
+import { articleTemplate, type ArticleBacklink, type ArticleCategory } from '../../types/article';
 import { getArticleCategoryIcon } from './articleIcons';
 import { formatRelativeTime } from '../../utils/formatRelativeTime';
 import { su } from '../../theme/uiScale';
@@ -59,14 +59,14 @@ export function ArticleBacklinks({ worldId, articleId, linkKey }: ArticleBacklin
   const iconFor = (link: ArticleBacklink) => {
     if (link.kind === 'note') return <NoteIcon />;
     if (link.kind === 'chat') return <ChatIcon />;
-    const template = ARTICLE_TEMPLATES[link.category as ArticleCategory];
+    const template = articleTemplate(link.category as ArticleCategory);
     return getArticleCategoryIcon(template?.icon ?? '');
   };
 
   const kindLabel = (link: ArticleBacklink) => {
     if (link.kind === 'note') return 'Note';
     if (link.kind === 'chat') return link.count && link.count > 1 ? `Session chat · ${link.count} mentions` : 'Session chat';
-    return ARTICLE_TEMPLATES[link.category as ArticleCategory]?.label ?? 'Article';
+    return articleTemplate(link.category as ArticleCategory)?.label ?? 'Article';
   };
 
   if (links === null) {

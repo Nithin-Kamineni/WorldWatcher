@@ -141,15 +141,12 @@ function tokenFieldsEqual(a: PlacedToken, b: PlacedToken): boolean {
   );
 }
 
-function tokenExtrasRawData(
-  token: PlacedToken,
-): {
-  tempHp: number | null;
-  reactionSpent: boolean;
-  visionRadius: number | null;
-  resources: PlacedToken['resources'] | null;
-} {
+/** The token's whole raw_data. The server REPLACES the column, so this must carry every key
+ * that was there - the modelled ones from their fields, the rest from rawDataExtra (F1.9).
+ * Modelled keys are written last so a stale copy in rawDataExtra can never shadow them. */
+function tokenExtrasRawData(token: PlacedToken): Record<string, unknown> {
   return {
+    ...token.rawDataExtra,
     tempHp: token.tempHp ?? null,
     reactionSpent: token.reactionSpent ?? false,
     visionRadius: token.visionRadius ?? null,

@@ -41,7 +41,7 @@ import { useQuestStore } from '../../store/useQuestStore';
 import { useBastionStore } from '../../store/useBastionStore';
 import { useArticleStore, getArticleById, getFoldersForWorld, getFolderTreeOrder } from '../../store/useArticleStore';
 import {
-  ARTICLE_TEMPLATES,
+  articleTemplate,
   LINKED_ENTITY_TYPE_LABEL,
   type ArticleCategory,
   type ArticleLinkedEntityType,
@@ -259,7 +259,7 @@ export function ArticleDetailPage() {
                 { label: world.name, to: `/w/${world.id}/home` },
                 { label: 'World Manager', to: `/w/${world.id}/manager` },
                 ...(fromLabel && backHref ? [{ label: fromLabel, to: backHref }] : []),
-                { label: isNew ? `New ${ARTICLE_TEMPLATES[category].label}` : existing!.name },
+                { label: isNew ? `New ${articleTemplate(category).label}` : existing!.name },
               ]}
             />
           </Box>
@@ -286,7 +286,7 @@ export function ArticleDetailPage() {
   }
 
   const article = existing!;
-  const template = ARTICLE_TEMPLATES[article.category];
+  const template = articleTemplate(article.category);
   const persistCanvas = (canvas: NonNullable<typeof article.canvas>) => updateArticle(article.id, { canvas });
 
   return (

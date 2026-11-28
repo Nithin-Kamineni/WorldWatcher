@@ -225,6 +225,9 @@ export function TokenResourcesEditor({ resources, onChange, creatureId }: TokenR
     }
   };
 
+  // The header's tooltips open to the LEFT and are non-interactive: below the buttons they
+  // sat on top of the pips, and an interactive one stayed open while the pointer crossed it,
+  // so the first pip click after Edit/Done landed on the tooltip (F1.5b).
   return (
     <Box>
       <Stack direction="row" sx={{ alignItems: 'center' }}>
@@ -232,7 +235,7 @@ export function TokenResourcesEditor({ resources, onChange, creatureId }: TokenR
           Resources
         </Typography>
         {creatureId && (
-          <Tooltip title="Add legendary actions, legendary resistance and spell slots from the linked stat block">
+          <Tooltip placement="left" disableInteractive title="Add legendary actions, legendary resistance and spell slots from the linked stat block">
             <span>
               <IconButton size="small" aria-label="Fill from stat block" disabled={suggesting} onClick={() => void fillFromStatBlock()}>
                 {suggesting ? <CircularProgress size={14} /> : <AutoFixHighIcon sx={{ fontSize: 16 }} />}
@@ -241,13 +244,13 @@ export function TokenResourcesEditor({ resources, onChange, creatureId }: TokenR
           </Tooltip>
         )}
         {!isEmpty && (
-          <Tooltip title="Refill everything (long rest, or legendary actions at the start of its turn)">
+          <Tooltip placement="left" disableInteractive title="Refill everything (long rest, or legendary actions at the start of its turn)">
             <IconButton size="small" aria-label="Refill all resources" onClick={refillAll}>
               <RestartAltIcon sx={{ fontSize: 16 }} />
             </IconButton>
           </Tooltip>
         )}
-        <Tooltip title={editing ? 'Done' : 'Set up spell slots and counters'}>
+        <Tooltip placement="left" disableInteractive title={editing ? 'Done' : 'Set up spell slots and counters'}>
           <IconButton size="small" aria-label={editing ? 'Done editing resources' : 'Edit resources'} onClick={() => setEditing((e) => !e)}>
             {editing ? <CheckIcon sx={{ fontSize: 16 }} /> : <EditIcon sx={{ fontSize: 16 }} />}
           </IconButton>

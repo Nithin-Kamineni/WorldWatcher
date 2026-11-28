@@ -18,7 +18,7 @@ import MenuItem from '@mui/material/MenuItem';
 import Divider from '@mui/material/Divider';
 import EditIcon from '@mui/icons-material/EditOutlined';
 import DriveFileMoveIcon from '@mui/icons-material/DriveFileMoveOutlined';
-import { ARTICLE_TEMPLATES, type Article, type ArticleFolder } from '../../types/article';
+import { articleTemplate, type Article, type ArticleFolder } from '../../types/article';
 import { getArticleCategoryIcon } from './articleIcons';
 import { ARTICLE_DRAG_MIME } from './ArticleFolderTree';
 import { getFolderPath, getFolderTreeOrder } from '../../store/useArticleStore';
@@ -49,7 +49,7 @@ export function ArticleTable({ articles, folders, onOpen, onMoveToFolder }: Arti
   const sorted = [...articles].sort((a, b) => {
     let cmp = 0;
     if (sortKey === 'name') cmp = a.name.localeCompare(b.name);
-    else if (sortKey === 'category') cmp = ARTICLE_TEMPLATES[a.category].label.localeCompare(ARTICLE_TEMPLATES[b.category].label);
+    else if (sortKey === 'category') cmp = articleTemplate(a.category).label.localeCompare(articleTemplate(b.category).label);
     else if (sortKey === 'folder') cmp = folderName(a.folderId).localeCompare(folderName(b.folderId));
     else cmp = a.updatedAt - b.updatedAt;
     return sortDir === 'asc' ? cmp : -cmp;
@@ -93,7 +93,7 @@ export function ArticleTable({ articles, folders, onOpen, onMoveToFolder }: Arti
             </TableHead>
             <TableBody>
               {sorted.map((article) => {
-                const template = ARTICLE_TEMPLATES[article.category];
+                const template = articleTemplate(article.category);
                 return (
                   <TableRow
                     key={article.id}
