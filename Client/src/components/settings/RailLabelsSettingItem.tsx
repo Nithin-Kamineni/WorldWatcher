@@ -6,6 +6,7 @@ import Switch from '@mui/material/Switch';
 import Typography from '@mui/material/Typography';
 import ViewSidebarIcon from '@mui/icons-material/ViewSidebar';
 import { useNavMemoryStore } from '../../store/useNavMemoryStore';
+import { su } from '../../theme/uiScale';
 
 /** The "text under the rail icons" switch, rendered inside the settings <List> on both the
  * world and the campaign Settings page - the icon rail is shell chrome, visible from every
@@ -18,7 +19,7 @@ export function RailLabelsSettingItem() {
 
   return (
     <ListItemButton onClick={() => setRailLabelsVisible(!railLabelsVisible)}>
-      <ListItemIcon sx={{ minWidth: 36 }}>
+      <ListItemIcon sx={{ minWidth: su(36) }}>
         <ViewSidebarIcon fontSize="small" />
       </ListItemIcon>
       <ListItemText primary="Icon rail labels" secondary="Show text names under the icons in the left rail" />

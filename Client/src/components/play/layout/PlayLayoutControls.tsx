@@ -14,6 +14,7 @@ import GridViewOutlinedIcon from '@mui/icons-material/GridViewOutlined';
 import { LayoutGlyph } from './LayoutGlyph';
 import { ALL_LAYOUT_IDS, PLAY_LAYOUTS, QUICK_LAYOUT_IDS, type PaneSlot, type PlayLayoutId } from './playLayoutTrees';
 import { primaryForeground } from '../../../theme/theme';
+import { su } from '../../../theme/uiScale';
 
 interface PlayLayoutControlsProps {
   layoutId: PlayLayoutId;
@@ -163,7 +164,7 @@ export function PlayLayoutControls({
         anchorOrigin={{ vertical: 'bottom', horizontal: 'right' }}
         transformOrigin={{ vertical: 'top', horizontal: 'right' }}
       >
-        <Box sx={{ p: 1.25, display: 'flex', flexDirection: 'column', gap: 0.5, width: 260 }}>
+        <Box sx={{ p: 1.25, display: 'flex', flexDirection: 'column', gap: 0.5, width: su(260) }}>
           <Typography variant="caption" color="text.secondary" sx={{ px: 0.5, pb: 0.5 }}>
             More layouts
           </Typography>
@@ -190,7 +191,7 @@ export function PlayLayoutControls({
                   '&:hover': { bgcolor: 'action.hover' },
                 }}
               >
-                <LayoutGlyph layoutId={id} emptySlots={selected ? closedSlots : undefined} size={20} />
+                <LayoutGlyph layoutId={id} emptySlots={selected ? closedSlots : undefined} size={su(20)} />
                 <Typography variant="body2" sx={{ color: 'text.primary' }}>
                   {def.label}
                 </Typography>

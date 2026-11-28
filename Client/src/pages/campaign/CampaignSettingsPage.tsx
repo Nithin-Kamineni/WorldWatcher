@@ -18,6 +18,7 @@ import { DiceRollSettingItem } from '../../components/settings/DiceRollSettingIt
 import { useWorldStore, getWorldById } from '../../store/useWorldStore';
 import { useCampaignStore, getCampaignById } from '../../store/useCampaignStore';
 import { PageTitle } from '../../components/shell/PageTitle';
+import { su } from '../../theme/uiScale';
 
 const SECTIONS = ['Players / Invites', 'Publishing', 'Campaign settings'];
 
@@ -35,13 +36,13 @@ export function CampaignSettingsPage() {
     <SectionLayout worldId={worldId} campaignId={campaignId}>
       <Breadcrumbs items={[{ label: world?.name ?? '…', to: `/w/${worldId}/home` }, { label: campaign?.name ?? '…', to: `/w/${worldId}/c/${campaignId}/home` }, { label: 'Settings' }]} />
       <PageTitle sx={{ mb: 2 }}>Campaign settings</PageTitle>
-      <Paper variant="outlined" sx={{ borderRadius: 3, maxWidth: 480, overflow: 'hidden' }}>
+      <Paper variant="outlined" sx={{ borderRadius: 3, maxWidth: su(480), overflow: 'hidden' }}>
         <List disablePadding>
           <UiScaleSettingItem />
           <RailLabelsSettingItem />
           <DiceRollSettingItem />
           <ListItemButton onClick={() => setShortcutsOpen(true)}>
-            <ListItemIcon sx={{ minWidth: 36 }}>
+            <ListItemIcon sx={{ minWidth: su(36) }}>
               <KeyboardIcon fontSize="small" />
             </ListItemIcon>
             <ListItemText primary="Keyboard shortcuts" secondary="Customize map & combat hotkeys" />

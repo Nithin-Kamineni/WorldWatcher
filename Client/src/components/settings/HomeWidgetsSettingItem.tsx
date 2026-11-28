@@ -11,6 +11,7 @@ import DashboardCustomizeOutlinedIcon from '@mui/icons-material/DashboardCustomi
 import ExpandMoreIcon from '@mui/icons-material/ExpandMore';
 import ExpandLessIcon from '@mui/icons-material/ExpandLess';
 import { HOME_WIDGETS, useHomeWidgetsStore } from '../../store/useHomeWidgetsStore';
+import { su } from '../../theme/uiScale';
 
 /** Show/hide switches for each World Home dashboard widget, folded under one row so the
  * Settings list stays short. */
@@ -23,7 +24,7 @@ export function HomeWidgetsSettingItem({ defaultOpen = false }: { defaultOpen?: 
   return (
     <>
       <ListItemButton onClick={() => setOpen((o) => !o)}>
-        <ListItemIcon sx={{ minWidth: 36 }}>
+        <ListItemIcon sx={{ minWidth: su(36) }}>
           <DashboardCustomizeOutlinedIcon fontSize="small" />
         </ListItemIcon>
         <ListItemText primary="Home dashboard widgets" secondary="Choose which cards the Home page shows" />

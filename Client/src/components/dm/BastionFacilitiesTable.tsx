@@ -17,6 +17,7 @@ import type { BastionFacility } from '../../types/bastion';
 import { BastionFacilityDetailDialog } from './BastionFacilityDetailDialog';
 import { ImagePreviewPopper } from './ImagePreviewPopper';
 import { TokenThumbnail } from '../map/TokenThumbnail';
+import { su } from '../../theme/uiScale';
 
 interface BastionFacilitiesTableProps {
   facilities: BastionFacility[];
@@ -56,13 +57,13 @@ export function BastionFacilitiesTable({ facilities }: BastionFacilitiesTablePro
         <TableBody>
           {facilities.map((facility) => (
             <TableRow key={facility.id} hover sx={{ '&:last-child td': { borderBottom: 0 } }}>
-              <TableCell sx={{ width: 56 }}>
+              <TableCell sx={{ width: su(56) }}>
                 <Box
                   onMouseEnter={(e) => handleMouseEnter(e, facility)}
                   onMouseLeave={handleMouseLeave}
                   sx={{ display: 'inline-flex', cursor: facility.imageSrc ? 'pointer' : undefined }}
                 >
-                  <TokenThumbnail src={facility.imageSrc} name={facility.name} size={40} />
+                  <TokenThumbnail src={facility.imageSrc} name={facility.name} size={su(40)} />
                 </Box>
               </TableCell>
               <TableCell>

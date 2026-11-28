@@ -7,6 +7,7 @@ import ListItemText from '@mui/material/ListItemText';
 import LayersIcon from '@mui/icons-material/Layers';
 import { SectionHeader } from '../../shell/SectionHeader';
 import type { MapFloor } from '../../../types/map';
+import { su } from '../../../theme/uiScale';
 
 interface FloorSwitcherPanelProps {
   floors: MapFloor[];
@@ -26,8 +27,8 @@ export function FloorSwitcherPanel({ floors, activeFloorId, onSelectFloor }: Flo
             onClick={() => onSelectFloor(floor.id)}
             sx={{ borderRadius: 2, mb: 0.5 }}
           >
-            <ListItemAvatar sx={{ minWidth: 48 }}>
-              <Avatar variant="rounded" src={floor.imageSrc} alt={floor.name} sx={{ width: 36, height: 36 }} />
+            <ListItemAvatar sx={{ minWidth: su(48) }}>
+              <Avatar variant="rounded" src={floor.imageSrc} alt={floor.name} sx={{ width: su(36), height: su(36) }} />
             </ListItemAvatar>
             <ListItemText
               primary={floor.name}

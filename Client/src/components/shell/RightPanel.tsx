@@ -7,6 +7,7 @@ import ChevronRightIcon from '@mui/icons-material/ChevronRight';
 import { useShellStore } from '../../store/useShellStore';
 import { RightPanelUtilityStrip } from './RightPanelUtilityStrip';
 import { RIGHT_PANEL_WIDTH, RIGHT_PANEL_ICON_ONLY_WIDTH } from '../../theme/layout';
+import { su } from '../../theme/uiScale';
 
 /** Shared look for both the "expand" (collapsed state) and "collapse" (open state) floating
  * arrows - same size/transparency/hover behavior, only the side, rounding and icon differ, so
@@ -14,8 +15,8 @@ import { RIGHT_PANEL_WIDTH, RIGHT_PANEL_ICON_ONLY_WIDTH } from '../../theme/layo
 const floatingArrowSx = {
   position: 'absolute' as const,
   top: '50%',
-  width: 20,
-  height: 52,
+  width: su(20),
+  height: su(52),
   bgcolor: 'action.selected',
   color: 'text.secondary',
   opacity: 0.35,

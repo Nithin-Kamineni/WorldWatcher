@@ -555,9 +555,9 @@ export function WorldManagerPage() {
                   content: '""',
                   position: 'absolute',
                   left: 0,
-                  top: 6,
-                  bottom: 6,
-                  width: 3,
+                  top: su(6),
+                  bottom: su(6),
+                  width: su(3),
                   borderRadius: 3,
                   bgcolor: folder === 'overview' ? 'primary.main' : 'transparent',
                   transition: 'background-color 160ms',
@@ -606,9 +606,9 @@ export function WorldManagerPage() {
                         content: '""',
                         position: 'absolute',
                         left: 0,
-                        top: 6,
-                        bottom: 6,
-                        width: 3,
+                        top: su(6),
+                        bottom: su(6),
+                        width: su(3),
                         borderRadius: 3,
                         bgcolor: holdsCurrent ? 'primary.main' : 'transparent',
                         transition: 'background-color 160ms',
@@ -768,7 +768,7 @@ export function WorldManagerPage() {
       ) : folder === 'articles' || isCategoryScopedView ? (
         <Box sx={folder === 'articles' ? { display: 'flex', gap: 3, alignItems: 'flex-start', flexWrap: { xs: 'wrap', md: 'nowrap' } } : undefined}>
           {folder === 'articles' && (
-            <Box sx={{ width: { xs: '100%', md: 260 }, flexShrink: 0, position: { md: 'sticky' }, top: 0 }}>
+            <Box sx={{ width: { xs: '100%', md: su(260) }, flexShrink: 0, position: { md: 'sticky' }, top: 0 }}>
               <ArticleFolderTree
                 worldId={worldId!}
                 folders={worldFolders}

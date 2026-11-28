@@ -320,7 +320,7 @@ export function IconRail({ worldId, campaignId }: IconRailProps) {
         />
       ))}
 
-      <Box sx={{ flexGrow: 1, minHeight: 8 }} />
+      <Box sx={{ flexGrow: 1, minHeight: su(8) }} />
       <RailButton
         item={SETTINGS_ITEM}
         worldId={worldId}

@@ -19,6 +19,7 @@ import { useEncounterStore, getEncountersForCampaign } from '../../store/useEnco
 import { useNoteStore, getNotesForCampaign } from '../../store/useNoteStore';
 import { canvasSearchText, NOTE_DOC_TYPE_META } from '../../types/noteCanvas';
 import type { Note } from '../../types/note';
+import { su } from '../../theme/uiScale';
 
 interface PaletteEntry {
   id: string;
@@ -291,7 +292,7 @@ export function CommandPalette({ worldId, campaignId }: CommandPaletteProps) {
           onChange={(e) => setQuery(e.target.value)}
         />
       </Box>
-      <Box sx={{ maxHeight: 420, overflowY: 'auto' }}>
+      <Box sx={{ maxHeight: su(420), overflowY: 'auto' }}>
         {filtered.length === 0 && (
           <Typography variant="body2" color="text.secondary" sx={{ p: 3, textAlign: 'center' }}>
             No matches.

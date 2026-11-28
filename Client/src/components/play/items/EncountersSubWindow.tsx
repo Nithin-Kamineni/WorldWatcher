@@ -20,6 +20,7 @@ import { usePlayItemsStore, getPlayItemsState, getSlotItems, compositeId } from 
 import type { ItemsSurface } from '../layout/playLayoutTrees';
 import { getEncounterFallbackImage, type Encounter, type NpcAttitude } from '../../../types/encounter';
 import { thinScrollbarSx, FLOATING_SCROLLBAR_CLASS } from '../../../theme/scrollbarSx';
+import { su } from '../../../theme/uiScale';
 
 function humanize(value: string): string {
   return value.replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
@@ -181,7 +182,7 @@ export function EncountersSubWindow({ worldId, campaignId, slot }: EncountersSub
               return (
                 <PinnableItemRow
                   key={encounter.id}
-                  icon={<TokenThumbnail src={getEncounterFallbackImage(encounter)} name={encounter.name} size={28} />}
+                  icon={<TokenThumbnail src={getEncounterFallbackImage(encounter)} name={encounter.name} size={su(28)} />}
                   title={encounter.name}
                   tagline={tagline}
                   pinned={isPinned}
@@ -211,7 +212,7 @@ export function EncountersSubWindow({ worldId, campaignId, slot }: EncountersSub
                                 size="small"
                                 color={ATTITUDE_COLORS[npc.attitude]}
                                 variant="outlined"
-                                sx={{ height: 18, fontSize: 11, flexShrink: 0 }}
+                                sx={{ height: su(18), fontSize: su(11), flexShrink: 0 }}
                               />
                             ) : undefined
                           }
@@ -251,7 +252,7 @@ export function EncountersSubWindow({ worldId, campaignId, slot }: EncountersSub
                           imageSrc={entry.imageSrc}
                           creature={entry.creatureId ? creatures.find((c) => c.id === entry.creatureId) : undefined}
                           onOpenInStats={entry.creatureId ? () => openCreatureInStats(entry.creatureId as string) : undefined}
-                          trailing={<Chip label={`×${entry.quantity}`} size="small" variant="outlined" sx={{ height: 18, fontSize: 11, flexShrink: 0 }} />}
+                          trailing={<Chip label={`×${entry.quantity}`} size="small" variant="outlined" sx={{ height: su(18), fontSize: su(11), flexShrink: 0 }} />}
                         />
                       ))}
                       {encounter.creatures.length === 0 && (
@@ -284,7 +285,7 @@ export function EncountersSubWindow({ worldId, campaignId, slot }: EncountersSub
                 <ListItemText
                   primary={encounter.name}
                   secondary={`${encounter.challengeRating || 'CR ?'}${encounter.theme ? ` · ${encounter.theme}` : ''}`}
-                  slotProps={{ primary: { sx: { fontSize: 13.5 } }, secondary: { sx: { fontSize: 11.5 } } }}
+                  slotProps={{ primary: { sx: { fontSize: su(13.5) } }, secondary: { sx: { fontSize: su(11.5) } } }}
                 />
               </ListItemButton>
             ))}

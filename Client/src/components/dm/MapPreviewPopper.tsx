@@ -5,6 +5,7 @@ import Box from '@mui/material/Box';
 import Stack from '@mui/material/Stack';
 import Typography from '@mui/material/Typography';
 import type { MapFloor } from '../../types/map';
+import { su } from '../../theme/uiScale';
 
 interface MapPreviewPopperProps {
   open: boolean;
@@ -35,7 +36,7 @@ export function MapPreviewPopper({ open, anchorEl, mapName, floors, primaryFloor
             sx={{
               p: 1.5,
               borderRadius: 3,
-              width: 260,
+              width: su(260),
               border: '1px solid',
               borderColor: 'divider',
             }}
@@ -64,15 +65,15 @@ export function MapPreviewPopper({ open, anchorEl, mapName, floors, primaryFloor
                       src={floor.imageSrc}
                       alt={floor.name}
                       sx={{
-                        width: 52,
-                        height: 52,
+                        width: su(52),
+                        height: su(52),
                         objectFit: 'cover',
                         borderRadius: 1.5,
                         border: floor.id === primaryFloorId ? '2px solid' : '1px solid',
                         borderColor: floor.id === primaryFloorId ? 'primary.main' : 'divider',
                       }}
                     />
-                    <Typography variant="caption" color="text.secondary" noWrap sx={{ maxWidth: 56 }}>
+                    <Typography variant="caption" color="text.secondary" noWrap sx={{ maxWidth: su(56) }}>
                       {floor.name}
                     </Typography>
                   </Stack>

@@ -191,7 +191,7 @@ export function CategoryGraphBrowser({ selectedId, onSelect, counts = new Map(),
       }}
     >
       {overlay && (
-        <Box sx={{ position: 'absolute', top: 16, left: 18, right: { xs: 18, lg: 360 }, zIndex: 8 }}>
+        <Box sx={{ position: 'absolute', top: su(16), left: su(18), right: { xs: su(18), lg: su(360) }, zIndex: 8 }}>
           {overlay}
         </Box>
       )}
@@ -200,7 +200,7 @@ export function CategoryGraphBrowser({ selectedId, onSelect, counts = new Map(),
         direction="row"
         spacing={1}
         sx={{
-          position: 'absolute', top: { xs: 176, md: 112, lg: 16 }, right: 18, zIndex: 9,
+          position: 'absolute', top: { xs: su(176), md: su(112), lg: su(16) }, right: su(18), zIndex: 9,
           alignItems: 'center', pointerEvents: 'none',
         }}
       >
@@ -328,7 +328,7 @@ export function CategoryGraphBrowser({ selectedId, onSelect, counts = new Map(),
       </Box>
 
       {onCreateAt && (
-        <Stack spacing={1} sx={{ position: 'absolute', right: 18, bottom: 18, zIndex: 7, alignItems: 'flex-end' }}>
+        <Stack spacing={1} sx={{ position: 'absolute', right: su(18), bottom: su(18), zIndex: 7, alignItems: 'flex-end' }}>
           {secondaryAction}
           <Button variant="contained" startIcon={<AddIcon />} onClick={() => onCreateAt(selectedId)} sx={{ boxShadow: 6 }}>
             New {itemLabel}{selectedId ? ' here' : ''}

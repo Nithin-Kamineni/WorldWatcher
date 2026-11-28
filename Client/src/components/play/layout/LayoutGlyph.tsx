@@ -1,5 +1,6 @@
 import Box from '@mui/material/Box';
 import { PLAY_LAYOUTS, type LayoutNode, type PaneSlot, type PlayLayoutId } from './playLayoutTrees';
+import { su } from '../../../theme/uiScale';
 
 const VIEW = 20;
 const PAD = 1;
@@ -49,7 +50,7 @@ interface LayoutGlyphProps {
 }
 
 /** A pane-accurate icon for one Play layout, drawn straight from its split tree. */
-export function LayoutGlyph({ layoutId, emptySlots, size = 18 }: LayoutGlyphProps) {
+export function LayoutGlyph({ layoutId, emptySlots, size = su(18) }: LayoutGlyphProps) {
   const rects = layoutGlyphRects(layoutId);
   return (
     <Box

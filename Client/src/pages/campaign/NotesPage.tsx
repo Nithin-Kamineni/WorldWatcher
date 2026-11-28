@@ -12,6 +12,7 @@ import { NotesFolderExplorer } from '../../components/notes/NotesFolderExplorer'
 import { QuestsSection } from '../../components/dm/QuestsSection';
 import { useWorldStore, getWorldById } from '../../store/useWorldStore';
 import { useCampaignStore, getCampaignById } from '../../store/useCampaignStore';
+import { su } from '../../theme/uiScale';
 
 type NotesTab = 'folders' | 'plots' | 'quests';
 
@@ -61,7 +62,7 @@ export function NotesPage() {
 
       {tab === 'plots' && (
         <ComingSoon
-          icon={<RouteIcon sx={{ fontSize: 56 }} />}
+          icon={<RouteIcon sx={{ fontSize: su(56) }} />}
           title="Plots is coming soon"
           description="Your campaign's module outline - break the story into Acts, Chapters, and Scenes."
           planned={[

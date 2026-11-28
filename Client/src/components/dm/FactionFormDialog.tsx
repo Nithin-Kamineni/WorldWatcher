@@ -25,6 +25,7 @@ import type { FactionRelation } from '../../types/factionRelation';
 import { useArticleStore } from '../../store/useArticleStore';
 import { buildLinkedArticle, type ArticleLinkOutcome } from '../../types/article';
 import { LinkArticleFields } from '../world/LinkArticleFields';
+import { su } from '../../theme/uiScale';
 
 interface FactionFormDialogProps {
   open: boolean;
@@ -195,9 +196,9 @@ export function FactionFormDialog({
         <Stack spacing={3} sx={{ pt: 1 }}>
           <Stack direction="row" spacing={2} sx={{ alignItems: 'center' }}>
             {state.imageSrc ? (
-              <Avatar src={state.imageSrc} sx={{ width: 56, height: 56 }} />
+              <Avatar src={state.imageSrc} sx={{ width: su(56), height: su(56) }} />
             ) : (
-              <Avatar sx={{ width: 56, height: 56 }}>{state.name.charAt(0) || '?'}</Avatar>
+              <Avatar sx={{ width: su(56), height: su(56) }}>{state.name.charAt(0) || '?'}</Avatar>
             )}
             <Button size="small" variant="outlined" startIcon={<AddPhotoAlternateIcon />} onClick={() => fileInputRef.current?.click()}>
               Upload image

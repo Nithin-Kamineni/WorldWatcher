@@ -20,6 +20,7 @@ import { encounterCreatureSummary, getEncounterFallbackImage, type Encounter, ty
 import type { Creature } from '../../types/creature';
 import { TokenThumbnail } from '../map/TokenThumbnail';
 import { computeEncounterDifficulty, type DifficultyBracket } from '../../utils/encounterCalculator';
+import { su } from '../../theme/uiScale';
 
 function humanize(value: string): string { return value.replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase()); }
 const PRIMARY_TYPE_COLORS: Record<EncounterPrimaryType, 'error' | 'info' | 'success'> = { combat: 'error', social: 'info', exploration: 'success' };
@@ -78,13 +79,13 @@ export function EncountersTable({ encounters, creatures, partySize, partyLevel, 
         <TableBody>{rows.map(({ encounter, mobTypes, difficulty }) => {
           const xp = encounter.computedXp ?? encounter.combatBlock?.computedXp;
           return <TableRow key={encounter.id} hover selected={!!selectedId && selectedId === encounter.id} onClick={() => onView(encounter)} sx={{ cursor: 'pointer', '&:last-child td': { borderBottom: 0 } }}>
-            <TableCell sx={{ width: 56 }}><TokenThumbnail src={getEncounterFallbackImage(encounter)} name={encounter.name} size={40} /></TableCell>
-            <TableCell sx={{ minWidth: 240, maxWidth: 360 }}><Typography variant="subtitle2" sx={{ fontWeight: 700 }}>{encounter.name}</Typography>{encounter.description && <Typography variant="body2" color="text.secondary" noWrap>{encounter.description}</Typography>}</TableCell>
+            <TableCell sx={{ width: su(56) }}><TokenThumbnail src={getEncounterFallbackImage(encounter)} name={encounter.name} size={su(40)} /></TableCell>
+            <TableCell sx={{ minWidth: su(240), maxWidth: su(360) }}><Typography variant="subtitle2" sx={{ fontWeight: 700 }}>{encounter.name}</Typography>{encounter.description && <Typography variant="body2" color="text.secondary" noWrap>{encounter.description}</Typography>}</TableCell>
             <TableCell>{encounter.primaryType ? <Chip label={humanize(encounter.primaryType)} size="small" color={PRIMARY_TYPE_COLORS[encounter.primaryType]} variant="outlined" /> : '—'}</TableCell>
             <TableCell><Typography variant="body2">{encounter.challengeRating || '—'}</Typography></TableCell>
             <TableCell>{difficulty ? <Tooltip title={`vs a party of ${partySize} at level ${partyLevel}`}><Chip label={difficulty.label} size="small" color={DIFFICULTY_COLORS[difficulty.bracket]} /></Tooltip> : <Typography variant="caption" color="text.secondary">—</Typography>}</TableCell>
             <TableCell><Chip icon={<GroupsIcon />} label={encounterCreatureSummary(encounter)} size="small" variant="outlined" /></TableCell>
-            <TableCell><Stack direction="row" spacing={0.5} useFlexGap sx={{ flexWrap: 'wrap', maxWidth: 220 }}>{mobTypes.length ? mobTypes.map((type) => <Chip key={type} label={type} size="small" />) : <Typography variant="caption" color="text.secondary">—</Typography>}</Stack></TableCell>
+            <TableCell><Stack direction="row" spacing={0.5} useFlexGap sx={{ flexWrap: 'wrap', maxWidth: su(220) }}>{mobTypes.length ? mobTypes.map((type) => <Chip key={type} label={type} size="small" />) : <Typography variant="caption" color="text.secondary">—</Typography>}</Stack></TableCell>
             <TableCell>{xp != null ? xp.toLocaleString() : '—'}</TableCell>
             <TableCell align="right" sx={{ whiteSpace: 'nowrap' }}>
               <Tooltip title="Edit encounter"><IconButton size="small" onClick={(event) => { event.stopPropagation(); onEdit(encounter); }}><EditIcon fontSize="small" /></IconButton></Tooltip>

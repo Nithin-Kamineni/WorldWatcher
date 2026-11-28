@@ -19,6 +19,7 @@ import Rotate90DegreesCwIcon from '@mui/icons-material/Rotate90DegreesCw';
 import RestartAltIcon from '@mui/icons-material/RestartAlt';
 import type { GridType } from '../../types/map';
 import { GRID_SIZE_MAX, GRID_SIZE_MIN } from '../../types/map';
+import { su } from '../../theme/uiScale';
 
 const GRID_COLOR_PRESETS = ['rgba(128,128,128,0.35)', '#ffffff', '#000000', '#f5c542', '#3b82f6'];
 
@@ -93,7 +94,7 @@ export function MapContextMenu({
         e.preventDefault();
         onClose();
       }}
-      slotProps={{ paper: { sx: { width: 260 } } }}
+      slotProps={{ paper: { sx: { width: su(260) } } }}
     >
       <MenuList dense sx={{ pb: 0 }}>
         <MenuItem onClick={onToggleGrid}>
@@ -144,8 +145,8 @@ export function MapContextMenu({
                 key={color}
                 onClick={() => onGridColorChange(color)}
                 sx={{
-                  width: 22,
-                  height: 22,
+                  width: su(22),
+                  height: su(22),
                   borderRadius: '50%',
                   bgcolor: color,
                   cursor: 'pointer',

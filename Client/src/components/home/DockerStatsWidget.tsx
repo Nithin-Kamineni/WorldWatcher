@@ -7,6 +7,7 @@ import { WidgetCard } from './WidgetCard';
 import { formatRelativeTime } from '../../utils/formatRelativeTime';
 import { getDockerHubRepo } from '../../api/resources/external';
 import type { ApiDockerHubRepo } from '../../api/types';
+import { su } from '../../theme/uiScale';
 
 const DOCKER_NAMESPACE = 'nihtin';
 const DOCKER_REPOSITORY = 'worldwatcher';
@@ -37,7 +38,7 @@ export function DockerStatsWidget() {
     <WidgetCard title="Docker Hub" icon={<CloudDownloadIcon fontSize="small" />}>
       {state.status === 'loading' && (
         <Stack sx={{ alignItems: 'center', justifyContent: 'center', height: '100%', py: 2 }}>
-          <CircularProgress size={20} />
+          <CircularProgress size={su(20)} />
         </Stack>
       )}
       {state.status === 'error' && (

@@ -11,6 +11,7 @@ import VisibilityIcon from '@mui/icons-material/Visibility';
 import { TokenThumbnail } from '../map/TokenThumbnail';
 import { RELATION_TYPE_META, type FactionRelation } from '../../types/factionRelation';
 import type { Faction } from '../../types/faction';
+import { su } from '../../theme/uiScale';
 
 interface FactionDetailPanelProps {
   center: Faction;
@@ -35,7 +36,7 @@ function ComparisonLegend({ centerName, selectedName }: { centerName: string; se
         { name: selectedName, color: 'info.main' },
       ].map((row) => (
         <Stack key={row.name} direction="row" spacing={0.75} sx={{ alignItems: 'center', minWidth: 0 }}>
-          <Box sx={{ width: 10, height: 10, borderRadius: '50%', bgcolor: row.color, flexShrink: 0 }} />
+          <Box sx={{ width: su(10), height: su(10), borderRadius: '50%', bgcolor: row.color, flexShrink: 0 }} />
           <Typography variant="caption" color="text.secondary" noWrap sx={{ minWidth: 0 }}>
             {row.name}
           </Typography>
@@ -66,7 +67,7 @@ function ComparisonBar({
         { key: 'selected', value: selectedValue, color: 'info.main' },
       ].map((row) => (
         <Stack key={row.key} direction="row" spacing={1} sx={{ alignItems: 'center' }}>
-          <Box sx={{ flexGrow: 1, height: 8, borderRadius: 4, bgcolor: 'action.hover', overflow: 'hidden' }}>
+          <Box sx={{ flexGrow: 1, height: su(8), borderRadius: 4, bgcolor: 'action.hover', overflow: 'hidden' }}>
             <Box
               sx={{
                 height: '100%',
@@ -77,7 +78,7 @@ function ComparisonBar({
               }}
             />
           </Box>
-          <Typography variant="caption" color="text.secondary" sx={{ width: 24, textAlign: 'right' }}>
+          <Typography variant="caption" color="text.secondary" sx={{ width: su(24), textAlign: 'right' }}>
             {row.value}
           </Typography>
         </Stack>
@@ -111,7 +112,7 @@ export function FactionDetailPanel({ center, selected, relation, onClose, onEdit
           </IconButton>
         </Stack>
         <Stack direction="row" spacing={1.5} sx={{ alignItems: 'center' }}>
-          <TokenThumbnail src={selected.imageSrc} name={selected.name} size={48} border="2px solid" />
+          <TokenThumbnail src={selected.imageSrc} name={selected.name} size={su(48)} border="2px solid" />
           <Stack sx={{ minWidth: 0 }}>
             <Typography variant="subtitle1" sx={{ fontWeight: 700 }} noWrap>
               {selected.name}

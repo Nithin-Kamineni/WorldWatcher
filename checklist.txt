@@ -33,7 +33,10 @@ LEGEND
 
 --- UI SCALE + ACCESSIBILITY ------------------------------------------
 
-⚠️  S3  The long tail of hardcoded px that ignore the UI scale: ~300
+✅  S3  DONE 2026-11-28: ~360 more chrome sizes in 126 files through su()
+        (sx sizes/offsets, responsive values, size= props, icon fontSize);
+        what remains is Grid column counts and canvas/Konva geometry, on purpose.
+        The long tail of hardcoded px that ignore the UI scale: ~300
         literal sizes in ~110 files (< 12 each), size props on JSX outside
         `sx` (e.g. `CircularProgress size={n}`), and `top`/`left` offsets.
         Route them through `su()` (theme/uiScale.ts) per screen when one

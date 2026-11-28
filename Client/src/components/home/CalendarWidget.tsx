@@ -4,6 +4,7 @@ import Typography from '@mui/material/Typography';
 import Chip from '@mui/material/Chip';
 import CalendarMonthIcon from '@mui/icons-material/CalendarMonth';
 import { WidgetCard } from './WidgetCard';
+import { su } from '../../theme/uiScale';
 
 const WEEKDAYS = ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
 
@@ -39,7 +40,7 @@ export function CalendarWidget() {
               textAlign: 'center',
               borderRadius: 1,
               py: 0.4,
-              fontSize: 12,
+              fontSize: su(12),
               ...(day === today && { bgcolor: 'primary.main', color: 'primary.contrastText', fontWeight: 700 }),
             }}
           >

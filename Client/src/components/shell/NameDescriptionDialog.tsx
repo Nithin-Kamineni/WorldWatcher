@@ -11,6 +11,7 @@ import Avatar from '@mui/material/Avatar';
 import CircularProgress from '@mui/material/CircularProgress';
 import PublicIcon from '@mui/icons-material/Public';
 import { uploadAsset } from '../../api/resources/assets';
+import { su } from '../../theme/uiScale';
 
 interface NameDescriptionDialogProps {
   open: boolean;
@@ -95,12 +96,12 @@ export function NameDescriptionDialog({
           {imageUpload && (
             <Stack direction="row" spacing={2} sx={{ alignItems: 'center' }}>
               <Box sx={{ position: 'relative' }}>
-                <Avatar src={imagePreview || undefined} variant="rounded" sx={{ width: 64, height: 64 }}>
+                <Avatar src={imagePreview || undefined} variant="rounded" sx={{ width: su(64), height: su(64) }}>
                   <PublicIcon />
                 </Avatar>
                 {imageUploading && (
                   <CircularProgress
-                    size={64}
+                    size={su(64)}
                     sx={{ position: 'absolute', top: 0, left: 0 }}
                   />
                 )}

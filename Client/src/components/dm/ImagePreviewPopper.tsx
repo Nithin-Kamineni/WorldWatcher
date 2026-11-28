@@ -3,6 +3,7 @@ import Fade from '@mui/material/Fade';
 import Paper from '@mui/material/Paper';
 import Box from '@mui/material/Box';
 import Typography from '@mui/material/Typography';
+import { su } from '../../theme/uiScale';
 
 interface ImagePreviewPopperProps {
   open: boolean;
@@ -34,7 +35,7 @@ export function ImagePreviewPopper({ open, anchorEl, name, imageSrc }: ImagePrev
             sx={{
               p: 1.5,
               borderRadius: 3,
-              width: 220,
+              width: su(220),
               border: '1px solid',
               borderColor: 'divider',
             }}

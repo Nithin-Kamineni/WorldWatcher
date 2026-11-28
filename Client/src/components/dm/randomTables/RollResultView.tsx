@@ -12,6 +12,7 @@ import AddCommentOutlinedIcon from '@mui/icons-material/AddCommentOutlined';
 import type { RollResult, RollResultItem } from '../../../types/randomTable';
 import { StructuredContent } from '../StructuredContent';
 import { rollResultItemToText, rollResultToText } from '../../../utils/rollResultText';
+import { su } from '../../../theme/uiScale';
 
 interface RollResultViewProps {
   result: RollResult;
@@ -37,7 +38,7 @@ function SendToChatButton({ text, onSendToChat, title }: { text: string; onSendT
         }}
         sx={{ p: 0.4, color: 'inherit' }}
       >
-        <AddCommentOutlinedIcon sx={{ fontSize: 16 }} />
+        <AddCommentOutlinedIcon sx={{ fontSize: su(16) }} />
       </IconButton>
     </Tooltip>
   );

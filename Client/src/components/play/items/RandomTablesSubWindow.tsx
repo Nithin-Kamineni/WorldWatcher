@@ -40,6 +40,7 @@ import { useQuickChatSend } from '../../../hooks/useQuickChatSend';
 import type { ItemsSurface } from '../layout/playLayoutTrees';
 import type { RandomTable, RollResult } from '../../../types/randomTable';
 import { thinScrollbarSx, FLOATING_SCROLLBAR_CLASS } from '../../../theme/scrollbarSx';
+import { su } from '../../../theme/uiScale';
 
 interface RandomTablesSubWindowProps {
   worldId: string;
@@ -317,7 +318,7 @@ export function RandomTablesSubWindow({ worldId, campaignId, slot }: RandomTable
                       <Button
                         size="small"
                         variant="contained"
-                        startIcon={isRolling ? <CircularProgress size={14} color="inherit" /> : <CasinoIcon sx={{ fontSize: 17 }} />}
+                        startIcon={isRolling ? <CircularProgress size={su(14)} color="inherit" /> : <CasinoIcon sx={{ fontSize: su(17) }} />}
                         disabled={isRolling}
                         onClick={() => void rollTable(table.id)}
                       >
@@ -347,7 +348,7 @@ export function RandomTablesSubWindow({ worldId, campaignId, slot }: RandomTable
                       Table
                     </Typography>
                     {detail ? (
-                      <Box className={FLOATING_SCROLLBAR_CLASS} sx={{ maxHeight: 420, overflowY: 'auto', pr: 0.5, ...thinScrollbarSx }}>
+                      <Box className={FLOATING_SCROLLBAR_CLASS} sx={{ maxHeight: su(420), overflowY: 'auto', pr: 0.5, ...thinScrollbarSx }}>
                         <RandomTableFullView table={detail} compact />
                       </Box>
                     ) : (
@@ -387,11 +388,11 @@ export function RandomTablesSubWindow({ worldId, campaignId, slot }: RandomTable
                       <Box component="span" sx={{ minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                         {t.name}
                       </Box>
-                      {t.isSystem && <Chip label="system" size="small" variant="outlined" sx={{ height: 16, fontSize: '0.6rem', flexShrink: 0 }} />}
+                      {t.isSystem && <Chip label="system" size="small" variant="outlined" sx={{ height: su(16), fontSize: '0.6rem', flexShrink: 0 }} />}
                     </Stack>
                   }
                   secondary={taglineFor(t)}
-                  slotProps={{ primary: { sx: { fontSize: 13.5 } }, secondary: { sx: { fontSize: 11.5 } } }}
+                  slotProps={{ primary: { sx: { fontSize: su(13.5) } }, secondary: { sx: { fontSize: su(11.5) } } }}
                 />
                 {isReference(t) ? (
                   <Tooltip title="Reference chart - open to read">
@@ -406,7 +407,7 @@ export function RandomTablesSubWindow({ worldId, campaignId, slot }: RandomTable
                         void rollFromBrowse(t.id);
                       }}
                     >
-                      {rolling[t.id] ? <CircularProgress size={15} /> : <CasinoIcon fontSize="small" />}
+                      {rolling[t.id] ? <CircularProgress size={su(15)} /> : <CasinoIcon fontSize="small" />}
                     </IconButton>
                   </Tooltip>
                 )}

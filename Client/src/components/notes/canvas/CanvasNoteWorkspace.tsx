@@ -21,6 +21,7 @@ import { TagListField } from '../../dm/TagListField';
 import { useNoteStore, getFoldersForCampaign } from '../../../store/useNoteStore';
 import { NOTE_DOC_TYPE_META } from '../../../types/noteCanvas';
 import type { Note, NoteFolder } from '../../../types/note';
+import { su } from '../../../theme/uiScale';
 
 interface CanvasNoteWorkspaceProps {
   worldId: string;
@@ -91,7 +92,7 @@ export function CanvasNoteWorkspace({ worldId, campaignId, note }: CanvasNoteWor
               if (e.key === 'Enter') (e.target as HTMLInputElement).blur();
             }}
             placeholder={note.docType === 'tree' ? 'Tree title…' : 'Board title…'}
-            slotProps={{ input: { disableUnderline: true, sx: { fontSize: 26, fontWeight: 700 } } }}
+            slotProps={{ input: { disableUnderline: true, sx: { fontSize: su(26), fontWeight: 700 } } }}
             sx={{ flexGrow: 1, minWidth: 0 }}
           />
           <Chip
@@ -117,7 +118,7 @@ export function CanvasNoteWorkspace({ worldId, campaignId, note }: CanvasNoteWor
         onClose={() => setOptionsAnchor(null)}
         anchorOrigin={{ vertical: 'bottom', horizontal: 'right' }}
         transformOrigin={{ vertical: 'top', horizontal: 'right' }}
-        slotProps={{ paper: { sx: { p: 2, width: 320, borderRadius: 2 } } }}
+        slotProps={{ paper: { sx: { p: 2, width: su(320), borderRadius: 2 } } }}
       >
         <Stack spacing={2}>
           <TextField

@@ -11,6 +11,7 @@ import type { Bastion } from '../../types/bastion';
 import { useArticleStore } from '../../store/useArticleStore';
 import { buildLinkedArticle, type ArticleLinkOutcome } from '../../types/article';
 import { LinkArticleFields } from '../world/LinkArticleFields';
+import { su } from '../../theme/uiScale';
 
 interface BastionFormDialogProps {
   open: boolean;
@@ -98,7 +99,7 @@ export function BastionFormDialog({ open, onClose, onSubmit, initialBastion, wor
             type="number"
             value={state.treasury}
             onChange={(e) => set('treasury', Number(e.target.value))}
-            sx={{ maxWidth: 200 }}
+            sx={{ maxWidth: su(200) }}
           />
           <TextField
             label="Notes"

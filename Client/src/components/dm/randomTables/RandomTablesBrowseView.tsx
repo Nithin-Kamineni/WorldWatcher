@@ -129,7 +129,7 @@ function TableRollDialog({ table, onClose, onOpenEncounter, onRolled }: { table:
       <DialogContent dividers sx={{ p: 0 }}>
         <Stack direction={{ xs: 'column', md: 'row' }} sx={{ minHeight: '100%' }}>
           <Box sx={{ flexGrow: 1, minWidth: 0, p: 3, overflow: 'auto' }}><RandomTableFullView table={table} onOpenEncounter={onOpenEncounter} /></Box>
-          <Box sx={{ width: { xs: '100%', md: 330 }, flexShrink: 0, p: 2.5, borderLeft: { md: '1px solid' }, borderTop: { xs: '1px solid', md: 0 }, borderColor: 'divider', bgcolor: 'action.hover' }}>
+          <Box sx={{ width: { xs: '100%', md: su(330) }, flexShrink: 0, p: 2.5, borderLeft: { md: '1px solid' }, borderTop: { xs: '1px solid', md: 0 }, borderColor: 'divider', bgcolor: 'action.hover' }}>
             <Stack spacing={2} sx={{ position: { md: 'sticky' }, top: 0 }}>
               <Box><Typography variant="overline" color="text.secondary">Dice console</Typography><Typography variant="subtitle1" sx={{ fontWeight: 800 }}>{format?.name ?? 'Random table'}</Typography></Box>
               {slug === 'check_table' && <TextField size="small" type="number" label="Modifier" value={modifier} onChange={(event) => setModifier(Number(event.target.value) || 0)} />}

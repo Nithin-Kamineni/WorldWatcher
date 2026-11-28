@@ -25,6 +25,7 @@ import {
   type AbilityScores,
   type Creature,
 } from '../../types/creature';
+import { su } from '../../theme/uiScale';
 
 interface CreatureStatBlockDialogProps {
   open: boolean;
@@ -50,7 +51,7 @@ const ABILITY_LABELS: { key: keyof AbilityScores; label: string }[] = [
 export function StatBox({ label, value }: { label: string; value: React.ReactNode }) {
   if (value === undefined || value === null || value === '') return null;
   return (
-    <Box sx={{ textAlign: 'center', minWidth: 56 }}>
+    <Box sx={{ textAlign: 'center', minWidth: su(56) }}>
       <Typography variant="caption" color="text.secondary" sx={{ display: 'block' }}>
         {label}
       </Typography>

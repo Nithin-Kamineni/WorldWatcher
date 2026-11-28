@@ -46,6 +46,7 @@ import {
   type ArticleCategory,
   type ArticleLinkedEntityType,
 } from '../../types/article';
+import { su } from '../../theme/uiScale';
 
 /** Handles both /manager/entry/new (type picker -> form -> redirects to the new id) and
  * /manager/entry/:entryId (published reading view, with an Edit toggle back into the same
@@ -146,7 +147,7 @@ export function ArticleDetailPage() {
       return (
         <SectionLayout worldId={world.id}>
           <ComingSoon
-            icon={<FolderIcon sx={{ fontSize: 56 }} />}
+            icon={<FolderIcon sx={{ fontSize: su(56) }} />}
             title="No campaign yet"
             description="NPCs, Creatures, Spells, and Magic items are tracked per-campaign. Create a campaign in this world first, then come back to link an article to one."
           />
@@ -399,7 +400,7 @@ export function ArticleDetailPage() {
         canvasSlot={
           article.docType !== 'text' ? (
             // Keyed by article id: the editor owns its document while mounted (useCanvasDoc).
-            <Box sx={{ height: 'min(72vh, 760px)', minHeight: 360, mb: 3, border: 1, borderColor: 'divider', borderRadius: 2, overflow: 'hidden' }}>
+            <Box sx={{ height: 'min(72vh, 760px)', minHeight: su(360), mb: 3, border: 1, borderColor: 'divider', borderRadius: 2, overflow: 'hidden' }}>
               {article.docType === 'tree' ? (
                 <ContentTreeEditor key={article.id} canvas={article.canvas} onPersist={persistCanvas} />
               ) : (

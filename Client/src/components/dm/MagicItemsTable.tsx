@@ -18,6 +18,7 @@ import { getMagicItemRarityOption, type MagicItem } from '../../types/magicItem'
 import { MagicItemDetailDialog } from './MagicItemDetailDialog';
 import { ImagePreviewPopper } from './ImagePreviewPopper';
 import { TokenThumbnail } from '../map/TokenThumbnail';
+import { su } from '../../theme/uiScale';
 
 interface MagicItemsTableProps {
   items: MagicItem[];
@@ -66,16 +67,16 @@ export function MagicItemsTable({ items, onEdit, onDelete }: MagicItemsTableProp
             const rarity = getMagicItemRarityOption(item.rarity);
             return (
               <TableRow key={item.id} hover sx={{ '&:last-child td': { borderBottom: 0 } }}>
-                <TableCell sx={{ width: 56 }}>
+                <TableCell sx={{ width: su(56) }}>
                   <Box
                     onMouseEnter={(e) => handleMouseEnter(e, item)}
                     onMouseLeave={handleMouseLeave}
                     sx={{ display: 'inline-flex', cursor: item.imageSrc ? 'pointer' : undefined }}
                   >
-                    <TokenThumbnail src={item.imageSrc} name={item.name} size={40} />
+                    <TokenThumbnail src={item.imageSrc} name={item.name} size={su(40)} />
                   </Box>
                 </TableCell>
-                <TableCell sx={{ maxWidth: 260 }}>
+                <TableCell sx={{ maxWidth: su(260) }}>
                   <Typography
                     variant="subtitle2"
                     sx={{ fontWeight: 600, cursor: 'pointer', '&:hover': { textDecoration: 'underline' } }}

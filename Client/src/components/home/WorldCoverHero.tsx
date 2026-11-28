@@ -8,6 +8,7 @@ import type { World } from '../../types/world';
 import { useWorldStore } from '../../store/useWorldStore';
 import { uploadAsset } from '../../api/resources/assets';
 import { isAllowedImageFile } from '../../utils/fileValidation';
+import { su } from '../../theme/uiScale';
 
 /** Two hues from the world's name, so a world with no cover still gets a banner of its own
  * rather than the same grey slab as every other one. */
@@ -62,8 +63,8 @@ export function WorldCoverHero({ world }: { world: World }) {
         // Wide on purpose: a banner, not a portrait. Clamped so it neither towers over the
         // page on a tall monitor nor collapses to a strip on a phone.
         aspectRatio: { xs: '16 / 9', sm: '21 / 7' },
-        maxHeight: 360,
-        minHeight: 180,
+        maxHeight: su(360),
+        minHeight: su(180),
         backgroundColor: 'grey.900',
         backgroundImage: hasCover ? `url(${world.coverImageSrc})` : nameGradient(world.name),
         backgroundSize: 'cover',
@@ -82,7 +83,7 @@ export function WorldCoverHero({ world }: { world: World }) {
         }}
       />
 
-      <Box sx={{ position: 'relative', p: { xs: 2, sm: 3 }, color: 'common.white', maxWidth: 820 }}>
+      <Box sx={{ position: 'relative', p: { xs: 2, sm: 3 }, color: 'common.white', maxWidth: su(820) }}>
         <Typography
           component="h1"
           variant="h4"
@@ -108,11 +109,11 @@ export function WorldCoverHero({ world }: { world: World }) {
         color="inherit"
         disabled={uploading}
         onClick={() => inputRef.current?.click()}
-        startIcon={uploading ? <CircularProgress size={14} /> : <AddPhotoAlternateOutlinedIcon fontSize="small" />}
+        startIcon={uploading ? <CircularProgress size={su(14)} /> : <AddPhotoAlternateOutlinedIcon fontSize="small" />}
         sx={{
           position: 'absolute',
-          top: 12,
-          right: 12,
+          top: su(12),
+          right: su(12),
           bgcolor: 'rgba(0,0,0,0.45)',
           color: 'common.white',
           backdropFilter: 'blur(4px)',

@@ -34,6 +34,7 @@ import { useMagicItemStore, getMagicItemsForCampaign } from '../../store/useMagi
 import { useFactionStore, getFactionsForCampaign } from '../../store/useFactionStore';
 import { useQuestStore, getQuestsForCampaign } from '../../store/useQuestStore';
 import { useBastionStore, getBastionsForCampaign } from '../../store/useBastionStore';
+import { su } from '../../theme/uiScale';
 
 const ENTITY_TILE_ICON: Record<ArticleLinkedEntityType, React.ReactNode> = {
   npc: <BadgeIcon />,
@@ -147,7 +148,7 @@ export function ArticleTypePicker({ onPick, onPickEntity, worldId, campaignId }:
   };
 
   return (
-    <Box sx={{ maxWidth: 720 }}>
+    <Box sx={{ maxWidth: su(720) }}>
       <Typography variant="h5" sx={{ fontWeight: 700, mb: 0.5 }}>
         Create new
       </Typography>
@@ -177,7 +178,7 @@ export function ArticleTypePicker({ onPick, onPickEntity, worldId, campaignId }:
         <Box sx={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(150px, 1fr))', gap: 1.5 }}>
           {(Object.keys(LINKED_ENTITY_TYPE_LABEL) as ArticleLinkedEntityType[]).map((type) => (
             <ButtonBase key={type} onClick={() => onPickEntity(type)} sx={tileButtonSx}>
-              <Box sx={{ fontSize: 28, display: 'flex' }}>{ENTITY_TILE_ICON[type]}</Box>
+              <Box sx={{ fontSize: su(28), display: 'flex' }}>{ENTITY_TILE_ICON[type]}</Box>
               <Typography variant="body2" sx={{ fontWeight: 600 }}>
                 {LINKED_ENTITY_TYPE_LABEL[type]}
               </Typography>
@@ -194,7 +195,7 @@ export function ArticleTypePicker({ onPick, onPickEntity, worldId, campaignId }:
           <Box sx={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(150px, 1fr))', gap: 1.5 }}>
             {getArticleTemplatesByGroup(group).map((template) => (
               <ButtonBase key={template.category} onClick={() => onPick(template.category)} sx={tileButtonSx}>
-                <Box sx={{ fontSize: 28, display: 'flex' }}>{getArticleCategoryIcon(template.icon)}</Box>
+                <Box sx={{ fontSize: su(28), display: 'flex' }}>{getArticleCategoryIcon(template.icon)}</Box>
                 <Typography variant="body2" sx={{ fontWeight: 600 }}>
                   {template.label}
                 </Typography>

@@ -27,6 +27,7 @@ import { useItemUsageStore } from '../../../store/useItemUsageStore';
 import { usePlayItemsStore, getPlayItemsState, getSlotItems, countSlotItems, ITEMS_TAB_KINDS, type ItemsTabKind } from '../../../store/usePlayItemsStore';
 import { TAB_DRAG_TYPE, decodeTabDrag, encodeTabDrag } from './tabDrag';
 import type { ItemsSurface } from '../layout/playLayoutTrees';
+import { su } from '../../../theme/uiScale';
 
 const TAB_ICONS: Record<ItemsTabKind, typeof CasinoIcon> = {
   'random-tables': CasinoIcon,
@@ -105,7 +106,7 @@ export function ItemsWindow({ worldId, campaignId, slot, kindSwitcher, ...closeP
         onClick={() => clearSlot(campaignId, slot)}
         sx={{ flexShrink: 0 }}
       >
-        <LayersClearIcon sx={{ fontSize: 17 }} />
+        <LayersClearIcon sx={{ fontSize: su(17) }} />
       </IconButton>
     </Tooltip>
   );
@@ -186,7 +187,7 @@ export function ItemsWindow({ worldId, campaignId, slot, kindSwitcher, ...closeP
               cursor: 'pointer',
               flex: '0 1 auto',
               minWidth: MIN_TAB_WIDTH,
-              maxWidth: 168,
+              maxWidth: su(168),
               flexShrink: 0,
               overflow: 'hidden',
               position: 'relative',
@@ -217,7 +218,7 @@ export function ItemsWindow({ worldId, campaignId, slot, kindSwitcher, ...closeP
                   closeTab(campaignId, slot, kind);
                 }}
               >
-                <CloseIcon sx={{ fontSize: 14 }} />
+                <CloseIcon sx={{ fontSize: su(14) }} />
               </IconButton>
             </Tooltip>
           </Stack>

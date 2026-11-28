@@ -24,6 +24,7 @@ import { useSessionChatStore, getChatsForNote } from '../../store/useSessionChat
 import { usePlayUiStore } from '../../store/usePlayUiStore';
 import { thinScrollbarSx, FLOATING_SCROLLBAR_CLASS } from '../../theme/scrollbarSx';
 import type { ChatMessage, SessionChat } from '../../types/sessionChat';
+import { su } from '../../theme/uiScale';
 
 interface ChatPanelProps extends PaneCloseProps {
   /** Which pane this panel occupies - the header uses it as its drag handle identity. */
@@ -194,7 +195,7 @@ export function ChatPanel({
             sx={{ flexGrow: 1, overflowY: 'auto', minHeight: 0, px: compact ? 1.25 : 2, py: compact ? 1 : 1.5, display: 'flex', flexDirection: 'column', gap: 1, ...thinScrollbarSx }}
           >
             {activeChat.messages.length === 0 ? (
-              <Typography variant="body2" color="text.secondary" sx={{ m: 'auto', textAlign: 'center', maxWidth: 260 }}>
+              <Typography variant="body2" color="text.secondary" sx={{ m: 'auto', textAlign: 'center', maxWidth: su(260) }}>
                 Jot down anything worth remembering mid-session - it's saved here automatically.
               </Typography>
             ) : (

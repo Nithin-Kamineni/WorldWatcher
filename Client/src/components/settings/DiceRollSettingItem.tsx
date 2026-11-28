@@ -5,6 +5,7 @@ import ToggleButton from '@mui/material/ToggleButton';
 import ToggleButtonGroup from '@mui/material/ToggleButtonGroup';
 import CasinoIcon from '@mui/icons-material/Casino';
 import { useDiceRollStore, DICE_DISMISS_OPTIONS } from '../../store/useDiceRollStore';
+import { su } from '../../theme/uiScale';
 
 /** How long a rolled d20 stays on screen. On both Settings pages for the same reason the UI
  * scale and rail labels are: the die is thrown over the whole app from the top bar, so it is
@@ -18,7 +19,7 @@ export function DiceRollSettingItem() {
 
   return (
     <ListItem>
-      <ListItemIcon sx={{ minWidth: 36 }}>
+      <ListItemIcon sx={{ minWidth: su(36) }}>
         <CasinoIcon fontSize="small" />
       </ListItemIcon>
       <ListItemText primary="Dice on screen" secondary="How long a rolled d20 rests before it fades. Clicking clears it sooner." />

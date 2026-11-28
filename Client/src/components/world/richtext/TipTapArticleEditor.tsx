@@ -19,6 +19,7 @@ import { SecretBlock } from './SecretBlockNode';
 import { ButtonBlock } from './ButtonBlockNode';
 import { ArticleEditorToolbar } from './ArticleEditorToolbar';
 import { useTipTapMentions } from '../../../hooks/useTipTapMentions';
+import { su } from '../../../theme/uiScale';
 
 function isSafeUrl(url: string): boolean {
   return /^https?:\/\//i.test(url);
@@ -107,7 +108,7 @@ function useArticleExtensions(placeholder?: string, readOnlyTaskToggle = false) 
  * blockquote, table borders, the Placeholder extension's empty-state text, and the Docs-style
  * page canvas (only applied while editable; the read view keeps ArticleContentView's existing
  * flowing-text look instead of nesting another "page" inside the article page). */
-function editorContentSx(editable: boolean, minHeight = 420) {
+function editorContentSx(editable: boolean, minHeight = su(420)) {
   return {
     '& .ProseMirror': {
       outline: 'none',

@@ -18,6 +18,7 @@ import StarBorderIcon from '@mui/icons-material/StarBorder';
 import { getCreatureImportanceOption, getCreatureRelationOption, type Creature, type CreatureCategory } from '../../types/creature';
 import { SizeControl } from '../map/SizeControl';
 import { isRowSelectClick } from '../../utils/rowSelect';
+import { su } from '../../theme/uiScale';
 
 interface CreaturesTableProps {
   creatures: Creature[];
@@ -67,11 +68,11 @@ export function CreaturesTable({ creatures, category, onView, onEdit, onDelete, 
                 onClick={onSelect ? (e) => isRowSelectClick(e) && onSelect(creature) : undefined}
                 sx={{ '&:last-child td': { borderBottom: 0 }, cursor: onSelect ? 'pointer' : undefined }}
               >
-                <TableCell sx={{ width: 56 }}>
+                <TableCell sx={{ width: su(56) }}>
                   {creature.tokenImage ? (
-                    <Avatar src={creature.tokenImage} alt={creature.name} sx={{ width: 40, height: 40 }} />
+                    <Avatar src={creature.tokenImage} alt={creature.name} sx={{ width: su(40), height: su(40) }} />
                   ) : (
-                    <Avatar sx={{ width: 40, height: 40 }}>{creature.name.charAt(0)}</Avatar>
+                    <Avatar sx={{ width: su(40), height: su(40) }}>{creature.name.charAt(0)}</Avatar>
                   )}
                 </TableCell>
                 <TableCell>

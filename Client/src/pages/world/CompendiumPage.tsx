@@ -9,6 +9,7 @@ import { CompendiumSection } from '../../components/dm/CompendiumSection';
 import MenuBookIcon from '@mui/icons-material/MenuBook';
 import { useWorldStore, getWorldById, getPrimaryCampaignForWorld } from '../../store/useWorldStore';
 import { useCampaignStore } from '../../store/useCampaignStore';
+import { su } from '../../theme/uiScale';
 
 export function CompendiumPage() {
   const { worldId } = useParams<{ worldId: string }>();
@@ -42,7 +43,7 @@ export function CompendiumPage() {
       ) : (
         <Box sx={{ mt: 2 }}>
           <ComingSoon
-            icon={<MenuBookIcon sx={{ fontSize: 56 }} />}
+            icon={<MenuBookIcon sx={{ fontSize: su(56) }} />}
             title="No campaign yet"
             description="Create a campaign in this world to browse and manage its Compendium."
           />

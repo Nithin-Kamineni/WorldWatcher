@@ -17,6 +17,7 @@ import DeleteOutlineIcon from '@mui/icons-material/DeleteOutlined';
 import VisibilityIcon from '@mui/icons-material/Visibility';
 import { getFactionInfluenceOption, type Faction } from '../../types/faction';
 import { isRowSelectClick } from '../../utils/rowSelect';
+import { su } from '../../theme/uiScale';
 
 interface FactionsTableProps {
   factions: Faction[];
@@ -57,12 +58,12 @@ export function FactionsTable({ factions, onView, onEdit, onDelete, selectedId, 
               onClick={onSelect ? (e) => isRowSelectClick(e) && onSelect(faction) : undefined}
               sx={{ '&:last-child td': { borderBottom: 0 }, cursor: onSelect ? 'pointer' : undefined }}
             >
-              <TableCell sx={{ maxWidth: 280 }}>
+              <TableCell sx={{ maxWidth: su(280) }}>
                 <Stack direction="row" spacing={1.5} sx={{ alignItems: 'center' }}>
                   {faction.imageSrc ? (
-                    <Avatar src={faction.imageSrc} sx={{ width: 32, height: 32 }} />
+                    <Avatar src={faction.imageSrc} sx={{ width: su(32), height: su(32) }} />
                   ) : (
-                    <Avatar sx={{ width: 32, height: 32 }}>{faction.name.charAt(0)}</Avatar>
+                    <Avatar sx={{ width: su(32), height: su(32) }}>{faction.name.charAt(0)}</Avatar>
                   )}
                   <Stack sx={{ minWidth: 0 }}>
                     <Typography
@@ -82,7 +83,7 @@ export function FactionsTable({ factions, onView, onEdit, onDelete, selectedId, 
               </TableCell>
               <TableCell>{faction.factionType || '—'}</TableCell>
               <TableCell>
-                <Stack direction="row" spacing={0.5} useFlexGap sx={{ flexWrap: 'wrap', maxWidth: 260 }}>
+                <Stack direction="row" spacing={0.5} useFlexGap sx={{ flexWrap: 'wrap', maxWidth: su(260) }}>
                   {faction.goals.length === 0 ? (
                     <Typography variant="caption" color="text.secondary">
                       —

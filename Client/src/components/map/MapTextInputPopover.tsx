@@ -4,6 +4,7 @@ import Stack from '@mui/material/Stack';
 import TextField from '@mui/material/TextField';
 import Button from '@mui/material/Button';
 import Typography from '@mui/material/Typography';
+import { su } from '../../theme/uiScale';
 
 interface MapTextInputPopoverProps {
   open: boolean;
@@ -45,7 +46,7 @@ export function MapTextInputPopover({
       anchorOrigin={{ vertical: 'center', horizontal: 'center' }}
       transformOrigin={{ vertical: 'center', horizontal: 'center' }}
     >
-      <Stack spacing={1.5} sx={{ p: 2, width: 280 }}>
+      <Stack spacing={1.5} sx={{ p: 2, width: su(280) }}>
         <Typography variant="subtitle2">{title}</Typography>
         <TextField
           autoFocus

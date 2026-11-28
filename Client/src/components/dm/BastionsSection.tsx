@@ -25,6 +25,7 @@ import { useBastionStore, getBastionsForCampaign } from '../../store/useBastionS
 import { BASTION_FACILITY_TYPE_OPTIONS, type Bastion } from '../../types/bastion';
 import { useNewParam } from '../../hooks/useNewParam';
 import { useShellStore } from '../../store/useShellStore';
+import { su } from '../../theme/uiScale';
 
 interface BastionsSectionProps {
   campaignId: string;
@@ -92,10 +93,10 @@ export function BastionsSection({ campaignId, worldId }: BastionsSectionProps) {
   if (view === 'menu') {
     return (
       <Stack direction="row" spacing={3} sx={{ flexWrap: 'wrap' }}>
-        <Paper elevation={2} sx={{ borderRadius: 4, width: 260 }}>
+        <Paper elevation={2} sx={{ borderRadius: 4, width: su(260) }}>
           <Card onClick={() => setView('catalog')} sx={{ p: 3, borderRadius: 4 }}>
             <Stack spacing={1.5} sx={{ alignItems: 'center', textAlign: 'center' }}>
-              <MenuBookIcon sx={{ fontSize: 40 }} color="primary" />
+              <MenuBookIcon sx={{ fontSize: su(40) }} color="primary" />
               <Typography variant="h6">Facility Catalog</Typography>
               <Typography variant="body2" color="text.secondary">
                 {facilityCatalog.length} facilities
@@ -104,10 +105,10 @@ export function BastionsSection({ campaignId, worldId }: BastionsSectionProps) {
           </Card>
         </Paper>
 
-        <Paper elevation={2} sx={{ borderRadius: 4, width: 260 }}>
+        <Paper elevation={2} sx={{ borderRadius: 4, width: su(260) }}>
           <Card onClick={() => setView('tracker')} sx={{ p: 3, borderRadius: 4 }}>
             <Stack spacing={1.5} sx={{ alignItems: 'center', textAlign: 'center' }}>
-              <CastleIcon sx={{ fontSize: 40 }} color="primary" />
+              <CastleIcon sx={{ fontSize: su(40) }} color="primary" />
               <Typography variant="h6">Party Bastions</Typography>
               <Typography variant="body2" color="text.secondary">
                 {bastions.length} bastion{bastions.length === 1 ? '' : 's'}
@@ -191,7 +192,7 @@ export function BastionsSection({ campaignId, worldId }: BastionsSectionProps) {
 
       {bastions.length === 0 ? (
         <Box sx={{ textAlign: 'center', py: 8, px: 3, borderRadius: 4, border: '1px dashed', borderColor: 'divider' }}>
-          <CastleIcon sx={{ fontSize: 56, mb: 1, color: 'text.disabled' }} />
+          <CastleIcon sx={{ fontSize: su(56), mb: 1, color: 'text.disabled' }} />
           <Typography variant="h6" sx={{ mb: 0.5 }}>
             No bastions yet
           </Typography>

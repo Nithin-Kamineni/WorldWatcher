@@ -10,6 +10,7 @@ import { articleTemplate, type Article } from '../../types/article';
 import { getArticleCategoryIcon } from './articleIcons';
 import { ARTICLE_DRAG_MIME } from './ArticleFolderTree';
 import { canvasSearchText } from '../../types/noteCanvas';
+import { su } from '../../theme/uiScale';
 
 interface Layout {
   key: string;
@@ -95,7 +96,7 @@ function ArticlePreviewCard({ article, area, onOpen }: { article: Article; area?
       >
         <Box sx={{ position: 'relative', display: 'flex', alignItems: 'center', gap: 1, color: article.coverImageSrc ? '#fff' : 'text.secondary' }}>
           {getArticleCategoryIcon(template.icon)}
-          <Chip label={template.label} size="small" sx={{ height: 20, fontSize: 11 }} />
+          <Chip label={template.label} size="small" sx={{ height: su(20), fontSize: su(11) }} />
         </Box>
         <Typography
           variant="h6"
@@ -192,7 +193,7 @@ export const ArticleGridStage = forwardRef<ArticleGridStageHandle, ArticleGridSt
           flexGrow: 1,
           display: 'grid',
           gap: 2,
-          minHeight: 420,
+          minHeight: su(420),
           gridTemplateColumns: layout.template.gridTemplateColumns,
           gridTemplateRows: layout.template.gridTemplateRows,
           gridTemplateAreas: layout.template.gridTemplateAreas,

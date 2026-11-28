@@ -6,6 +6,7 @@ import ChevronRightIcon from '@mui/icons-material/ChevronRight';
 import LockOutlinedIcon from '@mui/icons-material/LockOutlined';
 import { NodeViewWrapper, NodeViewContent } from '@tiptap/react';
 import type { NodeViewProps } from '@tiptap/react';
+import { su } from '../../../theme/uiScale';
 
 /** Shared chrome for CollapsibleBlock and SecretBlock - both are "titled card whose body can
  * be toggled shut" node views, differing only in default openness and color treatment (Secret
@@ -59,10 +60,10 @@ export function CollapsibleCardView({ node, updateAttributes, editor }: NodeView
           onChange={(e) => updateAttributes({ title: e.target.value })}
           onMouseDown={(e) => e.stopPropagation()}
           readOnly={!editor.isEditable}
-          sx={{ fontWeight: 600, flex: 1, fontSize: 14 }}
+          sx={{ fontWeight: 600, flex: 1, fontSize: su(14) }}
         />
         {isSecret && !open && (
-          <Box component="span" sx={{ fontSize: 12, color: 'text.secondary', mr: 0.5 }}>
+          <Box component="span" sx={{ fontSize: su(12), color: 'text.secondary', mr: 0.5 }}>
             GM only - click to reveal
           </Box>
         )}

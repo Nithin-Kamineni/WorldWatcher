@@ -239,7 +239,7 @@ export function TokenResourcesEditor({ resources, onChange, creatureId }: TokenR
           <Tooltip placement="left" disableInteractive title="Add legendary actions, legendary resistance and spell slots from the linked stat block">
             <span>
               <IconButton size="small" aria-label="Fill from stat block" disabled={suggesting} onClick={() => void fillFromStatBlock()}>
-                {suggesting ? <CircularProgress size={14} /> : <AutoFixHighIcon sx={{ fontSize: su(16) }} />}
+                {suggesting ? <CircularProgress size={su(14)} /> : <AutoFixHighIcon sx={{ fontSize: su(16) }} />}
               </IconButton>
             </span>
           </Tooltip>

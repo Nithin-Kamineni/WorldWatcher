@@ -26,6 +26,7 @@ import { MAP_RAIL_WIDTH, MAP_PANEL_WIDTH, MAP_WIDE_PANEL_WIDTH } from '../../../
 import { useMapUiStore, MAP_SIDEBAR_MAX_WIDTH, MAP_SIDEBAR_MIN_WIDTH } from '../../../store/useMapUiStore';
 import { getEffectiveCombo } from '../../../store/useShortcutStore';
 import { formatCombo } from '../../../types/shortcut';
+import { su } from '../../../theme/uiScale';
 
 export type SidebarSection = 'tokens' | 'floors' | 'initiative' | 'dice' | 'reference';
 
@@ -188,8 +189,8 @@ export function MapSidebar({
               left: -14,
               transform: 'translateY(-50%)',
               zIndex: 2,
-              width: 22,
-              height: 44,
+              width: su(22),
+              height: su(44),
               borderRadius: '8px 0 0 8px',
               bgcolor: 'background.paper',
               border: 1,
@@ -211,7 +212,7 @@ export function MapSidebar({
             onPointerCancel={handleResizeEnd}
             onDoubleClick={() => resetSidebarWidth(section)}
             sx={{
-              width: 6,
+              width: su(6),
               flexShrink: 0,
               cursor: 'col-resize',
               touchAction: 'none',

@@ -33,6 +33,7 @@ import {
   type QuestObjective,
 } from '../../types/quest';
 import { isRowSelectClick } from '../../utils/rowSelect';
+import { su } from '../../theme/uiScale';
 
 interface QuestsTableProps {
   quests: Quest[];
@@ -190,12 +191,12 @@ function QuestRow({
         onClick={onSelect ? (e) => isRowSelectClick(e) && onSelect(quest) : undefined}
         sx={{ '& > td': { borderBottom: expanded ? 0 : undefined }, cursor: onSelect ? 'pointer' : undefined }}
       >
-        <TableCell sx={{ width: 40 }}>
+        <TableCell sx={{ width: su(40) }}>
           <IconButton size="small" onClick={() => setExpanded((v) => !v)}>
             {expanded ? <ExpandMoreIcon fontSize="small" /> : <ChevronRightIcon fontSize="small" />}
           </IconButton>
         </TableCell>
-        <TableCell sx={{ maxWidth: 220 }}>
+        <TableCell sx={{ maxWidth: su(220) }}>
           <Typography
             variant="subtitle2"
             sx={{ fontWeight: 600, cursor: 'pointer' }}
@@ -210,7 +211,7 @@ function QuestRow({
         <TableCell>{quest.difficulty || '—'}</TableCell>
         <TableCell>{quest.location || '—'}</TableCell>
         <TableCell>
-          <Stack direction="row" spacing={0.5} useFlexGap sx={{ flexWrap: 'wrap', maxWidth: 180 }}>
+          <Stack direction="row" spacing={0.5} useFlexGap sx={{ flexWrap: 'wrap', maxWidth: su(180) }}>
             {quest.npcs.length === 0 ? (
               <Typography variant="caption" color="text.secondary">
                 —
@@ -220,21 +221,21 @@ function QuestRow({
             )}
           </Stack>
         </TableCell>
-        <TableCell sx={{ width: 140 }}>
+        <TableCell sx={{ width: su(140) }}>
           {total === 0 ? (
             <Typography variant="caption" color="text.secondary">
               No sub-quests
             </Typography>
           ) : (
             <Stack spacing={0.25}>
-              <LinearProgress variant="determinate" value={progressPct} sx={{ borderRadius: 1, height: 6 }} />
+              <LinearProgress variant="determinate" value={progressPct} sx={{ borderRadius: 1, height: su(6) }} />
               <Typography variant="caption" color="text.secondary">
                 {done}/{total} done
               </Typography>
             </Stack>
           )}
         </TableCell>
-        <TableCell sx={{ maxWidth: 160 }}>
+        <TableCell sx={{ maxWidth: su(160) }}>
           <Typography variant="body2" noWrap>
             {quest.rewards || '—'}
           </Typography>

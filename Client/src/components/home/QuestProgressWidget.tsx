@@ -7,6 +7,7 @@ import AssignmentIcon from '@mui/icons-material/Assignment';
 import { WidgetCard } from './WidgetCard';
 import { useQuestStore, getQuestsForCampaign } from '../../store/useQuestStore';
 import { questProgress } from '../../types/quest';
+import { su } from '../../theme/uiScale';
 
 interface QuestProgressWidgetProps {
   campaignId?: string;
@@ -54,7 +55,7 @@ export function QuestProgressWidget({ campaignId }: QuestProgressWidgetProps) {
             <LinearProgress
               variant="determinate"
               value={track.total > 0 ? (track.done / track.total) * 100 : 0}
-              sx={{ height: 6, borderRadius: 3 }}
+              sx={{ height: su(6), borderRadius: 3 }}
             />
           </Box>
         ))}

@@ -10,6 +10,7 @@ import TableRow from '@mui/material/TableRow';
 import Chip from '@mui/material/Chip';
 import Box from '@mui/material/Box';
 import { formatSpellLevel, type Spell } from '../../types/spell';
+import { su } from '../../theme/uiScale';
 
 interface SpellDetailDialogProps {
   open: boolean;
@@ -21,7 +22,7 @@ function Row({ label, value }: { label: string; value: React.ReactNode }) {
   if (value === undefined || value === null || value === '') return null;
   return (
     <TableRow>
-      <TableCell sx={{ fontWeight: 700, width: 140, borderColor: 'divider', verticalAlign: 'top' }}>{label}</TableCell>
+      <TableCell sx={{ fontWeight: 700, width: su(140), borderColor: 'divider', verticalAlign: 'top' }}>{label}</TableCell>
       <TableCell sx={{ borderColor: 'divider' }}>{value}</TableCell>
     </TableRow>
   );
@@ -43,7 +44,7 @@ export function SpellDetailDialog({ open, spell, onClose }: SpellDetailDialogPro
             alt={spell.name}
             sx={{
               width: '100%',
-              maxHeight: 260,
+              maxHeight: su(260),
               objectFit: 'contain',
               borderRadius: 2,
               mb: 2,

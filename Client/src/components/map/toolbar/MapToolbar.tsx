@@ -611,7 +611,7 @@ export function MapToolbar({
             fullWidth
             variant="outlined"
             startIcon={
-              detectingWalls ? <CircularProgress size={14} /> : <AutoAwesomeIcon fontSize="small" />
+              detectingWalls ? <CircularProgress size={su(14)} /> : <AutoAwesomeIcon fontSize="small" />
             }
             disabled={detectingWalls}
             onClick={() => onDetectWalls(detectMode, detectSensitivity)}

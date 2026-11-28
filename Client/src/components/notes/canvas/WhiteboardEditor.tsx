@@ -55,6 +55,7 @@ import {
   type WhiteboardItemKind,
 } from '../../../types/noteCanvas';
 import type { CanvasEditorProps } from './canvasShared';
+import { su } from '../../../theme/uiScale';
 
 /** Items are a set (N11: shift/ctrl-click and marquee multi-select); an arrow is selected on
  * its own. An empty `ids` list behaves exactly like null. */
@@ -510,7 +511,7 @@ export function WhiteboardEditor({ canvas, onPersist }: CanvasEditorProps) {
               <ZoomOutIcon fontSize="small" />
             </IconButton>
           </Tooltip>
-          <Typography variant="caption" sx={{ width: 42, textAlign: 'center', color: 'text.secondary' }}>
+          <Typography variant="caption" sx={{ width: su(42), textAlign: 'center', color: 'text.secondary' }}>
             {Math.round(doc.view.zoom * 100)}%
           </Typography>
           <Tooltip title="Zoom in">
@@ -664,7 +665,7 @@ export function WhiteboardEditor({ canvas, onPersist }: CanvasEditorProps) {
                   ),
                 }))
               }
-              sx={{ width: 200 }}
+              sx={{ width: su(200) }}
             />
             <Tooltip title="Delete arrow (Del)">
               <IconButton
@@ -910,8 +911,8 @@ export function WhiteboardEditor({ canvas, onPersist }: CanvasEditorProps) {
             spacing={1.5}
             sx={{ position: 'absolute', inset: 0, alignItems: 'center', justifyContent: 'center', pointerEvents: 'none' }}
           >
-            <StickyNote2Icon sx={{ fontSize: 56, color: 'text.disabled' }} />
-            <Typography variant="body2" color="text.secondary" sx={{ maxWidth: 420, textAlign: 'center' }}>
+            <StickyNote2Icon sx={{ fontSize: su(56), color: 'text.disabled' }} />
+            <Typography variant="body2" color="text.secondary" sx={{ maxWidth: su(420), textAlign: 'center' }}>
               An empty board. Add a sticky note, a label or a frame from the toolbar, then drag things around -
               double-click any item to write in it.
             </Typography>
@@ -921,7 +922,7 @@ export function WhiteboardEditor({ canvas, onPersist }: CanvasEditorProps) {
         {connecting && (
           <Paper
             elevation={4}
-            sx={{ position: 'absolute', left: '50%', bottom: 16, transform: 'translateX(-50%)', px: 2, py: 0.75, borderRadius: 5 }}
+            sx={{ position: 'absolute', left: '50%', bottom: su(16), transform: 'translateX(-50%)', px: 2, py: 0.75, borderRadius: 5 }}
           >
             <Typography variant="caption">
               {connectFrom ? 'Now click the item the arrow points at' : 'Click the item the arrow starts from'} · Esc to stop

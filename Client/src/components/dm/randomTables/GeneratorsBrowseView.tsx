@@ -36,6 +36,7 @@ import { useCategoryStore, categoryPath } from '../../../store/useCategoryStore'
 import { EMPTY_RANDOM_TABLE_RESULTS, useRandomTableStore } from '../../../store/useRandomTableStore';
 import type { Category } from '../../../types/category';
 import type { Generator, GeneratorDetail } from '../../../types/generator';
+import { su } from '../../../theme/uiScale';
 
 interface GeneratorsBrowseViewProps { campaignId: string; }
 
@@ -56,7 +57,7 @@ function GeneratorFullView({ generator, tableResultKey }: { generator: Generator
     <Stack spacing={2}>
       <Paper variant="outlined" sx={{ p: 2, borderRadius: 3, background: (theme) => `linear-gradient(135deg, ${theme.palette.primary.main}16, transparent 65%)` }}>
         <Stack direction="row" spacing={1.5} sx={{ alignItems: 'center' }}>
-          <Box sx={{ width: 42, height: 42, borderRadius: 2, bgcolor: 'primary.main', color: 'primary.contrastText', display: 'grid', placeItems: 'center' }}><AutoAwesomeIcon /></Box>
+          <Box sx={{ width: su(42), height: su(42), borderRadius: 2, bgcolor: 'primary.main', color: 'primary.contrastText', display: 'grid', placeItems: 'center' }}><AutoAwesomeIcon /></Box>
           <Box><Typography variant="subtitle1" sx={{ fontWeight: 850 }}>{generator.name}</Typography><Typography variant="body2" color="text.secondary">{generator.description || 'Composite random generator'}</Typography></Box>
         </Stack>
       </Paper>
@@ -124,11 +125,11 @@ export function GeneratorsBrowseView({ campaignId }: GeneratorsBrowseViewProps) 
 
       <Drawer anchor="right" open={drawerOpen} onClose={() => setDrawerOpen(false)} slotProps={{ paper: { sx: { width: { xs: '100%', md: 'min(880px, 88vw)' }, bgcolor: 'background.default' } } }}>
         <Box sx={{ p: 3, position: 'sticky', top: 0, zIndex: 2, bgcolor: 'background.paper', borderBottom: '1px solid', borderColor: 'divider' }}>
-          <Stack direction="row" spacing={2} sx={{ alignItems: 'flex-start' }}><Box sx={{ width: 48, height: 48, borderRadius: 2.5, display: 'grid', placeItems: 'center', bgcolor: 'primary.main', color: 'primary.contrastText' }}><AutoAwesomeIcon /></Box><Box sx={{ flexGrow: 1 }}><Typography variant="h5" sx={{ fontWeight: 850 }}>{selectedCategory?.name ?? 'All generators'}</Typography><Typography variant="body2" color="text.secondary">{selectedCategory ? categoryPath(categories, selectedCategory.id) : 'Composite tools across the category constellation'}</Typography><Chip size="small" label={`${selectedGenerators.length} generators`} sx={{ mt: 1 }} /></Box><IconButton onClick={() => setDrawerOpen(false)}><CloseIcon /></IconButton></Stack>
+          <Stack direction="row" spacing={2} sx={{ alignItems: 'flex-start' }}><Box sx={{ width: su(48), height: su(48), borderRadius: 2.5, display: 'grid', placeItems: 'center', bgcolor: 'primary.main', color: 'primary.contrastText' }}><AutoAwesomeIcon /></Box><Box sx={{ flexGrow: 1 }}><Typography variant="h5" sx={{ fontWeight: 850 }}>{selectedCategory?.name ?? 'All generators'}</Typography><Typography variant="body2" color="text.secondary">{selectedCategory ? categoryPath(categories, selectedCategory.id) : 'Composite tools across the category constellation'}</Typography><Chip size="small" label={`${selectedGenerators.length} generators`} sx={{ mt: 1 }} /></Box><IconButton onClick={() => setDrawerOpen(false)}><CloseIcon /></IconButton></Stack>
           <Button sx={{ mt: 2 }} variant="contained" startIcon={<AddIcon />} onClick={() => openCreate(selectedCategoryId)}>Create generator here</Button>
         </Box>
         <Stack spacing={1.5} sx={{ p: 3 }}>
-          {selectedGenerators.length === 0 ? <Paper variant="outlined" sx={{ p: 6, textAlign: 'center', borderStyle: 'dashed' }}><SearchIcon sx={{ fontSize: 46, color: 'text.disabled' }} /><Typography variant="h6">No generators in this branch</Typography></Paper> : selectedGenerators.map((generator) => {
+          {selectedGenerators.length === 0 ? <Paper variant="outlined" sx={{ p: 6, textAlign: 'center', borderStyle: 'dashed' }}><SearchIcon sx={{ fontSize: su(46), color: 'text.disabled' }} /><Typography variant="h6">No generators in this branch</Typography></Paper> : selectedGenerators.map((generator) => {
             const isExpanded = expanded.has(generator.id);
             const detail = details[generator.id];
             return <Paper key={generator.id} variant="outlined" sx={{ borderRadius: 3, overflow: 'hidden', bgcolor: 'background.paper' }}><Stack direction="row" spacing={1.25} sx={{ p: 1.5, alignItems: 'center' }}><IconButton onClick={() => void toggle(generator)}>{isExpanded ? <ExpandMoreIcon /> : <ChevronRightIcon />}</IconButton><Box onClick={() => void toggle(generator)} sx={{ flexGrow: 1, minWidth: 0, cursor: 'pointer' }}><Stack direction="row" spacing={1}><Typography variant="subtitle1" sx={{ fontWeight: 800 }}>{generator.name}</Typography>{generator.isSystem && <Chip size="small" label="Curated" />}</Stack><Typography variant="body2" color="text.secondary" noWrap>{generator.description || generator.combineTemplate}</Typography></Box><Tooltip title="Run"><IconButton color="primary" onClick={() => setRunTarget(generator)}><AutoAwesomeIcon /></IconButton></Tooltip><Tooltip title={generator.isSystem ? 'Copy to edit - curated generators are read-only' : 'Copy generator'}><IconButton onClick={() => void cloneGenerator(generator.id, campaignId).then(refresh)}><ContentCopyIcon /></IconButton></Tooltip>{!generator.isSystem && <><Tooltip title="Edit"><IconButton onClick={() => void openEdit(generator)}><EditIcon /></IconButton></Tooltip><Tooltip title="Delete"><IconButton onClick={() => setDeleteTarget(generator)}><DeleteOutlineIcon /></IconButton></Tooltip></>}</Stack>{isExpanded && <><Divider />{detail ? <Box sx={{ p: 2 }}><GeneratorFullView generator={detail} tableResultKey={tableResultKey} /></Box> : <LinearProgress />}</>}</Paper>;

@@ -24,6 +24,7 @@ import { WhiteboardEditor } from '../notes/canvas/WhiteboardEditor';
 import { ContentTreeEditor } from '../notes/canvas/ContentTreeEditor';
 import { NOTE_DOC_TYPE_META } from '../../types/noteCanvas';
 import type { Note } from '../../types/note';
+import { su } from '../../theme/uiScale';
 
 /** What the switcher and the header chip call a note: its doc type for a canvas, else its kind. */
 function noteLabel(note: Note): string {
@@ -99,7 +100,7 @@ export function SessionNotesPanel({
         {...closeProps}
         actions={
           <>
-            <Chip label={kindLabel} size="small" variant="outlined" sx={{ height: 19, fontSize: 11, mr: 0.25, flexShrink: 0 }} />
+            <Chip label={kindLabel} size="small" variant="outlined" sx={{ height: su(19), fontSize: su(11), mr: 0.25, flexShrink: 0 }} />
             {!isCanvas && (
               <Tooltip title={editing ? 'Save' : 'Quick edit'}>
                 <IconButton size="small" onClick={editing ? finishEdit : startEdit} color={editing ? 'primary' : 'default'}>
@@ -157,7 +158,7 @@ export function SessionNotesPanel({
             value={draft}
             onChange={setDraft}
             mentions={{ worldId, campaignId }}
-            minHeight={160}
+            minHeight={su(160)}
             placeholder='Quick edit… type "@" to mention'
           />
         ) : note.body ? (

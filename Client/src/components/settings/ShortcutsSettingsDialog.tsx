@@ -25,6 +25,7 @@ import {
   findComboOwner,
   type ShortcutOverride,
 } from '../../store/useShortcutStore';
+import { su } from '../../theme/uiScale';
 
 interface ShortcutsSettingsDialogProps {
   open: boolean;
@@ -111,18 +112,18 @@ export function ShortcutsSettingsDialog({ open, onClose }: ShortcutsSettingsDial
         <Table size="small">
           <TableHead>
             <TableRow>
-              <TableCell sx={{ width: 36 }} />
+              <TableCell sx={{ width: su(36) }} />
               <TableCell>Command</TableCell>
-              <TableCell sx={{ width: 160 }}>Hotkey</TableCell>
-              <TableCell align="center" sx={{ width: 80 }}>
+              <TableCell sx={{ width: su(160) }}>Hotkey</TableCell>
+              <TableCell align="center" sx={{ width: su(80) }}>
                 Toolbar
               </TableCell>
               {category === 'combatant' && (
-                <TableCell align="center" sx={{ width: 80 }}>
+                <TableCell align="center" sx={{ width: su(80) }}>
                   Inline
                 </TableCell>
               )}
-              <TableCell sx={{ width: 40 }} />
+              <TableCell sx={{ width: su(40) }} />
             </TableRow>
           </TableHead>
           <TableBody>
@@ -159,7 +160,7 @@ export function ShortcutsSettingsDialog({ open, onClose }: ShortcutsSettingsDial
                         setCollisionMessage(null);
                         setCapturingId(action.id);
                       }}
-                      sx={{ cursor: 'pointer', minWidth: 110, fontFamily: 'monospace' }}
+                      sx={{ cursor: 'pointer', minWidth: su(110), fontFamily: 'monospace' }}
                     />
                   </TableCell>
                   <TableCell align="center">

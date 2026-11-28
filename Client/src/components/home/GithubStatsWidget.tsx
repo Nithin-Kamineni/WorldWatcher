@@ -11,6 +11,7 @@ import { WidgetCard } from './WidgetCard';
 import { formatRelativeTime } from '../../utils/formatRelativeTime';
 import { getGithubRepo } from '../../api/resources/external';
 import type { ApiGithubRepo } from '../../api/types';
+import { su } from '../../theme/uiScale';
 
 const GITHUB_OWNER = 'Nithin-Kamineni';
 const GITHUB_REPO = 'WorldWatcher';
@@ -44,7 +45,7 @@ export function GithubStatsWidget() {
     <WidgetCard title="GitHub" icon={<GitHubIcon fontSize="small" />}>
       {repoState.status === 'loading' && (
         <Stack sx={{ alignItems: 'center', justifyContent: 'center', height: '100%', py: 2 }}>
-          <CircularProgress size={20} />
+          <CircularProgress size={su(20)} />
         </Stack>
       )}
       {repoState.status === 'error' && (
@@ -56,19 +57,19 @@ export function GithubStatsWidget() {
         <Stack spacing={1.5}>
           <Stack direction="row" spacing={2.5}>
             <Stack direction="row" spacing={0.5} sx={{ alignItems: 'center' }}>
-              <StarIcon sx={{ fontSize: 18, color: 'warning.main' }} />
+              <StarIcon sx={{ fontSize: su(18), color: 'warning.main' }} />
               <Typography variant="body2" sx={{ fontWeight: 600 }}>
                 {repoState.data.stargazers_count}
               </Typography>
             </Stack>
             <Stack direction="row" spacing={0.5} sx={{ alignItems: 'center' }}>
-              <ForkRightIcon sx={{ fontSize: 18, color: 'text.secondary' }} />
+              <ForkRightIcon sx={{ fontSize: su(18), color: 'text.secondary' }} />
               <Typography variant="body2" sx={{ fontWeight: 600 }}>
                 {repoState.data.forks_count}
               </Typography>
             </Stack>
             <Stack direction="row" spacing={0.5} sx={{ alignItems: 'center' }}>
-              <BugReportIcon sx={{ fontSize: 18, color: 'text.secondary' }} />
+              <BugReportIcon sx={{ fontSize: su(18), color: 'text.secondary' }} />
               <Typography variant="body2" sx={{ fontWeight: 600 }}>
                 {repoState.data.open_issues_count}
               </Typography>

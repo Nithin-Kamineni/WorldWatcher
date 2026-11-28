@@ -17,6 +17,7 @@ import ChevronRightIcon from '@mui/icons-material/ChevronRight';
 import DeleteIcon from '@mui/icons-material/Delete';
 import { useQuickToolsStore } from '../../store/useQuickToolsStore';
 import { useShellStore } from '../../store/useShellStore';
+import { su } from '../../theme/uiScale';
 
 interface RightPanelUtilityStripProps {
   worldId?: string;
@@ -48,11 +49,11 @@ function TodoPopoverContent({ worldId }: { worldId: string }) {
   };
 
   return (
-    <Box sx={{ p: 2, width: 280 }}>
+    <Box sx={{ p: 2, width: su(280) }}>
       <Typography variant="subtitle2" sx={{ mb: 1 }}>
         TODO list
       </Typography>
-      <Stack spacing={0.5} sx={{ maxHeight: 240, overflowY: 'auto', mb: 1 }}>
+      <Stack spacing={0.5} sx={{ maxHeight: su(240), overflowY: 'auto', mb: 1 }}>
         {todos.length === 0 && (
           <Typography variant="body2" color="text.secondary">
             Nothing yet — add something below.
@@ -96,7 +97,7 @@ function NotesPopoverContent({ worldId }: { worldId: string }) {
   const setNotes = useQuickToolsStore((s) => s.setNotes);
 
   return (
-    <Box sx={{ p: 2, width: 280 }}>
+    <Box sx={{ p: 2, width: su(280) }}>
       <Typography variant="subtitle2" sx={{ mb: 1 }}>
         Quick notes
       </Typography>
