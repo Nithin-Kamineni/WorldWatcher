@@ -510,7 +510,7 @@ export function WorldOverview({
           {worldName}
         </Typography>
         {worldDescription && (
-          <Typography variant="body1" color="text.secondary" sx={{ mt: 0.75, maxWidth: 720 }}>
+          <Typography variant="body1" color="text.secondary" sx={{ mt: 0.75, maxWidth: su(720) }}>
             {worldDescription}
           </Typography>
         )}
@@ -631,7 +631,6 @@ export function WorldOverview({
                       boxShadow: theme.shadows[4],
                       borderColor: groupAccent(theme, c.group),
                     },
-                    '&:focus-visible': { outline: `2px solid ${theme.palette.primary.main}`, outlineOffset: 2 },
                   }}
                 >
                   <EntityThumb image={c.image} icon={c.icon} accent={groupAccent(theme, c.group)} size={su(60)} />

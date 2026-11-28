@@ -37,6 +37,7 @@ import { ENCOUNTER_ENTRY_DRAG_MIME } from '../../../utils/tokenDrag';
 import { rollExpression } from '../../../utils/dice';
 import { TokenThumbnail } from '../TokenThumbnail';
 import { SizeControl } from '../SizeControl';
+import { su } from '../../../theme/uiScale';
 
 interface EncountersTokenTabProps {
   campaignId: string;
@@ -147,7 +148,7 @@ function TableRollStep({
         Highlighted result is what was rolled - click any other row to use it instead.
       </Typography>
 
-      <Stack spacing={0.75} sx={{ maxHeight: 260, overflowY: 'auto' }}>
+      <Stack spacing={0.75} sx={{ maxHeight: su(260), overflowY: 'auto' }}>
         {table.table.map((row, i) => (
           <Paper
             key={i}
@@ -267,7 +268,7 @@ function CreatureCountStep({
                 onChange={(e) =>
                   setRolls((prev) => prev.map((r, ri) => (ri === i ? { ...r, count: Math.max(0, Number(e.target.value)) } : r)))
                 }
-                sx={{ width: 72 }}
+                sx={{ width: su(72) }}
                 slotProps={{ htmlInput: { min: 0 } }}
               />
               {entry.rollLabel && (
@@ -532,7 +533,7 @@ export function EncountersTokenTab({
 
   if (!lockedEncounter) {
     return (
-      <Stack sx={{ maxHeight: 400, overflowY: 'auto', p: 1.5 }} spacing={1}>
+      <Stack sx={{ maxHeight: su(400), overflowY: 'auto', p: 1.5 }} spacing={1}>
         <RandomEncounterRollBlock campaignId={campaignId} encounters={encounters} onLockEncounter={onLockEncounter} />
 
         <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
@@ -603,7 +604,7 @@ export function EncountersTokenTab({
           anchorOrigin={{ vertical: 'top', horizontal: 'center' }}
           transformOrigin={{ vertical: 'bottom', horizontal: 'center' }}
         >
-          <Box sx={{ p: 1.5, width: 240 }}>
+          <Box sx={{ p: 1.5, width: su(240) }}>
             <Typography variant="caption" color="text.secondary">
               Theme
             </Typography>
@@ -678,7 +679,7 @@ export function EncountersTokenTab({
 
   if (isRandom && !resolvedRoster) {
     return (
-      <Stack sx={{ maxHeight: 460, overflowY: 'auto', p: 1.5 }} spacing={1.5}>
+      <Stack sx={{ maxHeight: su(460), overflowY: 'auto', p: 1.5 }} spacing={1.5}>
         <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
           <Typography variant="body2" sx={{ fontWeight: 700, flexGrow: 1 }} noWrap>
             {lockedEncounter.name}
@@ -707,7 +708,7 @@ export function EncountersTokenTab({
   };
 
   return (
-    <Stack sx={{ maxHeight: 400, overflowY: 'auto', p: 1.5 }} spacing={1.5}>
+    <Stack sx={{ maxHeight: su(400), overflowY: 'auto', p: 1.5 }} spacing={1.5}>
       <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
         <Typography variant="body2" sx={{ fontWeight: 700 }} noWrap>
           {lockedEncounter.name}
@@ -753,18 +754,18 @@ export function EncountersTokenTab({
               }}
             >
               {entry.imageSrc ? (
-                <Box component="img" src={entry.imageSrc} alt={entry.name} sx={{ width: 32, height: 32, borderRadius: '50%', objectFit: 'cover' }} />
+                <Box component="img" src={entry.imageSrc} alt={entry.name} sx={{ width: su(32), height: su(32), borderRadius: '50%', objectFit: 'cover' }} />
               ) : (
                 <Box
                   sx={{
-                    width: 32,
-                    height: 32,
+                    width: su(32),
+                    height: su(32),
                     borderRadius: '50%',
                     bgcolor: 'action.selected',
                     display: 'flex',
                     alignItems: 'center',
                     justifyContent: 'center',
-                    fontSize: 14,
+                    fontSize: su(14),
                     fontWeight: 700,
                   }}
                 >

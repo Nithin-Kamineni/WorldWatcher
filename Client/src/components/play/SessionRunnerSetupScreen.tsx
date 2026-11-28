@@ -19,6 +19,7 @@ import { useNoteStore, getFoldersForCampaign } from '../../store/useNoteStore';
 import { SESSION_TEMPLATES } from '../../types/noteTemplates';
 import type { Note } from '../../types/note';
 import type { SessionChat } from '../../types/sessionChat';
+import { su } from '../../theme/uiScale';
 
 interface SessionRunnerSetupScreenProps {
   worldId: string;
@@ -132,15 +133,15 @@ export function SessionRunnerSetupScreen({ worldId, campaignId, sessionNotes, on
 
   if (sessionNotes.length === 0) {
     return (
-      <Box sx={{ maxWidth: 640, mx: 'auto', py: 4 }}>
+      <Box sx={{ maxWidth: su(640), mx: 'auto', py: 4 }}>
         <Stack spacing={1} sx={{ alignItems: 'center', textAlign: 'center', mb: 3 }}>
-          <SportsEsportsIcon sx={{ fontSize: 48, color: 'primary.main' }} />
+          <SportsEsportsIcon sx={{ fontSize: su(48), color: 'primary.main' }} />
           <Typography variant="h5" sx={{ fontWeight: 700 }}>
             What are you running today?
           </Typography>
         </Stack>
         <Paper variant="outlined" sx={{ p: 6, textAlign: 'center', borderRadius: 4, borderStyle: 'dashed', borderColor: 'divider' }}>
-          <DescriptionIcon sx={{ fontSize: 44, color: 'text.disabled', mb: 1 }} />
+          <DescriptionIcon sx={{ fontSize: su(44), color: 'text.disabled', mb: 1 }} />
           <Typography variant="h6" sx={{ mb: 0.5 }}>
             No session prep notes yet
           </Typography>
@@ -162,9 +163,9 @@ export function SessionRunnerSetupScreen({ worldId, campaignId, sessionNotes, on
   }
 
   return (
-    <Box sx={{ maxWidth: 1040, mx: 'auto', py: 4 }}>
+    <Box sx={{ maxWidth: su(1040), mx: 'auto', py: 4 }}>
       <Stack spacing={1} sx={{ alignItems: 'center', textAlign: 'center', mb: 4 }}>
-        <SportsEsportsIcon sx={{ fontSize: 44, color: 'primary.main' }} />
+        <SportsEsportsIcon sx={{ fontSize: su(44), color: 'primary.main' }} />
         <Typography variant="h5" sx={{ fontWeight: 700 }}>
           Run your session
         </Typography>

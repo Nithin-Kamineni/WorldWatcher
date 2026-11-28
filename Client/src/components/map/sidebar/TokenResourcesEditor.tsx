@@ -22,6 +22,7 @@ import {
   type TokenResources,
 } from '../../../types/token';
 import { mergeResources, suggestResourcesFromCreature } from '../../../utils/creatureResources';
+import { su } from '../../../theme/uiScale';
 
 interface TokenResourcesEditorProps {
   resources: TokenResources | undefined;
@@ -45,13 +46,13 @@ function UsePips({ current, max, onChange, label }: { current: number; max: numb
     return (
       <Stack direction="row" sx={{ alignItems: 'center' }}>
         <IconButton size="small" aria-label={`Spend ${label}`} disabled={current <= 0} onClick={() => onChange(current - 1)}>
-          <RemoveIcon sx={{ fontSize: 14 }} />
+          <RemoveIcon sx={{ fontSize: su(14) }} />
         </IconButton>
-        <Typography variant="caption" sx={{ minWidth: 34, textAlign: 'center' }}>
+        <Typography variant="caption" sx={{ minWidth: su(34), textAlign: 'center' }}>
           {current}/{max}
         </Typography>
         <IconButton size="small" aria-label={`Restore ${label}`} disabled={current >= max} onClick={() => onChange(current + 1)}>
-          <AddIcon sx={{ fontSize: 14 }} />
+          <AddIcon sx={{ fontSize: su(14) }} />
         </IconButton>
       </Stack>
     );
@@ -68,8 +69,8 @@ function UsePips({ current, max, onChange, label }: { current: number; max: numb
             aria-label={`${label}: ${filled ? 'spend' : 'restore'} use ${i + 1}`}
             onClick={() => onChange(filled ? i : i + 1)}
             sx={{
-              width: 12,
-              height: 12,
+              width: su(12),
+              height: su(12),
               p: 0,
               borderRadius: '50%',
               border: '1.5px solid',
@@ -126,11 +127,11 @@ function CounterRow({
             const max = clamp(Number(e.target.value));
             onChange({ ...counter, max, current: Math.min(counter.current, max) });
           }}
-          sx={{ width: 48 }}
+          sx={{ width: su(48) }}
           slotProps={{ htmlInput: { min: 0, max: RESOURCE_MAX } }}
         />
         <IconButton size="small" aria-label={`Remove ${counter.name}`} onClick={onRemove}>
-          <CloseIcon sx={{ fontSize: 16 }} />
+          <CloseIcon sx={{ fontSize: su(16) }} />
         </IconButton>
       </Stack>
     );
@@ -238,7 +239,7 @@ export function TokenResourcesEditor({ resources, onChange, creatureId }: TokenR
           <Tooltip placement="left" disableInteractive title="Add legendary actions, legendary resistance and spell slots from the linked stat block">
             <span>
               <IconButton size="small" aria-label="Fill from stat block" disabled={suggesting} onClick={() => void fillFromStatBlock()}>
-                {suggesting ? <CircularProgress size={14} /> : <AutoFixHighIcon sx={{ fontSize: 16 }} />}
+                {suggesting ? <CircularProgress size={14} /> : <AutoFixHighIcon sx={{ fontSize: su(16) }} />}
               </IconButton>
             </span>
           </Tooltip>
@@ -246,13 +247,13 @@ export function TokenResourcesEditor({ resources, onChange, creatureId }: TokenR
         {!isEmpty && (
           <Tooltip placement="left" disableInteractive title="Refill everything (long rest, or legendary actions at the start of its turn)">
             <IconButton size="small" aria-label="Refill all resources" onClick={refillAll}>
-              <RestartAltIcon sx={{ fontSize: 16 }} />
+              <RestartAltIcon sx={{ fontSize: su(16) }} />
             </IconButton>
           </Tooltip>
         )}
         <Tooltip placement="left" disableInteractive title={editing ? 'Done' : 'Set up spell slots and counters'}>
           <IconButton size="small" aria-label={editing ? 'Done editing resources' : 'Edit resources'} onClick={() => setEditing((e) => !e)}>
-            {editing ? <CheckIcon sx={{ fontSize: 16 }} /> : <EditIcon sx={{ fontSize: 16 }} />}
+            {editing ? <CheckIcon sx={{ fontSize: su(16) }} /> : <EditIcon sx={{ fontSize: su(16) }} />}
           </IconButton>
         </Tooltip>
       </Stack>

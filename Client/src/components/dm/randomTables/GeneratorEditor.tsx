@@ -37,6 +37,7 @@ import { ApiError } from '../../../api/client';
 import type { GeneratorComponent, GeneratorDetail, GeneratorParameter } from '../../../types/generator';
 import type { RandomTable } from '../../../types/randomTable';
 import type { Category } from '../../../types/category';
+import { su } from '../../../theme/uiScale';
 
 interface GeneratorEditorProps {
   open: boolean;
@@ -205,7 +206,7 @@ export function GeneratorEditor({ open, onClose, campaignId, initialGenerator, i
         <Stack spacing={3} sx={{ pt: 1 }}>
           {error && <Alert severity="error">{error}</Alert>}
 
-          <Stepper activeStep={activeStep} alternativeLabel sx={{ maxWidth: 680, mx: 'auto', width: '100%' }}>
+          <Stepper activeStep={activeStep} alternativeLabel sx={{ maxWidth: su(680), mx: 'auto', width: '100%' }}>
             <Step><StepLabel>Identity & output</StepLabel></Step>
             <Step><StepLabel>Inputs & component tables</StepLabel></Step>
           </Stepper>
@@ -219,7 +220,7 @@ export function GeneratorEditor({ open, onClose, campaignId, initialGenerator, i
               value={state.slug}
               onChange={(e) => setState((prev) => ({ ...prev, slug: e.target.value, slugTouched: true }))}
               helperText="Unique id used in URLs/lookups"
-              sx={{ width: 220 }}
+              sx={{ width: su(220) }}
             />
           </Stack>
           <TextField
@@ -313,7 +314,7 @@ export function GeneratorEditor({ open, onClose, campaignId, initialGenerator, i
                   value={param.key}
                   onChange={(e) => updateParameter(index, { key: e.target.value })}
                   placeholder="environment"
-                  sx={{ width: 150 }}
+                  sx={{ width: su(150) }}
                 />
                 <TextField
                   size="small"
@@ -321,7 +322,7 @@ export function GeneratorEditor({ open, onClose, campaignId, initialGenerator, i
                   value={param.label}
                   onChange={(e) => updateParameter(index, { label: e.target.value })}
                   placeholder="Environment"
-                  sx={{ width: 180 }}
+                  sx={{ width: su(180) }}
                 />
                 <ToggleButtonGroup
                   size="small"
@@ -341,7 +342,7 @@ export function GeneratorEditor({ open, onClose, campaignId, initialGenerator, i
                   label="Default"
                   value={param.default ?? ''}
                   onChange={(e) => updateParameter(index, { default: e.target.value || null })}
-                  sx={{ width: 150 }}
+                  sx={{ width: su(150) }}
                 />
                 <Tooltip title="Remove parameter">
                   <IconButton size="small" onClick={() => removeParameter(index)}>
@@ -388,7 +389,7 @@ export function GeneratorEditor({ open, onClose, campaignId, initialGenerator, i
                   value={tableOptions.find((t) => t.id === component.tableId) ?? null}
                   onChange={(_e, value) => updateComponent(component.id, { tableId: value?.id ?? '' })}
                   renderInput={(params) => <TextField {...params} label="Table" />}
-                  sx={{ minWidth: 220, flexGrow: 1 }}
+                  sx={{ minWidth: su(220), flexGrow: 1 }}
                 />
                 <TextField
                   size="small"
@@ -396,9 +397,9 @@ export function GeneratorEditor({ open, onClose, campaignId, initialGenerator, i
                   value={component.outputSlot}
                   onChange={(e) => updateComponent(component.id, { outputSlot: e.target.value })}
                   placeholder="occupation"
-                  sx={{ width: 150 }}
+                  sx={{ width: su(150) }}
                 />
-                <FormControl size="small" sx={{ minWidth: 170 }}>
+                <FormControl size="small" sx={{ minWidth: su(170) }}>
                   <InputLabel id={`filter-${component.id}`}>Constrained by</InputLabel>
                   <Select
                     labelId={`filter-${component.id}`}
@@ -422,7 +423,7 @@ export function GeneratorEditor({ open, onClose, campaignId, initialGenerator, i
                   label="Roll count"
                   value={component.rollCount}
                   onChange={(e) => updateComponent(component.id, { rollCount: Math.max(1, Number(e.target.value) || 1) })}
-                  sx={{ width: 110 }}
+                  sx={{ width: su(110) }}
                 />
                 <FormControlLabel
                   control={

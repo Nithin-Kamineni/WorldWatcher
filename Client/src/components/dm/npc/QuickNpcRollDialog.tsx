@@ -50,6 +50,7 @@ import type { RandomTable } from '../../../types/randomTable';
 import type { Creature } from '../../../types/creature';
 import type { NpcRollPrefill } from '../NpcFormDialog';
 import { RandomTableFullView } from '../randomTables/RandomTableFullView';
+import { su } from '../../../theme/uiScale';
 
 const GENERATOR_SLUGS = ['npc-builder', 'npc-quick-roll', 'quick-npc'];
 const STEPS = ['Choose tables', 'Roll attributes', 'Review & add'];
@@ -419,10 +420,10 @@ export function QuickNpcRollDialog({ open, onClose, campaignId, onAddToNew, onAd
   };
 
   return (
-    <Dialog open={open} onClose={onClose} maxWidth="lg" fullWidth slotProps={{ paper: { sx: { borderRadius: 4, minHeight: 650, maxHeight: '92vh' } } }}>
+    <Dialog open={open} onClose={onClose} maxWidth="lg" fullWidth slotProps={{ paper: { sx: { borderRadius: 4, minHeight: su(650), maxHeight: '92vh' } } }}>
       <DialogTitle sx={{ px: { xs: 2, md: 3 }, pt: 2.5, pb: 1.5 }}>
         <Stack direction="row" spacing={1.5} sx={{ alignItems: 'center' }}>
-          <Box sx={{ width: 44, height: 44, display: 'grid', placeItems: 'center', borderRadius: 2.5, bgcolor: 'primary.main', color: 'primary.contrastText' }}><AutoAwesomeIcon /></Box>
+          <Box sx={{ width: su(44), height: su(44), display: 'grid', placeItems: 'center', borderRadius: 2.5, bgcolor: 'primary.main', color: 'primary.contrastText' }}><AutoAwesomeIcon /></Box>
           <Box><Typography variant="h6" sx={{ fontWeight: 850 }}>Build a random NPC</Typography><Typography variant="body2" color="text.secondary">Compose one character from independent NPC tables.</Typography></Box>
         </Stack>
       </DialogTitle>
@@ -466,7 +467,7 @@ export function QuickNpcRollDialog({ open, onClose, campaignId, onAddToNew, onAd
                 {NPC_FACETS.map((facet) => {
                   const options = tags.filter((tag) => tag.namespace === facet.namespace);
                   return (
-                    <Box key={facet.namespace} sx={{ p: 1.25, borderRadius: 2, bgcolor: 'action.hover', minHeight: 92 }}>
+                    <Box key={facet.namespace} sx={{ p: 1.25, borderRadius: 2, bgcolor: 'action.hover', minHeight: su(92) }}>
                       <Typography variant="subtitle2" sx={{ fontWeight: 800 }}>{facet.label}</Typography>
                       <Typography variant="caption" color="text.secondary">{facet.description}</Typography>
                       <Stack direction="row" spacing={0.75} useFlexGap sx={{ flexWrap: 'wrap', mt: 1 }}>
@@ -507,7 +508,7 @@ export function QuickNpcRollDialog({ open, onClose, campaignId, onAddToNew, onAd
                     </Button>
                     <Collapse in={expandedTableIds.has(component.tableId)} unmountOnExit>
                       <Divider />
-                      <Box sx={{ p: 1.25, maxHeight: 320, overflow: 'auto' }}>
+                      <Box sx={{ p: 1.25, maxHeight: su(320), overflow: 'auto' }}>
                         {previewLoadingIds.has(component.tableId) && !tableDetails[component.tableId]
                           ? <LinearProgress />
                           : tableDetails[component.tableId]
@@ -570,7 +571,7 @@ export function QuickNpcRollDialog({ open, onClose, campaignId, onAddToNew, onAd
                     </Button>
                     <Collapse in={expandedTableIds.has(component.tableId)} unmountOnExit>
                       <Divider />
-                      <Box sx={{ p: 1.25, maxHeight: 360, overflow: 'auto' }}>
+                      <Box sx={{ p: 1.25, maxHeight: su(360), overflow: 'auto' }}>
                         {previewLoadingIds.has(component.tableId) && !tableDetails[component.tableId]
                           ? <LinearProgress />
                           : tableDetails[component.tableId]
@@ -590,7 +591,7 @@ export function QuickNpcRollDialog({ open, onClose, campaignId, onAddToNew, onAd
             <Box><Typography variant="h6" sx={{ fontWeight: 800 }}>Review the character</Typography><Typography variant="body2" color="text.secondary">Only rolled attributes will be applied. Existing NPC text is preserved and these details are appended where appropriate.</Typography></Box>
             <Paper variant="outlined" sx={{ borderRadius: 3, overflow: 'hidden', bgcolor: 'background.paper' }}>
               {selectedComponents.filter((component) => results[component.outputSlot]).map((component, index) => (
-                <Box key={component.id}><Stack direction="row" spacing={2} sx={{ px: 2, py: 1.25 }}><Typography variant="body2" color="text.secondary" sx={{ width: 145, flexShrink: 0, fontWeight: 750 }}>{componentMeta(component, tables[component.tableId]).label}</Typography><Box><Typography variant="body2">{results[component.outputSlot]}</Typography><Stack direction="row" spacing={0.5} useFlexGap sx={{ flexWrap: 'wrap', mt: 0.5 }}>{tags.filter((tag) => (resultTagIds[component.outputSlot] ?? []).includes(tag.id)).map((tag) => <Chip key={tag.id} size="small" variant="outlined" label={tag.label} />)}</Stack></Box></Stack>{index < rolledCount - 1 && <Divider />}</Box>
+                <Box key={component.id}><Stack direction="row" spacing={2} sx={{ px: 2, py: 1.25 }}><Typography variant="body2" color="text.secondary" sx={{ width: su(145), flexShrink: 0, fontWeight: 750 }}>{componentMeta(component, tables[component.tableId]).label}</Typography><Box><Typography variant="body2">{results[component.outputSlot]}</Typography><Stack direction="row" spacing={0.5} useFlexGap sx={{ flexWrap: 'wrap', mt: 0.5 }}>{tags.filter((tag) => (resultTagIds[component.outputSlot] ?? []).includes(tag.id)).map((tag) => <Chip key={tag.id} size="small" variant="outlined" label={tag.label} />)}</Stack></Box></Stack>{index < rolledCount - 1 && <Divider />}</Box>
               ))}
             </Paper>
             <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2} sx={{ alignItems: { sm: 'center' } }}>
@@ -601,7 +602,7 @@ export function QuickNpcRollDialog({ open, onClose, campaignId, onAddToNew, onAd
               </ToggleButtonGroup>
             </Stack>
             {target === 'existing' && (
-              <Autocomplete options={npcOptions} value={selectedNpc} getOptionLabel={(creature) => creature.name} isOptionEqualToValue={(a, b) => a.id === b.id} onChange={(_event, value) => setSelectedNpc(value)} onInputChange={(_event, value) => setNpcSearch(value)} slotProps={{ popper: { sx: { zIndex: (theme) => theme.zIndex.modal + 1 } } }} renderInput={(params) => <TextField {...params} label="Search NPCs…" />} renderOption={(props, option) => <li {...props} key={option.id}><Stack direction="row" spacing={1.5} sx={{ alignItems: 'center' }}><Avatar src={option.tokenImage} sx={{ width: 28, height: 28 }}>{option.name.charAt(0)}</Avatar><Typography variant="body2">{option.name}</Typography></Stack></li>} />
+              <Autocomplete options={npcOptions} value={selectedNpc} getOptionLabel={(creature) => creature.name} isOptionEqualToValue={(a, b) => a.id === b.id} onChange={(_event, value) => setSelectedNpc(value)} onInputChange={(_event, value) => setNpcSearch(value)} slotProps={{ popper: { sx: { zIndex: (theme) => theme.zIndex.modal + 1 } } }} renderInput={(params) => <TextField {...params} label="Search NPCs…" />} renderOption={(props, option) => <li {...props} key={option.id}><Stack direction="row" spacing={1.5} sx={{ alignItems: 'center' }}><Avatar src={option.tokenImage} sx={{ width: su(28), height: su(28) }}>{option.name.charAt(0)}</Avatar><Typography variant="body2">{option.name}</Typography></Stack></li>} />
             )}
           </Stack>
         )}

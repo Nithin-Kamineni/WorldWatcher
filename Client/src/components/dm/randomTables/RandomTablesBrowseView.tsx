@@ -66,6 +66,7 @@ import type { RandomTable, RandomTableDetail, RollResult } from '../../../types/
 import type { Tag } from '../../../types/tag';
 import type { PlaceType } from '../../world/PlaceBuilderDialog';
 import type { EncounterPrimaryType } from '../../../types/encounter';
+import { su } from '../../../theme/uiScale';
 
 interface RandomTablesBrowseViewProps {
   campaignId: string;
@@ -302,9 +303,9 @@ export function RandomTablesBrowseView({ campaignId, openTableId, onGoToEncounte
   };
 
   const filterOverlay = (
-    <Paper elevation={4} sx={{ p: 1, borderRadius: 3, bgcolor: 'background.paper', maxWidth: 1040 }}>
+    <Paper elevation={4} sx={{ p: 1, borderRadius: 3, bgcolor: 'background.paper', maxWidth: su(1040) }}>
       <Stack direction={{ xs: 'column', md: 'row' }} spacing={1} sx={{ alignItems: { md: 'center' } }}>
-        <Box sx={{ flex: 1.4, minWidth: 260 }}>
+        <Box sx={{ flex: 1.4, minWidth: su(260) }}>
           <RandomTableSearchField
             value={searchText}
             onChange={setSearchText}
@@ -318,7 +319,7 @@ export function RandomTablesBrowseView({ campaignId, openTableId, onGoToEncounte
             usefulness={usefulness}
           />
         </Box>
-        <Box sx={{ flex: 1.2, minWidth: 260 }}><TagPicker selectedTagIds={tagIds} onChange={setTagIds} label="Tags" counts={tagCounts} /></Box>
+        <Box sx={{ flex: 1.2, minWidth: su(260) }}><TagPicker selectedTagIds={tagIds} onChange={setTagIds} label="Tags" counts={tagCounts} /></Box>
         <Button
           size="small"
           variant={showAdvancedFormats ? 'contained' : 'outlined'}
@@ -354,7 +355,7 @@ export function RandomTablesBrowseView({ campaignId, openTableId, onGoToEncounte
       <Drawer anchor="right" open={drawerOpen} onClose={() => setDrawerOpen(false)} slotProps={{ paper: { sx: { width: { xs: '100%', md: '68vw' }, bgcolor: 'background.default' } } }}>
         <Box sx={{ p: { xs: 2, md: 3 }, position: 'sticky', top: 0, zIndex: 3, bgcolor: 'background.paper', borderBottom: '1px solid', borderColor: 'divider' }}>
           <Stack direction="row" spacing={2} sx={{ alignItems: 'flex-start' }}>
-            <Box sx={{ width: 56, height: 56, borderRadius: 2.5, display: 'grid', placeItems: 'center', bgcolor: 'primary.main', color: 'primary.contrastText', flexShrink: 0, '& .MuiSvgIcon-root': { fontSize: 34 } }}>{selectedCategory ? categoryIconFor(selectedCategory.name, selectedCategory.icon) : <HubOutlinedIcon />}</Box>
+            <Box sx={{ width: su(56), height: su(56), borderRadius: 2.5, display: 'grid', placeItems: 'center', bgcolor: 'primary.main', color: 'primary.contrastText', flexShrink: 0, '& .MuiSvgIcon-root': { fontSize: su(34) } }}>{selectedCategory ? categoryIconFor(selectedCategory.name, selectedCategory.icon) : <HubOutlinedIcon />}</Box>
             <Box sx={{ flexGrow: 1, minWidth: 0 }}>
               <Typography variant="h5" sx={{ fontWeight: 850 }}>{selectedCategory?.name ?? 'All categories'}</Typography>
               <Typography variant="body2" color="text.secondary">{selectedCategory ? categoryPath(flatCategories, selectedCategory.id) : 'The complete random table library'}</Typography>
@@ -365,10 +366,10 @@ export function RandomTablesBrowseView({ campaignId, openTableId, onGoToEncounte
           </Stack>
           <Collapse in={drawerHeaderExpanded}>
           {drawerTagGroups.length > 0 && (
-            <Stack spacing={0.75} sx={{ mt: 2, maxHeight: 190, overflow: 'auto', pr: 0.5 }}>
+            <Stack spacing={0.75} sx={{ mt: 2, maxHeight: su(190), overflow: 'auto', pr: 0.5 }}>
               {drawerTagGroups.map(([namespace, group], namespaceIndex) => (
                 <Stack key={namespace} direction="row" spacing={1.5} sx={{ alignItems: 'flex-start' }}>
-                  <Typography variant="caption" sx={{ width: 100, pt: 0.5, flexShrink: 0, fontWeight: 850, textTransform: 'uppercase', color: 'text.secondary' }}>{namespace}</Typography>
+                  <Typography variant="caption" sx={{ width: su(100), pt: 0.5, flexShrink: 0, fontWeight: 850, textTransform: 'uppercase', color: 'text.secondary' }}>{namespace}</Typography>
                   <Stack direction="row" spacing={0.6} useFlexGap sx={{ flexWrap: 'wrap' }}>
                     {group.map((tag) => <Chip key={tag.id} size="small" color={TAG_COLORS[namespaceIndex % TAG_COLORS.length]} variant="outlined" icon={tagIcon(tag)} label={tag.label || tag.value} />)}
                   </Stack>
@@ -388,7 +389,7 @@ export function RandomTablesBrowseView({ campaignId, openTableId, onGoToEncounte
               sx={{ p: 2, borderRadius: 3, cursor: 'pointer', borderColor: 'primary.main', background: (theme) => `linear-gradient(135deg, ${theme.palette.primary.main}20, ${theme.palette.background.paper} 68%)`, '&:hover': { boxShadow: 4, transform: 'translateY(-1px)' }, transition: '150ms' }}
             >
               <Stack direction="row" spacing={1.75} sx={{ alignItems: 'center' }}>
-                <Box sx={{ width: 48, height: 48, borderRadius: 2.5, bgcolor: 'primary.main', color: 'primary.contrastText', display: 'grid', placeItems: 'center', flexShrink: 0 }}><AutoAwesomeIcon /></Box>
+                <Box sx={{ width: su(48), height: su(48), borderRadius: 2.5, bgcolor: 'primary.main', color: 'primary.contrastText', display: 'grid', placeItems: 'center', flexShrink: 0 }}><AutoAwesomeIcon /></Box>
                 <Box sx={{ flexGrow: 1 }}>
                   <Stack direction="row" spacing={1} useFlexGap sx={{ alignItems: 'center', flexWrap: 'wrap' }}><Typography variant="subtitle1" sx={{ fontWeight: 850 }}>NPC Builder</Typography><Chip size="small" color="primary" label="Multi-table" /><Chip size="small" variant="outlined" label="Recommended" /></Stack>
                   <Typography variant="body2" color="text.secondary">Choose Name, Appearance, Occupation, Motivation, Secret, Alignment, Personality and more, then roll each table as one structured character.</Typography>
@@ -404,7 +405,7 @@ export function RandomTablesBrowseView({ campaignId, openTableId, onGoToEncounte
               sx={{ p: 2, borderRadius: 3, cursor: 'pointer', borderColor: 'primary.main', background: (theme) => `linear-gradient(135deg, ${theme.palette.primary.main}20, ${theme.palette.background.paper} 68%)`, '&:hover': { boxShadow: 4, transform: 'translateY(-1px)' }, transition: '150ms' }}
             >
               <Stack direction="row" spacing={1.75} sx={{ alignItems: 'center' }}>
-                <Box sx={{ width: 48, height: 48, borderRadius: 2.5, bgcolor: 'primary.main', color: 'primary.contrastText', display: 'grid', placeItems: 'center', flexShrink: 0 }}><AutoAwesomeIcon /></Box>
+                <Box sx={{ width: su(48), height: su(48), borderRadius: 2.5, bgcolor: 'primary.main', color: 'primary.contrastText', display: 'grid', placeItems: 'center', flexShrink: 0 }}><AutoAwesomeIcon /></Box>
                 <Box sx={{ flexGrow: 1 }}>
                   <Stack direction="row" spacing={1} useFlexGap sx={{ alignItems: 'center', flexWrap: 'wrap' }}><Typography variant="subtitle1" sx={{ fontWeight: 850 }}>Place Builder</Typography><Chip size="small" color="primary" label="Multi-table" /><Chip size="small" variant="outlined" label="Recommended" />{selectedPlaceType && <Chip size="small" variant="outlined" label={`${selectedPlaceType.charAt(0).toUpperCase()}${selectedPlaceType.slice(1)} selected`} />}</Stack>
                   <Typography variant="body2" color="text.secondary">Choose Country, Settlement, Building, or Dungeon, guide its taxonomy, then roll each table into one structured place article.</Typography>
@@ -420,7 +421,7 @@ export function RandomTablesBrowseView({ campaignId, openTableId, onGoToEncounte
               sx={{ p: 2, borderRadius: 3, cursor: 'pointer', borderColor: 'primary.main', background: (theme) => `linear-gradient(135deg, ${theme.palette.primary.main}20, ${theme.palette.background.paper} 68%)`, '&:hover': { boxShadow: 4, transform: 'translateY(-1px)' }, transition: '150ms' }}
             >
               <Stack direction="row" spacing={1.75} sx={{ alignItems: 'center' }}>
-                <Box sx={{ width: 48, height: 48, borderRadius: 2.5, bgcolor: 'primary.main', color: 'primary.contrastText', display: 'grid', placeItems: 'center', flexShrink: 0 }}><AutoAwesomeIcon /></Box>
+                <Box sx={{ width: su(48), height: su(48), borderRadius: 2.5, bgcolor: 'primary.main', color: 'primary.contrastText', display: 'grid', placeItems: 'center', flexShrink: 0 }}><AutoAwesomeIcon /></Box>
                 <Box sx={{ flexGrow: 1 }}>
                   <Stack direction="row" spacing={1} useFlexGap sx={{ alignItems: 'center', flexWrap: 'wrap' }}><Typography variant="subtitle1" sx={{ fontWeight: 850 }}>Encounter Builder</Typography><Chip size="small" color="primary" label="Multi-table" /><Chip size="small" variant="outlined" label="Recommended" />{selectedEncounterType && <Chip size="small" variant="outlined" label={`${selectedEncounterType.charAt(0).toUpperCase()}${selectedEncounterType.slice(1)} selected`} />}</Stack>
                   <Typography variant="body2" color="text.secondary">Choose Social / Roleplay, Combat, or Exploration, set the place, theme, scene options, and difficulty, then roll a linked encounter.</Typography>
@@ -431,7 +432,7 @@ export function RandomTablesBrowseView({ campaignId, openTableId, onGoToEncounte
           )}
           {visibleTables.length === 0 ? (
             <Paper variant="outlined" sx={{ p: 6, textAlign: 'center', borderStyle: 'dashed' }}>
-              <SearchIcon sx={{ fontSize: 46, color: 'text.disabled', mb: 1 }} />
+              <SearchIcon sx={{ fontSize: su(46), color: 'text.disabled', mb: 1 }} />
               <Typography variant="h6">No tables in this branch</Typography>
               <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>Create one here, or change the search and filters.</Typography>
               <Stack direction="row" spacing={1} sx={{ justifyContent: 'center' }}>
