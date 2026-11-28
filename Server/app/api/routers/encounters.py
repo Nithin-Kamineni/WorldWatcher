@@ -5,7 +5,7 @@ from datetime import datetime, timezone
 from typing import Optional
 
 from fastapi import APIRouter, Depends
-from sqlalchemy import select
+from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.utils import (
@@ -33,6 +33,7 @@ from app.models import (
     EncounterTableCreature,
     EncounterTag,
     Item,
+    MapFloor,
 )
 from app.schemas.combat import CombatDetail, CombatantRead
 from app.schemas.common import Page, PageMeta
@@ -395,6 +396,10 @@ async def update_encounter(encounter_id: uuid.UUID, payload: EncounterUpdate, db
 @router.delete("/{encounter_id}", status_code=204)
 async def delete_encounter(encounter_id: uuid.UUID, db: AsyncSession = Depends(get_db)):
     obj = await get_or_404(db, Encounter, encounter_id)
+    # A floor the encounter was run on keeps it as locked_encounter_id, an FK with no ON DELETE
+    # rule - unlock those floors first, or deleting any encounter that was ever run on a map
+    # fails with a 409 constraint error.
+    await db.execute(update(MapFloor).where(MapFloor.locked_encounter_id == encounter_id).values(locked_encounter_id=None))
     await db.delete(obj)
     await db.commit()
 

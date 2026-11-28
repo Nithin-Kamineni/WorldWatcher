@@ -9,6 +9,9 @@ Images live (git-ignored) in assets/maps/library/<sha256>.<ext>; the manifest na
 by file. Re-runnable: maps are matched on raw_data.library.key, assets on sha256, tags on
 (namespace, value). A map's floors are rebuilt only when its image list changed - library
 maps carry no tokens, so that loses nothing. --prune deletes library maps no longer listed.
+Maps whose title states their size in squares get a calibrated grid (services/map_grid.py);
+maps edited in the Map library dialog (raw_data.library.editedAt) keep their name,
+description and tags - UI edits are not written back to the manifest.
 
     Server/.venv/Scripts/python.exe Database/Maintainance/scripts/seed_map_library.py [--prune]
 """
@@ -23,6 +26,22 @@ import os
 import sys
 
 import asyncpg
+
+# Readable URL slugs (R8) come from the server's one generator, loaded by path so this
+# script does not need the server package importable. Pure stdlib, no app imports.
+import importlib.util as _ilu
+
+_SLUGS_PATH = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))),
+                           "Server", "app", "services", "slugs.py")
+_spec = _ilu.spec_from_file_location("ww_slugs", _SLUGS_PATH)
+slugs = _ilu.module_from_spec(_spec)
+_spec.loader.exec_module(slugs)
+
+# Grid calibration from the image titles (ML2), loaded by path for the same reason.
+_GRID_PATH = os.path.join(os.path.dirname(_SLUGS_PATH), "map_grid.py")
+_gspec = _ilu.spec_from_file_location("ww_map_grid", _GRID_PATH)
+map_grid = _ilu.module_from_spec(_gspec)
+_gspec.loader.exec_module(map_grid)
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)  # Database/Maintainance
@@ -79,6 +98,23 @@ async def ensure_asset(conn, floor: dict):
     ))["id"]
 
 
+async def fill_library_slugs(conn) -> int:
+    """Gives every library map without a slug one, unique among library maps (the scope
+    alembic e1b5c8d2a7f3's maps_library_slug_uidx enforces). Raw SQL bypasses the server's
+    ORM hook, so this is the seed's half of that job."""
+    rows = await conn.fetch("SELECT id, name, slug FROM maps WHERE campaign_id IS NULL ORDER BY created_at, id")
+    taken = {r["slug"] for r in rows if r["slug"]}
+    filled = 0
+    for r in rows:
+        if r["slug"]:
+            continue
+        slug = slugs.unique_slug(slugs.slugify(r["name"], "map"), taken)
+        taken.add(slug)
+        await conn.execute("UPDATE maps SET slug=$2 WHERE id=$1", r["id"], slug)
+        filled += 1
+    return filled
+
+
 async def seed(prune: bool) -> None:
     manifest = json.load(open(MANIFEST, encoding="utf-8"))
     maps = manifest["maps"]
@@ -87,20 +123,25 @@ async def seed(prune: bool) -> None:
         database=os.environ.get("WW_DB_NAME", "WorldWatcher_DB"), user=os.environ.get("WW_DB_USER", "postgres"),
         password=os.environ.get("WW_DB_PASSWORD", ""),
     )
-    created = updated = rebuilt = 0
+    created = updated = rebuilt = gridded = 0
     tag_cache: dict = {}
     try:
-        existing = {
-            r["key"]: r["id"]
-            for r in await conn.fetch(
-                "SELECT id, raw_data->'library'->>'key' AS key FROM maps WHERE campaign_id IS NULL AND raw_data ? 'library'"
-            )
-        }
+        rows = await conn.fetch(
+            "SELECT id, raw_data->'library'->>'key' AS key, raw_data->'library'->>'editedAt' AS edited_at "
+            "FROM maps WHERE campaign_id IS NULL AND raw_data ? 'library'"
+        )
+        existing = {r["key"]: r["id"] for r in rows}
+        # Maps renamed / re-described / re-tagged in the Map library dialog (ML4) keep those edits:
+        # the manifest stays the source of their images, not of their text.
+        edited = {r["key"]: r["edited_at"] for r in rows if r["edited_at"]}
         for m in maps:
             async with conn.transaction():
                 library = {"key": m["key"], "creator": m.get("creator"), "sourceUrl": m.get("source_url"),
                            "source": m.get("source")}
+                if m["key"] in edited:
+                    library["editedAt"] = edited[m["key"]]
                 raw = json.dumps({"library": library})
+                plan = map_grid.plan_map_grid(m["floors"])
                 map_id = existing.get(m["key"])
                 if map_id is None:
                     map_id = (await conn.fetchrow(
@@ -109,12 +150,26 @@ async def seed(prune: bool) -> None:
                         m["name"], m.get("description"), m.get("setting"), raw,
                     ))["id"]
                     created += 1
+                elif m["key"] in edited:
+                    await conn.execute(
+                        "UPDATE maps SET setting=$2, raw_data=$3::jsonb, updated_at=now() WHERE id=$1",
+                        map_id, m.get("setting"), raw,
+                    )
+                    updated += 1
                 else:
                     await conn.execute(
-                        "UPDATE maps SET name=$2, description=$3, setting=$4, raw_data=$5::jsonb, updated_at=now() WHERE id=$1",
+                        # A rename clears the slug; fill_library_slugs below regenerates it.
+                        "UPDATE maps SET slug = CASE WHEN name IS DISTINCT FROM $2 THEN NULL ELSE slug END, "
+                        "name=$2, description=$3, setting=$4, raw_data=$5::jsonb, updated_at=now() WHERE id=$1",
                         map_id, m["name"], m.get("description"), m.get("setting"), raw,
                     )
                     updated += 1
+                if plan:
+                    await conn.execute(
+                        "UPDATE maps SET grid_enabled=true, grid_size=$2, grid_type='square' WHERE id=$1",
+                        map_id, plan["grid_size"],
+                    )
+                    gridded += 1
 
                 asset_ids = [await ensure_asset(conn, f) for f in m["floors"]]
                 current = await conn.fetch(
@@ -135,12 +190,27 @@ async def seed(prune: bool) -> None:
                     await conn.execute("UPDATE maps SET primary_floor_id=$2 WHERE id=$1", map_id, first)
                     rebuilt += 1
 
-                tag_ids = [await ensure_tag(conn, tag_cache, t) for t in sorted(set(m.get("tags", [])))]
-                await conn.execute("DELETE FROM map_tag WHERE map_id=$1", map_id)
-                await conn.executemany(
-                    "INSERT INTO map_tag (map_id, tag_id) VALUES ($1, $2) ON CONFLICT DO NOTHING",
-                    [(map_id, t) for t in tag_ids],
-                )
+                if plan:
+                    # Each calibrated floor pins the canvas that puts one image square on
+                    # grid_size stage pixels at the stage origin (see services/map_grid.py).
+                    floor_ids = [r["id"] for r in await conn.fetch(
+                        "SELECT id FROM map_floors WHERE map_id=$1 ORDER BY sort_order", map_id
+                    )]
+                    for fid, stage in zip(floor_ids, plan["floors"]):
+                        if stage:
+                            await conn.execute(
+                                "UPDATE map_floors SET raw_data = coalesce(raw_data, '{}'::jsonb) "
+                                "|| jsonb_build_object('authoredStage', $2::jsonb) WHERE id=$1",
+                                fid, json.dumps(stage),
+                            )
+
+                if m["key"] not in edited:
+                    tag_ids = [await ensure_tag(conn, tag_cache, t) for t in sorted(set(m.get("tags", [])))]
+                    await conn.execute("DELETE FROM map_tag WHERE map_id=$1", map_id)
+                    await conn.executemany(
+                        "INSERT INTO map_tag (map_id, tag_id) VALUES ($1, $2) ON CONFLICT DO NOTHING",
+                        [(map_id, t) for t in tag_ids],
+                    )
 
         pruned = 0
         if prune:
@@ -150,9 +220,10 @@ async def seed(prune: bool) -> None:
                 await conn.execute("UPDATE maps SET primary_floor_id=NULL WHERE id = ANY($1::uuid[])", stale)
                 await conn.execute("DELETE FROM maps WHERE id = ANY($1::uuid[])", stale)
                 pruned = len(stale)
+        slugged = await fill_library_slugs(conn)
         total = await conn.fetchval("SELECT count(*) FROM maps WHERE campaign_id IS NULL")
         print(f"library maps: {created} created, {updated} updated, {rebuilt} floor sets (re)built, "
-              f"{pruned} pruned; {total} in the library; {len(tag_cache)} distinct tags")
+              f"{pruned} pruned; {slugged} slugged; {gridded} with a calibrated grid; {total} in the library; {len(tag_cache)} distinct tags")
     finally:
         await conn.close()
 

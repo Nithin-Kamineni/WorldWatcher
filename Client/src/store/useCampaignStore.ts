@@ -62,6 +62,7 @@ export async function assembleMapData(apiMap: ApiMap): Promise<MapData> {
   return {
     id: apiMap.id,
     name: apiMap.name,
+    slug: apiMap.slug ?? undefined,
     description: apiMap.description ?? '',
     kinds: apiMap.map_kinds as MapKind[],
     floors,
@@ -137,7 +138,9 @@ export const useCampaignStore = create<CampaignStoreState>((set, get) => ({
         [campaignId]: [...(state.mapsByCampaignId[campaignId] ?? []), map],
       },
     }));
-    createMapOnBackend(campaignId, map).catch((err) => console.error('Failed to persist new map', err));
+    createMapOnBackend(campaignId, map)
+      .then((slug) => adoptMapSlug(campaignId, map.id, slug))
+      .catch((err) => console.error('Failed to persist new map', err));
   },
 
   adoptServerMap: async (campaignId, apiMap) => {
@@ -162,7 +165,9 @@ export const useCampaignStore = create<CampaignStoreState>((set, get) => ({
       },
     }));
     if (oldMap) {
-      updateMapOnBackend(map.id, oldMap, map).catch((err) => console.error('Failed to persist map update', err));
+      updateMapOnBackend(map.id, oldMap, map)
+        .then((slug) => adoptMapSlug(campaignId, map.id, slug))
+        .catch((err) => console.error('Failed to persist map update', err));
     }
   },
 
@@ -227,6 +232,20 @@ export const useCampaignStore = create<CampaignStoreState>((set, get) => ({
   setActiveCampaign: (campaignId) => set({ activeCampaignId: campaignId }),
   setActiveMap: (mapId) => set({ activeMapId: mapId }),
 }));
+
+/** The server owns slugs (R8): it makes one on create and remakes it on rename. Copied
+ * back into the optimistic map so routes/paths.ts can build the readable URL. */
+function adoptMapSlug(campaignId: string, mapId: string, slug: string | undefined) {
+  if (!slug) return;
+  const maps = useCampaignStore.getState().mapsByCampaignId[campaignId] ?? [];
+  if (!maps.some((m) => m.id === mapId && m.slug !== slug)) return;
+  useCampaignStore.setState((state) => ({
+    mapsByCampaignId: {
+      ...state.mapsByCampaignId,
+      [campaignId]: (state.mapsByCampaignId[campaignId] ?? []).map((m) => (m.id === mapId ? { ...m, slug } : m)),
+    },
+  }));
+}
 
 export function getCampaignById(campaigns: Campaign[], campaignId: string | undefined): Campaign | undefined {
   return campaigns.find((c) => c.id === campaignId);

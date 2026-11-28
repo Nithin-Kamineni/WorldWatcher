@@ -108,7 +108,21 @@ export function QuestFormDialog({ open, onClose, onSubmit, initialQuest, faction
       <DialogTitle sx={{ fontWeight: 700 }}>{isEditMode ? 'Edit Quest' : 'Add Quest'}</DialogTitle>
       <DialogContent dividers>
         <Stack spacing={3} sx={{ pt: 1 }}>
-          <TextField label="Name" value={state.name} onChange={(e) => set('name', e.target.value)} required fullWidth autoFocus />
+          <TextField
+            label="Name"
+            value={state.name}
+            onChange={(e) => set('name', e.target.value)}
+            // Name then Enter saves - a new entry from the palette is Ctrl+K, "new ...", name.
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' && !e.nativeEvent.isComposing) {
+                e.preventDefault();
+                handleSubmit();
+              }
+            }}
+            required
+            fullWidth
+            autoFocus
+          />
           <TextField
             label="Description"
             value={state.description}

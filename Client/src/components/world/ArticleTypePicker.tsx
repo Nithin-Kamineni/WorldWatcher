@@ -35,6 +35,7 @@ import { useFactionStore, getFactionsForCampaign } from '../../store/useFactionS
 import { useQuestStore, getQuestsForCampaign } from '../../store/useQuestStore';
 import { useBastionStore, getBastionsForCampaign } from '../../store/useBastionStore';
 import { su } from '../../theme/uiScale';
+import { articlePath } from '../../routes/paths';
 
 const ENTITY_TILE_ICON: Record<ArticleLinkedEntityType, React.ReactNode> = {
   npc: <BadgeIcon />,
@@ -144,7 +145,7 @@ export function ArticleTypePicker({ onPick, onPickEntity, worldId, campaignId }:
     if (!selected) return;
     const article = buildLinkedArticle(worldId, selected.type, selected.id, selected.name);
     useArticleStore.getState().addArticle(article);
-    navigate(`/w/${worldId}/manager/entry/${article.id}`);
+    navigate(articlePath(worldId, article.id));
   };
 
   return (

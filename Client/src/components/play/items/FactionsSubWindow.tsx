@@ -17,6 +17,7 @@ import { usePlayItemsStore, getPlayItemsState, getSlotItems } from '../../../sto
 import type { ItemsSurface } from '../layout/playLayoutTrees';
 import { thinScrollbarSx, FLOATING_SCROLLBAR_CLASS } from '../../../theme/scrollbarSx';
 import { su } from '../../../theme/uiScale';
+import { worldPath } from '../../../routes/paths';
 
 interface FactionsSubWindowProps {
   worldId: string;
@@ -143,7 +144,7 @@ export function FactionsSubWindow({ worldId, campaignId, slot }: FactionsSubWind
                   onTogglePin={() => (isPinned ? unpinItem(campaignId, slot, 'factions', faction.id) : pinItem(campaignId, slot, 'factions', faction.id))}
                   expanded={isExpanded}
                   onToggleExpand={() => toggleExpanded(faction.id)}
-                  onOpenNewTab={() => window.open(`/w/${worldId}/manager?folder=factions`, '_blank')}
+                  onOpenNewTab={() => window.open(worldPath(worldId, '/manager?folder=factions'), '_blank')}
                 >
                   <Stack spacing={0.5}>
                     {faction.description && (

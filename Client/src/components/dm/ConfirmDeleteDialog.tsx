@@ -10,6 +10,11 @@ interface ConfirmDeleteDialogProps {
   itemName: string;
   itemType?: string;
   description?: string;
+  /** Overrides for a confirmation that is not a delete (resetting a layout, clearing a
+   * window): the title, the button, and the whole body sentence. */
+  title?: string;
+  confirmLabel?: string;
+  message?: string;
   onCancel: () => void;
   onConfirm: () => void;
 }
@@ -19,15 +24,18 @@ export function ConfirmDeleteDialog({
   itemName,
   itemType = 'map',
   description,
+  title,
+  confirmLabel = 'Delete',
+  message,
   onCancel,
   onConfirm,
 }: ConfirmDeleteDialogProps) {
   return (
     <Dialog open={open} onClose={onCancel} maxWidth="xs" fullWidth>
-      <DialogTitle sx={{ fontWeight: 700, textTransform: 'capitalize' }}>Delete {itemType}?</DialogTitle>
+      <DialogTitle sx={{ fontWeight: 700, textTransform: title ? undefined : 'capitalize' }}>{title ?? `Delete ${itemType}?`}</DialogTitle>
       <DialogContent>
         <DialogContentText>
-          "{itemName}" {description ?? `will be removed from this campaign.`} This can't be undone.
+          {message ?? `"${itemName}" ${description ?? 'will be removed from this campaign.'} This can't be undone.`}
         </DialogContentText>
       </DialogContent>
       <DialogActions sx={{ px: 3, pb: 2 }}>
@@ -35,7 +43,7 @@ export function ConfirmDeleteDialog({
           Cancel
         </Button>
         <Button onClick={onConfirm} color="error" variant="contained">
-          Delete
+          {confirmLabel}
         </Button>
       </DialogActions>
     </Dialog>

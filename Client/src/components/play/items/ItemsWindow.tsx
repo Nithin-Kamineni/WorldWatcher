@@ -23,6 +23,7 @@ import { StatsSubWindow } from './StatsSubWindow';
 import { PlacesSubWindow } from './PlacesSubWindow';
 import { FactionsSubWindow } from './FactionsSubWindow';
 import { PaneHeader, type PaneCloseProps } from '../layout/PaneHeader';
+import { ConfirmDeleteDialog } from '../../dm/ConfirmDeleteDialog';
 import { useItemUsageStore } from '../../../store/useItemUsageStore';
 import { usePlayItemsStore, getPlayItemsState, getSlotItems, countSlotItems, ITEMS_TAB_KINDS, type ItemsTabKind } from '../../../store/usePlayItemsStore';
 import { TAB_DRAG_TYPE, decodeTabDrag, encodeTabDrag } from './tabDrag';
@@ -98,17 +99,33 @@ export function ItemsWindow({ worldId, campaignId, slot, kindSwitcher, ...closeP
   // without resetting the whole layout (checklist I-P7). The count is in the label so this is
   // never a blind "clear".
   const storedCount = countSlotItems(slotTabs);
+  // Confirmed, because it wipes every pin in the window and there is no undo.
+  const [confirmClear, setConfirmClear] = useState(false);
   const clearButton = storedCount > 0 && (
-    <Tooltip title={`Clear this window - forgets ${storedCount} pinned/open row${storedCount === 1 ? '' : 's'}`}>
-      <IconButton
-        size="small"
-        aria-label={`Clear this window (${storedCount} pinned or open rows)`}
-        onClick={() => clearSlot(campaignId, slot)}
-        sx={{ flexShrink: 0 }}
-      >
-        <LayersClearIcon sx={{ fontSize: su(17) }} />
-      </IconButton>
-    </Tooltip>
+    <>
+      <Tooltip title={`Clear this window - forgets ${storedCount} pinned/open row${storedCount === 1 ? '' : 's'}`}>
+        <IconButton
+          size="small"
+          aria-label={`Clear this window (${storedCount} pinned or open rows)`}
+          onClick={() => setConfirmClear(true)}
+          sx={{ flexShrink: 0 }}
+        >
+          <LayersClearIcon sx={{ fontSize: su(17) }} />
+        </IconButton>
+      </Tooltip>
+      <ConfirmDeleteDialog
+        open={confirmClear}
+        itemName=""
+        title="Clear this window?"
+        confirmLabel="Clear"
+        message={`This forgets ${storedCount} pinned or open row${storedCount === 1 ? '' : 's'} in this window. This can't be undone.`}
+        onCancel={() => setConfirmClear(false)}
+        onConfirm={() => {
+          setConfirmClear(false);
+          clearSlot(campaignId, slot);
+        }}
+      />
+    </>
   );
 
   const addButton = openableKinds.length > 0 && (

@@ -17,10 +17,18 @@ import {
  * window leaves its space behind as a droppable placeholder so the DM can drag another window
  * into it (or pick a kind for it) instead of the layout silently reflowing under them. A slot
  * whose space should go back to its neighbours is *dismissed* instead - see dismissedPanes. */
-export type PlayWindowKind = 'session' | 'chat' | 'items' | 'empty';
+export type PlayWindowKind = 'session' | 'chat' | 'items' | 'map' | 'empty';
 
-/** The kinds a DM can actually pick from a menu - `empty` is reached by closing a window. */
-export const PICKABLE_WINDOW_KINDS: Exclude<PlayWindowKind, 'empty'>[] = ['session', 'items', 'chat'];
+/** The kinds a DM can actually pick from a menu - `empty` is reached by closing a window.
+ * `map` (a live, read-only view of one of the campaign's maps) is pickable but never in a
+ * preset's defaults: it is a big image the DM opts into, not something to push on every run. */
+export const PICKABLE_WINDOW_KINDS: Exclude<PlayWindowKind, 'empty'>[] = ['session', 'items', 'chat', 'map'];
+
+/** Which preset a campaign with no saved Play layout starts in. Three panes - session, Items,
+ * DM chat - so the chat is on screen from the first second (report.md section 3: it took two or
+ * three steps to get a chat pane). A campaign that already has a saved layout keeps its own
+ * layoutId and edited trees; this only decides the shape of a FIRST run. */
+export const DEFAULT_PLAY_LAYOUT_ID: PlayLayoutId = 'triple-even';
 
 interface CampaignLayoutState {
   layoutId: PlayLayoutId;
@@ -87,7 +95,7 @@ function emptyPerLayout(): Record<PlayLayoutId, Partial<Record<PaneSlot, boolean
 
 function defaultCampaignState(): CampaignLayoutState {
   return {
-    layoutId: 'double-row',
+    layoutId: DEFAULT_PLAY_LAYOUT_ID,
     locked: false,
     paneSizes: {},
     collapsedPanes: emptyPerLayout(),
@@ -118,6 +126,9 @@ function resolve(byCampaignId: Record<string, CampaignLayoutState>, campaignId: 
   return {
     ...defaultCampaignState(),
     ...stored,
+    // A record from before a layout was ever saved, or a hand-edited one naming a preset that
+    // does not exist, falls back to the default rather than rendering nothing.
+    layoutId: stored.layoutId && stored.layoutId in PLAY_LAYOUTS ? stored.layoutId : DEFAULT_PLAY_LAYOUT_ID,
     windowAssignment: { ...defaultWindowAssignment(), ...stored.windowAssignment },
     // A record persisted before collapsedPanes became per-layout is a flat {slot: boolean}
     // map. Its values are booleans rather than objects, which is how it is recognised - and it

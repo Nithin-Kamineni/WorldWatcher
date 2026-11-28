@@ -15,6 +15,7 @@ class MapRead(BaseModel):
     campaign_id: Optional[uuid.UUID] = None
     location_id: Optional[uuid.UUID] = None
     name: str
+    slug: Optional[str] = None
     description: Optional[str] = None
     map_kinds: list[str] = []
     map_location_text: Optional[str] = None
@@ -331,3 +332,28 @@ class MapTagFacet(BaseModel):
 class MapAddToCampaign(BaseModel):
     campaign_id: uuid.UUID
     name: Optional[str] = None
+
+
+class MapLibraryUpdate(BaseModel):
+    """PATCH /map-library/{id} (ML4). Only what the library dialog edits; `tags` replaces the
+    whole set when sent."""
+
+    name: Optional[str] = None
+    description: Optional[str] = None
+    tags: Optional[list[str]] = None
+
+
+class MapLibrarySuggestion(MapLibraryItem):
+    score: float = 0
+    # The map's tags that matched the encounter, "namespace:value".
+    matched: list[str] = []
+
+
+class MapLibrarySuggestions(BaseModel):
+    """GET /map-library/suggest (ML3): what the encounter asked for, and the best maps for it."""
+
+    encounter_id: Optional[uuid.UUID] = None
+    encounter_name: Optional[str] = None
+    # The library tags derived from the encounter (plus any passed explicitly).
+    wanted: list[str] = []
+    items: list[MapLibrarySuggestion] = []

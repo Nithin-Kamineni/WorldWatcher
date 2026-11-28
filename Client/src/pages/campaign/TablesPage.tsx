@@ -1,6 +1,8 @@
-import { useParams, useSearchParams, Navigate, useNavigate } from 'react-router-dom';
+import { useSearchParams, Navigate, useNavigate } from 'react-router-dom';
+import { useRouteIds } from '../../routes/useRouteIds';
 import { SectionLayout } from '../../components/shell/SectionLayout';
 import { RandomTablesSection } from '../../components/dm/randomTables/RandomTablesSection';
+import { campaignPath } from '../../routes/paths';
 
 /** The Random Tables page - the roll-me-something half of what used to be the Encounters page
  * (checklist R4).
@@ -9,7 +11,7 @@ import { RandomTablesSection } from '../../components/dm/randomTables/RandomTabl
  * manages its own scrolling and floats its filter bar over the canvas; the shell's padded,
  * overflow:auto container would box it in and give it a second scrollbar. */
 export function TablesPage() {
-  const { worldId, campaignId } = useParams<{ worldId: string; campaignId: string }>();
+  const { worldId, campaignId } = useRouteIds();
   const [searchParams] = useSearchParams();
   const navigate = useNavigate();
   const openTableId = searchParams.get('table') ?? undefined;
@@ -19,7 +21,7 @@ export function TablesPage() {
   // Legacy: the encounter half was ?view=management on this URL's predecessor, and a bookmark
   // or an open Play window may still ask for it.
   if (searchParams.get('view') === 'management') {
-    return <Navigate to={`/w/${worldId}/c/${campaignId}/encounters`} replace />;
+    return <Navigate to={campaignPath(worldId, campaignId, '/encounters')} replace />;
   }
 
   return (
@@ -28,7 +30,7 @@ export function TablesPage() {
         campaignId={campaignId}
         worldId={worldId}
         openTableId={openTableId}
-        onGoToEncounters={() => navigate(`/w/${worldId}/c/${campaignId}/encounters`)}
+        onGoToEncounters={() => navigate(campaignPath(worldId, campaignId, '/encounters'))}
       />
     </SectionLayout>
   );

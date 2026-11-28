@@ -11,4 +11,6 @@ export const deleteMapToken = (tokenId: string) => apiDelete(`/map-tokens/${toke
 export const listMapShapes = (floorId: string) => apiGet<ApiMapShape[]>(`/map-floors/${floorId}/shapes`);
 export const createMapShape = (floorId: string, body: Record<string, unknown>) =>
   apiPost<ApiMapShape>(`/map-floors/${floorId}/shapes`, body);
+export const updateMapShape = (shapeId: string, body: Record<string, unknown>) =>
+  apiPatch<ApiMapShape>(`/map-shapes/${shapeId}`, body);
 export const deleteMapShape = (shapeId: string) => apiDelete(`/map-shapes/${shapeId}`);

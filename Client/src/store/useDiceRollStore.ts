@@ -14,8 +14,10 @@ export type DieSides = (typeof DIE_SIDES)[number];
 /** One throw the DM asked for. */
 export interface DiceRequest {
   seq: number;
-  /** dice-box notation, e.g. `1d20` or `3d6+2` - dice-box parses the modifier itself. */
-  notation: string;
+  /** dice-box notation, e.g. `1d20` or `3d6+2` - dice-box parses the modifier itself. An
+   * array throws several groups at once (`['2d6+3', '1d8']`), since dice-box reads only one
+   * `NdS±M` group per string - see utils/dice.ts `toPhysicalNotation`. */
+  notation: string | string[];
   /** `fresh` sweeps the table first, `add` throws onto whatever is already there - the
    * top-bar d20's "press again, get another die" behaviour. */
   mode: 'fresh' | 'add';
@@ -72,12 +74,36 @@ interface DiceRollState {
   setDismissSeconds: (seconds: number) => void;
 
   /** Throw `notation` (default one d20). */
-  roll: (notation?: string, mode?: DiceRequest['mode']) => void;
+  roll: (notation?: DiceRequest['notation'], mode?: DiceRequest['mode']) => void;
+  /** Throw `notation` onto a clean table and resolve with what the SIMULATION reports once the
+   * dice settle - how chat's `/r` gets a number to log without deciding one itself. Resolves
+   * 'unavailable' when the 3D table cannot start (no WebGL) and 'interrupted' when another
+   * throw cleared the table first or the dice never settled. */
+  rollForResult: (notation: DiceRequest['notation']) => Promise<DiceSettleOutcome>;
   dismiss: () => void;
   setDiceOnTable: (onTable: boolean) => void;
   setResults: (results: DiceGroupResult[]) => void;
   recordRoll: (results: DiceGroupResult[], replaceLatest: boolean) => void;
   clearHistory: () => void;
+}
+
+export type DiceSettleOutcome = DiceGroupResult[] | 'unavailable' | 'interrupted';
+
+/** Resolvers for rollForResult, by request seq. Outside reactive state: a promise callback is
+ * a channel between the overlay and one caller, not something any component renders. */
+const settleWaiters = new Map<number, (outcome: DiceSettleOutcome) => void>();
+
+/** How long a rollForResult caller waits for the dice to settle before giving up. A throw
+ * normally settles in 2-4 s; this only fires if something went wrong. */
+const SETTLE_TIMEOUT_MS = 20_000;
+
+/** Called by DiceRollOverlay: request `seq` produced `outcome`. A seq nobody is waiting on is
+ * ignored, so the overlay can report every throw without knowing who asked. */
+export function settleDiceRequest(seq: number, outcome: DiceSettleOutcome): void {
+  const resolve = settleWaiters.get(seq);
+  if (!resolve) return;
+  settleWaiters.delete(seq);
+  resolve(outcome);
 }
 
 /** `count`d`sides` with an optional signed modifier, in the notation dice-box parses. */
@@ -103,6 +129,17 @@ export const useDiceRollStore = create<DiceRollState>()(
           const seq = (state.requests[state.requests.length - 1]?.seq ?? 0) + 1;
           return { requests: [...state.requests, { seq, notation, mode }].slice(-REQUEST_LOG_LIMIT) };
         }),
+      rollForResult: (notation) => {
+        let seq = 0;
+        set((state) => {
+          seq = (state.requests[state.requests.length - 1]?.seq ?? 0) + 1;
+          return { requests: [...state.requests, { seq, notation, mode: 'fresh' as const }].slice(-REQUEST_LOG_LIMIT) };
+        });
+        return new Promise<DiceSettleOutcome>((resolve) => {
+          settleWaiters.set(seq, resolve);
+          window.setTimeout(() => settleDiceRequest(seq, 'interrupted'), SETTLE_TIMEOUT_MS);
+        });
+      },
       dismiss: () => set((state) => ({ dismissCount: state.dismissCount + 1 })),
       setDiceOnTable: (onTable) => set({ diceOnTable: onTable }),
       setResults: (results) => set({ results }),

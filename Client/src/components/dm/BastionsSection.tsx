@@ -26,6 +26,7 @@ import { BASTION_FACILITY_TYPE_OPTIONS, type Bastion } from '../../types/bastion
 import { useNewParam } from '../../hooks/useNewParam';
 import { useShellStore } from '../../store/useShellStore';
 import { su } from '../../theme/uiScale';
+import { articlePath } from '../../routes/paths';
 
 interface BastionsSectionProps {
   campaignId: string;
@@ -228,7 +229,7 @@ export function BastionsSection({ campaignId, worldId }: BastionsSectionProps) {
           else addBastionToCampaign(campaignId, bastion);
           setDialogOpen(false);
           setEditingBastion(undefined);
-          if (worldId && articleOutcome) navigate(`/w/${worldId}/manager/entry/${articleOutcome.createdArticleId}`);
+          if (worldId && articleOutcome) navigate(articlePath(worldId, articleOutcome.createdArticleId));
         }}
       />
 

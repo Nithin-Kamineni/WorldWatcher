@@ -870,6 +870,8 @@ export interface Article {
   folderId: string | null;
   category: ArticleCategory;
   name: string;
+  /** URL spelling (R8) - see routes/paths.ts. Undefined until the server has sent it. */
+  slug?: string;
   coverImageSrc: string;
   tags: string[];
   visibility: ArticleVisibility;

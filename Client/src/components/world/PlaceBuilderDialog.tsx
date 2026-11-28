@@ -37,10 +37,11 @@ import { useTagStore } from '../../store/useTagStore';
 import { useArticleStore } from '../../store/useArticleStore';
 import type { GeneratorComponent } from '../../types/generator';
 import type { RandomTable } from '../../types/randomTable';
-import type { Article, ArticleCategory } from '../../types/article';
+import type { Article } from '../../types/article';
+import { buildPlaceArticle, placeSlotLabel, type PlaceType } from './placeArticle';
 import { su } from '../../theme/uiScale';
 
-export type PlaceType = 'country' | 'settlement' | 'building' | 'dungeon';
+export type { PlaceType };
 
 const STEPS = ['Shape the place', 'Roll details', 'Review & create'];
 const TYPE_META: Record<PlaceType, { label: string; description: string; icon: typeof PublicIcon }> = {
@@ -90,18 +91,7 @@ const MANUAL_FIELDS: Record<PlaceType, Array<{ key: string; label: string; place
   ],
 };
 
-const SLOT_LABELS: Record<string, string> = {
-  name: 'Name', government: 'Government', culture: 'Culture', territories: 'Territory & climate', militaryStrength: 'Military strength',
-  ruler: 'Ruler', capital: 'Capital', population: 'Population', currency: 'Currency', currentConflict: 'Current conflict', settlementType: 'Settlement size',
-  definingTrait: 'Defining trait', economicSources: 'Economic source', overallTone: 'Overall tone', rulerOwner: 'Ruler / owner', claimToFame: 'Claim to fame',
-  currentCalamity: 'Current calamity', rumorsAndHooks: 'Rumor or hook', buildingType: 'Building type', condition: 'Condition', atmosphere: 'Atmosphere', scale: 'Scale',
-  floors: 'Number of floors', owner: 'Owner', purpose: 'Purpose', notableFeatures: 'Notable feature', secret: 'Secret', origin: 'Origin', dungeonEnvironment: 'Environment',
-  danger: 'Danger', dungeonTheme: 'Theme', statesOfRuin: 'State of ruin', inhabitants: 'Inhabitants', treasure: 'Treasure', hook: 'Adventure hook',
-};
-
-function slotLabel(slot: string) {
-  return SLOT_LABELS[slot] ?? slot.replace(/([A-Z])/g, ' $1').replace(/^./, (letter) => letter.toUpperCase());
-}
+const slotLabel = placeSlotLabel;
 
 interface PlaceBuilderDialogProps {
   open: boolean;
@@ -218,24 +208,15 @@ export function PlaceBuilderDialog({ open, worldId, campaignId, initialType, onC
   const rollSelected = async () => Promise.all(selectedComponents.map(rollComponent));
 
   const createPlace = () => {
-    const now = Date.now();
-    const rolledFields = Object.fromEntries(Object.entries(results).filter(([key]) => key !== 'name'));
-    if (placeType === 'building') rolledFields.locationUnder = manual.city ?? '';
-    if (placeType === 'settlement') rolledFields.locationUnder = manual.country ?? '';
-    if (placeType === 'dungeon') rolledFields.locationUnder = manual.nearSettlement || manual.country || '';
-    Object.entries(manual).forEach(([key, value]) => { if (value.trim()) rolledFields[key] = value.trim(); });
     const taxonomy = Array.from(new Set(Object.values(resultTagIds).flat())).map((id) => tags.find((tag) => tag.id === id)).filter((tag): tag is NonNullable<typeof tag> => !!tag);
-    const summary = selectedComponents
-      .filter((component) => component.outputSlot !== 'name' && results[component.outputSlot])
-      .map((component) => `<p><strong>${slotLabel(component.outputSlot)}:</strong> ${results[component.outputSlot]}</p>`)
-      .join('');
-    const article: Article = {
-      id: crypto.randomUUID(), worldId, folderId: null, category: placeType as ArticleCategory,
-      name: results.name || `Unnamed ${TYPE_META[placeType].label}`,
-      coverImageSrc: '', tags: Array.from(new Set([placeType, ...taxonomy.map((tag) => tag.value)])), visibility: 'gm',
-      fieldValues: rolledFields, body: `<h2>Generated overview</h2>${summary}`, docType: 'text', canvas: null, linkedEntityType: null, linkedEntityId: null,
-      createdAt: now, updatedAt: now,
-    };
+    const article = buildPlaceArticle({
+      worldId,
+      placeType,
+      results,
+      slotOrder: selectedComponents.map((component) => component.outputSlot),
+      manual,
+      tags: taxonomy.map((tag) => tag.value),
+    });
     addArticle(article);
     onCreated(article);
   };

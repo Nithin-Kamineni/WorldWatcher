@@ -25,8 +25,10 @@ import { useArticleStore } from '../../store/useArticleStore';
 import { buildLinkedArticle } from '../../types/article';
 import { FACTION_INFLUENCE_OPTIONS, type Faction, type FactionInfluence } from '../../types/faction';
 import { useNewParam } from '../../hooks/useNewParam';
+import { useDeepLinkOpen } from '../../hooks/useDeepLinkOpen';
 import { useShellStore } from '../../store/useShellStore';
 import { su } from '../../theme/uiScale';
+import { articlePath } from '../../routes/paths';
 
 interface FactionsSectionProps {
   campaignId: string;
@@ -43,9 +45,13 @@ interface FactionsSectionProps {
   /** Heading text, defaulting to "Factions". The World manager passes the plural of the
    * scoped type ("Guilds") so the title matches the sidebar entry that was clicked. */
   heading?: string;
+  /** Opens this faction's card on arrival (`?open=<id>`) - the command palette, a history row
+   * or a saved view picks one faction, and landing on the whole list would make the DM find
+   * it again (checklist CK1). Same contract as NpcsSection's. */
+  initialOpenId?: string;
 }
 
-export function FactionsSection({ campaignId, worldId, factionType, heading, initialSearch }: FactionsSectionProps) {
+export function FactionsSection({ campaignId, worldId, factionType, heading, initialSearch, initialOpenId }: FactionsSectionProps) {
   const navigate = useNavigate();
   const location = useLocation();
   const [dialogOpen, setDialogOpen] = useState(false);
@@ -74,6 +80,9 @@ export function FactionsSection({ campaignId, worldId, factionType, heading, ini
     fetchFactionsForCampaign(campaignId);
     fetchRelationsForCampaign(campaignId);
   }, [campaignId, fetchFactionsForCampaign, fetchRelationsForCampaign]);
+
+  // One-shot: the list may still be loading on arrival, so wait for the row, then open it once.
+  useDeepLinkOpen(initialOpenId, factions, setViewingFaction);
 
   // Open when a search arrives pre-filled, so the filter narrowing the list is visible.
   const [filterOpen, setFilterOpen] = useState(Boolean(initialSearch));
@@ -111,9 +120,9 @@ export function FactionsSection({ campaignId, worldId, factionType, heading, ini
    * only name a folder key, which this component does not know (it sees a factionType, not
    * whether it is being rendered as "factions" or "factions-guilds"). */
   const articleHref = (articleId: string) =>
-    `/w/${worldId}/manager/entry/${articleId}?from=factions&fromLabel=${encodeURIComponent(
+    articlePath(worldId, articleId, `?from=factions&fromLabel=${encodeURIComponent(
       heading ?? 'Factions',
-    )}&returnTo=${encodeURIComponent(`${location.pathname}${location.search}`)}`;
+    )}&returnTo=${encodeURIComponent(`${location.pathname}${location.search}`)}`);
 
   return (
     <Box>
@@ -252,7 +261,7 @@ export function FactionsSection({ campaignId, worldId, factionType, heading, ini
               else addFactionToCampaign(campaignId, faction);
               setDialogOpen(false);
               setEditingFaction(undefined);
-              if (worldId && articleOutcome) navigate(`/w/${worldId}/manager/entry/${articleOutcome.createdArticleId}`);
+              if (worldId && articleOutcome) navigate(articlePath(worldId, articleOutcome.createdArticleId));
             }}
           />
 

@@ -1,16 +1,18 @@
-import { useState } from 'react';
+import { useState, type KeyboardEvent } from 'react';
 import Box from '@mui/material/Box';
 import Stack from '@mui/material/Stack';
 import Typography from '@mui/material/Typography';
 import ButtonBase from '@mui/material/ButtonBase';
 import IconButton from '@mui/material/IconButton';
 import Tooltip from '@mui/material/Tooltip';
+import TextField from '@mui/material/TextField';
 import RemoveIcon from '@mui/icons-material/Remove';
 import AddIcon from '@mui/icons-material/Add';
 import CasinoIcon from '@mui/icons-material/Casino';
 import DeleteSweepOutlinedIcon from '@mui/icons-material/DeleteSweepOutlined';
 import { SectionHeader } from '../shell/SectionHeader';
 import { DIE_SIDES, diceNotation, useDiceRollStore, type DiceGroupResult } from '../../store/useDiceRollStore';
+import { parseDiceNotation, toPhysicalNotation } from '../../utils/dice';
 import { su } from '../../theme/uiScale';
 
 const MAX_COUNT = 20;
@@ -87,12 +89,38 @@ function Stepper({
  *
  * `data-dice-roll-trigger` on the tiles is load-bearing: the overlay sweeps the table on any
  * pointerdown anywhere, and this is how it knows the tile was asking for dice, not away. */
-export function DicePanel() {
+export function DicePanel({ autoFocusNotation = false }: { autoFocusNotation?: boolean } = {}) {
   const roll = useDiceRollStore((s) => s.roll);
   const history = useDiceRollStore((s) => s.history);
   const clearHistory = useDiceRollStore((s) => s.clearHistory);
   const [count, setCount] = useState(1);
   const [modifier, setModifier] = useState(0);
+  // The notation box: "8d6", Enter. Nine clicks on the steppers became one typed entry
+  // (report.md section 1). The 3D table throws it - the box only parses - so a die the table
+  // has no model for (d100, d3) is refused here rather than rolled some other way.
+  const [notation, setNotation] = useState('');
+  const [notationError, setNotationError] = useState<string | null>(null);
+
+  const submitNotation = () => {
+    const parsed = parseDiceNotation(notation);
+    if (!parsed) {
+      setNotationError('Try 8d6, d20+5 or 2d6+1d8');
+      return;
+    }
+    const physical = toPhysicalNotation(parsed, DIE_SIDES);
+    if (!physical) {
+      setNotationError(`The dice table has d${DIE_SIDES.join(', d')} only`);
+      return;
+    }
+    setNotationError(null);
+    roll(physical.length === 1 ? physical[0] : physical, 'fresh');
+  };
+
+  const onNotationKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
+    if (e.key !== 'Enter') return;
+    e.preventDefault();
+    submitNotation();
+  };
 
   const [latest, ...earlier] = history;
 
@@ -113,6 +141,25 @@ export function DicePanel() {
       />
 
       <Stack sx={{ p: 1.5, gap: 1.5, overflowY: 'auto', minHeight: 0 }}>
+        <TextField
+          size="small"
+          fullWidth
+          autoFocus={autoFocusNotation}
+          value={notation}
+          onChange={(e) => {
+            setNotation(e.target.value);
+            if (notationError) setNotationError(null);
+          }}
+          onKeyDown={onNotationKeyDown}
+          placeholder="8d6, d20+5, 2d6+1d8…"
+          error={!!notationError}
+          helperText={notationError ?? 'Type dice and press Enter · D opens this anywhere'}
+          slotProps={{
+            // data-dice-roll-trigger: pressing Enter here is asking for dice, and the overlay
+            // sweeps the table on any pointerdown that is not one of these.
+            htmlInput: { 'aria-label': 'Dice notation', 'data-dice-roll-trigger': '', spellCheck: false, autoComplete: 'off' },
+          }}
+        />
         <Box>
           <Stepper label="Number of dice" value={count} onChange={setCount} min={1} max={MAX_COUNT} />
           <Stepper

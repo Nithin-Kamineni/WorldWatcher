@@ -456,6 +456,7 @@ export function EncountersSection({ campaignId, openEncounterId, onGoToTables }:
             select({ type: 'encounter', id: encounter.id, campaignId });
           }}
           selectedId={selection?.type === 'encounter' ? selection.id : undefined}
+          campaignId={campaignId}
         />
       )}
 

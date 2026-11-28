@@ -20,6 +20,7 @@ import SearchIcon from '@mui/icons-material/Search';
 import FilterListIcon from '@mui/icons-material/FilterList';
 import LockIcon from '@mui/icons-material/Lock';
 import LockOpenIcon from '@mui/icons-material/LockOpen';
+import PlayArrowIcon from '@mui/icons-material/PlayArrow';
 import { useEncounterStore, getEncountersForCampaign } from '../../../store/useEncounterStore';
 import { useCreatureStore, getCreaturesForCampaign } from '../../../store/useCreatureStore';
 import { EMPTY_RANDOM_TABLE_RESULTS, useRandomTableStore } from '../../../store/useRandomTableStore';
@@ -48,6 +49,9 @@ interface EncountersTokenTabProps {
   resolvedRoster: EncounterCreatureEntry[] | null;
   onSetResolvedRoster: (roster: EncounterCreatureEntry[] | null) => void;
   onPlaceAtViewCenter?: PlaceAtViewCenter;
+  /** "Run on map" (report.md: "start a prepared encounter, ~12 -> 2"): place every creature still
+   * to place, roll initiative and start turn 1, in one undo step. */
+  onRunEncounter?: (encounterId: string) => void;
 }
 
 function mobTypesFor(encounter: Encounter, creatures: ReturnType<typeof getCreaturesForCampaign>): string[] {
@@ -485,6 +489,7 @@ export function EncountersTokenTab({
   resolvedRoster,
   onSetResolvedRoster,
   onPlaceAtViewCenter,
+  onRunEncounter,
 }: EncountersTokenTabProps) {
   const encountersByCampaignId = useEncounterStore((s) => s.encountersByCampaignId);
   const updateEncounterInCampaign = useEncounterStore((s) => s.updateEncounterInCampaign);
@@ -592,7 +597,25 @@ export function EncountersTokenTab({
                 {encounter.theme ? ` · ${encounter.theme}` : ''}
               </Typography>
             </Box>
-            <Tooltip title="Lock this encounter to the floor">
+            {onRunEncounter && (
+              <Tooltip
+                title={
+                  encounter.resolutionType === 'random_table'
+                    ? 'Run on map - roll its creatures first, then they are placed and combat starts'
+                    : 'Run on map - place every creature, roll initiative and start combat'
+                }
+              >
+                <IconButton
+                  size="small"
+                  color="primary"
+                  aria-label={`Run ${encounter.name} on map`}
+                  onClick={() => onRunEncounter(encounter.id)}
+                >
+                  <PlayArrowIcon fontSize="small" />
+                </IconButton>
+              </Tooltip>
+            )}
+            <Tooltip title="Lock this encounter to the floor (place creatures one at a time)">
               <IconButton size="small" onClick={() => onLockEncounter(encounter.id)}>
                 <LockOpenIcon fontSize="small" />
               </IconButton>
@@ -817,6 +840,16 @@ export function EncountersTokenTab({
           );
         })}
       </Stack>
+      {onRunEncounter && (
+        <Button
+          variant="contained"
+          startIcon={<PlayArrowIcon />}
+          disabled={roster.every((entry) => entry.quantity - placedTokens.filter((t) => t.encounterEntryId === entry.id).length <= 0)}
+          onClick={() => onRunEncounter(lockedEncounter.id)}
+        >
+          Place all and start combat
+        </Button>
+      )}
       <Typography variant="caption" color="text.secondary" sx={{ textAlign: 'center', pt: 1 }}>
         Drag a creature onto the map, or tap its pin to place it in the middle of the view.
       </Typography>

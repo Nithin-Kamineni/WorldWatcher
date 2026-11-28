@@ -122,6 +122,8 @@ export const DEFAULT_GRID_TYPE: GridType = 'square';
 export interface MapData {
   id: string;
   name: string;
+  /** URL spelling (R8) - see routes/paths.ts. Undefined until the server has sent it. */
+  slug?: string;
   description: string;
   kinds: MapKind[];
   floors: MapFloor[];

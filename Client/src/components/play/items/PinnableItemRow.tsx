@@ -22,19 +22,34 @@ interface PinnableItemRowProps {
   expanded: boolean;
   onToggleExpand: () => void;
   onOpenNewTab?: () => void;
+  /** Extra header buttons left of open/pin (e.g. "Run on map"). They stop their own click
+   * from toggling the row. */
+  actions?: ReactNode;
+  /** Makes the header draggable with this payload - e.g. a creature row carries its id so it
+   * can be dropped on a map as a token (PM3). */
+  dragData?: { type: string; value: string };
   children?: ReactNode;
 }
 
 /** The shared collapsed/expanded row shell for all 4 Items sub-windows - one consistent visual
  * language (tagline header + pin/expand/open-in-new-tab affordances) instead of 4 bespoke
  * list-item designs, per issues.txt 10.c.3b/3e/3f and 4a/4b/5a/6. */
-export function PinnableItemRow({ icon, title, tagline, pinned, onTogglePin, expanded, onToggleExpand, onOpenNewTab, children }: PinnableItemRowProps) {
+export function PinnableItemRow({ icon, title, tagline, pinned, onTogglePin, expanded, onToggleExpand, onOpenNewTab, actions, dragData, children }: PinnableItemRowProps) {
   return (
     <Paper variant="outlined" sx={{ borderRadius: 1.25, overflow: 'hidden', mb: 0.75 }}>
       <Stack
         direction="row"
         spacing={1}
         onClick={onToggleExpand}
+        draggable={!!dragData}
+        onDragStart={
+          dragData
+            ? (e) => {
+                e.dataTransfer.setData(dragData.type, dragData.value);
+                e.dataTransfer.effectAllowed = 'copy';
+              }
+            : undefined
+        }
         sx={{ alignItems: 'center', px: 1.25, py: 0.9, cursor: 'pointer', '&:hover': { bgcolor: 'action.hover' } }}
       >
         {icon}
@@ -46,6 +61,7 @@ export function PinnableItemRow({ icon, title, tagline, pinned, onTogglePin, exp
             {tagline}
           </Typography>
         </Box>
+        {actions}
         {onOpenNewTab && (
           <Tooltip title="Open in new tab">
             <IconButton

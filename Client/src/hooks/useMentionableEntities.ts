@@ -6,6 +6,7 @@ import { useFactionStore, getFactionsForCampaign } from '../store/useFactionStor
 import { useArticleStore, getArticlesForWorld } from '../store/useArticleStore';
 import { useCampaignStore, getMapsForCampaign } from '../store/useCampaignStore';
 import { EMPTY_RANDOM_TABLE_RESULTS, useRandomTableStore } from '../store/useRandomTableStore';
+import { useConditionStore } from '../store/useConditionStore';
 import type { EntityRefType } from '../utils/bbcode';
 import type { ArticleCategory } from '../types/article';
 
@@ -39,6 +40,8 @@ export function useMentionableEntities(worldId: string | undefined, campaignId: 
   const fetchMaps = useCampaignStore((s) => s.fetchMapsForCampaign);
   const randomTables = useRandomTableStore((s) => s.resultSets.mentions?.results ?? EMPTY_RANDOM_TABLE_RESULTS);
   const ensureSearchRandomTables = useRandomTableStore((s) => s.ensureSearch);
+  const conditions = useConditionStore((s) => s.unique);
+  const fetchConditions = useConditionStore((s) => s.fetchConditions);
 
   useEffect(() => {
     if (!campaignId) return;
@@ -52,6 +55,11 @@ export function useMentionableEntities(worldId: string | undefined, campaignId: 
   useEffect(() => {
     if (worldId) ensureArticlesSeeded(worldId);
   }, [worldId, ensureArticlesSeeded]);
+
+  // Conditions are global reference data (Prone, Grappled...), loaded once for every editor.
+  useEffect(() => {
+    void fetchConditions();
+  }, [fetchConditions]);
 
   // Random tables span both global reference content and campaign homebrew - a single
   // unscoped search (own_or_global, no campaign filter) covers both for @-mention purposes.
@@ -79,6 +87,9 @@ export function useMentionableEntities(worldId: string | undefined, campaignId: 
       // Maps are the one thing a session note pointed at constantly and could not link to -
       // clicking one now opens it on the map page, loaded (checklist I-U9).
       ...maps.map((m) => ({ id: m.id, type: 'map' as EntityRefType, name: m.name, subtitle: 'Map' })),
+      // Conditions: a mention of Prone hovers its rules text (report.md section 3 - looking one
+      // up mid-session was impossible).
+      ...conditions.map((c) => ({ id: c.id, type: 'condition' as EntityRefType, name: c.name, subtitle: c.conditionType ?? 'condition' })),
     ];
     return entities;
   }, [
@@ -89,6 +100,7 @@ export function useMentionableEntities(worldId: string | undefined, campaignId: 
     articles,
     mapsByCampaignId,
     randomTables,
+    conditions,
     campaignId,
     worldId,
   ]);

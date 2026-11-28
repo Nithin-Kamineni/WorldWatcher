@@ -37,6 +37,7 @@ import TextField from '@mui/material/TextField';
 import { SPELL_CLASS_OPTIONS, SPELL_SCHOOL_OPTIONS, formatSpellLevel, type Spell } from '../../types/spell';
 import { MAGIC_ITEM_RARITY_OPTIONS, type MagicItem } from '../../types/magicItem';
 import { su } from '../../theme/uiScale';
+import { articlePath } from '../../routes/paths';
 
 interface CompendiumSectionProps {
   campaignId: string;
@@ -547,7 +548,7 @@ export function CompendiumSection({ campaignId, worldId, openCreatureId, openSpe
             else addCreatureToCampaign(campaignId, creature);
             setCreatureDialogOpen(false);
             setEditingCreature(undefined);
-            if (worldId && articleOutcome) navigate(`/w/${worldId}/manager/entry/${articleOutcome.createdArticleId}`);
+            if (worldId && articleOutcome) navigate(articlePath(worldId, articleOutcome.createdArticleId));
           }}
         />
         <CreatureStatBlockDialog open={!!viewingCreature} creature={viewingCreature} onClose={() => setViewingCreature(null)} />
@@ -658,7 +659,7 @@ export function CompendiumSection({ campaignId, worldId, openCreatureId, openSpe
             else addSpellToCampaign(campaignId, spell);
             setSpellDialogOpen(false);
             setEditingSpell(undefined);
-            if (worldId && articleOutcome) navigate(`/w/${worldId}/manager/entry/${articleOutcome.createdArticleId}`);
+            if (worldId && articleOutcome) navigate(articlePath(worldId, articleOutcome.createdArticleId));
           }}
         />
         <ConfirmDeleteDialog
@@ -760,7 +761,7 @@ export function CompendiumSection({ campaignId, worldId, openCreatureId, openSpe
           else addMagicItemToCampaign(campaignId, item);
           setItemDialogOpen(false);
           setEditingItem(undefined);
-          if (worldId && articleOutcome) navigate(`/w/${worldId}/manager/entry/${articleOutcome.createdArticleId}`);
+          if (worldId && articleOutcome) navigate(articlePath(worldId, articleOutcome.createdArticleId));
         }}
       />
       <ConfirmDeleteDialog

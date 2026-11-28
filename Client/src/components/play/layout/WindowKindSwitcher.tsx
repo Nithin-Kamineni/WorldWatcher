@@ -8,6 +8,7 @@ import ListItemText from '@mui/material/ListItemText';
 import MenuBookOutlinedIcon from '@mui/icons-material/MenuBookOutlined';
 import ForumOutlinedIcon from '@mui/icons-material/ForumOutlined';
 import WidgetsOutlinedIcon from '@mui/icons-material/WidgetsOutlined';
+import MapOutlinedIcon from '@mui/icons-material/MapOutlined';
 import { PICKABLE_WINDOW_KINDS, type PlayWindowKind } from '../../../store/usePlayLayoutStore';
 
 /** A pane kind the DM can pick. `empty` is deliberately not one of them - a pane becomes empty
@@ -18,12 +19,14 @@ export const KIND_ICONS: Record<ContentWindowKind, typeof MenuBookOutlinedIcon> 
   session: MenuBookOutlinedIcon,
   chat: ForumOutlinedIcon,
   items: WidgetsOutlinedIcon,
+  map: MapOutlinedIcon,
 };
 
 export const KIND_LABELS: Record<ContentWindowKind, string> = {
   session: 'Session Notes',
   chat: 'DM Notes',
   items: 'Items',
+  map: 'Map',
 };
 
 interface WindowKindSwitcherProps {

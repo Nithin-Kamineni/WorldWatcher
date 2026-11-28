@@ -22,6 +22,7 @@ import { useNoteStore, getFoldersForCampaign } from '../../../store/useNoteStore
 import { NOTE_DOC_TYPE_META } from '../../../types/noteCanvas';
 import type { Note, NoteFolder } from '../../../types/note';
 import { su } from '../../../theme/uiScale';
+import { campaignPath } from '../../../routes/paths';
 
 interface CanvasNoteWorkspaceProps {
   worldId: string;
@@ -63,14 +64,14 @@ export function CanvasNoteWorkspace({ worldId, campaignId, note }: CanvasNoteWor
     <Stack sx={{ height: '100%', minHeight: 0 }}>
       <Box sx={{ px: 2, pt: 1.5, pb: 1, flexShrink: 0 }}>
         <MuiBreadcrumbs aria-label="breadcrumb" sx={{ mb: 0.5 }}>
-          <Link component={RouterLink} to={`/w/${worldId}/c/${campaignId}/notes`} underline="hover" color="inherit">
+          <Link component={RouterLink} to={campaignPath(worldId, campaignId, '/notes')} underline="hover" color="inherit">
             Notes
           </Link>
           {folderPath.map((folder) => (
             <Link
               key={folder.id}
               component={RouterLink}
-              to={`/w/${worldId}/c/${campaignId}/notes?folderId=${folder.id}`}
+              to={campaignPath(worldId, campaignId, `/notes?folderId=${folder.id}`)}
               underline="hover"
               color="inherit"
             >

@@ -117,7 +117,10 @@ export const useNoteStore = create<NoteStoreState>((set, get) => ({
 
   addNote: (note) => {
     set((state) => ({ notes: [...state.notes, note] }));
-    notesApi.createNote(noteToApiPayload(note)).catch((err) => console.error('Failed to persist new note', err));
+    notesApi
+      .createNote(noteToApiPayload(note))
+      .then((api) => adoptNoteSlug(note.id, api.slug))
+      .catch((err) => console.error('Failed to persist new note', err));
   },
 
   updateNote: (id, patch) => {
@@ -130,7 +133,10 @@ export const useNoteStore = create<NoteStoreState>((set, get) => ({
       }),
     }));
     if (merged) {
-      notesApi.updateNote(id, noteToApiPayload(merged)).catch((err) => console.error('Failed to persist note update', err));
+      notesApi
+        .updateNote(id, noteToApiPayload(merged))
+        .then((api) => adoptNoteSlug(id, api.slug))
+        .catch((err) => console.error('Failed to persist note update', err));
     }
   },
 
@@ -171,6 +177,16 @@ export const useNoteStore = create<NoteStoreState>((set, get) => ({
     notesApi.deleteNoteFolder(id).catch((err) => console.error('Failed to delete folder', err));
   },
 }));
+
+/** The server owns slugs (R8): it makes one on create and remakes it on rename. Copy it
+ * back into the optimistic row so routes/paths.ts can build the readable URL - local
+ * state only, so it can never trigger another save. */
+function adoptNoteSlug(id: string, slug: string | null | undefined) {
+  if (!slug) return;
+  const note = useNoteStore.getState().notes.find((n) => n.id === id);
+  if (!note || note.slug === slug) return;
+  useNoteStore.setState((state) => ({ notes: state.notes.map((n) => (n.id === id ? { ...n, slug } : n)) }));
+}
 
 export function getNotesForCampaign(notes: Note[], campaignId: string | undefined): Note[] {
   if (!campaignId) return [];

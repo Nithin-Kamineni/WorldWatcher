@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import type { ReactElement } from 'react';
-import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
+import { useRouteIds } from '../../routes/useRouteIds';
 import Box from '@mui/material/Box';
 import Paper from '@mui/material/Paper';
 import Stack from '@mui/material/Stack';
@@ -65,6 +66,7 @@ import {
 } from '../../types/noteCanvas';
 import { SESSION_TEMPLATES, NARRATIVE_TEMPLATES, type NoteTemplate } from '../../types/noteTemplates';
 import { su } from '../../theme/uiScale';
+import { chatPath, notePath } from '../../routes/paths';
 
 interface NotesFolderExplorerProps {
   campaignId: string;
@@ -152,7 +154,7 @@ function getFolderStats(folder: NoteFolder, folders: NoteFolder[], notes: Note[]
  * distinct from ArticleFolderTree's always-visible sidebar tree, since Notes needs a bigger,
  * more "professional" main-content browsing surface plus two prominent quick-create actions. */
 export function NotesFolderExplorer({ campaignId }: NotesFolderExplorerProps) {
-  const { worldId } = useParams<{ worldId: string }>();
+  const { worldId } = useRouteIds();
   const navigate = useNavigate();
 
   const allFolders = useNoteStore((s) => s.folders);
@@ -236,11 +238,11 @@ export function NotesFolderExplorer({ campaignId }: NotesFolderExplorerProps) {
   const childChats = isDmNotesFolder ? getChatsForCampaign(allChats, campaignId) : [];
   const sessionNotes = notes.filter((n) => n.kind === 'session_prep').sort((a, b) => b.updatedAt - a.updatedAt);
 
-  const goToNote = (noteId: string) => navigate(`/w/${worldId}/c/${campaignId}/notes/${noteId}`);
+  const goToNote = (noteId: string) => navigate(notePath(worldId, campaignId, noteId));
   /** Opening a thread from the folder tree is reading/editing a document, so it lands on the
    * thread's own page (ChatDetailPage), the same way opening a note lands on the note's page.
    * The Play page is a separate, explicit action - see runChatInPlay. */
-  const goToChat = (chat: SessionChat) => navigate(`/w/${worldId}/c/${campaignId}/chats/${chat.id}`);
+  const goToChat = (chat: SessionChat) => navigate(chatPath(worldId, campaignId, chat.id));
   /** Runs the thread live: a real Chat window on the Play page, beside the session notes -
    * see openChatInPlay for why that's more than a bare navigate. */
   const runChatInPlay = (chat: SessionChat) => openChatInPlay(chat, campaignId, worldId, sessionNotes, navigate);

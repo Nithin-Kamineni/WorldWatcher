@@ -30,6 +30,7 @@ import { getMapKindOption, getPrimaryFloor } from '../../types/map';
 import { BASTION_FACILITY_INSTANCE_STATUS_OPTIONS } from '../../types/bastion';
 import type { Creature } from '../../types/creature';
 import { su } from '../../theme/uiScale';
+import { mapPath } from '../../routes/paths';
 
 type Selected = NonNullable<RightPanelSelection>;
 
@@ -239,7 +240,7 @@ function MapDetail({ selection, onClose }: { selection: Selected; onClose: () =>
             size="small"
             variant="contained"
             startIcon={<OpenInNewIcon />}
-            onClick={() => navigate(`/w/${worldId}/c/${selection.campaignId}/maps/${map.id}`)}
+            onClick={() => navigate(mapPath(worldId, selection.campaignId, map.id))}
             sx={{ mb: 1.5 }}
           >
             Open map

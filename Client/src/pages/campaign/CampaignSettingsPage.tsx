@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { useParams, Navigate } from 'react-router-dom';
+import { Navigate } from 'react-router-dom';
+import { useRouteIds } from '../../routes/useRouteIds';
 import Paper from '@mui/material/Paper';
 import List from '@mui/material/List';
 import ListItemButton from '@mui/material/ListItemButton';
@@ -19,11 +20,12 @@ import { useWorldStore, getWorldById } from '../../store/useWorldStore';
 import { useCampaignStore, getCampaignById } from '../../store/useCampaignStore';
 import { PageTitle } from '../../components/shell/PageTitle';
 import { su } from '../../theme/uiScale';
+import { campaignPath, worldPath } from '../../routes/paths';
 
 const SECTIONS = ['Players / Invites', 'Publishing', 'Campaign settings'];
 
 export function CampaignSettingsPage() {
-  const { worldId, campaignId } = useParams<{ worldId: string; campaignId: string }>();
+  const { worldId, campaignId } = useRouteIds();
   const worlds = useWorldStore((s) => s.worlds);
   const world = getWorldById(worlds, worldId);
   const campaigns = useCampaignStore((s) => s.campaigns);
@@ -34,7 +36,7 @@ export function CampaignSettingsPage() {
 
   return (
     <SectionLayout worldId={worldId} campaignId={campaignId}>
-      <Breadcrumbs items={[{ label: world?.name ?? '…', to: `/w/${worldId}/home` }, { label: campaign?.name ?? '…', to: `/w/${worldId}/c/${campaignId}/home` }, { label: 'Settings' }]} />
+      <Breadcrumbs items={[{ label: world?.name ?? '…', to: worldPath(worldId, '/home') }, { label: campaign?.name ?? '…', to: campaignPath(worldId, campaignId, '/home') }, { label: 'Settings' }]} />
       <PageTitle sx={{ mb: 2 }}>Campaign settings</PageTitle>
       <Paper variant="outlined" sx={{ borderRadius: 3, maxWidth: su(480), overflow: 'hidden' }}>
         <List disablePadding>

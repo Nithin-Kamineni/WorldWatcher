@@ -24,7 +24,9 @@ interface EncounterStoreState {
   loadedKeys: Record<string, boolean>;
   fetchEncountersForCampaign: (campaignId: string, scope?: EncounterScope) => Promise<void>;
   fetchEncounterById: (campaignId: string, encounterId: string) => Promise<Encounter | null>;
-  addEncounterToCampaign: (campaignId: string, encounter: Encounter) => void;
+  /** Resolves once the encounter and its rows are on the server (never rejects - a failure is
+   * logged), so a caller about to navigate to a page that loads it can wait. */
+  addEncounterToCampaign: (campaignId: string, encounter: Encounter) => Promise<void>;
   updateEncounterInCampaign: (campaignId: string, encounter: Encounter) => void;
   deleteEncounterFromCampaign: (campaignId: string, encounterId: string) => void;
 }
@@ -190,7 +192,7 @@ export const useEncounterStore = create<EncounterStoreState>((set, get) => ({
         [campaignId]: [...(state.encountersByCampaignId[campaignId] ?? []), encounter],
       },
     }));
-    (async () => {
+    return (async () => {
       await encountersApi.createEncounter({ id: encounter.id, ...encounterToApiPayload(encounter, campaignId) });
       await syncEncounterEntries(encounter.id, [], encounter.creatures);
       await syncEncounterNpcs(encounter.id, [], encounter.npcs);

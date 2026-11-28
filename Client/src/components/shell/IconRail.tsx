@@ -24,6 +24,8 @@ import {
   RAIL_HEADING_LETTER_SPACING,
   RAIL_ITEM_LABEL_FONT_SIZE,
 } from '../../theme/layout';
+import { campaignPath, worldPath } from '../../routes/paths';
+import { maskEntitySegments, pathHasSection } from '../../routes/slugs';
 
 /** Glyph size per mode. 20px ("small") is what fits above a 10px label; 28px is what reads as
  * a button in its own right once the label is gone. */
@@ -52,8 +54,8 @@ const WORLD_ITEMS: RailItem[] = [
     label: 'Home',
     tooltip: 'Home',
     Icon: HomeIcon,
-    to: (w) => `/w/${w}/home`,
-    isActive: (p) => /\/w\/[^/]+\/home$/.test(p),
+    to: (w) => worldPath(w, '/home'),
+    isActive: (p) => /^\/w\/_\/home$/.test(maskEntitySegments(p)),
   },
   {
     key: 'manager',
@@ -62,24 +64,24 @@ const WORLD_ITEMS: RailItem[] = [
     // The book icon the Lore rail item used to carry: the Compendium's content (Monsters,
     // Spells, Magic Items) now lives inside the World manager, so World is the way in.
     Icon: MenuBookIcon,
-    to: (w) => `/w/${w}/manager?mode=hybrid`,
-    isActive: (p) => p.includes('/manager'),
+    to: (w) => worldPath(w, '/manager?mode=hybrid'),
+    isActive: (p) => pathHasSection(p, 'manager'),
   },
   {
     key: 'atlas',
     label: 'Atlas',
     tooltip: 'Atlas',
     Icon: PublicIcon,
-    to: (w) => `/w/${w}/atlas`,
-    isActive: (p) => p.includes('/atlas'),
+    to: (w) => worldPath(w, '/atlas'),
+    isActive: (p) => pathHasSection(p, 'atlas'),
   },
   {
     key: 'timeline',
     label: 'Time',
     tooltip: 'Calendar',
     Icon: CalendarMonthIcon,
-    to: (w) => `/w/${w}/timeline`,
-    isActive: (p) => p.includes('/timeline'),
+    to: (w) => worldPath(w, '/timeline'),
+    isActive: (p) => pathHasSection(p, 'timeline'),
   },
 ];
 
@@ -93,10 +95,10 @@ const WORLD_ITEMS: RailItem[] = [
  * - Tools: dropped from the rail on request. `/w/:id/tools` still resolves and the command
  *   palette still offers it. */
 const RETIRED_ITEMS: { label: string; isActive: (pathname: string) => boolean }[] = [
-  { label: 'Lore', isActive: (p) => p.includes('/compendium') },
-  { label: 'Tools', isActive: (p) => p.includes('/tools') },
+  { label: 'Lore', isActive: (p) => pathHasSection(p, 'compendium') },
+  { label: 'Tools', isActive: (p) => pathHasSection(p, 'tools') },
   // Not a rail item at all: a chat opens from Notes or Play. Without it a chat read as "Home".
-  { label: 'Chat', isActive: (p) => p.includes('/chats/') },
+  { label: 'Chat', isActive: (p) => pathHasSection(p, 'chats') },
 ];
 
 const CAMPAIGN_ITEMS: RailItem[] = [
@@ -105,27 +107,27 @@ const CAMPAIGN_ITEMS: RailItem[] = [
     label: 'Play',
     tooltip: 'Play Session',
     Icon: SportsEsportsIcon,
-    to: (w, c) => `/w/${w}/c/${c}/play`,
+    to: (w, c) => campaignPath(w, c, '/play'),
     requiresCampaign: true,
-    isActive: (p) => p.includes('/play'),
+    isActive: (p) => pathHasSection(p, 'play'),
   },
   {
     key: 'maps',
     label: 'Maps',
     tooltip: 'Battle Maps',
     Icon: MapIcon,
-    to: (w, c) => `/w/${w}/c/${c}/maps`,
+    to: (w, c) => campaignPath(w, c, '/maps'),
     requiresCampaign: true,
-    isActive: (p) => p.includes('/maps'),
+    isActive: (p) => pathHasSection(p, 'maps'),
   },
   {
     key: 'notes',
     label: 'Notes',
     tooltip: 'DM Notes',
     Icon: AssignmentIcon,
-    to: (w, c) => `/w/${w}/c/${c}/notes`,
+    to: (w, c) => campaignPath(w, c, '/notes'),
     requiresCampaign: true,
-    isActive: (p) => p.includes('/notes'),
+    isActive: (p) => pathHasSection(p, 'notes'),
   },
   // Tables and Encounters are two buttons, not one (checklist R4). They were one page with two
   // halves behind a single shield, which named the narrower half and left the random tables -
@@ -139,18 +141,18 @@ const CAMPAIGN_ITEMS: RailItem[] = [
     label: 'Tables',
     tooltip: 'Random Tables',
     Icon: CasinoIcon,
-    to: (w, c) => `/w/${w}/c/${c}/tables`,
+    to: (w, c) => campaignPath(w, c, '/tables'),
     requiresCampaign: true,
-    isActive: (p) => p.includes('/tables'),
+    isActive: (p) => pathHasSection(p, 'tables'),
   },
   {
     key: 'encounters',
     label: 'Encounters',
     tooltip: 'Encounters',
     Icon: ShieldIcon,
-    to: (w, c) => `/w/${w}/c/${c}/encounters`,
+    to: (w, c) => campaignPath(w, c, '/encounters'),
     requiresCampaign: true,
-    isActive: (p) => p.includes('/encounters'),
+    isActive: (p) => pathHasSection(p, 'encounters'),
   },
 ];
 
@@ -159,8 +161,8 @@ const SETTINGS_ITEM: RailItem = {
   label: 'Settings',
   tooltip: 'Settings',
   Icon: SettingsIcon,
-  to: (w, c) => (c ? `/w/${w}/c/${c}/settings` : `/w/${w}/settings`),
-  isActive: (p) => p.includes('/settings'),
+  to: (w, c) => (c ? campaignPath(w, c, '/settings') : worldPath(w, '/settings')),
+  isActive: (p) => pathHasSection(p, 'settings'),
 };
 
 interface IconRailProps {
@@ -325,7 +327,7 @@ export function IconRail({ worldId, campaignId }: IconRailProps) {
         item={SETTINGS_ITEM}
         worldId={worldId}
         campaignId={campaignId}
-        active={location.pathname.includes('/settings')}
+        active={pathHasSection(location.pathname, 'settings')}
         showLabel={showLabel}
       />
     </Box>

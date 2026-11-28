@@ -272,6 +272,7 @@ export function TokensPanel({
   encounterActive,
   gridSize,
   onPlaceAtViewCenter,
+  onRunEncounter,
 }: {
   campaignId: string;
   placedTokens: PlacedToken[];
@@ -288,6 +289,7 @@ export function TokensPanel({
   encounterActive: boolean;
   gridSize: number;
   onPlaceAtViewCenter?: PlaceAtViewCenter;
+  onRunEncounter?: (encounterId: string) => void;
 }) {
   const setLastTab = useTokenManagerUiStore((state) => state.setLastTab);
   const focusRef = useRef<HTMLDivElement>(null);
@@ -353,6 +355,7 @@ export function TokensPanel({
             resolvedRoster={resolvedEncounterRoster}
             onSetResolvedRoster={onSetResolvedEncounterRoster}
             onPlaceAtViewCenter={onPlaceAtViewCenter}
+            onRunEncounter={onRunEncounter}
           />
         </Box>
       )}

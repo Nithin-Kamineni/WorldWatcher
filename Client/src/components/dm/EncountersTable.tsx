@@ -19,6 +19,8 @@ import DeleteOutlineIcon from '@mui/icons-material/DeleteOutlined';
 import { encounterCreatureSummary, getEncounterFallbackImage, type Encounter, type EncounterPrimaryType } from '../../types/encounter';
 import type { Creature } from '../../types/creature';
 import { TokenThumbnail } from '../map/TokenThumbnail';
+import { RunOnMapButton } from './encounter/RunOnMapButton';
+import { SuggestMapButton } from './encounter/SuggestMapButton';
 import { computeEncounterDifficulty, type DifficultyBracket } from '../../utils/encounterCalculator';
 import { su } from '../../theme/uiScale';
 
@@ -35,6 +37,8 @@ interface EncountersTableProps {
   /** The right panel's current selection (checklist F3.1) - highlighted. A row click already
    * goes through onView, which is where the section selects it. */
   selectedId?: string;
+  /** Shows a "Run on map" action per row when given. */
+  campaignId?: string;
 }
 
 /** Rows rendered per step. The library is ~1,900 encounters; mounting them all at once (each
@@ -49,7 +53,7 @@ function mobTypesFor(encounter: Encounter, creatureTypes: Map<string, string | u
   return Array.from(new Set(types));
 }
 
-export function EncountersTable({ encounters, creatures, partySize, partyLevel, onEdit, onDelete, onView, selectedId }: EncountersTableProps) {
+export function EncountersTable({ encounters, creatures, partySize, partyLevel, onEdit, onDelete, onView, selectedId, campaignId }: EncountersTableProps) {
   const [limit, setLimit] = useState(ROW_PAGE);
   // A new filter result starts back at the first page rather than keeping a long scroll.
   const [limitFor, setLimitFor] = useState(encounters);
@@ -88,6 +92,8 @@ export function EncountersTable({ encounters, creatures, partySize, partyLevel, 
             <TableCell><Stack direction="row" spacing={0.5} useFlexGap sx={{ flexWrap: 'wrap', maxWidth: su(220) }}>{mobTypes.length ? mobTypes.map((type) => <Chip key={type} label={type} size="small" />) : <Typography variant="caption" color="text.secondary">—</Typography>}</Stack></TableCell>
             <TableCell>{xp != null ? xp.toLocaleString() : '—'}</TableCell>
             <TableCell align="right" sx={{ whiteSpace: 'nowrap' }}>
+              {campaignId && <SuggestMapButton campaignId={campaignId} encounterId={encounter.id} encounterName={encounter.name} />}
+              {campaignId && <RunOnMapButton variant="icon" campaignId={campaignId} encounterId={encounter.id} />}
               <Tooltip title="Edit encounter"><IconButton size="small" onClick={(event) => { event.stopPropagation(); onEdit(encounter); }}><EditIcon fontSize="small" /></IconButton></Tooltip>
               <Tooltip title="Delete encounter"><IconButton size="small" onClick={(event) => { event.stopPropagation(); onDelete(encounter); }}><DeleteOutlineIcon fontSize="small" /></IconButton></Tooltip>
             </TableCell>

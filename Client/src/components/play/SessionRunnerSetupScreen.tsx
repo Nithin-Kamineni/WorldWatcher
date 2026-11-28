@@ -16,10 +16,11 @@ import PlayArrowIcon from '@mui/icons-material/PlayArrow';
 import NoteAddIcon from '@mui/icons-material/NoteAddOutlined';
 import { useSessionChatStore, getChatsForNote } from '../../store/useSessionChatStore';
 import { useNoteStore, getFoldersForCampaign } from '../../store/useNoteStore';
-import { SESSION_TEMPLATES } from '../../types/noteTemplates';
+import { buildSessionPrepNote } from './autoStartSession';
 import type { Note } from '../../types/note';
 import type { SessionChat } from '../../types/sessionChat';
 import { su } from '../../theme/uiScale';
+import { campaignPath } from '../../routes/paths';
 
 interface SessionRunnerSetupScreenProps {
   worldId: string;
@@ -47,10 +48,6 @@ function relativeLabel(ts: number): string {
 
 function newChatName(): string {
   return `Chat — ${new Date().toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}`;
-}
-
-function todayLabel(): string {
-  return new Date().toISOString().slice(0, 10);
 }
 
 /** Single-page session picker (issues.txt 1.1/1.2) - two columns, session prep on the left and
@@ -109,22 +106,7 @@ export function SessionRunnerSetupScreen({ worldId, campaignId, sessionNotes, on
   /** Same session-prep note the Notes explorer's "New session prep" makes - offered here so a
    * DM with an empty campaign can start running without a detour through another page. */
   const handleCreateSessionNote = () => {
-    const folders = getFoldersForCampaign(noteFolders, campaignId);
-    const targetFolder = folders.find((f) => f.isDefault && f.defaultKind === 'session');
-    const name = `Session — ${todayLabel()}`;
-    const note: Note = {
-      id: crypto.randomUUID(),
-      campaignId,
-      folderId: targetFolder?.id ?? null,
-      name,
-      kind: 'session_prep',
-      docType: 'text',
-      body: SESSION_TEMPLATES[0].build(name),
-      canvas: null,
-      tags: [],
-      createdAt: Date.now(),
-      updatedAt: Date.now(),
-    };
+    const note = buildSessionPrepNote(campaignId, getFoldersForCampaign(noteFolders, campaignId), crypto.randomUUID(), new Date());
     addNote(note);
     // Straight into the workspace on the new note - the point of the button is to skip a step,
     // not to hand the DM back to this same screen with one card on it.
@@ -153,7 +135,7 @@ export function SessionRunnerSetupScreen({ worldId, campaignId, sessionNotes, on
             <Button variant="contained" startIcon={<NoteAddIcon />} onClick={handleCreateSessionNote}>
               Create a session note
             </Button>
-            <Button variant="text" onClick={() => navigate(`/w/${worldId}/c/${campaignId}/notes?tab=folders`)}>
+            <Button variant="text" onClick={() => navigate(campaignPath(worldId, campaignId, '/notes?tab=folders'))}>
               Go to Notes
             </Button>
           </Stack>

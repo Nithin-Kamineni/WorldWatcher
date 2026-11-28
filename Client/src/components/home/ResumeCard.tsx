@@ -12,6 +12,7 @@ import { useNavMemoryStore } from '../../store/useNavMemoryStore';
 import { formatRelativeTime } from '../../utils/formatRelativeTime';
 // Label from the stored path, not the stored label: records saved before WK5 say "Home" for Settings.
 import { getSectionLabel } from '../shell/IconRail';
+import { mapPath } from '../../routes/paths';
 
 interface ResumeCardProps {
   worldId: string;
@@ -65,7 +66,7 @@ export function ResumeCard({ worldId }: ResumeCardProps) {
               variant="outlined"
               color="success"
               startIcon={<MapIcon />}
-              onClick={() => navigate(`/w/${worldId}/c/${campaign.id}/maps/${lastVisitedMap.mapId}`)}
+              onClick={() => navigate(mapPath(worldId, campaign.id, lastVisitedMap.mapId))}
             >
               Maps
             </Button>

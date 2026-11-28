@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { useParams, useSearchParams } from 'react-router-dom';
+import { useSearchParams } from 'react-router-dom';
+import { useRouteIds } from '../../routes/useRouteIds';
 import Box from '@mui/material/Box';
 import Paper from '@mui/material/Paper';
 import Typography from '@mui/material/Typography';
@@ -27,7 +28,7 @@ import { su } from '../../theme/uiScale';
 const COMING_SOON_SECTIONS = ['Profile', 'Publishing', 'Players / invites', 'World settings', 'Integrations'];
 
 export function WorldSettingsPage() {
-  const { worldId } = useParams<{ worldId: string }>();
+  const { worldId } = useRouteIds();
   const worlds = useWorldStore((s) => s.worlds);
   const world = getWorldById(worlds, worldId);
   const { mode, toggleMode } = useThemeMode();

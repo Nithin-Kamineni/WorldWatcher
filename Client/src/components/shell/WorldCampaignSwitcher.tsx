@@ -20,6 +20,7 @@ import { useCampaignStore, getCampaignById } from '../../store/useCampaignStore'
 import { useShellStore } from '../../store/useShellStore';
 import { NameDescriptionDialog } from './NameDescriptionDialog';
 import { su } from '../../theme/uiScale';
+import { campaignPath, worldPath } from '../../routes/paths';
 
 /** Shown until a world has its own uploaded logo (World.imageSrc, see NameDescriptionDialog's
  * image-upload mode). */
@@ -110,7 +111,7 @@ export function WorldBrand({ worldId }: WorldBrandProps) {
             selected={w.id === worldId}
             onClick={() => {
               setAnchorEl(null);
-              navigate(`/w/${w.id}/home`);
+              navigate(worldPath(w.id, '/home'));
             }}
           >
             <Tooltip title={w.name} enterDelay={500}>
@@ -193,7 +194,7 @@ export function CampaignSwitcher({ worldId, campaignId }: CampaignSwitcherProps)
               key={c.id}
               onClick={() => {
                 setAnchorEl(null);
-                navigate(`/w/${worldId}/c/${c.id}/home`);
+                navigate(campaignPath(worldId, c.id, '/home'));
               }}
               sx={{
                 display: 'flex',

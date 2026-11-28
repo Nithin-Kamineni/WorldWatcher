@@ -1,4 +1,4 @@
-import { useParams } from 'react-router-dom';
+import { useRouteIds } from '../../routes/useRouteIds';
 import Box from '@mui/material/Box';
 import AccountTreeIcon from '@mui/icons-material/AccountTree';
 import DashboardCustomizeIcon from '@mui/icons-material/DashboardCustomize';
@@ -10,7 +10,7 @@ import { useWorldStore, getWorldById } from '../../store/useWorldStore';
 import { su } from '../../theme/uiScale';
 
 export function ToolsPage() {
-  const { worldId } = useParams<{ worldId: string }>();
+  const { worldId } = useRouteIds();
   const worlds = useWorldStore((s) => s.worlds);
   const world = getWorldById(worlds, worldId);
 

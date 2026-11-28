@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
-import { useNavigate, useParams, useSearchParams, Navigate } from 'react-router-dom';
+import { useNavigate, useSearchParams, Navigate } from 'react-router-dom';
+import { useRouteIds } from '../../routes/useRouteIds';
 import Box from '@mui/material/Box';
 import Typography from '@mui/material/Typography';
 import Chip from '@mui/material/Chip';
@@ -42,18 +43,20 @@ import { useBastionStore } from '../../store/useBastionStore';
 import { useArticleStore, getArticleById, getFoldersForWorld, getFolderTreeOrder } from '../../store/useArticleStore';
 import {
   articleTemplate,
+  ARTICLE_TEMPLATES,
   LINKED_ENTITY_TYPE_LABEL,
   type ArticleCategory,
   type ArticleLinkedEntityType,
 } from '../../types/article';
 import { su } from '../../theme/uiScale';
+import { articlePath, worldPath } from '../../routes/paths';
 
 /** Handles both /manager/entry/new (type picker -> form -> redirects to the new id) and
  * /manager/entry/:entryId (published reading view, with an Edit toggle back into the same
  * ArticleForm) - one page, local view/edit mode, mirroring the codebase's existing
  * "sub-view with a back arrow" pattern (CreaturesSection, EncountersSection). */
 export function ArticleDetailPage() {
-  const { worldId, entryId } = useParams<{ worldId: string; entryId?: string }>();
+  const { worldId, entryId } = useRouteIds();
   const [searchParams] = useSearchParams();
   const navigate = useNavigate();
   /** Which sidebar folder (Settlements/NPCs/All entries/...) the user opened this article
@@ -65,7 +68,7 @@ export function ArticleDetailPage() {
    * World Manager folder (e.g. a Notes article's @-mention), so back/breadcrumb can return
    * there directly instead of falling back to the folder-based link below. */
   const returnTo = searchParams.get('returnTo');
-  const backHref = returnTo ? decodeURIComponent(returnTo) : from ? `/w/${worldId}/manager?folder=${from}` : null;
+  const backHref = returnTo ? decodeURIComponent(returnTo) : from ? worldPath(worldId, `/manager?folder=${from}`) : null;
 
   const worlds = useWorldStore((s) => s.worlds);
   const fetchWorlds = useWorldStore((s) => s.fetchWorlds);
@@ -113,15 +116,27 @@ export function ArticleDetailPage() {
   const linkBroken = linkStatus.state === 'missing';
 
   const [mode, setMode] = useState<'view' | 'edit'>(isNew ? 'edit' : 'view');
+  // A new article opens on the template picked last time (one click fewer); ?pick=1 forces the
+  // picker, and the form offers "Change type" back to it.
+  const lastArticleCategory = useNavMemoryStore((s) => s.lastArticleCategory);
+  const setLastArticleCategory = useNavMemoryStore((s) => s.setLastArticleCategory);
+  const rememberedCategory =
+    isNew && !searchParams.has('pick') && lastArticleCategory && lastArticleCategory in ARTICLE_TEMPLATES
+      ? lastArticleCategory
+      : null;
   const [pendingCategory, setPendingCategory] = useState<ArticleCategory | null>(
-    (searchParams.get('type') as ArticleCategory | null) ?? null,
+    (searchParams.get('type') as ArticleCategory | null) ?? rememberedCategory,
   );
+  const pickCategory = (category: ArticleCategory) => {
+    setLastArticleCategory(category);
+    setPendingCategory(category);
+  };
   const [pendingEntityType, setPendingEntityType] = useState<ArticleLinkedEntityType | null>(null);
 
   if (!world || !worldId) return null;
   // Only once this world's articles have loaded: on a fresh load / shared link the store is
   // still empty, and redirecting then bounced every deep link to the Overview.
-  if (!isNew && !existing) return articlesLoaded ? <Navigate to={`/w/${worldId}/manager`} replace /> : null;
+  if (!isNew && !existing) return articlesLoaded ? <Navigate to={worldPath(worldId, '/manager')} replace /> : null;
 
   const folder = existing ? worldFolders.find((f) => f.id === existing.folderId) : undefined;
 
@@ -129,7 +144,7 @@ export function ArticleDetailPage() {
     return (
       <SectionLayout worldId={world.id}>
         <ArticleTypePicker
-          onPick={setPendingCategory}
+          onPick={pickCategory}
           onPickEntity={setPendingEntityType}
           worldId={world.id}
           campaignId={primaryCampaign?.id}
@@ -139,9 +154,9 @@ export function ArticleDetailPage() {
   }
 
   if (isNew && pendingEntityType) {
-    const backToManager = () => navigate(`/w/${world.id}/manager`);
+    const backToManager = () => navigate(worldPath(world.id, '/manager'));
     const afterSave = (articleOutcome?: { createdArticleId: string } | null) =>
-      navigate(articleOutcome ? `/w/${world.id}/manager/entry/${articleOutcome.createdArticleId}` : `/w/${world.id}/manager`);
+      navigate(articleOutcome ? articlePath(world.id, articleOutcome.createdArticleId) : worldPath(world.id, '/manager'));
 
     if (!primaryCampaign) {
       return (
@@ -257,13 +272,18 @@ export function ArticleDetailPage() {
           <Box sx={{ flexGrow: 1 }}>
             <Breadcrumbs
               items={[
-                { label: world.name, to: `/w/${world.id}/home` },
-                { label: 'World Manager', to: `/w/${world.id}/manager` },
+                { label: world.name, to: worldPath(world.id, '/home') },
+                { label: 'World Manager', to: worldPath(world.id, '/manager') },
                 ...(fromLabel && backHref ? [{ label: fromLabel, to: backHref }] : []),
                 { label: isNew ? `New ${articleTemplate(category).label}` : existing!.name },
               ]}
             />
           </Box>
+          {isNew && pendingCategory && (
+            <Button size="small" onClick={() => setPendingCategory(null)} sx={{ flexShrink: 0 }}>
+              Change type
+            </Button>
+          )}
         </Stack>
         <ArticleForm
           worldId={world.id}
@@ -271,11 +291,11 @@ export function ArticleDetailPage() {
           folders={worldFolders}
           initialArticle={existing}
           linkBroken={linkBroken}
-          onCancel={() => (isNew ? navigate(`/w/${world.id}/manager`) : setMode('view'))}
+          onCancel={() => (isNew ? navigate(worldPath(world.id, '/manager')) : setMode('view'))}
           onSubmit={(article) => {
             if (isNew) {
               addArticle(article);
-              navigate(`/w/${world.id}/manager/entry/${article.id}`);
+              navigate(articlePath(world.id, article.id));
             } else {
               updateArticle(article.id, article);
               setMode('view');
@@ -380,8 +400,8 @@ export function ArticleDetailPage() {
         <Box sx={{ flexGrow: 1 }}>
           <Breadcrumbs
             items={[
-              { label: world.name, to: `/w/${world.id}/home` },
-              { label: 'World Manager', to: `/w/${world.id}/manager` },
+              { label: world.name, to: worldPath(world.id, '/home') },
+              { label: 'World Manager', to: worldPath(world.id, '/manager') },
               ...(fromLabel && backHref
                 ? [{ label: fromLabel, to: backHref }]
                 : folder

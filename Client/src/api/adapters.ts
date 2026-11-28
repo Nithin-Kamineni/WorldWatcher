@@ -6,7 +6,9 @@
 import { assetFileUrl } from './client';
 import { uploadAsset } from './resources/assets';
 import type {
+  ApiArticleStockItem,
   ApiArticle,
+  ApiCondition,
   ApiArticleBacklink,
   ApiArticleFolder,
   ApiBastion,
@@ -72,6 +74,7 @@ import type { SessionChat } from '../types/sessionChat';
 import type { Bastion, BastionFacility, BastionFacilityInstance, BastionFacilityInstanceStatus } from '../types/bastion';
 import type { Campaign } from '../types/campaign';
 import type { World } from '../types/world';
+import type { Condition } from '../types/condition';
 import type { AbilityScores, Creature, CreatureCategory } from '../types/creature';
 import type {
   CombatRole,
@@ -91,9 +94,11 @@ import type {
   RandomTableRow,
   RpCues,
 } from '../types/encounter';
+import { parseSaveBonuses } from '../utils/combat';
 import type { Faction, FactionInfluence } from '../types/faction';
 import type { FactionRelation, FactionRelationImportance, FactionRelationType } from '../types/factionRelation';
 import type { MagicItem, MagicItemRarity } from '../types/magicItem';
+import type { ShopStockEntry } from '../types/shop';
 import type { MapFloor } from '../types/map';
 import type { DoorSegment, FogState, WallSegment } from '../types/fog';
 import { DEFAULT_FOG_STATE } from '../types/fog';
@@ -232,6 +237,7 @@ export function apiCampaignToCampaign(c: ApiCampaign): Campaign {
     id: c.id,
     worldId: c.world_id,
     name: c.name,
+    slug: c.slug ?? undefined,
     imageSrc: assetFileUrl(c.image_asset_id),
     description: c.description ?? '',
     ruleset: c.ruleset ?? '',
@@ -248,6 +254,7 @@ export function apiWorldToWorld(w: ApiWorld): World {
   return {
     id: w.id,
     name: w.name,
+    slug: w.slug ?? undefined,
     imageSrc: assetFileUrl(w.image_asset_id),
     coverImageSrc: assetFileUrl(w.cover_image_asset_id ?? null),
     description: w.description ?? '',
@@ -309,6 +316,7 @@ export function apiArticleToArticle(a: ApiArticle): Article {
     folderId: a.folder_id,
     category: a.category as ArticleCategory,
     name: a.name,
+    slug: a.slug ?? undefined,
     coverImageSrc: assetFileUrl(a.cover_image_asset_id),
     tags: toStringArray(a.tags),
     visibility: a.visibility as ArticleVisibility,
@@ -407,6 +415,7 @@ export function apiNoteToNote(n: ApiNote): Note {
     campaignId: n.campaign_id,
     folderId: n.folder_id,
     name: n.name,
+    slug: n.slug ?? undefined,
     kind: (n.kind as NoteKind | null) ?? null,
     docType,
     body: n.body,
@@ -439,6 +448,7 @@ export function apiSessionChatToSessionChat(c: ApiSessionChat): SessionChat {
     campaignId: c.campaign_id,
     noteId: c.note_id,
     name: c.name,
+    slug: c.slug ?? undefined,
     messages: c.messages.map((m) => ({ id: m.id, text: m.text, createdAt: m.createdAt, editedAt: m.editedAt })),
     createdAt: toEpochMs(c.created_at),
     updatedAt: toEpochMs(c.updated_at),
@@ -492,6 +502,7 @@ export function apiCreatureToCreature(c: ApiCreature | ApiCreatureDetail): Creat
     languages: c.languages ?? undefined,
     cr: formatCrDisplay(c.challenge_rating_display, c.challenge_rating),
     proficiency: c.proficiency_bonus ?? 2,
+    saves: parseSaveBonuses(rawData),
     traits: c.traits ?? undefined,
     level: c.level ?? undefined,
     characterClass: c.character_class ?? undefined,
@@ -630,6 +641,20 @@ export function apiItemToMagicItem(i: ApiItem): MagicItem {
     imageSrc: assetFileUrl(i.image_asset_id),
     createdAt: toEpochMs(i.created_at),
     updatedAt: toEpochMs(i.updated_at),
+  };
+}
+
+/** A shop shelf row. Rarity goes through the same normaliser as a full item, so an
+ * "unknown"/"varies" compendium rarity still renders as a chip. */
+export function apiStockItemToEntry(row: ApiArticleStockItem): ShopStockEntry {
+  return {
+    id: row.id,
+    itemId: row.item_id,
+    itemName: row.item_name,
+    itemRarity: normalizeRarity(row.item_rarity),
+    itemType: row.item_type ?? '',
+    quantity: row.quantity,
+    priceGp: row.price_gp,
   };
 }
 
@@ -1657,4 +1682,10 @@ export function apiRestoreResultToResult(r: ApiRestoreResult): RevisionRestoreRe
 
 export function apiRetentionPolicyToPolicy(p: ApiRetentionPolicy): RevisionRetentionPolicy {
   return { windowHours: p.window_hours, minRows: p.min_rows };
+}
+
+// ---- Conditions (reference data: Prone, Grappled, ...) ----
+
+export function apiConditionToCondition(c: ApiCondition): Condition {
+  return { id: c.id, name: c.name, conditionType: c.condition_type, description: c.description ?? '' };
 }

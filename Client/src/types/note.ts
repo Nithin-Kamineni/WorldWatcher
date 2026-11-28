@@ -12,6 +12,8 @@ export interface Note {
   campaignId: string;
   folderId: string | null;
   name: string;
+  /** URL spelling (R8) - see routes/paths.ts. Undefined until the server has sent it. */
+  slug?: string;
   kind: NoteKind | null;
   /** Which editor this file opens in: 'text' (body), 'whiteboard' or 'tree' (canvas).
    * Every note written before the canvas types existed reads back as 'text'. */

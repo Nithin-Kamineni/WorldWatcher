@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { rotateVec, screenNudgeToLocal, toLocalVector } from './floorTransform';
+import { rotateVec, screenNudgeToLocal, toLocalVector, toVisualVector } from './floorTransform';
 
 describe('toLocalVector', () => {
   it('is the identity on an untransformed floor', () => {
@@ -34,5 +34,21 @@ describe('screenNudgeToLocal', () => {
     expect(screenNudgeToLocal(1, 0, 50, { rotation: 180 })).toEqual({ x: -50, y: 0 });
     expect(screenNudgeToLocal(1, 0, 50, { rotation: 270 })).toEqual({ x: 0, y: 50 });
     expect(Object.is(screenNudgeToLocal(0, -1, 50, { flippedHorizontal: true }).x, -0)).toBe(false);
+  });
+});
+
+describe('toVisualVector', () => {
+  it('inverts toLocalVector for every rotation and flip', () => {
+    for (const rotation of [0, 90, 180, 270]) {
+      for (const flippedHorizontal of [false, true]) {
+        for (const flippedVertical of [false, true]) {
+          const t = { rotation, flippedHorizontal, flippedVertical };
+          const local = toLocalVector(7, -3, t);
+          const back = toVisualVector(local.x, local.y, t);
+          expect(back.x).toBeCloseTo(7);
+          expect(back.y).toBeCloseTo(-3);
+        }
+      }
+    }
   });
 });

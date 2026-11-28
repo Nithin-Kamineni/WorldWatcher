@@ -34,3 +34,10 @@ export function screenNudgeToLocal(cellsX: number, cellsY: number, step: number,
   const v = toLocalVector(cellsX * step, cellsY * step, t);
   return { x: Math.round(v.x) || 0, y: Math.round(v.y) || 0 };
 }
+
+/** The inverse of toLocalVector: a LOCAL (stored) offset as it appears on screen - flip, then
+ * rotate. Used to put a point snapped in local space (an AoE origin on a grid intersection)
+ * back into the visual space a draft is drawn in. */
+export function toVisualVector(dx: number, dy: number, t: FloorOrientation): StagePoint {
+  return rotateVec(t.flippedHorizontal ? -dx : dx, t.flippedVertical ? -dy : dy, t.rotation ?? 0);
+}

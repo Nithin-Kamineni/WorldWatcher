@@ -3,6 +3,7 @@ import { useParams, useNavigate } from 'react-router-dom';
 import Box from '@mui/material/Box';
 import CircularProgress from '@mui/material/CircularProgress';
 import { useCampaignStore, getCampaignById } from '../../store/useCampaignStore';
+import { campaignPath } from '../../routes/paths';
 
 /** Old campaign-first URLs (/campaigns/:campaignId[/dm][/map/:mapId]) redirect
  * here once the campaign is loaded (for its world_id), then forward into the
@@ -22,7 +23,7 @@ export function LegacyCampaignRedirect({ suffix }: { suffix: (mapId?: string) =>
     if (!campaignsLoaded || !campaignId) return;
     const campaign = getCampaignById(campaigns, campaignId);
     if (campaign) {
-      navigate(`/w/${campaign.worldId}/c/${campaign.id}${suffix(mapId)}`, { replace: true });
+      navigate(campaignPath(campaign.worldId, campaign.id, `${suffix(mapId)}`), { replace: true });
     } else {
       navigate('/dashboard', { replace: true });
     }

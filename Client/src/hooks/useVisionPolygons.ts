@@ -6,10 +6,10 @@ import { computeVisibilityPolygon, sightBlockingSegments, type VisibilitySegment
 
 /**
  * Line-of-sight polygons (image space) for every seeing token on a floor, for the player view
- * (FOG5). Same rules as MapPage's own memo - every token is a sight source at the default
+ * (FOG5). Same rules as useMapSession's own memo - every token is a sight source at the default
  * range, an explicit `visionRadius` (including 0 = Blind) wins, closed doors block like walls -
  * and the same per-token cache, so a token that did not move reuses its polygon and the sweep
- * only reruns for the one that did. MapPage keeps its inline version because its turn-
+ * only reruns for the one that did. useMapSession keeps its inline version because its turn-
  * perspective display reads that cache directly; this is the standalone equivalent.
  */
 export function useVisionPolygons(

@@ -2,7 +2,7 @@ import uuid
 from datetime import datetime
 from typing import Any, Literal, Optional
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field
 
 ArticleVisibility = Literal["gm", "player", "published"]
 
@@ -36,6 +36,7 @@ class ArticleRead(BaseModel):
     folder_id: Optional[uuid.UUID] = None
     category: str
     name: str
+    slug: Optional[str] = None
     cover_image_asset_id: Optional[uuid.UUID] = None
     tags: Optional[Any] = None
     visibility: ArticleVisibility
@@ -96,3 +97,24 @@ class ArticleAttentionRead(BaseModel):
 
     unreferenced: list[uuid.UUID]
     dangling_links: list[uuid.UUID]
+
+
+class ArticleStockItemIn(BaseModel):
+    """One shelf entry as the client sends it - the item by id, plus this shop's own facts."""
+    item_id: uuid.UUID
+    quantity: int = Field(default=1, ge=0)
+    price_gp: Optional[float] = Field(default=None, ge=0)
+
+
+class ArticleStockItemRead(BaseModel):
+    """A shelf entry with the referenced item's display fields joined in at read time (never
+    stored on the row)."""
+    id: uuid.UUID
+    article_id: uuid.UUID
+    item_id: uuid.UUID
+    quantity: int
+    price_gp: Optional[float] = None
+    sort_order: int
+    item_name: str
+    item_rarity: str
+    item_type: Optional[str] = None

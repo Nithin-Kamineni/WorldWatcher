@@ -139,6 +139,10 @@ export interface Creature {
   languages?: string;
   cr: string;
   proficiency: number;
+  /** Proficient saving throws from the imported stat block (5etools `save`), e.g. { dex: 5 }.
+   * Only present when the record came with its raw_data (a detail fetch); a missing ability
+   * falls back to the plain modifier - see utils/combat saveBonus. */
+  saves?: Partial<Record<keyof AbilityScores, number>>;
   /** special abilities (monsters) or personality traits (NPCs) */
   traits?: string;
   /** npc-only */

@@ -17,6 +17,7 @@ import { PLOT_OUTLINE_TAG, seedPlotOutline, type TreeCanvas } from '../../types/
 import type { Note } from '../../types/note';
 import { formatRelativeTime } from '../../utils/formatRelativeTime';
 import { su } from '../../theme/uiScale';
+import { notePath } from '../../routes/paths';
 
 /** The Notes page's Plots tab (checklist F2.1): the campaign's story outlines - Acts, Chapters
  * and Scenes - as tree notes tagged `plot`. Built on the tree document type rather than a new
@@ -36,7 +37,7 @@ export function PlotOutlinesSection({ worldId, campaignId }: { worldId: string; 
     .filter((n) => n.campaignId === campaignId && n.docType === 'tree' && n.tags.includes(PLOT_OUTLINE_TAG))
     .sort((a, b) => b.updatedAt - a.updatedAt);
 
-  const open = (noteId: string) => navigate(`/w/${worldId}/c/${campaignId}/notes/${noteId}`);
+  const open = (noteId: string) => navigate(notePath(worldId, campaignId, noteId));
 
   const create = () => {
     const name = outlines.length === 0 ? 'Main plot' : `Plot ${outlines.length + 1}`;

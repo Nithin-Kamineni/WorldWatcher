@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import Alert from '@mui/material/Alert';
 import Avatar from '@mui/material/Avatar';
 import Box from '@mui/material/Box';
@@ -36,6 +36,8 @@ import { useGeneratorStore } from '../../../store/useGeneratorStore';
 import { useRandomTableStore } from '../../../store/useRandomTableStore';
 import { useTagStore } from '../../../store/useTagStore';
 import { useCreatureStore } from '../../../store/useCreatureStore';
+import { useEncounterStore } from '../../../store/useEncounterStore';
+import { RunOnMapButton } from './RunOnMapButton';
 import { computeEncounterDifficulty, nearestCRForXP } from '../../../utils/encounterCalculator';
 import type { GeneratorComponent, GeneratorDetail } from '../../../types/generator';
 import type { RollResultItem } from '../../../types/randomTable';
@@ -99,9 +101,14 @@ interface Props {
   partyLevel: number;
   onClose: () => void;
   onAdd: (encounter: Encounter) => void;
+  /** Skip the set-up and table steps: roll every table as soon as the generator loads and open
+   * straight on the preview, so Roll -> Add is the whole job. Back still reaches the choices. */
+  quick?: boolean;
+  /** Offer "Save & run on map" on the preview (needs a campaign with a map). */
+  showRunOnMap?: boolean;
 }
 
-export function EncounterBuilderDialog({ open, campaignId, initialType, partySize, partyLevel, onClose, onAdd }: Props) {
+export function EncounterBuilderDialog({ open, campaignId, initialType, partySize, partyLevel, onClose, onAdd, quick, showRunOnMap }: Props) {
   const searchGenerators = useGeneratorStore((s) => s.search);
   const generators = useGeneratorStore((s) => s.results);
   const generatorSearching = useGeneratorStore((s) => s.searching);
@@ -111,6 +118,10 @@ export function EncounterBuilderDialog({ open, campaignId, initialType, partySiz
   const tags = useTagStore((s) => s.tags);
   const fetchTags = useTagStore((s) => s.fetchTags);
   const fetchCreatureById = useCreatureStore((s) => s.fetchCreatureById);
+  const addEncounterToCampaign = useEncounterStore((s) => s.addEncounterToCampaign);
+  // Set once the quick roll has fired for this open - it rolls once, not again when the DM goes
+  // back and switches pillar (that is customising, and stays on the choices).
+  const quickRolledFor = useRef<string | null>(null);
 
   const [step, setStep] = useState(0);
   const [draftId, setDraftId] = useState(() => crypto.randomUUID());
@@ -198,6 +209,16 @@ export function EncounterBuilderDialog({ open, campaignId, initialType, partySiz
   };
   const rollAll = async () => Promise.all(selectedComponents.map(rollComponent));
 
+  useEffect(() => {
+    if (!open) { quickRolledFor.current = null; return; }
+    if (!quick || !generator || quickRolledFor.current) return;
+    quickRolledFor.current = generator.id;
+    setStep(2);
+    void rollAll();
+    // rollAll closes over the selection that was set together with `generator`.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, quick, generator]);
+
   const buildEncounter = (): Encounter => {
     const now = Date.now();
     const objective = resultText(results.objective);
@@ -246,6 +267,7 @@ export function EncounterBuilderDialog({ open, campaignId, initialType, partySiz
           <Stack spacing={1}>{selectedComponents.map((component) => { const item = results[component.outputSlot]; const isActor = item?.kind === 'creature_ref' || item?.kind === 'npc_ref'; return <Paper key={component.id} variant="outlined" sx={{ p: 1.5, borderRadius: 3 }}><Stack direction="row" spacing={1.5} sx={{ alignItems: 'center' }}><Box sx={{ flexGrow: 1, minWidth: 0 }}><Typography variant="caption" color="text.secondary">{SLOT_LABELS[component.outputSlot] ?? title(component.outputSlot)}</Typography>{item ? (isActor && actor ? <Chip clickable onClick={() => setViewingActor(actor)} avatar={<Avatar src={actor.tokenImage || undefined} />} color="primary" variant="outlined" label={`${actor.name}${actor.cr ? ` · CR ${actor.cr}` : ''}`} /> : <Typography variant="body1">{resultText(item)}</Typography>) : <Typography variant="body2" color="text.disabled">Not rolled yet</Typography>}</Box><Tooltip title="Reroll this table"><span><IconButton aria-label="Reroll this table" color="primary" disabled={rollingSlots.has(component.outputSlot)} onClick={() => void rollComponent(component)}>{rollingSlots.has(component.outputSlot) ? <CircularProgress size={su(20)} /> : <RefreshIcon />}</IconButton></span></Tooltip></Stack></Paper>; })}</Stack>
         </Stack>}
         {step === 2 && <Stack spacing={2.25}>
+          {quick && <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>{rollingSlots.size > 0 && <LinearProgress sx={{ flexGrow: 1 }} />}<Box sx={{ flexGrow: 1 }} /><Button size="small" startIcon={<CasinoIcon />} disabled={!generator || rollingSlots.size > 0} onClick={() => void rollAll()}>Roll again</Button></Stack>}
           <Paper variant="outlined" sx={{ p: 2.5, borderRadius: 3, borderLeft: 5, borderLeftColor: 'primary.main' }}><Stack spacing={1.5}><Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}><CheckCircleIcon color="success" /><Box sx={{ flexGrow: 1 }}><Typography variant="h6" sx={{ fontWeight: 850 }}>{preview.name}</Typography><Typography variant="body2" color="text.secondary">{title(pillar)} · {title(place)} · {title(theme)}</Typography></Box><Chip color="success" label="Ready" /></Stack><Stack direction="row" spacing={2} useFlexGap sx={{ flexWrap: 'wrap' }}><StatBox label="Difficulty" value={roster.length ? difficulty.label : title(targetDifficulty)} /><StatBox label="XP" value={difficulty.totalXP.toLocaleString()} /><StatBox label="Challenge rating" value={challengeRating || '—'} /></Stack></Stack></Paper>
           {preview.readAloud && <Paper variant="outlined" sx={{ p: 2, fontStyle: 'italic', bgcolor: 'action.hover' }}>{preview.readAloud}</Paper>}
           <Box><Typography variant="subtitle2" color="primary" sx={{ fontWeight: 850 }}>Objective</Typography><Typography>{preview.objective}</Typography></Box>
@@ -254,7 +276,7 @@ export function EncounterBuilderDialog({ open, campaignId, initialType, partySiz
           {preview.rewards.length > 0 && <Box><Typography variant="subtitle2" color="primary" sx={{ fontWeight: 850 }}>Reward</Typography><Typography>{preview.rewards[0].description}</Typography></Box>}
         </Stack>}
       </DialogContent>
-      <DialogActions sx={{ px: 3, py: 2 }}><Button onClick={onClose}>Cancel</Button><Box sx={{ flexGrow: 1 }} />{step > 0 && <Button startIcon={<NavigateBeforeIcon />} onClick={() => setStep((value) => value - 1)}>Back</Button>}{step < 2 ? <Button variant="contained" endIcon={<NavigateNextIcon />} disabled={!generator || (step === 1 && rolledCount < selectedComponents.length)} onClick={() => setStep((value) => value + 1)}>{step === 0 ? 'Choose tables' : 'Preview encounter'}</Button> : <Button variant="contained" startIcon={<CheckCircleIcon />} onClick={() => onAdd(preview)}>Add encounter</Button>}</DialogActions>
+      <DialogActions sx={{ px: 3, py: 2 }}><Button onClick={onClose}>Cancel</Button><Box sx={{ flexGrow: 1 }} />{step > 0 && <Button startIcon={<NavigateBeforeIcon />} onClick={() => setStep((value) => value - 1)}>Back</Button>}{step < 2 ? <Button variant="contained" endIcon={<NavigateNextIcon />} disabled={!generator || (step === 1 && rolledCount < selectedComponents.length)} onClick={() => setStep((value) => value + 1)}>{step === 0 ? 'Choose tables' : 'Preview encounter'}</Button> : <>{showRunOnMap && <RunOnMapButton campaignId={campaignId} encounterId={preview.id} label="Save & run on map" disabled={!generator || rollingSlots.size > 0} beforeRun={() => addEncounterToCampaign(campaignId, preview)} />}<Button variant="contained" startIcon={<CheckCircleIcon />} disabled={!generator || rollingSlots.size > 0} onClick={() => onAdd(preview)}>Add encounter</Button></>}</DialogActions>
     </Dialog>
     <CreatureStatBlockDialog open={!!viewingActor} creature={viewingActor} onClose={() => setViewingActor(null)} />
   </>;

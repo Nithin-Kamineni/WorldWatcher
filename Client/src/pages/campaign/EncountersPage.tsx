@@ -1,9 +1,11 @@
-import { useParams, useSearchParams, Navigate, useNavigate } from 'react-router-dom';
+import { useSearchParams, Navigate, useNavigate } from 'react-router-dom';
+import { useRouteIds } from '../../routes/useRouteIds';
 import { SectionLayout } from '../../components/shell/SectionLayout';
 import { Breadcrumbs } from '../../components/layout/Breadcrumbs';
 import { EncountersSection } from '../../components/dm/EncountersSection';
 import { useWorldStore, getWorldById } from '../../store/useWorldStore';
 import { useCampaignStore, getCampaignById } from '../../store/useCampaignStore';
+import { campaignPath, worldPath } from '../../routes/paths';
 
 /** The Encounters page - this campaign's own encounter library.
  *
@@ -12,7 +14,7 @@ import { useCampaignStore, getCampaignById } from '../../store/useCampaignStore'
  * `?view=` still does here is forward the old link shapes: anything asking for the table side
  * lands on /tables instead of 404-ing or, worse, quietly showing the wrong screen. */
 export function EncountersPage() {
-  const { worldId, campaignId } = useParams<{ worldId: string; campaignId: string }>();
+  const { worldId, campaignId } = useRouteIds();
   const [searchParams] = useSearchParams();
   const navigate = useNavigate();
   const requestedView = searchParams.get('view');
@@ -29,22 +31,22 @@ export function EncountersPage() {
   // page's windows and any saved bookmark reached the table browser.
   if (requestedView === 'random_tables' || requestedView === 'generators') {
     const table = searchParams.get('table');
-    return <Navigate to={`/w/${worldId}/c/${campaignId}/tables${table ? `?table=${table}` : ''}`} replace />;
+    return <Navigate to={campaignPath(worldId, campaignId, `/tables${table ? `?table=${table}` : ''}`)} replace />;
   }
 
   return (
     <SectionLayout worldId={worldId} campaignId={campaignId}>
       <Breadcrumbs
         items={[
-          { label: world?.name ?? '…', to: `/w/${worldId}/home` },
-          { label: campaign?.name ?? '…', to: `/w/${worldId}/c/${campaignId}/home` },
+          { label: world?.name ?? '…', to: worldPath(worldId, '/home') },
+          { label: campaign?.name ?? '…', to: campaignPath(worldId, campaignId, '/home') },
           { label: 'Encounters' },
         ]}
       />
       <EncountersSection
         campaignId={campaignId}
         openEncounterId={openEncounterId}
-        onGoToTables={() => navigate(`/w/${worldId}/c/${campaignId}/tables`)}
+        onGoToTables={() => navigate(campaignPath(worldId, campaignId, '/tables'))}
       />
     </SectionLayout>
   );

@@ -14,6 +14,8 @@ import Tooltip from '@mui/material/Tooltip';
 import Typography from '@mui/material/Typography';
 import CasinoIcon from '@mui/icons-material/Casino';
 import MenuBookIcon from '@mui/icons-material/MenuBookOutlined';
+import PushPinIcon from '@mui/icons-material/PushPin';
+import PushPinOutlinedIcon from '@mui/icons-material/PushPinOutlined';
 import { ItemsSearchFilterBar, type FilterGroupDef } from './ItemsSearchFilterBar';
 import { ItemsBrowseSection, BROWSE_PAGE } from './ItemsBrowseSection';
 import { PinnableItemRow } from './PinnableItemRow';
@@ -41,6 +43,7 @@ import type { ItemsSurface } from '../layout/playLayoutTrees';
 import type { RandomTable, RollResult } from '../../../types/randomTable';
 import { thinScrollbarSx, FLOATING_SCROLLBAR_CLASS } from '../../../theme/scrollbarSx';
 import { su } from '../../../theme/uiScale';
+import { campaignPath } from '../../../routes/paths';
 
 interface RandomTablesSubWindowProps {
   worldId: string;
@@ -305,7 +308,7 @@ export function RandomTablesSubWindow({ worldId, campaignId, slot }: RandomTable
                   onTogglePin={() => (isPinned ? unpinItem(campaignId, slot, 'random-tables', table.id) : pinItem(campaignId, slot, 'random-tables', table.id))}
                   expanded={isExpanded}
                   onToggleExpand={() => toggleExpanded(campaignId, slot, 'random-tables', table.id)}
-                  onOpenNewTab={() => window.open(`/w/${worldId}/c/${campaignId}/tables?table=${table.id}`, '_blank')}
+                  onOpenNewTab={() => window.open(campaignPath(worldId, campaignId, `/tables?table=${table.id}`), '_blank')}
                 >
                   <Stack spacing={1.25}>
                     {isReference(table) && !result ? (
@@ -394,6 +397,22 @@ export function RandomTablesSubWindow({ worldId, campaignId, slot }: RandomTable
                   secondary={taglineFor(t)}
                   slotProps={{ primary: { sx: { fontSize: su(13.5) } }, secondary: { sx: { fontSize: su(11.5) } } }}
                 />
+                {/* Pin straight from the browse list - one click, instead of opening the row and
+                    pinning it there. */}
+                <Tooltip title={pinned.includes(t.id) ? 'Unpin' : 'Pin to the top of this window'}>
+                  <IconButton
+                    size="small"
+                    aria-label={pinned.includes(t.id) ? `Unpin ${t.name}` : `Pin ${t.name}`}
+                    color={pinned.includes(t.id) ? 'primary' : 'default'}
+                    onClick={(event) => {
+                      event.stopPropagation();
+                      if (pinned.includes(t.id)) unpinItem(campaignId, slot, 'random-tables', t.id);
+                      else pinItem(campaignId, slot, 'random-tables', t.id);
+                    }}
+                  >
+                    {pinned.includes(t.id) ? <PushPinIcon fontSize="small" /> : <PushPinOutlinedIcon fontSize="small" />}
+                  </IconButton>
+                </Tooltip>
                 {isReference(t) ? (
                   <Tooltip title="Reference chart - open to read">
                     <MenuBookIcon fontSize="small" color="action" sx={{ mx: 0.75 }} />

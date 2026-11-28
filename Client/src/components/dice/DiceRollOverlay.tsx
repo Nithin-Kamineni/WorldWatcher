@@ -3,7 +3,7 @@ import { useCallback, useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import type DiceBox from '@3d-dice/dice-box';
 import type { DiceBoxResult } from '@3d-dice/dice-box';
-import { latestDiceSeq, useDiceRollStore, type DiceGroupResult } from '../../store/useDiceRollStore';
+import { latestDiceSeq, settleDiceRequest, useDiceRollStore, type DiceGroupResult } from '../../store/useDiceRollStore';
 import { BRAND_AMBER } from '../../theme/brandColors';
 
 /** Above every overlay MUI has (modal 1300, snackbar 1400, tooltip 1500). */
@@ -149,6 +149,10 @@ export function DiceRollOverlay() {
   /** True from a throw onto a clean table until that throw settles - tells recordRoll
    * whether this is a new roll or more dice added to the last one. */
   const freshThrowRef = useRef(false);
+  /** The request whose throw is on the table and still growing - each `add` moves it on, so
+   * the settled total is reported against the newest request that contributed to it. A
+   * rollForResult caller (chat's `/r`) always throws `fresh`, so its seq is the only one. */
+  const settlingSeqRef = useRef<number | null>(null);
   /** Read inside `onRollComplete`, which is installed once when the box is built and so must
    * not close over the setting's value at that moment. */
   const dismissSecondsRef = useRef(dismissSeconds);
@@ -167,6 +171,10 @@ export function DiceRollOverlay() {
     onTableRef.current = false;
     setDiceOnTable(false);
     setResults([]);
+    if (settlingSeqRef.current !== null) {
+      settleDiceRequest(settlingSeqRef.current, 'interrupted');
+      settlingSeqRef.current = null;
+    }
   }, [cancelSweep, setDiceOnTable, setResults]);
 
   /** Loads and initialises the box once, on demand. Returns null if it could not start (no
@@ -196,6 +204,10 @@ export function DiceRollOverlay() {
           setResults(groups);
           recordRoll(groups, !freshThrowRef.current);
           freshThrowRef.current = false;
+          if (settlingSeqRef.current !== null) {
+            settleDiceRequest(settlingSeqRef.current, groups);
+            settlingSeqRef.current = null;
+          }
           // The countdown starts when the dice STOP, not when they are thrown, so a long
           // tumble never eats into the time you have to read them.
           cancelSweep();
@@ -221,7 +233,11 @@ export function DiceRollOverlay() {
 
     queueRef.current = queueRef.current.then(async () => {
       const box = await ensureBox();
-      if (!box) return;
+      if (!box) {
+        // No 3D table: say so to anyone waiting, so they can fall back instead of hanging.
+        for (const request of pending) settleDiceRequest(request.seq, 'unavailable');
+        return;
+      }
       for (const request of pending) {
         const since = Date.now() - lastThrowAtRef.current;
         if (since < THROW_GAP_MS) await new Promise((r) => setTimeout(r, THROW_GAP_MS - since));
@@ -235,9 +251,12 @@ export function DiceRollOverlay() {
         // total is the total of what it threw and nothing left over.
         if (onTableRef.current && request.mode === 'add') box.add(request.notation);
         else {
+          // A clean throw wipes whatever was still tumbling, so that roll will never report.
+          if (settlingSeqRef.current !== null) settleDiceRequest(settlingSeqRef.current, 'interrupted');
           freshThrowRef.current = true;
           box.roll(request.notation);
         }
+        settlingSeqRef.current = request.seq;
         onTableRef.current = true;
         lastThrowAtRef.current = Date.now();
       }

@@ -59,6 +59,7 @@ interface MapSidebarProps {
   onToggleEntryLock: (entryId: string) => void;
   onStartEncounter: () => void;
   onNextTurn: () => void;
+  onPreviousTurn: () => void;
   onEndEncounter: () => void;
   /** Cancel Encounter (F1.6) - null when there is no pre-encounter snapshot to return to. */
   onCancelEncounter: (() => void) | null;
@@ -78,6 +79,8 @@ interface MapSidebarProps {
   openRequest?: SidebarOpenRequest | null;
   /** Tap-to-place for the token library and encounter roster - see PlaceAtViewCenter. */
   onPlaceAtViewCenter?: PlaceAtViewCenter;
+  /** "Run on map": place an encounter's whole roster, roll initiative, start turn 1. */
+  onRunEncounter?: (encounterId: string) => void;
 }
 
 const RAIL_WIDTH = MAP_RAIL_WIDTH;
@@ -99,6 +102,7 @@ export function MapSidebar({
   onToggleEntryLock,
   onStartEncounter,
   onNextTurn,
+  onPreviousTurn,
   onEndEncounter,
   onCancelEncounter,
   onUpdateToken,
@@ -114,6 +118,7 @@ export function MapSidebar({
   shortcutOverrides,
   openRequest,
   onPlaceAtViewCenter,
+  onRunEncounter,
 }: MapSidebarProps) {
   const collapsed = useMapUiStore((state) => state.sidebarCollapsed);
   const setCollapsed = useMapUiStore((state) => state.setSidebarCollapsed);
@@ -272,9 +277,17 @@ export function MapSidebar({
               encounterActive={initiative.status === 'active'}
               gridSize={gridSize}
               onPlaceAtViewCenter={onPlaceAtViewCenter}
+              onRunEncounter={onRunEncounter}
             />
           )}
-          {section === 'dice' && <DicePanel />}
+          {section === 'dice' && (
+            // Opened by the D hotkey: remount per request so the notation box takes focus
+            // (D, then `8d6⏎`); opened by a click it stays mounted and unfocused.
+            <DicePanel
+              key={openRequest?.section === 'dice' ? openRequest.nonce : 'dice'}
+              autoFocusNotation={openRequest?.section === 'dice'}
+            />
+          )}
           {section === 'floors' && (
             <FloorSwitcherPanel floors={floors} activeFloorId={activeFloorId} onSelectFloor={onSelectFloor} />
           )}
@@ -288,6 +301,7 @@ export function MapSidebar({
               onToggleEntryLock={onToggleEntryLock}
               onStartEncounter={onStartEncounter}
               onNextTurn={onNextTurn}
+              onPreviousTurn={onPreviousTurn}
               onEndEncounter={onEndEncounter}
               onCancelEncounter={onCancelEncounter}
               onUpdateToken={onUpdateToken}

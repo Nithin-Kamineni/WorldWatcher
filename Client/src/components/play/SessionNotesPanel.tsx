@@ -25,6 +25,7 @@ import { ContentTreeEditor } from '../notes/canvas/ContentTreeEditor';
 import { NOTE_DOC_TYPE_META } from '../../types/noteCanvas';
 import type { Note } from '../../types/note';
 import { su } from '../../theme/uiScale';
+import { notePath } from '../../routes/paths';
 
 /** What the switcher and the header chip call a note: its doc type for a canvas, else its kind. */
 function noteLabel(note: Note): string {
@@ -116,7 +117,7 @@ export function SessionNotesPanel({
               </span>
             </Tooltip>
             <Tooltip title="Open in Notes">
-              <IconButton size="small" onClick={() => navigate(`/w/${worldId}/c/${campaignId}/notes/${note.id}`)}>
+              <IconButton size="small" onClick={() => navigate(notePath(worldId, campaignId, note.id))}>
                 <OpenInNewIcon fontSize="small" />
               </IconButton>
             </Tooltip>

@@ -2,6 +2,7 @@ import Box from '@mui/material/Box';
 import { SessionNotesPanel } from '../SessionNotesPanel';
 import { ChatPanel } from '../ChatPanel';
 import { ItemsWindow } from '../items/ItemsWindow';
+import { MapPaneWindow } from '../MapPaneWindow';
 import { WindowKindSwitcher, KIND_ICONS, KIND_LABELS, type ContentWindowKind } from './WindowKindSwitcher';
 import { CollapsedPaneStrip } from './CollapsedPaneStrip';
 import { EmptyPaneWindow } from './EmptyPaneWindow';
@@ -141,6 +142,8 @@ export function PaneWindow({
         kindSwitcher={switcher}
         {...closeProps}
       />
+    ) : kind === 'map' ? (
+      <MapPaneWindow slot={slot} worldId={worldId} campaignId={campaignId} kindSwitcher={switcher} {...closeProps} />
     ) : (
       <ItemsWindow slot={slot} worldId={worldId} campaignId={campaignId} kindSwitcher={switcher} {...closeProps} />
     );

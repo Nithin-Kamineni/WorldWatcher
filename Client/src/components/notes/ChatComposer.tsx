@@ -48,6 +48,9 @@ interface ChatComposerProps {
   /** Pane-sized rendering: tighter padding, no keyboard hint line. */
   compact?: boolean;
   autoFocus?: boolean;
+  /** Bump to move focus into the editor (end of text) - how a hotkey elsewhere on the page
+   * sends the DM's next keystrokes here. 0 / undefined never focuses. */
+  focusSignal?: number;
   /** Called with the message HTML. The editor clears itself afterwards. */
   onSubmit: (html: string) => void;
   /** Renders Cancel and binds Escape. Omit when composing a new message. */
@@ -71,6 +74,7 @@ export function ChatComposer({
   placeholder = 'Quick note… type "@" to mention',
   compact,
   autoFocus,
+  focusSignal,
   onSubmit,
   onCancel,
 }: ChatComposerProps) {
@@ -132,6 +136,10 @@ export function ChatComposer({
   useEffect(() => {
     if (editor && autoFocus) editor.commands.focus('end');
   }, [editor, autoFocus]);
+
+  useEffect(() => {
+    if (editor && focusSignal) editor.commands.focus('end');
+  }, [editor, focusSignal]);
 
   if (!editor) return null;
 

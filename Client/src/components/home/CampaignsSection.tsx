@@ -16,8 +16,10 @@ import CastleIcon from '@mui/icons-material/Castle';
 import { useCampaignStore } from '../../store/useCampaignStore';
 import { useShellStore } from '../../store/useShellStore';
 import { NameDescriptionDialog } from '../shell/NameDescriptionDialog';
+import { CampaignRunButton } from './CampaignRunButton';
 import type { Campaign } from '../../types/campaign';
 import { su } from '../../theme/uiScale';
+import { campaignPath } from '../../routes/paths';
 
 interface CampaignsSectionProps {
   worldId: string;
@@ -86,13 +88,15 @@ export function CampaignsSection({ worldId, worldName, worldCampaigns, activeCam
                 return (
                 <Box key={c.id} sx={{ position: 'relative' }}>
                   <ButtonBase
-                    onClick={() => navigate(`/w/${worldId}/c/${c.id}/home`)}
+                    onClick={() => navigate(campaignPath(worldId, c.id, '/home'))}
                     sx={{ display: 'block', width: '100%', textAlign: 'left', borderRadius: 3 }}
                   >
                     <Paper
                       variant="outlined"
                       sx={{
                         p: 2.5,
+                        // Room for the Run button pinned to the bottom-right corner.
+                        pb: 7,
                         borderRadius: 3,
                         height: '100%',
                         ...(isSelected && {
@@ -126,6 +130,9 @@ export function CampaignsSection({ worldId, worldName, worldCampaigns, activeCam
                   >
                     <EditIcon sx={{ fontSize: su(16) }} />
                   </IconButton>
+                  <Box sx={{ position: 'absolute', bottom: su(12), right: su(12) }}>
+                    <CampaignRunButton worldId={worldId} campaignId={c.id} campaignName={c.name} />
+                  </Box>
                 </Box>
                 );
               })}

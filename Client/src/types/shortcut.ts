@@ -37,6 +37,11 @@ import ArrowDownwardIcon from '@mui/icons-material/ArrowDownward';
 import ArrowUpwardIcon from '@mui/icons-material/ArrowUpward';
 import ContentCopyIcon from '@mui/icons-material/ContentCopy';
 import ViewSidebarIcon from '@mui/icons-material/ViewSidebar';
+import CircleOutlinedIcon from '@mui/icons-material/CircleOutlined';
+import ChangeHistoryIcon from '@mui/icons-material/ChangeHistory';
+import CheckBoxOutlineBlankIcon from '@mui/icons-material/CheckBoxOutlineBlank';
+import HorizontalRuleIcon from '@mui/icons-material/HorizontalRule';
+import BrushIcon from '@mui/icons-material/Brush';
 
 export type ShortcutCategory = 'encounter' | 'combatant';
 
@@ -63,7 +68,9 @@ export interface ShortcutActionDef {
 export const SHORTCUT_ACTIONS: ShortcutActionDef[] = [
   // ---- Encounter commands ----
   { id: 'toggleWideMenu', category: 'encounter', label: 'Toggle Wide Menu', icon: MenuIcon, defaultCombo: 'alt+m', defaultToolbar: true, wired: false },
-  { id: 'startEncounter', category: 'encounter', label: 'Start Encounter', icon: PlayArrowIcon, defaultCombo: 'alt+r', defaultToolbar: false, wired: true },
+  // Start Combat rolls initiative first when nothing is rolled yet (report.md: one click from
+  // tokens-on-the-map to turn 1), so it earns a place on the quick bar.
+  { id: 'startEncounter', category: 'encounter', label: 'Start Combat', icon: PlayArrowIcon, defaultCombo: 'alt+r', defaultToolbar: true, wired: true },
   { id: 'rerollInitiative', category: 'encounter', label: 'Reroll Initiative', icon: ReplayIcon, defaultCombo: 'alt+shift+i', defaultToolbar: false, wired: true },
   { id: 'endEncounter', category: 'encounter', label: 'End Encounter', icon: StopCircleIcon, defaultCombo: 'alt+shift+r', defaultToolbar: true, wired: true },
   { id: 'clearEncounter', category: 'encounter', label: 'Clear Encounter', icon: DeleteSweepIcon, defaultCombo: 'alt+shift+del', defaultToolbar: false, wired: true },
@@ -71,15 +78,22 @@ export const SHORTCUT_ACTIONS: ShortcutActionDef[] = [
   { id: 'libraryReferencePane', category: 'encounter', label: 'Library Reference Pane', icon: LibraryBooksIcon, defaultCombo: 'alt+a', defaultToolbar: true, wired: false },
   { id: 'libraryManager', category: 'encounter', label: 'Library Manager', icon: CollectionsBookmarkIcon, defaultCombo: 'alt+shift+a', defaultToolbar: false, wired: false },
   { id: 'rollDice', category: 'encounter', label: 'Roll Dice', icon: CasinoIcon, defaultCombo: 'd', defaultToolbar: false, wired: true },
-  { id: 'quickAddCombatant', category: 'encounter', label: 'Quick Add Combatant', icon: PersonAddAlt1Icon, defaultCombo: 'alt+q', defaultToolbar: false, wired: false },
+  { id: 'quickAddCombatant', category: 'encounter', label: 'Quick Add Combatant', icon: PersonAddAlt1Icon, defaultCombo: 'alt+q', defaultToolbar: false, wired: true },
   { id: 'restoreAllPcHp', category: 'encounter', label: 'Restore all Player Character HP', icon: HomeIcon, defaultCombo: 'alt+shift+t', defaultToolbar: false, wired: true },
   { id: 'launchPlayerView', category: 'encounter', label: 'Launch Player View', icon: GroupsIcon, defaultCombo: 'alt+w', defaultToolbar: true, wired: true },
   { id: 'toggleFullScreen', category: 'encounter', label: 'Toggle Full Screen', icon: FullscreenIcon, defaultCombo: 'f11', defaultToolbar: false, wired: true },
   { id: 'nextTurn', category: 'encounter', label: 'Next Turn', icon: SkipNextIcon, defaultCombo: 'n', defaultToolbar: true, wired: true },
-  { id: 'previousTurn', category: 'encounter', label: 'Previous Turn', icon: SkipPreviousIcon, defaultCombo: 'alt+n', defaultToolbar: false, wired: true },
+  { id: 'previousTurn', category: 'encounter', label: 'Previous Turn', icon: SkipPreviousIcon, defaultCombo: 'alt+n', defaultToolbar: true, wired: true },
   { id: 'saveEncounter', category: 'encounter', label: 'Save Encounter', icon: SaveIcon, defaultCombo: 'alt+s', defaultToolbar: false, wired: true },
   // Map sidebar open/closed. Not an Improved Initiative command - WorldWatcher's own.
   { id: 'toggleSidebar', category: 'encounter', label: 'Toggle Sidebar', icon: ViewSidebarIcon, defaultCombo: 'b', defaultToolbar: false, wired: true },
+  // Map tools - WorldWatcher's own. One key arms a template (then drag it out), or the fog
+  // reveal brush, so neither needs the toolbar popovers (report.md section 1).
+  { id: 'aoeCircle', category: 'encounter', label: 'Circle Template', icon: CircleOutlinedIcon, defaultCombo: 'c', defaultToolbar: false, wired: true },
+  { id: 'aoeCone', category: 'encounter', label: 'Cone Template', icon: ChangeHistoryIcon, defaultCombo: 'v', defaultToolbar: false, wired: true },
+  { id: 'aoeSquare', category: 'encounter', label: 'Square Template', icon: CheckBoxOutlineBlankIcon, defaultCombo: 'q', defaultToolbar: false, wired: true },
+  { id: 'aoeLine', category: 'encounter', label: 'Line Template', icon: HorizontalRuleIcon, defaultCombo: 'x', defaultToolbar: false, wired: true },
+  { id: 'fogRevealBrush', category: 'encounter', label: 'Fog Reveal Brush', icon: BrushIcon, defaultCombo: 'f', defaultToolbar: false, wired: true },
   { id: 'openSettings', category: 'encounter', label: 'Settings', icon: SettingsIcon, defaultCombo: '?', defaultToolbar: true, wired: true },
 
   // ---- Combatant commands ----
@@ -97,8 +111,8 @@ export const SHORTCUT_ACTIONS: ShortcutActionDef[] = [
   { id: 'quickEditCombatant', category: 'combatant', label: 'Quick Edit Combatant', icon: AutoFixHighIcon, defaultCombo: 'e', defaultToolbar: false, defaultInline: false, wired: true },
   { id: 'editInitiative', category: 'combatant', label: 'Edit Initiative', icon: TimerIcon, defaultCombo: 'alt+i', defaultToolbar: false, defaultInline: false, wired: false },
   { id: 'linkInitiative', category: 'combatant', label: 'Link Initiative', icon: LinkIcon, defaultCombo: 'alt+l', defaultToolbar: false, defaultInline: false, wired: false },
-  { id: 'moveDown', category: 'combatant', label: 'Move Down', icon: KeyboardDoubleArrowDownIcon, defaultCombo: 'alt+j', defaultToolbar: true, defaultInline: false, wired: false },
-  { id: 'moveUp', category: 'combatant', label: 'Move Up', icon: KeyboardDoubleArrowUpIcon, defaultCombo: 'alt+k', defaultToolbar: true, defaultInline: false, wired: false },
+  { id: 'moveDown', category: 'combatant', label: 'Move Down', icon: KeyboardDoubleArrowDownIcon, defaultCombo: 'alt+j', defaultToolbar: true, defaultInline: false, wired: true },
+  { id: 'moveUp', category: 'combatant', label: 'Move Up', icon: KeyboardDoubleArrowUpIcon, defaultCombo: 'alt+k', defaultToolbar: true, defaultInline: false, wired: true },
   { id: 'selectNext', category: 'combatant', label: 'Select Next', icon: ArrowDownwardIcon, defaultCombo: 'j', defaultToolbar: false, defaultInline: false, wired: true },
   { id: 'selectPrevious', category: 'combatant', label: 'Select Previous', icon: ArrowUpwardIcon, defaultCombo: 'k', defaultToolbar: false, defaultInline: false, wired: true },
   { id: 'duplicateCombatant', category: 'combatant', label: 'Duplicate Combatant', icon: ContentCopyIcon, defaultCombo: 'alt+d', defaultToolbar: false, defaultInline: false, wired: true },

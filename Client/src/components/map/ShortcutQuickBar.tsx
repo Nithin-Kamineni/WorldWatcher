@@ -64,15 +64,15 @@ export function ShortcutQuickBar({ overrides, hasTarget, onAction, embedded, una
         {combatantActions.map((action) => {
           const Icon = action.icon;
           const combo = formatCombo(getEffectiveCombo(overrides, action.id));
+          // Move Up/Down also need a rolled initiative, not just a target.
+          const reason = hasTarget ? (unavailableReason?.(action.id) ?? null) : 'select a combatant first';
+          const label = reason ? `${action.label} (${combo}) - ${reason}` : `${action.label} (${combo})`;
           return (
-            <Tooltip
-              key={action.id}
-              title={hasTarget ? `${action.label} (${combo})` : `${action.label} (${combo}) - select a combatant first`}
-            >
+            <Tooltip key={action.id} title={label}>
               <span>
-                <IconButton aria-label={hasTarget ? `${action.label} (${combo})` : `${action.label} (${combo}) - select a combatant first`}
+                <IconButton aria-label={label}
                   size="small"
-                  disabled={!hasTarget}
+                  disabled={!!reason}
                   onClick={() => onAction(action.id)}
                   sx={{ color: 'common.white' }}
                 >

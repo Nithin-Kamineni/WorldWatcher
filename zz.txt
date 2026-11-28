@@ -1,0 +1,12 @@
+
+======================================
+
+======================================
+
+======================================
+
+*add social encounters and exploration encounters
+
+*add maps
+
+*Add Procegeral generated tables with a LLM prompt.

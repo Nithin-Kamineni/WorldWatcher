@@ -96,6 +96,8 @@ interface MapToolbarProps {
   detectingWalls: boolean;
   /** Opens the read-only player view (FOG5) in a new window. */
   onOpenPlayerView: () => void;
+  /** Shortcut label for the reveal brush, e.g. "F" - shown in its tooltip. */
+  fogBrushComboLabel?: string;
 }
 
 const SHAPE_TOOLS: { tool: MapToolMode; label: string; icon: ReactNode }[] = [
@@ -169,6 +171,7 @@ export function MapToolbar({
   onDetectWalls,
   detectingWalls,
   onOpenPlayerView,
+  fogBrushComboLabel,
 }: MapToolbarProps) {
   const [colorAnchor, setColorAnchor] = useState<HTMLElement | null>(null);
   const [shapesAnchor, setShapesAnchor] = useState<HTMLElement | null>(null);
@@ -297,6 +300,20 @@ export function MapToolbar({
           <CloudIcon fontSize="small" />
         </IconButton>
       </Tooltip>
+      {/* With fog on, the reveal brush is one click from the bar (report.md: "reveal a fog area,
+          4 -> 2") rather than inside the popover. */}
+      {fogEnabled && (
+        <Tooltip title={`Reveal brush${fogBrushComboLabel ? ` (${fogBrushComboLabel})` : ''} - drag over the map`}>
+          <IconButton
+            size="small"
+            aria-label="Reveal brush"
+            color={activeTool === 'fog-reveal' ? 'primary' : 'default'}
+            onClick={() => handleToolClick('fog-reveal')}
+          >
+            <BrushIcon fontSize="small" />
+          </IconButton>
+        </Tooltip>
+      )}
 
       <Divider orientation="vertical" flexItem sx={{ mx: 0.5, borderColor: 'rgba(255,255,255,0.3)' }} />
 
@@ -457,7 +474,11 @@ export function MapToolbar({
               startIcon={<BrushIcon fontSize="small" />}
               variant={activeTool === 'fog-reveal' ? 'contained' : 'outlined'}
               disabled={!fogEnabled}
-              onClick={() => onSelectTool(activeTool === 'fog-reveal' ? 'select' : 'fog-reveal')}
+              onClick={() => {
+                // Arming a brush closes the popover - it stays armed for the drag that follows.
+                onSelectTool(activeTool === 'fog-reveal' ? 'select' : 'fog-reveal');
+                setFogAnchor(null);
+              }}
             >
               Reveal
             </Button>
@@ -467,7 +488,10 @@ export function MapToolbar({
               startIcon={<FormatColorResetIcon fontSize="small" />}
               variant={activeTool === 'fog-hide' ? 'contained' : 'outlined'}
               disabled={!fogEnabled}
-              onClick={() => onSelectTool(activeTool === 'fog-hide' ? 'select' : 'fog-hide')}
+              onClick={() => {
+                onSelectTool(activeTool === 'fog-hide' ? 'select' : 'fog-hide');
+                setFogAnchor(null);
+              }}
             >
               Hide
             </Button>

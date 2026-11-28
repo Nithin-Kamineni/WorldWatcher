@@ -91,6 +91,7 @@ export const useSessionChatStore = create<SessionChatStoreState>((set, get) => (
     set((state) => ({ chats: [...state.chats, chat] }));
     sessionChatApi
       .createSessionChat(sessionChatToApiPayload(chat))
+      .then((api) => adoptChatSlug(chat.id, api.slug))
       .catch((err) => console.error('Failed to persist new session chat', err));
   },
 
@@ -159,6 +160,7 @@ export const useSessionChatStore = create<SessionChatStoreState>((set, get) => (
     if (merged) {
       sessionChatApi
         .updateSessionChat(id, sessionChatToApiPayload(merged))
+        .then((api) => adoptChatSlug(id, api.slug))
         .catch((err) => console.error('Failed to persist session chat rename', err));
     }
   },
@@ -168,6 +170,14 @@ export const useSessionChatStore = create<SessionChatStoreState>((set, get) => (
     sessionChatApi.deleteSessionChat(id).catch((err) => console.error('Failed to delete session chat', err));
   },
 }));
+
+/** Server-made slug (R8) copied back into the optimistic row - see useNoteStore's twin. */
+function adoptChatSlug(id: string, slug: string | null | undefined) {
+  if (!slug) return;
+  const chat = useSessionChatStore.getState().chats.find((c) => c.id === id);
+  if (!chat || chat.slug === slug) return;
+  useSessionChatStore.setState((state) => ({ chats: state.chats.map((c) => (c.id === id ? { ...c, slug } : c)) }));
+}
 
 export function getChatsForNote(chats: SessionChat[], noteId: string | undefined): SessionChat[] {
   if (!noteId) return [];

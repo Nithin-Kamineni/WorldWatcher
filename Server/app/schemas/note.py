@@ -44,6 +44,7 @@ class NoteRead(BaseModel):
     campaign_id: uuid.UUID
     folder_id: Optional[uuid.UUID] = None
     name: str
+    slug: Optional[str] = None
     kind: Optional[NoteKind] = None
     doc_type: NoteDocType = "text"
     body: str

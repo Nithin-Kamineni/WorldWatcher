@@ -1,0 +1,15 @@
+{
+  "name": "worldwatcher-e2e",
+  "private": true,
+  "type": "module",
+  "description": "Scripted browser tests. Own node_modules on purpose: installing here never touches Client/node_modules under a running Vite.",
+  "scripts": {
+    "smoke": "playwright test --project=smoke",
+    "test": "playwright test",
+    "flows": "playwright test --project=flows",
+    "report": "playwright show-report"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.62.1"
+  }
+}

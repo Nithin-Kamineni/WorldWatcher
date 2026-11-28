@@ -26,6 +26,8 @@ import { getMagicItemRarityOption } from '../../../types/magicItem';
 import { CreatureExpandedDetails } from '../../dm/CreatureExpandedDetails';
 import { thinScrollbarSx, FLOATING_SCROLLBAR_CLASS } from '../../../theme/scrollbarSx';
 import { su } from '../../../theme/uiScale';
+import { worldPath } from '../../../routes/paths';
+import { FAVORITE_CREATURE_DRAG_MIME } from '../../../utils/tokenDrag';
 
 interface StatsSubWindowProps {
   worldId: string;
@@ -35,6 +37,18 @@ interface StatsSubWindowProps {
 }
 
 type StatToggle = 'all' | 'npc' | 'creature' | 'spell' | 'item';
+
+/** A spell's or magic item's full rules text inside its expanded row. Plain text with
+ * newlines between paragraphs, so pre-line keeps the paragraphs and tables of a long entry
+ * readable without a renderer. */
+function FullText({ text }: { text: string | undefined }) {
+  if (!text) return null;
+  return (
+    <Typography variant="body2" sx={{ mt: 0.75, whiteSpace: 'pre-line', fontSize: su(13), lineHeight: 1.5 }}>
+      {text}
+    </Typography>
+  );
+}
 const SCOPE: CreatureScope = 'own_or_global';
 
 /** Stats sub-window (issues.txt 10.c.5) - an All/Creature/Spell/Magic-Item toggle above the
@@ -221,7 +235,8 @@ export function StatsSubWindow({ worldId, campaignId, slot }: StatsSubWindowProp
                     onTogglePin={() => (isPinned ? unpinItem(campaignId, slot, 'stats', compId) : pinItem(campaignId, slot, 'stats', compId))}
                     expanded={isExpanded}
                     onToggleExpand={() => toggleExpanded(compId)}
-                    onOpenNewTab={() => window.open(`/w/${worldId}/compendium?creature=${c.id}`, '_blank')}
+                    onOpenNewTab={() => window.open(worldPath(worldId, `/compendium?creature=${c.id}`), '_blank')}
+                    dragData={{ type: FAVORITE_CREATURE_DRAG_MIME, value: c.id }}
                   >
                     <CreatureExpandedDetails creature={c} />
                   </PinnableItemRow>
@@ -241,14 +256,14 @@ export function StatsSubWindow({ worldId, campaignId, slot }: StatsSubWindowProp
                     onTogglePin={() => (isPinned ? unpinItem(campaignId, slot, 'stats', compId) : pinItem(campaignId, slot, 'stats', compId))}
                     expanded={isExpanded}
                     onToggleExpand={() => toggleExpanded(compId)}
-                    onOpenNewTab={() => window.open(`/w/${worldId}/compendium?spell=${s.id}`, '_blank')}
+                    onOpenNewTab={() => window.open(worldPath(worldId, `/compendium?spell=${s.id}`), '_blank')}
                   >
                     <Typography variant="caption" color="text.secondary" component="div" sx={{ '& span': { bgcolor: color, color: schoolTextColor(color), px: 0.5, borderRadius: 0.5 } }}>
                       Range {s.range} · {s.components} · {s.duration}
-                      <br />
-                      {s.description?.slice(0, 160)}
-                      {s.description && s.description.length > 160 ? '…' : ''}
                     </Typography>
+                    {/* The whole rules text, not a 160-character teaser: reading the rest used
+                        to mean "open in new tab" and leaving the session (report.md section 3). */}
+                    <FullText text={s.description} />
                   </PinnableItemRow>
                 );
               }
@@ -264,19 +279,16 @@ export function StatsSubWindow({ worldId, campaignId, slot }: StatsSubWindowProp
                   onTogglePin={() => (isPinned ? unpinItem(campaignId, slot, 'stats', compId) : pinItem(campaignId, slot, 'stats', compId))}
                   expanded={isExpanded}
                   onToggleExpand={() => toggleExpanded(compId)}
-                  onOpenNewTab={() => window.open(`/w/${worldId}/compendium?item=${i.id}`, '_blank')}
+                  onOpenNewTab={() => window.open(worldPath(worldId, `/compendium?item=${i.id}`), '_blank')}
                 >
-                  <Typography variant="caption" color="text.secondary">
-                    {i.description?.slice(0, 160)}
-                    {i.description && i.description.length > 160 ? '…' : ''}
-                  </Typography>
+                  <FullText text={i.description} />
                 </PinnableItemRow>
               );
             })}
           </Stack>
         )}
 
-        {toggle === 'npc' && <NpcBuilderLauncher worldId={worldId} campaignId={campaignId} />}
+        {toggle === 'npc' && <NpcBuilderLauncher worldId={worldId} campaignId={campaignId} slot={slot} />}
 
         <ItemsBrowseSection
           matched={browseRows.length}
@@ -289,7 +301,22 @@ export function StatsSubWindow({ worldId, campaignId, slot }: StatsSubWindowProp
         >
           <List dense disablePadding>
             {visibleRows.map((row) => (
-              <ListItemButton key={row.id} onClick={() => focusItem(row.id)} sx={{ borderRadius: 1.5 }}>
+              <ListItemButton
+                key={row.id}
+                onClick={() => focusItem(row.id)}
+                // A creature can be dragged straight onto a map (Play's Map pane, or the map page
+                // when this window is its Reference panel) and lands as a linked token - PM3.
+                draggable={row.kind === 'creature'}
+                onDragStart={
+                  row.kind === 'creature'
+                    ? (e) => {
+                        e.dataTransfer.setData(FAVORITE_CREATURE_DRAG_MIME, splitComposite(row.id).id);
+                        e.dataTransfer.effectAllowed = 'copy';
+                      }
+                    : undefined
+                }
+                sx={{ borderRadius: 1.5 }}
+              >
                 {iconFor(row.kind)}
                 <ListItemText
                   primary={row.name}

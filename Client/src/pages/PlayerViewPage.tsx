@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { useParams, useSearchParams } from 'react-router-dom';
+import { useSearchParams } from 'react-router-dom';
+import { useRouteIds } from '../routes/useRouteIds';
 import type Konva from 'konva';
 import Box from '@mui/material/Box';
 import Typography from '@mui/material/Typography';
@@ -20,7 +21,7 @@ import type { PlacedToken } from '../types/token';
 import type { BackgroundFit } from '../utils/mapFit';
 import { useVisionPolygons, isPartySightSource } from '../hooks/useVisionPolygons';
 import { useCreatureStore, getCreaturesForCampaign } from '../store/useCreatureStore';
-import { openPlayerViewChannel, type PlayerViewMessage } from '../utils/playerViewChannel';
+import { openPlayerViewChannel, shouldAdoptPlayerViewState, type PlayerViewMessage } from '../utils/playerViewChannel';
 import { su } from '../theme/uiScale';
 
 const noop = () => {};
@@ -40,7 +41,7 @@ const noop = () => {};
  * it refuses to render a floor that has no authored size rather than migrate one.
  */
 export function PlayerViewPage() {
-  const { mapId, campaignId } = useParams<{ mapId: string; campaignId: string }>();
+  const { mapId, campaignId } = useRouteIds();
   const creaturesByCampaignId = useCreatureStore((s) => s.creaturesByCampaignId);
   const fetchCreaturesForCampaign = useCreatureStore((s) => s.fetchCreaturesForCampaign);
   useEffect(() => {
@@ -86,9 +87,14 @@ export function PlayerViewPage() {
   useEffect(() => {
     const channel = openPlayerViewChannel();
     if (!channel || !mapId) return;
+    // With several DM surfaces open (map page + Play's Map pane), follow the most recent claim
+    // rather than whichever message arrived last (PM5, shouldAdoptPlayerViewState).
+    let adopted: { claimedAt?: number } | null = null;
     channel.onmessage = (event: MessageEvent<PlayerViewMessage>) => {
       const msg = event.data;
       if (!msg || msg.type !== 'state' || msg.mapId !== mapId) return;
+      if (!shouldAdoptPlayerViewState(adopted, msg)) return;
+      adopted = msg;
       setFloorId(msg.floorId);
       setVisionSquares(msg.visionSquares);
     };

@@ -18,6 +18,7 @@ import PlaceIcon from '@mui/icons-material/Place';
 import GroupsIcon from '@mui/icons-material/Groups';
 import TableChartIcon from '@mui/icons-material/TableChart';
 import MapIcon from '@mui/icons-material/MapOutlined';
+import HealingIcon from '@mui/icons-material/HealingOutlined';
 import type { EntityRefType } from '../../utils/bbcode';
 import type { MentionableEntity } from '../../hooks/useMentionableEntities';
 import { su } from '../../theme/uiScale';
@@ -31,9 +32,10 @@ const CATEGORY_META: Record<EntityRefType, { label: string; icon: ReactElement }
   faction: { label: 'Factions', icon: <GroupsIcon fontSize="small" /> },
   situational_table: { label: 'Tables', icon: <TableChartIcon fontSize="small" /> },
   map: { label: 'Maps', icon: <MapIcon fontSize="small" /> },
+  condition: { label: 'Conditions', icon: <HealingIcon fontSize="small" /> },
 };
 
-const CATEGORY_ORDER: EntityRefType[] = ['npc', 'creature', 'spell', 'encounter', 'place', 'map', 'faction', 'situational_table'];
+const CATEGORY_ORDER: EntityRefType[] = ['npc', 'creature', 'spell', 'encounter', 'place', 'map', 'faction', 'situational_table', 'condition'];
 
 export interface MentionPickerHandle {
   moveHighlight: (delta: number) => void;

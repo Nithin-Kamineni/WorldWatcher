@@ -40,6 +40,8 @@ import { usePlayLayoutStore, getPlayLayoutState } from '../../store/usePlayLayou
 import { SECTION_HEADER_HEIGHT } from '../../theme/headerScale';
 import { TOP_BAR_HEIGHT } from '../../theme/layout';
 import { su } from '../../theme/uiScale';
+import { campaignPath, mapPath, worldPath } from '../../routes/paths';
+import { maskEntitySegments } from '../../routes/slugs';
 
 interface TopBarProps {
   worldId?: string;
@@ -69,7 +71,7 @@ export function TopBar({ worldId, campaignId }: TopBarProps) {
   const clearCampaignItems = usePlayItemsStore((s) => s.clearCampaignSlots);
   const restoreDismissedPanes = usePlayLayoutStore((s) => s.restoreDismissedPanes);
 
-  const onPlayPage = location.pathname.endsWith('/play');
+  const onPlayPage = maskEntitySegments(location.pathname).endsWith('/play');
   const inPlaySession = !!campaignId && onPlayPage && !!getPlayState(playByCampaignId, campaignId).sessionNoteId;
   const layoutState = campaignId ? getPlayLayoutState(layoutByCampaignId, campaignId) : null;
 
@@ -300,19 +302,19 @@ export function TopBar({ worldId, campaignId }: TopBarProps) {
         )}
         {worldId && campaignId && <Divider />}
         {worldId && campaignId && (
-          <MenuItem onClick={() => goCreate(`/w/${worldId}/c/${campaignId}/notes?tab=quests`)}>New quest</MenuItem>
+          <MenuItem onClick={() => goCreate(campaignPath(worldId, campaignId, '/notes?tab=quests'))}>New quest</MenuItem>
         )}
         {worldId && campaignId && (
-          <MenuItem onClick={() => goCreate(`/w/${worldId}/c/${campaignId}/encounters`)}>New encounter</MenuItem>
+          <MenuItem onClick={() => goCreate(campaignPath(worldId, campaignId, '/encounters'))}>New encounter</MenuItem>
         )}
-        {worldId && campaignId && <MenuItem onClick={() => goCreate(`/w/${worldId}/c/${campaignId}/maps`)}>New map</MenuItem>}
+        {worldId && campaignId && <MenuItem onClick={() => goCreate(campaignPath(worldId, campaignId, '/maps'))}>New map</MenuItem>}
         {worldId && (
-          <MenuItem onClick={() => goCreate(`/w/${worldId}/manager?folder=places-bastions`)}>New bastion</MenuItem>
+          <MenuItem onClick={() => goCreate(worldPath(worldId, '/manager?folder=places-bastions'))}>New bastion</MenuItem>
         )}
         {/* Split from one "New NPC / faction" item, which landed on the World manager's
             Overview where there is no single form ?new=1 could mean (checklist F3.3). */}
-        {worldId && <MenuItem onClick={() => goCreate(`/w/${worldId}/manager?folder=npcs`)}>New NPC</MenuItem>}
-        {worldId && <MenuItem onClick={() => goCreate(`/w/${worldId}/manager?folder=factions`)}>New faction</MenuItem>}
+        {worldId && <MenuItem onClick={() => goCreate(worldPath(worldId, '/manager?folder=npcs'))}>New NPC</MenuItem>}
+        {worldId && <MenuItem onClick={() => goCreate(worldPath(worldId, '/manager?folder=factions'))}>New faction</MenuItem>}
       </Menu>
 
       <Menu anchorEl={runMenuAnchor} open={!!runMenuAnchor} onClose={() => setRunMenuAnchor(null)}>
@@ -320,7 +322,8 @@ export function TopBar({ worldId, campaignId }: TopBarProps) {
           disabled={!worldId || !campaignId}
           onClick={() => {
             setRunMenuAnchor(null);
-            if (worldId && campaignId) navigate(`/w/${worldId}/c/${campaignId}/play`);
+            // ?run=1: lands in a running session, starting one if needed (CK2).
+            if (worldId && campaignId) navigate(campaignPath(worldId, campaignId, '/play?run=1'));
           }}
         >
           <SportsEsportsIcon fontSize="small" sx={{ mr: 1, color: 'text.secondary' }} />
@@ -331,9 +334,9 @@ export function TopBar({ worldId, campaignId }: TopBarProps) {
           onClick={() => {
             setRunMenuAnchor(null);
             if (lastVisitedMap) {
-              navigate(`/w/${lastVisitedMap.worldId}/c/${lastVisitedMap.campaignId}/maps/${lastVisitedMap.mapId}`);
+              navigate(mapPath(lastVisitedMap.worldId, lastVisitedMap.campaignId, lastVisitedMap.mapId));
             } else if (worldId && campaignId) {
-              navigate(`/w/${worldId}/c/${campaignId}/maps`);
+              navigate(campaignPath(worldId, campaignId, '/maps'));
             }
           }}
         >
@@ -346,7 +349,7 @@ export function TopBar({ worldId, campaignId }: TopBarProps) {
         <MenuItem
           onClick={() => {
             setAccountAnchor(null);
-            if (worldId) navigate(campaignId ? `/w/${worldId}/c/${campaignId}/settings` : `/w/${worldId}/settings`);
+            if (worldId) navigate(campaignId ? campaignPath(worldId, campaignId, '/settings') : worldPath(worldId, '/settings'));
           }}
           disabled={!worldId}
         >
@@ -371,7 +374,7 @@ export function TopBar({ worldId, campaignId }: TopBarProps) {
         onSubmit={async (name, description, imageAssetId) => {
           const world = await addWorld(name, description, imageAssetId);
           setNewWorldOpen(false);
-          navigate(`/w/${world.id}/home`);
+          navigate(worldPath(world.id, '/home'));
         }}
       />
       <NameDescriptionDialog
@@ -382,7 +385,7 @@ export function TopBar({ worldId, campaignId }: TopBarProps) {
           if (!worldId) return;
           const campaign = await addCampaign(worldId, name, description);
           setNewCampaignOpen(false);
-          navigate(`/w/${worldId}/c/${campaign.id}/home`);
+          navigate(campaignPath(worldId, campaign.id, '/home'));
         }}
       />
     </>

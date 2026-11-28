@@ -13,6 +13,7 @@ import { CreatureExpandedDetails } from '../../dm/CreatureExpandedDetails';
 import { useCreatureStore } from '../../../store/useCreatureStore';
 import type { Creature } from '../../../types/creature';
 import { su } from '../../../theme/uiScale';
+import { FAVORITE_CREATURE_DRAG_MIME } from '../../../utils/tokenDrag';
 
 interface EncounterCreatureRowProps {
   /** The library creature this roster line references, or null for a one-off inline entry
@@ -56,6 +57,16 @@ export function EncounterCreatureRow({ creatureId, name, imageSrc, trailing, cre
         direction="row"
         spacing={1}
         onClick={canOpen ? () => setOpen((v) => !v) : undefined}
+        // Drag a roster line onto a map to place that creature as a linked token (PM3).
+        draggable={canOpen}
+        onDragStart={
+          creatureId
+            ? (e) => {
+                e.dataTransfer.setData(FAVORITE_CREATURE_DRAG_MIME, creatureId);
+                e.dataTransfer.effectAllowed = 'copy';
+              }
+            : undefined
+        }
         sx={{
           alignItems: 'center',
           borderRadius: 1,

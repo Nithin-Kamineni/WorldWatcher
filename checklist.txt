@@ -25,8 +25,136 @@ Add new work under an area heading (map, notes/articles, Play, UI scale,
 testing, content) with the legend markers above.
 
 
+READINESS - work these top to bottom (added 2026-11-28)
+---------
+Two goals: (A) run a real session at the table without surprises, then
+(B) let other people use it. A comes first; nothing in B matters until A
+holds. Each item is one sitting of work.
+
+-- A. Safe to DM with --
+R1   ❌ Commit discipline: commit after every finished item so there is always
+        a known-good point to go back to. The 2026-11-28 click pass (118 files)
+        is staged on main but NOT committed - commit or split it first.
+R2   ✅ Route smoke test. DONE 2026-11-28: e2e/ (own node_modules) -
+        `cd e2e; npm run smoke` builds + serves its own preview/backend and
+        loads every route 8-way parallel in ~25 s; fails on blank #root,
+        uncaught/console errors, Vite 504. Scratch-data fixture for flows.
+        See CLAUDE.md "Verifying a change".
+R3   ✅ Error boundary per page. DONE 2026-11-28: shell/PageErrorBoundary.tsx
+        around page content + sidebar in SectionLayout and around all routes;
+        resets on pathname change; chunk-load failures say "reload"
+        (utils/chunkLoadError.ts). Covered by an R10 flow test.
+R4   ✅ Backend on 8008 ran stale code (pid 56808 will not die). DONE
+        2026-11-28: moved to 8009 (Client/.env, Server/.env, core/config.py,
+        CLAUDE.md); shop + slug endpoints are live.
+R5   ⚠️ Browser pass over the untested click-pass flows (CK3): AoE drag /
+        resize / snap / "Apply to N", token condition menu, Tab through d20
+        fields, F fog brush, ▶ Run on map, shop / plot hook / quick-roll
+        dialogs, quick note submit, Recap, two chat panes.
+        PARTIAL 2026-11-28: all of it is now an automated flow test (R10)
+        except Recap with content and AoE drag/resize/snap after drawing.
+R6   ❌ Dress rehearsal: one hour of a fake session on the PRODUCTION build
+        (npm run build + npm run preview, not dev): Run on map, one AoE,
+        conditions, player view on a second window, generators, notes. File
+        every problem here.
+R7   ✅ Backup before each session. DONE 2026-11-28: scripts/backup.ps1
+        (dated custom-format dump in Database/backups/, git-ignored, -Keep N)
+        + scripts/restore.ps1 (-List, confirms before overwriting); restore
+        verified on a scratch DB, row counts matched.
+R8   ✅ Readable URLs: replace UUIDs in routes with short slugs
+        (/w/eboron/c/the-last-war/maps/abandoned-church). Old UUID links must
+        keep working (redirect to the slug form).
+        DONE 2026-11-28: slug column + scoped unique indexes (alembic e1b5c8d2a7f3), flush hook in services/slugs.py, routes/paths.ts builders + RouteIdsGate/useRouteIds; UUID URLs redirect. Old slugs are not kept after a rename.
+R9   ✅ Backend tests. DONE 2026-11-28: Server/tests (52 pass, ~12 s) on a
+        throwaway WorldWatcher_test_<rand> DB built from 001_schema.sql +
+        alembic stamp head (upgrade head cannot build a fresh DB); test_schema
+        pins ORM vs schema drift. Run: cd Server; .venv/Scripts/python.exe -m pytest -q
+        (001_schema.sql was missing item_usage - added.)
+R10  ✅ Browser flow tests. DONE 2026-11-28: `cd e2e; npm run flows` - 21
+        tests (combat, fog, play, tools .spec.ts), 3 green runs in ~47 s on the
+        production build; each test copies a library map into the scratch
+        campaign. Covers ?runEncounter, damage, conditions, AoE Apply (MP20/21),
+        initiative Tab, fog brush, player view, Play pane + PM2, run=1, quick
+        note, two chats, quick-roll / plot hook / shop, Ctrl+K, Alt+Shift+N, R3.
+        Fixed on the way: encounter delete 409 (locked_encounter_id), quick-roll
+        NPC 404 in Stats, Run on map button had no aria-label.
+R17  ❌ Deleting a campaign that has encounters, maps or quests fails with a
+        409 - those FKs to campaigns have no ON DELETE cascade (models/
+        encounters.py, maps.py, quests). Needs a migration; the e2e fixture
+        works around it by deleting children first.
+
+-- B. Safe to let other people use --
+R11  ❌ Accounts + login: there is no user model and no auth on any endpoint;
+        anyone who can reach the server can read and edit everything.
+R12  ❌ Ownership: worlds/campaigns belong to a user; every query filters by it.
+        Players get read-only access to the player view only.
+R13  ❌ Content licensing: the compendium comes from 5etools (more than the
+        SRD) and the map library is personal-use only (Czepeku free releases,
+        Pinterest). A public build ships SRD-only content and licensed maps.
+R14  ⚠️ Production config: ww_secret_key defaults to "dev-secret-change-me";
+        CORS is localhost-only; no HTTPS, rate limits, or upload validation.
+        PARTIAL 2026-11-28: WW_ENV=production refuses the default/blank secret;
+        asset uploads are image-only (magic bytes checked, no SVG), 25 MB cap
+        enforced while streaming. Still open: HTTPS, rate limits, CORS for a
+        real host (compose defaults to *); ww_secret_key is not used yet.
+R15  ❌ Docker images are stale (server_v2 / client_v2, compose last changed
+        2026-08-16). Rebuild, version-tag, and publish from a script.
+R16  ⚠️ CI: run test / tsc / oxlint / build / smoke on every push (GitHub
+        Actions), so a broken change cannot land unnoticed.
+        PARTIAL 2026-11-28: .github/workflows/ci.yml - client (test, tsc -b,
+        oxlint, build) + server pytest on a postgres:16 service. Not yet run on
+        GitHub. Smoke left out: playwright.config uses a Windows venv path and
+        global-setup needs a seeded world/map + floor images.
+
+
+PLAY
+----
+PM1  ✅ Play's Map pane is a real DM map. DONE 2026-11-28: live MapCanvas
+        on the floor WS room via hooks/useMapSession.ts (shared with MapPage);
+        tiers by measured pane size (components/play/map/mapPane.ts); one live
+        Map pane per Play page. See CLAUDE.md "The Play page".
+PM2  ✅ "Run on map" from Play runs in the live Map pane. DONE 2026-11-28:
+        store/useLiveMapPaneStore + runOnMapTarget (runOnMap.ts); navigates
+        when no pane is open or another map is picked.
+PM3  ⚠️ Map pane token placement / initiative. PARTIAL 2026-11-28: Cancel
+        roll/encounter, typed d20, locks and placeCreature* moved into
+        useMapSession; pane has InitiativePanel popover, Quick Add (Alt+Q), and
+        drops creature rows dragged from Items. Still map-page only: rolling a
+        random-table encounter, token-library drag, per-entry drop counts.
+PM4  ✅ Pane pins authoredStage. DONE 2026-11-28: a sibling floor's size if
+        any, else an estimate of the map page canvas at this window size
+        (paneAuthoredStage / estimateMapPageCanvas in mapPane.ts) - never the
+        pane's own size, which would pin a letterbox.
+PM5  ✅ Player view follows the most recently used DM surface. DONE
+        2026-11-28: claim timestamps on open / floor change / focus;
+        shouldAdoptPlayerViewState in utils/playerViewChannel.ts.
+
+HOME
+----
+HM8  ✅ World cover banner sat at ~3/4 width on wide windows. DONE
+        2026-11-28: aspect-ratio + max-height transferred into a max-width;
+        now full width with a viewport-clamped px height (not su()).
+
 MAP
 ---
+ED   ❌ Map editor (Wonderdraft + Inkarnate features, atlas AND battlemap
+        modes, PixiJS v8, 8K). Planned 2026-11-28 - full plan, feature
+        spec and 32 reference screenshots in Plan/ (README.md first).
+        Phases ED0-ED9 in Plan/07-roadmap.md; open questions Q1-Q6 in
+        Plan/08-risks-and-open-questions.md. Nothing built yet.
+MP20 ✅ DONE 2026-11-28: MapCanvas swallowNextStageClick ref, set when a
+        template is committed on mouse-up, cleared on every pointer-down.
+     A freshly drawn AoE template is deselected straight away when the
+        draw starts on empty canvas (the Stage click that ends the drag hits
+        handleStageClick -> onSelectShape(null)), so its "Apply to N" bar does
+        not appear until the template is clicked. Pre-existing (reproduced
+        against the pre-PM1 MapPage, 2026-11-28); drawing from a token works.
+MP21 ✅ DONE 2026-11-28: it was the template grab handle (fill+stroke+
+        opacity draws via the Stage bufferCanvas) on a 0-size Stage; Stage
+        size clamped to >= 1, handle perfectDrawEnabled={false}.
+     Console: Konva "drawImage ... canvas element with a width or height of
+        0" from Circle.drawScene while drawing a circle template (radius-0
+        draft with caching?). Pre-existing; harmless but noisy.
 ML   ✅ Battle-map library. DONE 2026-11-28: 839 library maps (1,182 floors)
         from Czepeku's Imgur album + two Pinterest boards, classified, floor-
         grouped and tagged by agents; campaign-less maps + map_tag
@@ -34,14 +162,48 @@ ML   ✅ Battle-map library. DONE 2026-11-28: 839 library maps (1,182 floors)
         tag chips on campaign maps. See CLAUDE.md "Battle-map library".
 ML1  ❌ r/battlemaps not collected - Chrome blocks reddit.com and Reddit
         403s plain HTTP. Needs a Reddit API app (OAuth) or a manual export.
-ML2  ❌ Library maps carry no grid calibration: grid_enabled is false and
+ML2  ✅ DONE 2026-11-28: services/map_grid.py parses "[WxH]" floor titles;
+        seed sets grid + authoredStage (fitScale) so the grid lands on the
+        printed squares; Add to campaign copies authoredStage. Only 10 maps
+        state a size. Follow-up idea: 258 Czepeku floors divide by 140 px
+        (their standard square) - a guess, not applied.
+     Library maps carry no grid calibration: grid_enabled is false and
         grid_size the default, so a DM sets the grid after adding one. Many
         source titles state the size ("[26x50]"); a detector or the title
         could seed it.
-ML3  ❌ "Suggest a map" - rank library maps against an encounter's tags
-        (env/site/encounter/light). The tags exist for this; no UI yet.
-ML4  ❌ Library maps cannot be edited, deleted or tagged from the UI; the
-        manifest + seed_map_library.py is the only write path.
+ML3  ✅ "Suggest a map". DONE 2026-11-28: GET /map-library/suggest
+        (encounter_signals + weighted ranking in services/map_tags.py, built
+        from encounter tags/theme/text/location/lighting since environment is
+        empty everywhere); SuggestMapButton on encounter rows opens
+        MapLibraryDialog in Suggested mode. Not in the builder (unsaved).
+ML4  ✅ Library maps editable from the UI. DONE 2026-11-28: PATCH / DELETE
+        /map-library/{id}, edit (name, description, TagPicker) + delete on each
+        library card. Edits stamp raw_data.library.editedAt and the seed keeps
+        them; not written to manifest.json. A UI delete is not remembered -
+        re-seeding brings the map back. Assets still referenced are kept.
 ML5  ⚠️ assets/maps/_staging/raw (~2.5 GB, git-ignored) still holds every
         downloaded candidate, rejects included. Only needed to re-run
         map_library/pipeline; safe to delete.
+
+
+CLICKS (report.md re-count, 2026-11-28)
+------
+CK   ✅ Click-reduction pass over every report.md row. DONE 2026-11-28: 148 -> 58
+        steps over the counted rows (target 55); Run on map (+ ?runEncounter=),
+        AoE apply-to-inside with auto saves, dice notation + /r, one-screen
+        generators, shop builder (article_stock_items, c7e2a9f4b1d6), plot
+        hook -> quest, Ctrl+K compendium search + page commands
+        (usePaletteCommands), hover cards, conditions, session bar, Map pane.
+CK1  ✅ Ctrl+K on a quest/faction opens the item. DONE 2026-11-28: ?open=<id>
+        via hooks/useDeepLinkOpen (factions card, quest form).
+CK2  ✅ "Run" auto-starts a session. DONE 2026-11-28: /play?run=1 starts the
+        setup screen's default pick (components/play/autoStartSession.ts);
+        plain /play still shows setup.
+CK3  ⚠️ PARTIAL 2026-11-28: exercised by the R10 flow tests except Recap with
+        content and AoE drag/resize/snap. Was: not yet exercised in a browser: AoE drag/resize/snap and "Apply to N",
+        the token condition menu, Tab through d20 fields, F fog brush, the ▶
+        button (only ?runEncounter was), the shop / plot-hook / quick-roll
+        dialogs, quick-note submit, Recap with content, two chat panes.
+CK4  ✅ New NPC / quest / faction in 2 steps. DONE 2026-11-28: Alt+Shift+N /
+        Q / F open the create form (newEntityHotkey in utils/hotkeys.ts,
+        listener in CommandPalette); skipped inside inputs and dialogs.

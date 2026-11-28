@@ -14,6 +14,7 @@ class CampaignRead(BaseModel):
     id: uuid.UUID
     world_id: uuid.UUID
     name: str
+    slug: Optional[str] = None
     description: Optional[str] = None
     image_asset_id: Optional[uuid.UUID] = None
     ruleset: Optional[str] = None

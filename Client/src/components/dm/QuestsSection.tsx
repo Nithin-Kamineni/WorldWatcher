@@ -18,17 +18,23 @@ import { useQuestStore, getQuestsForCampaign } from '../../store/useQuestStore';
 import { useFactionStore, getFactionsForCampaign } from '../../store/useFactionStore';
 import { QUEST_STATUS_OPTIONS, type Quest } from '../../types/quest';
 import { useNewParam } from '../../hooks/useNewParam';
+import { useDeepLinkOpen } from '../../hooks/useDeepLinkOpen';
 import { useShellStore } from '../../store/useShellStore';
 import { su } from '../../theme/uiScale';
+import { articlePath } from '../../routes/paths';
 
 interface QuestsSectionProps {
   campaignId: string;
   /** World this QuestsSection is rendered under, if any - threaded into QuestFormDialog so
    * it can offer the "also create a world article" checkbox (issue 4c/4g). */
   worldId?: string;
+  /** Opens this quest on arrival (`?tab=quests&open=<id>`) - picking a quest in the command
+   * palette lands on it, not on the list (checklist CK1). Quests have no read-only card, so
+   * it opens in the form, the same thing a row's edit button does. */
+  initialOpenId?: string;
 }
 
-export function QuestsSection({ campaignId, worldId }: QuestsSectionProps) {
+export function QuestsSection({ campaignId, worldId, initialOpenId }: QuestsSectionProps) {
   const navigate = useNavigate();
   const [dialogOpen, setDialogOpen] = useState(false);
   const [editingQuest, setEditingQuest] = useState<Quest | undefined>(undefined);
@@ -59,6 +65,11 @@ export function QuestsSection({ campaignId, worldId }: QuestsSectionProps) {
     fetchQuestsForCampaign(campaignId);
     fetchFactionsForCampaign(campaignId);
   }, [campaignId, fetchQuestsForCampaign, fetchFactionsForCampaign]);
+
+  useDeepLinkOpen(initialOpenId, quests, (quest) => {
+    setEditingQuest(quest);
+    setDialogOpen(true);
+  });
 
   const [filterOpen, setFilterOpen] = useState(false);
   const [search, setSearch] = useState('');
@@ -152,7 +163,7 @@ export function QuestsSection({ campaignId, worldId }: QuestsSectionProps) {
           else addQuestToCampaign(campaignId, quest);
           setDialogOpen(false);
           setEditingQuest(undefined);
-          if (worldId && articleOutcome) navigate(`/w/${worldId}/manager/entry/${articleOutcome.createdArticleId}`);
+          if (worldId && articleOutcome) navigate(articlePath(worldId, articleOutcome.createdArticleId));
         }}
       />
 

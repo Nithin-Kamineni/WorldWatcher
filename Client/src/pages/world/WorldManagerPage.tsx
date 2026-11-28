@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
+import { useRouteIds } from '../../routes/useRouteIds';
 import Box from '@mui/material/Box';
 import Typography from '@mui/material/Typography';
 import List from '@mui/material/List';
@@ -66,6 +67,7 @@ import { useRevisionStore, getRevisionsForWorld } from '../../store/useRevisionS
 import { articleTemplate, getArticleTemplatesByGroup, type ArticleCategory, type ArticleGroup } from '../../types/article';
 import type { EntityRevision } from '../../types/revision';
 import { su } from '../../theme/uiScale';
+import { articlePath, worldPath } from '../../routes/paths';
 
 type Folder =
   | 'overview'
@@ -258,7 +260,7 @@ function getFolderCategories(key: Folder): ArticleCategory[] | undefined {
 }
 
 export function WorldManagerPage() {
-  const { worldId } = useParams<{ worldId: string }>();
+  const { worldId } = useRouteIds();
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
   /** The Overview is the World manager's landing view: search across everything, the entries
@@ -405,8 +407,8 @@ export function WorldManagerPage() {
     folderGroup?.placeBuilder === true &&
     (singleScopedCategory === undefined || buildablePlaceType !== undefined);
   const createEntryHref = singleScopedCategory
-    ? `/w/${worldId}/manager/entry/new?type=${singleScopedCategory}`
-    : `/w/${worldId}/manager/entry/new`;
+    ? worldPath(worldId, `/manager/entry/new?type=${singleScopedCategory}`)
+    : worldPath(worldId, '/manager/entry/new');
   const createButtonLabel = singleScopedCategory
     ? `Create ${articleTemplate(singleScopedCategory).label}`
     : isCategoryScopedView
@@ -436,7 +438,7 @@ export function WorldManagerPage() {
   const setMode = (m: 'hybrid' | 'table') => setSearchParams((prev) => { prev.set('mode', m); return prev; }, { replace: true });
   const openSavedViewEntry = (entry: { id: string; kind: 'npc' | 'faction' | 'article' }) => {
     if (entry.kind === 'npc') setFolder('npcs', { open: entry.id });
-    else if (entry.kind === 'faction') setFolder('factions');
+    else if (entry.kind === 'faction') setFolder('factions', { open: entry.id });
     else navigate(entryHref(entry.id));
   };
 
@@ -503,14 +505,14 @@ export function WorldManagerPage() {
         : folder === 'recent'
           ? 'Recently edited'
           : getFolderLabel(folder) ?? folder;
-  const entryHref = (id: string) => `/w/${worldId}/manager/entry/${id}?from=${folder}&fromLabel=${encodeURIComponent(crumbLabel)}`;
+  const entryHref = (id: string) => articlePath(worldId, id, `?from=${folder}&fromLabel=${encodeURIComponent(crumbLabel)}`);
 
   /** Opens whatever a history row is about. Factions and NPCs have no detail route of their
    * own yet - the sidebar section IS their view - so they navigate the same way
    * `openSavedViewEntry` has always sent them. */
   const openRevisionEntity = (revision: EntityRevision) => {
     if (revision.entityType === 'article') navigate(entryHref(revision.entityId));
-    else if (revision.entityType === 'faction') setFolder('factions');
+    else if (revision.entityType === 'faction') setFolder('factions', { open: revision.entityId });
     else setFolder('npcs', { open: revision.entityId });
   };
 
@@ -685,7 +687,7 @@ export function WorldManagerPage() {
             size="small"
             variant="outlined"
             startIcon={<AddIcon fontSize="small" />}
-            onClick={() => navigate(`/w/${worldId}/manager/entry/new`)}
+            onClick={() => navigate(worldPath(worldId, '/manager/entry/new'))}
             sx={{ borderRadius: 2 }}
           >
             Create item
@@ -737,7 +739,7 @@ export function WorldManagerPage() {
         <Breadcrumbs
           items={[
             { label: world?.name ?? '…' },
-            { label: 'World Manager', to: `/w/${worldId}/manager` },
+            { label: 'World Manager', to: worldPath(worldId, '/manager') },
             { label: crumbLabel },
           ]}
         />
@@ -761,7 +763,7 @@ export function WorldManagerPage() {
           }}
           onOpenArticle={(id) => navigate(entryHref(id))}
           onCreateArticle={(category) =>
-            navigate(category ? `/w/${worldId}/manager/entry/new?type=${category}` : `/w/${worldId}/manager/entry/new`)
+            navigate(category ? worldPath(worldId, `/manager/entry/new?type=${category}`) : worldPath(worldId, '/manager/entry/new'))
           }
           onOpenRevision={openRevisionEntity}
         />
@@ -948,8 +950,9 @@ export function WorldManagerPage() {
           worldId={worldId}
           factionType={scopedFactionType}
           heading={scopedFactionType ? folderItem!.label : undefined}
-          key={folderQuery ?? ''}
+          key={`${folderQuery ?? ''}:${folderOpenId ?? ''}`}
           initialSearch={folderQuery}
+          initialOpenId={folderOpenId}
         />
       ) : compendiumView ? (
         // Keyed by catalog so switching Monsters -> Spells remounts: otherwise React reuses

@@ -16,6 +16,7 @@ import ListItemIcon from '@mui/material/ListItemIcon';
 import ListItemText from '@mui/material/ListItemText';
 import CasinoIcon from '@mui/icons-material/Casino';
 import SkipNextIcon from '@mui/icons-material/SkipNext';
+import SkipPreviousIcon from '@mui/icons-material/SkipPrevious';
 import StopCircleIcon from '@mui/icons-material/StopCircle';
 import UndoIcon from '@mui/icons-material/Undo';
 import PlayArrowIcon from '@mui/icons-material/PlayArrow';
@@ -37,6 +38,7 @@ import { TokenResourcesEditor } from './TokenResourcesEditor';
 import { formatCombo } from '../../../types/shortcut';
 import { getEffectiveCombo, type ShortcutOverride } from '../../../store/useShortcutStore';
 import { su } from '../../../theme/uiScale';
+import { sortInitiative } from '../../../utils/combat';
 
 type TokenCombatChanges = Partial<Pick<PlacedToken, 'hp' | 'concentrating' | 'deathSaves' | 'notes' | 'effects' | 'resources'>>;
 
@@ -49,6 +51,7 @@ interface InitiativePanelProps {
   onToggleEntryLock: (entryId: string) => void;
   onStartEncounter: () => void;
   onNextTurn: () => void;
+  onPreviousTurn: () => void;
   onEndEncounter: () => void;
   /** Null when there is no pre-encounter snapshot (an encounter rolled before F1.6). */
   onCancelEncounter: (() => void) | null;
@@ -75,6 +78,7 @@ export function InitiativePanel({
   onToggleEntryLock,
   onStartEncounter,
   onNextTurn,
+  onPreviousTurn,
   onEndEncounter,
   onCancelEncounter,
   onUpdateToken,
@@ -85,7 +89,7 @@ export function InitiativePanel({
   shortcutOverrides,
 }: InitiativePanelProps) {
   const [expandedId, setExpandedId] = useState<string | null>(null);
-  const sortedEntries = [...initiative.entries].sort((a, b) => b.roll - a.roll);
+  const sortedEntries = sortInitiative(initiative.entries);
   const tokenById = new Map(placedTokens.map((t) => [t.id, t]));
   /** Right-click menu on a row, positioned at the cursor. */
   const [rowMenu, setRowMenu] = useState<{ entryId: string; tokenId: string; x: number; y: number } | null>(null);
@@ -103,6 +107,21 @@ export function InitiativePanel({
   };
   const menuToken = rowMenu ? tokenById.get(rowMenu.tokenId) : undefined;
   const rollInputs = useRef(new Map<string, HTMLInputElement>());
+
+  /** Tab / Enter in a d20 field goes straight to the next d20 field (report.md: "enter the
+   * players' initiative, 2 per PC -> 1"), skipping the row's icon buttons. The chain follows the
+   * entries' own order, not the sorted list: the list re-sorts as each number is typed, and
+   * following it would jump the cursor around or visit a row twice. */
+  const focusAdjacentRoll = (entryId: string, direction: 1 | -1): boolean => {
+    const chain = initiative.entries.map((e) => e.id).filter((id) => rollInputs.current.has(id));
+    const at = chain.indexOf(entryId);
+    const next = at === -1 ? undefined : chain[at + direction];
+    const input = next ? rollInputs.current.get(next) : undefined;
+    if (!input) return false;
+    input.focus();
+    input.select();
+    return true;
+  };
 
   // Focus the reopened field a tick later rather than via autoFocus: the menu is closing in
   // the same commit, and an entry that was already unlocked keeps its field mounted, so
@@ -259,8 +278,16 @@ export function InitiativePanel({
                           }}
                           onChange={(e) => onUpdateBaseRoll(entry.id, Number(e.target.value))}
                           onBlur={handleRollCommit}
+                          onFocus={(e) => e.target.select()}
                           onKeyDown={(e) => {
-                            if (e.key === 'Enter') (e.target as HTMLInputElement).blur();
+                            if (e.key === 'Tab') {
+                              if (focusAdjacentRoll(entry.id, e.shiftKey ? -1 : 1)) e.preventDefault();
+                            } else if (e.key === 'Enter') {
+                              // Rolling: Enter moves on like Tab. Mid-combat it finishes the edit.
+                              if (initiative.status === 'active' || !focusAdjacentRoll(entry.id, 1)) {
+                                (e.target as HTMLInputElement).blur();
+                              }
+                            }
                           }}
                           sx={{ width: su(34) }}
                           slotProps={{ htmlInput: { style: { textAlign: 'right' } } }}
@@ -271,6 +298,34 @@ export function InitiativePanel({
                       </Stack>
                     ) : (
                       <Stack direction="row" spacing={0.75} sx={{ alignItems: 'center' }}>
+                        {/* Click the number to change it (report.md: 4 -> 2) - same unlock-and-
+                            focus as the row menu's "Change initiative". */}
+                        <Tooltip title="Initiative - click to change">
+                          <Box
+                            component="button"
+                            type="button"
+                            aria-label={`Initiative ${entry.roll} - click to change`}
+                            onClick={(e: React.MouseEvent) => {
+                              e.stopPropagation();
+                              handleChangeInitiative(entry.id);
+                            }}
+                            sx={{
+                              font: 'inherit',
+                              typography: 'caption',
+                              fontWeight: 700,
+                              color: 'text.primary',
+                              bgcolor: 'action.selected',
+                              border: 0,
+                              borderRadius: 1,
+                              px: 0.75,
+                              minWidth: su(26),
+                              cursor: 'pointer',
+                              '&:hover': { bgcolor: 'action.focus' },
+                            }}
+                          >
+                            {entry.roll}
+                          </Box>
+                        </Tooltip>
                         <Tooltip title="Armor Class">
                           <Stack direction="row" spacing={0.25} sx={{ alignItems: 'center' }}>
                             <ShieldIcon sx={{ fontSize: su(15), color: 'text.secondary' }} />
@@ -317,7 +372,7 @@ export function InitiativePanel({
                       <Stack spacing={1} sx={{ px: 1.5, pb: 1.5 }} onClick={(e) => e.stopPropagation()}>
                         <Typography variant="caption" color="text.secondary">
                           Initiative {entry.roll}
-                          {entry.locked ? ' - right-click the row to change it' : ''}
+                          {entry.locked ? ' - click the number (or right-click the row) to change it' : ''}
                         </Typography>
 
                         <Tooltip
@@ -507,11 +562,18 @@ export function InitiativePanel({
               </>
             ) : (
               <>
-                <Tooltip title={`Next Turn (${comboLabel(shortcutOverrides, 'nextTurn')})`}>
-                  <Button variant="contained" startIcon={<SkipNextIcon />} onClick={onNextTurn}>
-                    Next Turn
-                  </Button>
-                </Tooltip>
+                <Stack direction="row" spacing={1}>
+                  <Tooltip title={`Previous Turn (${comboLabel(shortcutOverrides, 'previousTurn')})`}>
+                    <Button variant="outlined" startIcon={<SkipPreviousIcon />} onClick={onPreviousTurn} sx={{ flex: 1 }}>
+                      Previous
+                    </Button>
+                  </Tooltip>
+                  <Tooltip title={`Next Turn (${comboLabel(shortcutOverrides, 'nextTurn')})`}>
+                    <Button variant="contained" startIcon={<SkipNextIcon />} onClick={onNextTurn} sx={{ flex: 2 }}>
+                      Next Turn
+                    </Button>
+                  </Tooltip>
+                </Stack>
                 <Tooltip title={`End Encounter - keeps every result: damage, conditions, the fallen (${comboLabel(shortcutOverrides, 'endEncounter')})`}>
                   <Button variant="outlined" color="error" startIcon={<StopCircleIcon />} onClick={onEndEncounter}>
                     End Encounter

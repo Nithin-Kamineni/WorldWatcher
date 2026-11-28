@@ -11,11 +11,13 @@ import { IconRail, getSectionLabel } from './IconRail';
 import { RightPanel } from './RightPanel';
 import { RightPanelSelection } from './RightPanelSelection';
 import { CommandPalette } from './CommandPalette';
+import { PageErrorBoundary } from './PageErrorBoundary';
 import { useNavMemoryStore } from '../../store/useNavMemoryStore';
 import { useShellStore } from '../../store/useShellStore';
 import { useWorldStore, getWorldById } from '../../store/useWorldStore';
 import { useCampaignStore, getCampaignById } from '../../store/useCampaignStore';
 import { SIDEBAR_WIDTH, COLLAPSED_SIDEBAR_WIDTH, RIGHT_PANEL_DETAIL_WIDTH } from '../../theme/layout';
+import { maskEntitySegments } from '../../routes/slugs';
 
 
 interface SectionLayoutProps {
@@ -70,7 +72,7 @@ export function SectionLayout({ worldId, campaignId, sidebar, right, children, d
     // Home pages (World Home, Campaign Home) are landing pages that themselves show a
     // Resume card - recording them as the resume target would make Resume point at
     // whichever Home page you're currently looking at instead of where you left off.
-    if (location.pathname.endsWith('/home')) return;
+    if (maskEntitySegments(location.pathname).endsWith('/home')) return;
     const world = getWorldById(worlds, worldId);
     if (!world) return;
     const campaign = getCampaignById(campaigns, effectiveCampaignId);
@@ -139,7 +141,9 @@ export function SectionLayout({ worldId, campaignId, sidebar, right, children, d
               {/* minHeight lets a sidebar push trailing content to the bottom with a flexGrow
                   spacer (the World manager pins "Recently edited" there) while still scrolling
                   normally once its content outgrows the panel. */}
-              <Box sx={{ display: 'flex', flexDirection: 'column', flexGrow: 1, minHeight: 'min-content' }}>{sidebar}</Box>
+              <Box sx={{ display: 'flex', flexDirection: 'column', flexGrow: 1, minHeight: 'min-content' }}>
+                <PageErrorBoundary resetKey={location.pathname}>{sidebar}</PageErrorBoundary>
+              </Box>
             </Box>
           ))}
         <Box
@@ -149,7 +153,9 @@ export function SectionLayout({ worldId, campaignId, sidebar, right, children, d
               : { flexGrow: 1, overflowY: 'auto', p: 3, minWidth: 0 }
           }
         >
-          {children}
+          {/* R3: a page that throws shows its error here, inside the shell - the top bar,
+              rail and palette keep working, and navigating anywhere clears it. */}
+          <PageErrorBoundary resetKey={location.pathname}>{children}</PageErrorBoundary>
         </Box>
         {/* A page's own `right` content wins; otherwise the panel shows the row selected in
             one of the list pages (checklist F3.1), at the wider detail width. */}
@@ -163,7 +169,9 @@ export function SectionLayout({ worldId, campaignId, sidebar, right, children, d
           <RightPanel worldId={worldId} />
         )}
       </Box>
-      <CommandPalette worldId={worldId} campaignId={campaignId} />
+      {/* The effective campaign, not just the URL's: on World Home or the World manager the
+          palette's campaign commands (Play, New quest...) used to be missing entirely. */}
+      <CommandPalette worldId={worldId} campaignId={effectiveCampaignId} />
     </Box>
   );
 }

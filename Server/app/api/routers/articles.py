@@ -2,12 +2,12 @@ import uuid
 from typing import Optional
 
 from fastapi import APIRouter, Depends, HTTPException
-from sqlalchemy import select
+from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.utils import PaginationDep, apply_search, apply_sort, create_kwargs, get_or_404, paginate
 from app.core.database import get_db
-from app.models import Article, ArticleFolder
+from app.models import Article, ArticleFolder, ArticleStockItem, Item
 from app.schemas.article import (
     ArticleAttentionRead,
     ArticleBacklinkRead,
@@ -16,6 +16,8 @@ from app.schemas.article import (
     ArticleFolderRead,
     ArticleFolderUpdate,
     ArticleRead,
+    ArticleStockItemIn,
+    ArticleStockItemRead,
     ArticleUpdate,
 )
 from app.schemas.common import Page, PageMeta
@@ -61,6 +63,57 @@ async def get_article_backlinks(article_id: uuid.UUID, db: AsyncSession = Depend
     directly or through the NPC / creature / spell / faction it documents. Newest first."""
     article = await get_or_404(db, Article, article_id)
     return await find_backlinks(db, article)
+
+
+async def _read_stock(db: AsyncSession, article_id: uuid.UUID) -> list[ArticleStockItemRead]:
+    rows = (
+        await db.execute(
+            select(ArticleStockItem, Item)
+            .join(Item, Item.id == ArticleStockItem.item_id)
+            .where(ArticleStockItem.article_id == article_id)
+            .order_by(ArticleStockItem.sort_order, Item.name)
+        )
+    ).all()
+    return [
+        ArticleStockItemRead(
+            id=row.id,
+            article_id=row.article_id,
+            item_id=row.item_id,
+            quantity=row.quantity,
+            price_gp=row.price_gp,
+            sort_order=row.sort_order,
+            item_name=item.name,
+            item_rarity=item.rarity,
+            item_type=item.item_type,
+        )
+        for row, item in rows
+    ]
+
+
+@router.get("/{article_id}/stock", response_model=list[ArticleStockItemRead])
+async def get_article_stock(article_id: uuid.UUID, db: AsyncSession = Depends(get_db)):
+    """What a shop article sells - references into the item compendium, in shelf order."""
+    await get_or_404(db, Article, article_id)
+    return await _read_stock(db, article_id)
+
+
+@router.put("/{article_id}/stock", response_model=list[ArticleStockItemRead])
+async def replace_article_stock(article_id: uuid.UUID, payload: list[ArticleStockItemIn], db: AsyncSession = Depends(get_db)):
+    """Replaces the whole shelf (the shop builder and the stock editor both send the full
+    list). An item listed twice keeps its first entry; list order becomes shelf order."""
+    await get_or_404(db, Article, article_id)
+    seen: set[uuid.UUID] = set()
+    entries = [entry for entry in payload if not (entry.item_id in seen or seen.add(entry.item_id))]
+    if entries:
+        found = set((await db.execute(select(Item.id).where(Item.id.in_([e.item_id for e in entries])))).scalars())
+        missing = [str(e.item_id) for e in entries if e.item_id not in found]
+        if missing:
+            raise HTTPException(status_code=422, detail=f"Unknown item id(s): {', '.join(missing)}")
+    await db.execute(delete(ArticleStockItem).where(ArticleStockItem.article_id == article_id))
+    for index, entry in enumerate(entries):
+        db.add(ArticleStockItem(article_id=article_id, item_id=entry.item_id, quantity=entry.quantity, price_gp=entry.price_gp, sort_order=index))
+    await db.commit()
+    return await _read_stock(db, article_id)
 
 
 @router.post("", response_model=ArticleRead, status_code=201)

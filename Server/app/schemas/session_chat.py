@@ -11,6 +11,7 @@ class SessionChatRead(BaseModel):
     campaign_id: uuid.UUID
     note_id: Optional[uuid.UUID] = None
     name: str
+    slug: Optional[str] = None
     messages: Optional[Any] = None
     created_at: datetime
     updated_at: datetime

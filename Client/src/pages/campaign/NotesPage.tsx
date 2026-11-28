@@ -1,4 +1,5 @@
-import { useParams, useSearchParams, Navigate } from 'react-router-dom';
+import { useSearchParams, Navigate } from 'react-router-dom';
+import { useRouteIds } from '../../routes/useRouteIds';
 import ToggleButtonGroup from '@mui/material/ToggleButtonGroup';
 import ToggleButton from '@mui/material/ToggleButton';
 import Stack from '@mui/material/Stack';
@@ -12,13 +13,16 @@ import { PlotOutlinesSection } from '../../components/notes/PlotOutlinesSection'
 import { QuestsSection } from '../../components/dm/QuestsSection';
 import { useWorldStore, getWorldById } from '../../store/useWorldStore';
 import { useCampaignStore, getCampaignById } from '../../store/useCampaignStore';
+import { campaignPath, worldPath } from '../../routes/paths';
 
 type NotesTab = 'folders' | 'plots' | 'quests';
 
 export function NotesPage() {
-  const { worldId, campaignId } = useParams<{ worldId: string; campaignId: string }>();
+  const { worldId, campaignId } = useRouteIds();
   const [searchParams, setSearchParams] = useSearchParams();
   const tab = (searchParams.get('tab') as NotesTab | null) ?? 'folders';
+  /** `?tab=quests&open=<id>` - the command palette's quest hits open that quest (CK1). */
+  const openId = searchParams.get('open') ?? undefined;
 
   const worlds = useWorldStore((s) => s.worlds);
   const world = getWorldById(worlds, worldId);
@@ -29,6 +33,8 @@ export function NotesPage() {
 
   const setTab = (next: NotesTab) =>
     setSearchParams((prev) => {
+      // A deep-linked quest was opened once; switching tabs must not reopen it on return.
+      prev.delete('open');
       if (next === 'folders') prev.delete('tab');
       else prev.set('tab', next);
       return prev;
@@ -39,8 +45,8 @@ export function NotesPage() {
       <Stack direction="row" sx={{ alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 1.5, mb: 2 }}>
         <Breadcrumbs
           items={[
-            { label: world?.name ?? '…', to: `/w/${worldId}/home` },
-            { label: campaign?.name ?? '…', to: `/w/${worldId}/c/${campaignId}/home` },
+            { label: world?.name ?? '…', to: worldPath(worldId, '/home') },
+            { label: campaign?.name ?? '…', to: campaignPath(worldId, campaignId, '/home') },
             { label: 'Notes' },
           ]}
         />
@@ -61,7 +67,7 @@ export function NotesPage() {
 
       {tab === 'plots' && <PlotOutlinesSection worldId={worldId} campaignId={campaignId} />}
 
-      {tab === 'quests' && <QuestsSection campaignId={campaignId} worldId={worldId} />}
+      {tab === 'quests' && <QuestsSection campaignId={campaignId} worldId={worldId} initialOpenId={openId} />}
     </SectionLayout>
   );
 }

@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import Box from '@mui/material/Box';
 import type { SxProps, Theme } from '@mui/material/styles';
@@ -17,10 +17,14 @@ import { CreatureStatBlockDialog } from '../dm/CreatureStatBlockDialog';
 import { SpellDetailDialog } from '../dm/SpellDetailDialog';
 import { FactionPreviewCard } from './FactionPreviewCard';
 import { EncounterPreviewCard } from './EncounterPreviewCard';
+import { EntityHoverCard, type HoverCardAction, type HoverCardTarget } from './EntityHoverCard';
+import { articlePath, mapPath } from '../../routes/paths';
 
-/** Delay before a single click's action fires, giving a following click a chance to arrive and
- * be reinterpreted as a double-click instead (see handleClick/handleDoubleClick below). */
-const CLICK_DELAY_MS = 250;
+/** How long the pointer rests on a mention before its card opens - long enough that sweeping
+ * the mouse across a paragraph does not flash cards, short enough to feel immediate. */
+const HOVER_OPEN_MS = 300;
+/** Grace period for the pointer to travel from the mention onto its card. */
+const HOVER_CLOSE_MS = 200;
 
 interface EntityRefPreviewProps {
   body: string;
@@ -32,10 +36,11 @@ interface EntityRefPreviewProps {
    * not-yet-built Play page panel knows how to open one, so this is a no-op unless that
    * caller passes a handler. */
   onOpenSituationalTable?: (id: string) => void;
-  /** Play-page-only behavior: single-click opens/focuses the mention in the Items window
-   * instead of the usual dialog/navigate, double-click still does the usual thing. Only
+  /** Play-page-only behavior: a single click PINS the mention's hover card (whose buttons
+   * open it in the Items window or in full), double-click still does the usual thing. Only
    * ChatPanel/SessionNotesPanel (both exclusively rendered inside the Play workspace) pass
-   * this - every other renderer of notes keeps today's single-click behavior. */
+   * this - every other renderer of notes keeps its single-click open, and gets the hover card
+   * on top. */
   enableItemsWindowFocus?: boolean;
   /** Makes the body's checklist boxes tickable from this READING view and saves the result -
    * the DM ticks off a session-prep item mid-session without switching to Write (checklist
@@ -60,7 +65,9 @@ interface EntityRefPreviewProps {
 export function EntityRefPreview({ body, worldId, campaignId, noteName, sx, onOpenSituationalTable, enableItemsWindowFocus, onBodyChange }: EntityRefPreviewProps) {
   const navigate = useNavigate();
   const location = useLocation();
-  const pendingClickRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const openTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const closeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const [hoverCard, setHoverCard] = useState<HoverCardTarget | null>(null);
 
   const layoutByCampaignId = usePlayLayoutStore((s) => s.byCampaignId);
   const ensureItemsPane = usePlayLayoutStore((s) => s.ensureItemsPane);
@@ -80,10 +87,11 @@ export function EntityRefPreview({ body, worldId, campaignId, noteName, sx, onOp
   const goToArticle = (articleId: string) => {
     const returnTo = encodeURIComponent(`${location.pathname}${location.search}`);
     const fromLabel = encodeURIComponent(noteName);
-    navigate(`/w/${worldId}/manager/entry/${articleId}?from=note&fromLabel=${fromLabel}&returnTo=${returnTo}`);
+    navigate(articlePath(worldId, articleId, `?from=note&fromLabel=${fromLabel}&returnTo=${returnTo}`));
   };
 
   const openRef = (type: EntityRefType, id: string) => {
+    setHoverCard(null);
     switch (type) {
       case 'npc':
       case 'creature':
@@ -106,15 +114,22 @@ export function EntityRefPreview({ body, worldId, campaignId, noteName, sx, onOp
       case 'map':
         // Straight to the map page with this map open. A map is a whole screen, not something
         // that fits in a preview dialog - which is exactly why Play does not host one (P5).
-        navigate(`/w/${worldId}/c/${campaignId}/maps/${id}`);
+        navigate(mapPath(worldId, campaignId, id));
         break;
       case 'situational_table':
         onOpenSituationalTable?.(id);
         break;
+      case 'condition':
+        // A condition has no page or dialog - its rules text IS the card.
+        break;
     }
   };
 
+  /** Whether openRef has somewhere to go for this type (a condition's card is all there is). */
+  const hasFullView = (type: EntityRefType) => type !== 'condition' && (type !== 'situational_table' || !!onOpenSituationalTable);
+
   const focusInItemsWindow = (type: EntityRefType, id: string) => {
+    setHoverCard(null);
     const target = mapEntityRefToItemsTarget(type, id);
     if (!target) {
       openRef(type, id);
@@ -129,11 +144,55 @@ export function EntityRefPreview({ body, worldId, campaignId, noteName, sx, onOp
   const refElementFromEvent = (e: React.SyntheticEvent): HTMLElement | null =>
     (e.target as HTMLElement).closest('[data-ref-type]') as HTMLElement | null;
 
-  const clearPendingClick = () => {
-    if (pendingClickRef.current !== null) {
-      clearTimeout(pendingClickRef.current);
-      pendingClickRef.current = null;
-    }
+  const clearTimers = () => {
+    if (openTimerRef.current !== null) clearTimeout(openTimerRef.current);
+    if (closeTimerRef.current !== null) clearTimeout(closeTimerRef.current);
+    openTimerRef.current = null;
+    closeTimerRef.current = null;
+  };
+  useEffect(() => clearTimers, []);
+
+  const scheduleClose = () => {
+    if (closeTimerRef.current !== null) clearTimeout(closeTimerRef.current);
+    closeTimerRef.current = setTimeout(() => {
+      closeTimerRef.current = null;
+      setHoverCard((current) => (current && !current.pinned ? null : current));
+    }, HOVER_CLOSE_MS);
+  };
+  const cancelClose = () => {
+    if (closeTimerRef.current !== null) clearTimeout(closeTimerRef.current);
+    closeTimerRef.current = null;
+  };
+
+  // Hover: one delegated pair of handlers on the container, like the click handling - the
+  // mentions are rendered HTML, not React elements.
+  const handleMouseOver = (e: React.MouseEvent) => {
+    const el = refElementFromEvent(e);
+    if (!el?.dataset.refId) return;
+    cancelClose();
+    // A pinned card stays put until it is closed; hovering other mentions does not replace it.
+    if (hoverCard?.pinned || hoverCard?.el === el) return;
+    if (openTimerRef.current !== null) clearTimeout(openTimerRef.current);
+    const type = el.dataset.refType as EntityRefType;
+    const id = el.dataset.refId;
+    openTimerRef.current = setTimeout(() => {
+      openTimerRef.current = null;
+      setHoverCard((current) => (current?.pinned ? current : { el, type, id, pinned: false }));
+    }, HOVER_OPEN_MS);
+  };
+
+  const handleMouseOut = (e: React.MouseEvent) => {
+    const el = refElementFromEvent(e);
+    if (!el) return;
+    if (e.relatedTarget instanceof Node && el.contains(e.relatedTarget)) return;
+    if (openTimerRef.current !== null) clearTimeout(openTimerRef.current);
+    openTimerRef.current = null;
+    scheduleClose();
+  };
+
+  const pin = (el: HTMLElement, type: EntityRefType, id: string) => {
+    clearTimers();
+    setHoverCard({ el, type, id, pinned: true });
   };
 
   const handleClick = (e: React.MouseEvent) => {
@@ -141,26 +200,39 @@ export function EntityRefPreview({ body, worldId, campaignId, noteName, sx, onOp
     if (!el?.dataset.refId) return;
     const type = el.dataset.refType as EntityRefType;
     const id = el.dataset.refId;
-    if (!enableItemsWindowFocus) {
-      openRef(type, id);
+    // Play: a click only pins the card - the information is on it, and its buttons go to the
+    // Items window or the full view. Elsewhere a click still opens the mention as it always
+    // has, except a condition, which has nothing to open but its card.
+    if (enableItemsWindowFocus || !hasFullView(type)) {
+      pin(el, type, id);
       return;
     }
-    // Defer the single-click action so a following click within the window can cancel it and
-    // run the double-click action instead (see handleDoubleClick).
-    clearPendingClick();
-    pendingClickRef.current = setTimeout(() => {
-      pendingClickRef.current = null;
-      focusInItemsWindow(type, id);
-    }, CLICK_DELAY_MS);
+    openRef(type, id);
   };
 
   const handleDoubleClick = (e: React.MouseEvent) => {
     if (!enableItemsWindowFocus) return;
     const el = refElementFromEvent(e);
     if (!el?.dataset.refId) return;
-    clearPendingClick();
-    openRef(el.dataset.refType as EntityRefType, el.dataset.refId);
+    const type = el.dataset.refType as EntityRefType;
+    if (hasFullView(type)) openRef(type, el.dataset.refId);
   };
+
+  const closeCard = useCallback(() => {
+    clearTimers();
+    setHoverCard(null);
+  }, []);
+
+  const cardActions: HoverCardAction[] = [];
+  if (hoverCard) {
+    const { type, id } = hoverCard;
+    if (enableItemsWindowFocus && mapEntityRefToItemsTarget(type, id)) {
+      cardActions.push({ label: 'Open in Items', onClick: () => focusInItemsWindow(type, id) });
+    }
+    if (hasFullView(type)) {
+      cardActions.push({ label: type === 'place' || type === 'map' ? 'Go to page' : 'Full view', onClick: () => openRef(type, id) });
+    }
+  }
 
   const handleKeyDown = (e: React.KeyboardEvent) => {
     if (e.key !== 'Enter' && e.key !== ' ') return;
@@ -186,6 +258,8 @@ export function EntityRefPreview({ body, worldId, campaignId, noteName, sx, onOp
       <Box
         onClick={handleClick}
         onDoubleClick={handleDoubleClick}
+        onMouseOver={handleMouseOver}
+        onMouseOut={handleMouseOut}
         onKeyDown={handleKeyDown}
         sx={{
           '& .ww-ref': {
@@ -199,6 +273,18 @@ export function EntityRefPreview({ body, worldId, campaignId, noteName, sx, onOp
           ...sx,
         }}
         {...bodyProps}
+      />
+
+      <EntityHoverCard
+        target={hoverCard}
+        campaignId={campaignId}
+        actions={cardActions}
+        onClose={closeCard}
+        onPin={() => hoverCard && pin(hoverCard.el, hoverCard.type, hoverCard.id)}
+        onPointerEnter={cancelClose}
+        onPointerLeave={() => {
+          if (!hoverCard?.pinned) scheduleClose();
+        }}
       />
 
       <CreatureStatBlockDialog

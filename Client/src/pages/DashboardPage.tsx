@@ -18,6 +18,7 @@ import EditIcon from '@mui/icons-material/EditOutlined';
 import { TopBar } from '../components/shell/TopBar';
 import { CommandPalette } from '../components/shell/CommandPalette';
 import { NameDescriptionDialog } from '../components/shell/NameDescriptionDialog';
+import { useRunCampaign } from '../hooks/useRunCampaign';
 import { useWorldStore, getCampaignsForWorld } from '../store/useWorldStore';
 import { useCampaignStore } from '../store/useCampaignStore';
 import { useFactionStore, getFactionsForCampaign } from '../store/useFactionStore';
@@ -29,9 +30,11 @@ import { formatRelativeTime } from '../utils/formatRelativeTime';
 import { getSectionLabel } from '../components/shell/IconRail';
 import { SectionTitle } from '../components/shell/PageTitle';
 import { su } from '../theme/uiScale';
+import { campaignPath, mapPath, worldPath } from '../routes/paths';
 
 export function DashboardPage() {
   const navigate = useNavigate();
+  const runCampaign = useRunCampaign();
   const worlds = useWorldStore((s) => s.worlds);
   const worldsLoading = useWorldStore((s) => s.worldsLoading);
   const worldsLoaded = useWorldStore((s) => s.worldsLoaded);
@@ -102,7 +105,7 @@ export function DashboardPage() {
                       color="success"
                       size="large"
                       startIcon={<MapIcon />}
-                      onClick={() => navigate(`/w/${lastVisitedMap.worldId}/c/${lastVisitedMap.campaignId}/maps/${lastVisitedMap.mapId}`)}
+                      onClick={() => navigate(mapPath(lastVisitedMap.worldId, lastVisitedMap.campaignId, lastVisitedMap.mapId))}
                     >
                       Maps
                     </Button>
@@ -139,7 +142,7 @@ export function DashboardPage() {
                 const worldCampaigns = getCampaignsForWorld(campaigns, world.id);
                 return (
                   <Box key={world.id} sx={{ position: 'relative' }}>
-                    <ButtonBase onClick={() => navigate(`/w/${world.id}/home`)} sx={{ display: 'block', width: '100%', textAlign: 'left', borderRadius: 3 }}>
+                    <ButtonBase onClick={() => navigate(worldPath(world.id, '/home'))} sx={{ display: 'block', width: '100%', textAlign: 'left', borderRadius: 3 }}>
                       <Paper variant="outlined" sx={{ p: 2.5, borderRadius: 3, height: '100%' }}>
                         <Typography variant="subtitle1" sx={{ fontWeight: 700, pr: 3 }}>
                           {world.name}
@@ -149,7 +152,26 @@ export function DashboardPage() {
                         </Typography>
                         <Stack direction="row" spacing={0.75} sx={{ flexWrap: 'wrap', gap: 0.75 }}>
                           {worldCampaigns.slice(0, 4).map((c) => (
-                            <Chip key={c.id} label={c.name} size="small" onClick={(e) => { e.stopPropagation(); navigate(`/w/${world.id}/c/${c.id}/home`); }} />
+                            // The chip opens the campaign (makes it active); the play button
+                            // beside it runs it - home to a live Play page in one click.
+                            <Box key={c.id} sx={{ display: 'inline-flex', alignItems: 'center' }}>
+                              <Chip label={c.name} size="small" onClick={(e) => { e.stopPropagation(); navigate(campaignPath(world.id, c.id, '/home')); }} />
+                              <Tooltip title={`Run ${c.name}`}>
+                                <IconButton
+                                  // A span: the whole world card is already a <button>.
+                                  component="span"
+                                  size="small"
+                                  color="success"
+                                  aria-label={`Run ${c.name}`}
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    runCampaign(world.id, c.id);
+                                  }}
+                                >
+                                  <PlayArrowIcon sx={{ fontSize: su(18) }} />
+                                </IconButton>
+                              </Tooltip>
+                            </Box>
                           ))}
                         </Stack>
                       </Paper>
@@ -176,7 +198,7 @@ export function DashboardPage() {
               <SectionTitle sx={{ mb: 1.5 }}>Recently edited</SectionTitle>
               <Stack direction="row" spacing={1} sx={{ flexWrap: 'wrap', gap: 1 }}>
                 {recentlyEdited.map((item) => (
-                  <Chip key={item.id} label={item.name} onClick={() => navigate(`/w/${item.worldId}/manager`)} />
+                  <Chip key={item.id} label={item.name} onClick={() => navigate(worldPath(item.worldId, '/manager'))} />
                 ))}
               </Stack>
             </>

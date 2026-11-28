@@ -14,6 +14,7 @@ import { rankByUsefulness, type UsefulnessSignals } from '../../dm/randomTables/
 import { useItemUsageStore, getItemUsage } from '../../../store/useItemUsageStore';
 import { TokenThumbnail } from '../../map/TokenThumbnail';
 import { EncounterCreatureRow } from './EncounterCreatureRow';
+import { RunOnMapButton } from '../../dm/encounter/RunOnMapButton';
 import { useEncounterStore, getEncountersForCampaign } from '../../../store/useEncounterStore';
 import { useCreatureStore, getCreaturesForCampaign } from '../../../store/useCreatureStore';
 import { usePlayItemsStore, getPlayItemsState, getSlotItems, compositeId } from '../../../store/usePlayItemsStore';
@@ -21,6 +22,7 @@ import type { ItemsSurface } from '../layout/playLayoutTrees';
 import { getEncounterFallbackImage, type Encounter, type NpcAttitude } from '../../../types/encounter';
 import { thinScrollbarSx, FLOATING_SCROLLBAR_CLASS } from '../../../theme/scrollbarSx';
 import { su } from '../../../theme/uiScale';
+import { campaignPath } from '../../../routes/paths';
 
 function humanize(value: string): string {
   return value.replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
@@ -189,7 +191,8 @@ export function EncountersSubWindow({ worldId, campaignId, slot }: EncountersSub
                   onTogglePin={() => (isPinned ? unpinItem(campaignId, slot, 'encounters', encounter.id) : pinItem(campaignId, slot, 'encounters', encounter.id))}
                   expanded={isExpanded}
                   onToggleExpand={() => toggleExpanded(encounter.id)}
-                  onOpenNewTab={() => window.open(`/w/${worldId}/c/${campaignId}/encounters?encounter=${encounter.id}`, '_blank')}
+                  onOpenNewTab={() => window.open(campaignPath(worldId, campaignId, `/encounters?encounter=${encounter.id}`), '_blank')}
+                  actions={<RunOnMapButton variant="icon" worldId={worldId} campaignId={campaignId} encounterId={encounter.id} />}
                 >
                   {isRandom ? (
                     <Typography variant="caption" color="text.secondary">
@@ -281,12 +284,13 @@ export function EncountersSubWindow({ worldId, campaignId, slot }: EncountersSub
         >
           <List dense disablePadding>
             {visible.map((encounter) => (
-              <ListItemButton key={encounter.id} onClick={() => focusItem(encounter.id)} sx={{ borderRadius: 1.5 }}>
+              <ListItemButton key={encounter.id} onClick={() => focusItem(encounter.id)} sx={{ borderRadius: 1.5, pr: 0.5 }}>
                 <ListItemText
                   primary={encounter.name}
                   secondary={`${encounter.challengeRating || 'CR ?'}${encounter.theme ? ` · ${encounter.theme}` : ''}`}
                   slotProps={{ primary: { sx: { fontSize: su(13.5) } }, secondary: { sx: { fontSize: su(11.5) } } }}
                 />
+                <RunOnMapButton variant="icon" worldId={worldId} campaignId={campaignId} encounterId={encounter.id} />
               </ListItemButton>
             ))}
           </List>

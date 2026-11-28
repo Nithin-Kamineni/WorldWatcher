@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import Box from '@mui/material/Box';
 import { PaneWindow } from './layout/PaneWindow';
+import { SessionBar } from './SessionBar';
 import { SplitPane } from './layout/SplitPane';
 import { PaneDragProvider } from './layout/paneDrag';
 import { KIND_LABELS } from './layout/WindowKindSwitcher';
@@ -10,6 +11,7 @@ import { usePlayLayoutStore, getPlayLayoutState } from '../../store/usePlayLayou
 import { usePlayItemsStore } from '../../store/usePlayItemsStore';
 import { RIGHT_PANEL_HANDLE_WIDTH } from '../../theme/layout';
 import type { Note } from '../../types/note';
+import { campaignPath } from '../../routes/paths';
 
 interface SessionRunnerWorkspaceProps {
   worldId: string;
@@ -88,7 +90,7 @@ export function SessionRunnerWorkspace({ worldId, campaignId, sessionNote, switc
     // `?table=` support belonged to the since-removed SituationalTablesView. The browse view
     // carries its own `openTableId` now (it opens that table's roll view directly), and random
     // tables have their own page since checklist R4 - so the mention can open the actual table.
-    window.open(`/w/${worldId}/c/${campaignId}/tables?table=${tableId}`, '_blank');
+    window.open(campaignPath(worldId, campaignId, `/tables?table=${tableId}`), '_blank');
   };
 
   // Collapse used to be chat-only. It applies to every window kind now (checklist I-P11), but
@@ -110,6 +112,9 @@ export function SessionRunnerWorkspace({ worldId, campaignId, sessionNote, switc
 
   return (
     <Box sx={{ height: '100%', display: 'flex', flexDirection: 'column', minHeight: 0 }}>
+      <Box sx={{ pr: `${RIGHT_PANEL_HANDLE_WIDTH}px` }}>
+        <SessionBar worldId={worldId} campaignId={campaignId} sessionNote={sessionNote} switchableNotes={switchableNotes} />
+      </Box>
       {/* The details panel's floating handle is pinned to the viewport's right edge and takes no
           layout space, so without this inset it lands on top of the rightmost pane's close
           button - which, in the triple and quad layouts, is exactly where a pane header sits. */}

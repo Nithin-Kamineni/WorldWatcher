@@ -1,5 +1,6 @@
 import { useEffect } from 'react';
-import { useParams, useSearchParams } from 'react-router-dom';
+import { useSearchParams } from 'react-router-dom';
+import { useRouteIds } from '../../routes/useRouteIds';
 import Box from '@mui/material/Box';
 import Typography from '@mui/material/Typography';
 import { SectionLayout } from '../../components/shell/SectionLayout';
@@ -12,7 +13,7 @@ import { useCampaignStore } from '../../store/useCampaignStore';
 import { su } from '../../theme/uiScale';
 
 export function CompendiumPage() {
-  const { worldId } = useParams<{ worldId: string }>();
+  const { worldId } = useRouteIds();
   const [searchParams] = useSearchParams();
   const worlds = useWorldStore((s) => s.worlds);
   const world = getWorldById(worlds, worldId);

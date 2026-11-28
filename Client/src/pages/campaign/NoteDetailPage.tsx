@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
-import { useNavigate, useParams, useSearchParams, Navigate } from 'react-router-dom';
+import { useNavigate, useSearchParams, Navigate } from 'react-router-dom';
+import { useRouteIds } from '../../routes/useRouteIds';
 import { Link as RouterLink } from 'react-router-dom';
 import Box from '@mui/material/Box';
 import Stack from '@mui/material/Stack';
@@ -42,6 +43,7 @@ import { useSessionChatStore, getChatsForNote } from '../../store/useSessionChat
 import { openChatInPlay } from '../../components/play/openChatInPlay';
 import type { Note, NoteFolder } from '../../types/note';
 import { su } from '../../theme/uiScale';
+import { campaignPath, chatPath, notePath, worldPath } from '../../routes/paths';
 
 /** Session notes' attached DM-chat threads (issues.txt 10.b.3: "must be saved in the folders
  * section in the session folder and I must be able to see it, also edit it") - shown right on
@@ -84,7 +86,7 @@ function AttachedChatsSection({ worldId, campaignId, noteId }: { worldId: string
               cursor: 'pointer',
               '&:hover': { bgcolor: 'action.hover' },
             }}
-            onClick={() => navigate(`/w/${worldId}/c/${campaignId}/chats/${chat.id}`)}
+            onClick={() => navigate(chatPath(worldId, campaignId, chat.id))}
           >
             <ForumOutlinedIcon fontSize="small" color="action" />
             <Typography variant="body2" sx={{ flexGrow: 1, fontWeight: 600 }}>
@@ -99,7 +101,7 @@ function AttachedChatsSection({ worldId, campaignId, noteId }: { worldId: string
                 color="primary"
                 onClick={(e) => {
                   e.stopPropagation();
-                  navigate(`/w/${worldId}/c/${campaignId}/chats/${chat.id}`);
+                  navigate(chatPath(worldId, campaignId, chat.id));
                 }}
               >
                 <OpenInNewIcon fontSize="small" />
@@ -163,7 +165,7 @@ function formatDraftAge(savedAt: number | null): string {
  * Saving is still one explicit Save (no autosave-on-blur), so a half-written body is never
  * silently persisted mid-keystroke. */
 export function NoteDetailPage() {
-  const { worldId, campaignId, noteId } = useParams<{ worldId: string; campaignId: string; noteId?: string }>();
+  const { worldId, campaignId, noteId } = useRouteIds();
   const [searchParams] = useSearchParams();
   const folderIdParam = searchParams.get('folderId');
   const navigate = useNavigate();
@@ -256,7 +258,7 @@ export function NoteDetailPage() {
         </SectionLayout>
       );
     }
-    return <Navigate to={`/w/${worldId}/c/${campaignId}/notes`} replace />;
+    return <Navigate to={campaignPath(worldId, campaignId, '/notes')} replace />;
   }
 
   // A whiteboard or a content tree is not a written page and does not open in this editor -
@@ -293,7 +295,7 @@ export function NoteDetailPage() {
       addNote(note);
       draftGuard.clear();
       setDirty(false);
-      navigate(`/w/${worldId}/c/${campaignId}/notes/${note.id}`, { replace: true });
+      navigate(notePath(worldId, campaignId, note.id), { replace: true });
     } else if (existing) {
       updateNote(existing.id, { name: trimmedName, tags, body, folderId });
       draftGuard.clear();
@@ -308,7 +310,7 @@ export function NoteDetailPage() {
     draftGuard.clear();
     setDirty(false);
     if (isNew) {
-      navigate(`/w/${worldId}/c/${campaignId}/notes${folderIdParam ? `?folderId=${folderIdParam}` : ''}`);
+      navigate(campaignPath(worldId, campaignId, `/notes${folderIdParam ? `?folderId=${folderIdParam}` : ''}`));
       return;
     }
     setName(existing?.name ?? '');
@@ -324,20 +326,20 @@ export function NoteDetailPage() {
   return (
     <SectionLayout worldId={worldId} campaignId={campaignId}>
       <MuiBreadcrumbs aria-label="breadcrumb" sx={{ mb: 2 }}>
-        <Link component={RouterLink} to={`/w/${worldId}/home`} underline="hover" color="inherit">
+        <Link component={RouterLink} to={worldPath(worldId, '/home')} underline="hover" color="inherit">
           {world?.name ?? '…'}
         </Link>
-        <Link component={RouterLink} to={`/w/${worldId}/c/${campaignId}/home`} underline="hover" color="inherit">
+        <Link component={RouterLink} to={campaignPath(worldId, campaignId, '/home')} underline="hover" color="inherit">
           {campaign?.name ?? '…'}
         </Link>
-        <Link component={RouterLink} to={`/w/${worldId}/c/${campaignId}/notes`} underline="hover" color="inherit">
+        <Link component={RouterLink} to={campaignPath(worldId, campaignId, '/notes')} underline="hover" color="inherit">
           Notes
         </Link>
         {folderPath.map((f) => (
           <Link
             key={f.id}
             component={RouterLink}
-            to={`/w/${worldId}/c/${campaignId}/notes?folderId=${f.id}`}
+            to={campaignPath(worldId, campaignId, `/notes?folderId=${f.id}`)}
             underline="hover"
             color="inherit"
           >

@@ -30,6 +30,7 @@ import { useNewParam } from '../../hooks/useNewParam';
 import { useShellStore } from '../../store/useShellStore';
 import { CREATURE_IMPORTANCE_OPTIONS, CREATURE_RELATION_OPTIONS, type Creature } from '../../types/creature';
 import { su } from '../../theme/uiScale';
+import { articlePath } from '../../routes/paths';
 
 const RETURN_STATE_MAX_AGE_MS = 15 * 60 * 1000;
 
@@ -291,7 +292,7 @@ export function NpcsSection({ campaignId, worldId, initialSearch, initialOpenId 
           setDialogOpen(false);
           setEditingCreature(undefined);
           setNpcPrefill(undefined);
-          if (worldId && articleOutcome) navigate(`/w/${worldId}/manager/entry/${articleOutcome.createdArticleId}`);
+          if (worldId && articleOutcome) navigate(articlePath(worldId, articleOutcome.createdArticleId));
         }}
       />
       <QuickNpcRollDialog
@@ -328,7 +329,7 @@ export function NpcsSection({ campaignId, worldId, initialSearch, initialOpenId 
             allCampaigns,
             setAt: Date.now(),
           });
-          navigate(`/w/${worldId}/manager/entry/${articleId}?from=npcs&fromLabel=${encodeURIComponent('NPCs')}`);
+          navigate(articlePath(worldId, articleId, `?from=npcs&fromLabel=${encodeURIComponent('NPCs')}`));
         }}
         onAddArticle={(creature) => {
           if (!worldId) return;
@@ -344,7 +345,7 @@ export function NpcsSection({ campaignId, worldId, initialSearch, initialOpenId 
             allCampaigns,
             setAt: Date.now(),
           });
-          navigate(`/w/${worldId}/manager/entry/${article.id}?from=npcs&fromLabel=${encodeURIComponent('NPCs')}`);
+          navigate(articlePath(worldId, article.id, `?from=npcs&fromLabel=${encodeURIComponent('NPCs')}`));
         }}
       />
       <ConfirmDeleteDialog

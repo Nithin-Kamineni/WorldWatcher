@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
-import { useNavigate, useParams, useSearchParams, Navigate } from 'react-router-dom';
+import { useNavigate, useSearchParams, Navigate } from 'react-router-dom';
+import { useRouteIds } from '../../routes/useRouteIds';
 import Box from '@mui/material/Box';
 import CircularProgress from '@mui/material/CircularProgress';
 import Typography from '@mui/material/Typography';
@@ -46,6 +47,7 @@ import {
   type MapSortKey,
 } from '../../components/dm/mapSearch';
 import { su } from '../../theme/uiScale';
+import { campaignPath, mapPath, worldPath } from '../../routes/paths';
 
 /** How many location chips the filter panel offers before it stops - locations are free text,
  * so a long campaign can accumulate dozens and the panel is a shortcut, not an index. Anything
@@ -54,7 +56,7 @@ const MAX_LOCATION_CHIPS = 12;
 
 export function MapsPage() {
   const navigate = useNavigate();
-  const { worldId, campaignId } = useParams<{ worldId: string; campaignId: string }>();
+  const { worldId, campaignId } = useRouteIds();
   const [searchParams, setSearchParams] = useSearchParams();
   const worlds = useWorldStore((s) => s.worlds);
   const world = getWorldById(worlds, worldId);
@@ -130,7 +132,7 @@ export function MapsPage() {
       locations: prev.locations.includes(location) ? prev.locations.filter((l) => l !== location) : [...prev.locations, location],
     }));
 
-  const openMap = (mapId: string) => navigate(`/w/${worldId}/c/${campaignId}/maps/${mapId}`);
+  const openMap = (mapId: string) => navigate(mapPath(worldId, campaignId, mapId));
 
   const handleAddClick = () => {
     setEditingMap(undefined);
@@ -155,7 +157,7 @@ export function MapsPage() {
 
   return (
     <SectionLayout worldId={worldId} campaignId={campaignId}>
-      <Breadcrumbs items={[{ label: world?.name ?? '…', to: `/w/${worldId}/home` }, { label: campaign?.name ?? '…', to: `/w/${worldId}/c/${campaignId}/home` }, { label: 'Maps' }]} />
+      <Breadcrumbs items={[{ label: world?.name ?? '…', to: worldPath(worldId, '/home') }, { label: campaign?.name ?? '…', to: campaignPath(worldId, campaignId, '/home') }, { label: 'Maps' }]} />
 
       {/* No page title: the breadcrumb trail already ends in "Maps", and a second heading
           saying the same thing only pushed the library itself further down the page. */}

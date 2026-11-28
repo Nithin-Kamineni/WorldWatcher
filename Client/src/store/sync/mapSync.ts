@@ -68,8 +68,9 @@ async function createFloorOnBackend(mapId: string, floor: MapFloor, sortOrder: n
 
 /** Creates a brand-new map and all of its floors on the backend. Local
  * ids are preserved end to end, so nothing needs to be re-mapped. */
-export async function createMapOnBackend(campaignId: string, map: MapData): Promise<void> {
-  await mapsApi.createMap({ id: map.id, campaign_id: campaignId, ...mapScalarPayload(map) });
+/** Resolves to the server-made slug (R8) so the store can adopt it. */
+export async function createMapOnBackend(campaignId: string, map: MapData): Promise<string | undefined> {
+  const created = await mapsApi.createMap({ id: map.id, campaign_id: campaignId, ...mapScalarPayload(map) });
 
   for (let i = 0; i < map.floors.length; i += 1) {
     await createFloorOnBackend(map.id, map.floors[i], i);
@@ -78,12 +79,13 @@ export async function createMapOnBackend(campaignId: string, map: MapData): Prom
   if (resolvedPrimary) {
     await mapsApi.updateMap(map.id, { primary_floor_id: resolvedPrimary });
   }
+  return created.slug ?? undefined;
 }
 
 /** Diffs oldMap.floors vs newMap.floors (add/remove/rename/re-image)
  * and persists the map's own scalar fields. Never touches floor
  * CONTENTS (tokens/shapes/initiative) - see syncFloorContentChange. */
-export async function updateMapOnBackend(mapId: string, oldMap: MapData, newMap: MapData): Promise<void> {
+export async function updateMapOnBackend(mapId: string, oldMap: MapData, newMap: MapData): Promise<string | undefined> {
   const oldIds = new Set(oldMap.floors.map((f) => f.id));
   const newIds = new Set(newMap.floors.map((f) => f.id));
 
@@ -96,7 +98,7 @@ export async function updateMapOnBackend(mapId: string, oldMap: MapData, newMap:
     await createFloorOnBackend(mapId, toCreate[i], baseSortOrder + i);
   }
 
-  await mapsApi.updateMap(mapId, { ...mapScalarPayload(newMap), primary_floor_id: newMap.primaryFloorId || null });
+  const updated = await mapsApi.updateMap(mapId, { ...mapScalarPayload(newMap), primary_floor_id: newMap.primaryFloorId || null });
 
   for (const floor of carried) {
     const old = oldMap.floors.find((f) => f.id === floor.id);
@@ -113,6 +115,7 @@ export async function updateMapOnBackend(mapId: string, oldMap: MapData, newMap:
   for (const floor of toDelete) {
     await mapsApi.deleteMapFloor(floor.id);
   }
+  return updated.slug ?? undefined;
 }
 
 export async function deleteMapOnBackend(mapId: string): Promise<void> {
@@ -221,7 +224,33 @@ async function syncShapes(floorId: string, oldShapes: AoEShape[], newShapes: AoE
   const oldIds = new Set(oldShapes.map((s) => s.id));
   const newIds = new Set(newShapes.map((s) => s.id));
 
+  const oldById = new Map(oldShapes.map((s) => [s.id, s]));
   for (const shape of newShapes) {
+    const before = oldById.get(shape.id);
+    // A template moved or resized with the Select tool (report.md section 1) - only its
+    // geometry can change after it is drawn.
+    if (before && before !== shape) {
+      const changed =
+        before.x !== shape.x ||
+        before.y !== shape.y ||
+        before.radius !== shape.radius ||
+        before.rotation !== shape.rotation ||
+        before.width !== shape.width ||
+        before.height !== shape.height ||
+        JSON.stringify(before.points ?? null) !== JSON.stringify(shape.points ?? null);
+      if (changed) {
+        await tokensApi.updateMapShape(shape.id, {
+          x: shape.x,
+          y: shape.y,
+          radius: shape.radius,
+          rotation: shape.rotation,
+          width: shape.width ?? null,
+          height: shape.height ?? null,
+          points: shape.points ?? null,
+        });
+      }
+      continue;
+    }
     if (!oldIds.has(shape.id)) {
       await tokensApi.createMapShape(floorId, {
         id: shape.id,

@@ -1,6 +1,7 @@
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 import { UI_SCALE } from '../theme/uiScale';
+import type { ArticleCategory } from '../types/article';
 
 export interface LastVisitedMap {
   worldId: string;
@@ -62,6 +63,12 @@ interface NavMemoryState {
    * Settings reloads the page, so the two readers can never disagree. */
   uiScale: number;
   setUiScale: (scale: number) => void;
+
+  /** The article template picked last. "New article" opens straight on it (one click fewer
+   * than the type picker), with a "Change type" button back to the picker. A record from
+   * before this field just lacks the key and gets null - the picker, as before. */
+  lastArticleCategory: ArticleCategory | null;
+  setLastArticleCategory: (category: ArticleCategory) => void;
 }
 
 export const useNavMemoryStore = create<NavMemoryState>()(
@@ -89,6 +96,9 @@ export const useNavMemoryStore = create<NavMemoryState>()(
       // write would undo a touch device's larger starting scale on the next load.
       uiScale: UI_SCALE,
       setUiScale: (scale) => set({ uiScale: scale }),
+
+      lastArticleCategory: null,
+      setLastArticleCategory: (category) => set({ lastArticleCategory: category }),
     }),
     { name: 'worldwatcher-nav-memory' },
   ),

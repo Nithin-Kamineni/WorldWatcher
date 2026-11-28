@@ -306,6 +306,8 @@ export interface ApiItem {
 export interface ApiWorld {
   id: string;
   name: string;
+  /** URL spelling (R8), unique within its scope. Absent from an older backend - fall back to id. */
+  slug?: string | null;
   description: string | null;
   image_asset_id: string | null;
   /** Wide Home-page banner; image_asset_id is the small logo. */
@@ -329,6 +331,8 @@ export interface ApiArticle {
   folder_id: string | null;
   category: string;
   name: string;
+  /** URL spelling (R8), unique within its scope. Absent from an older backend - fall back to id. */
+  slug?: string | null;
   cover_image_asset_id: string | null;
   tags: unknown;
   visibility: 'gm' | 'player' | 'published';
@@ -372,6 +376,8 @@ export interface ApiNote {
   campaign_id: string;
   folder_id: string | null;
   name: string;
+  /** URL spelling (R8), unique within its scope. Absent from an older backend - fall back to id. */
+  slug?: string | null;
   kind: 'session_prep' | 'narrative' | null;
   /** 'text' | 'whiteboard' | 'tree' - which editor the note opens in. Optional on the wire so
    * a response from a server that predates the canvas note types still parses. */
@@ -407,6 +413,8 @@ export interface ApiSessionChat {
   campaign_id: string;
   note_id: string | null;
   name: string;
+  /** URL spelling (R8), unique within its scope. Absent from an older backend - fall back to id. */
+  slug?: string | null;
   messages: ApiChatMessage[];
   created_at: string;
   updated_at: string;
@@ -416,6 +424,8 @@ export interface ApiCampaign {
   id: string;
   world_id: string;
   name: string;
+  /** URL spelling (R8), unique within its scope. Absent from an older backend - fall back to id. */
+  slug?: string | null;
   description: string | null;
   image_asset_id: string | null;
   ruleset: string | null;
@@ -594,6 +604,8 @@ export interface ApiMap {
   campaign_id: string | null;
   location_id: string | null;
   name: string;
+  /** URL spelling (R8), unique within its scope. Absent from an older backend - fall back to id. */
+  slug?: string | null;
   description: string | null;
   map_kinds: string[];
   map_location_text: string | null;
@@ -624,6 +636,27 @@ export interface ApiMapLibraryFloor {
 
 export interface ApiMapLibraryItem extends ApiMap {
   floors: ApiMapLibraryFloor[];
+}
+
+/** PATCH /map-library/{id}. `tags` replaces the whole set. */
+export interface ApiMapLibraryUpdate {
+  name?: string;
+  description?: string | null;
+  tags?: string[];
+}
+
+export interface ApiMapLibrarySuggestion extends ApiMapLibraryItem {
+  score: number;
+  /** The map's tags that matched the encounter, "namespace:value". */
+  matched: string[];
+}
+
+/** GET /map-library/suggest: what the encounter asked for, and the best library maps for it. */
+export interface ApiMapLibrarySuggestions {
+  encounter_id: string | null;
+  encounter_name: string | null;
+  wanted: string[];
+  items: ApiMapLibrarySuggestion[];
 }
 
 export interface ApiMapTagFacet {
@@ -1200,4 +1233,33 @@ export interface ApiGithubRepo {
   latest_tag: string | null;
   /** The release lookup itself failed (not just "none yet"). */
   release_error: boolean;
+}
+
+/** GET/PUT /articles/{id}/stock - one item a shop article sells. The item_* fields are joined
+ * from the item compendium at read time; the row itself only references the item. */
+export interface ApiArticleStockItem {
+  id: string;
+  article_id: string;
+  item_id: string;
+  quantity: number;
+  price_gp: number | null;
+  sort_order: number;
+  item_name: string;
+  item_rarity: string;
+  item_type: string | null;
+}
+
+/** GET /slugs/resolve (R8) - one URL's segments turned back into ids. Each level is null
+ * when it was not asked for or not found in the scope above it. */
+export interface ApiSlugRef {
+  id: string;
+  slug: string | null;
+}
+export interface ApiSlugResolution {
+  world: ApiSlugRef | null;
+  campaign: ApiSlugRef | null;
+  map: ApiSlugRef | null;
+  note: ApiSlugRef | null;
+  chat: ApiSlugRef | null;
+  article: ApiSlugRef | null;
 }

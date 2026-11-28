@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
-import { useNavigate, useParams, Navigate } from 'react-router-dom';
+import { useNavigate, Navigate } from 'react-router-dom';
+import { useRouteIds } from '../../routes/useRouteIds';
 import Box from '@mui/material/Box';
 import Paper from '@mui/material/Paper';
 import Stack from '@mui/material/Stack';
@@ -30,6 +31,7 @@ import { useSessionChatStore } from '../../store/useSessionChatStore';
 import type { ChatMessage } from '../../types/sessionChat';
 import { PageTitle } from '../../components/shell/PageTitle';
 import { su } from '../../theme/uiScale';
+import { campaignPath, notePath, worldPath } from '../../routes/paths';
 
 /** How many messages the transcript opens with, and how many each "show earlier" step adds. */
 const TRANSCRIPT_PAGE = 50;
@@ -59,7 +61,7 @@ function formatDayLabel(ts: number): string {
  * EntityRefPreview render) - the format is shared with the Play chat pane, so a thread edited
  * here and a thread typed there are the same thread. */
 export function ChatDetailPage() {
-  const { worldId, campaignId, chatId } = useParams<{ worldId: string; campaignId: string; chatId: string }>();
+  const { worldId, campaignId, chatId } = useRouteIds();
   const navigate = useNavigate();
 
   const worlds = useWorldStore((s) => s.worlds);
@@ -172,7 +174,7 @@ export function ChatDetailPage() {
     );
   }
 
-  if (!chat) return <Navigate to={`/w/${worldId}/c/${campaignId}/notes`} replace />;
+  if (!chat) return <Navigate to={campaignPath(worldId, campaignId, '/notes')} replace />;
 
   const anchorNote = getNoteById(notes, chat.noteId ?? undefined);
   const sessionNotes = notes.filter((n) => n.campaignId === campaignId && n.kind === 'session_prep');
@@ -189,10 +191,10 @@ export function ChatDetailPage() {
     <SectionLayout worldId={worldId} campaignId={campaignId}>
       <Breadcrumbs
         items={[
-          { label: world?.name ?? '…', to: `/w/${worldId}/home` },
-          { label: campaign?.name ?? '…', to: `/w/${worldId}/c/${campaignId}/home` },
-          { label: 'Notes', to: `/w/${worldId}/c/${campaignId}/notes` },
-          ...(anchorNote ? [{ label: anchorNote.name, to: `/w/${worldId}/c/${campaignId}/notes/${anchorNote.id}` }] : []),
+          { label: world?.name ?? '…', to: worldPath(worldId, '/home') },
+          { label: campaign?.name ?? '…', to: campaignPath(worldId, campaignId, '/home') },
+          { label: 'Notes', to: campaignPath(worldId, campaignId, '/notes') },
+          ...(anchorNote ? [{ label: anchorNote.name, to: notePath(worldId, campaignId, anchorNote.id) }] : []),
           { label: chat.name },
         ]}
       />
@@ -225,7 +227,7 @@ export function ChatDetailPage() {
             <Button
               size="small"
               startIcon={<DescriptionOutlinedIcon fontSize="small" />}
-              onClick={() => navigate(`/w/${worldId}/c/${campaignId}/notes/${anchorNote.id}`)}
+              onClick={() => navigate(notePath(worldId, campaignId, anchorNote.id))}
             >
               Session note
             </Button>

@@ -21,6 +21,9 @@ interface ArticleStoreState {
    * that is the one path that has to be able to force a reload. */
   reloadWorld: (worldId: string) => Promise<void>;
   addArticle: (article: Article) => void;
+  /** addArticle, but resolves once the server has the row (false if it refused) - for a caller
+   * that writes rows referencing the article straight after, like a new shop's stock. */
+  addArticleAndWait: (article: Article) => Promise<boolean>;
   updateArticle: (id: string, patch: Partial<Article>) => void;
   deleteArticle: (id: string) => void;
 
@@ -180,7 +183,20 @@ export const useArticleStore = create<ArticleStoreState>((set, get) => ({
     set((state) => ({ articles: [...state.articles, article] }));
     articleToApiPayload(article)
       .then((payload) => articlesApi.createArticle(payload))
+      .then((api) => adoptArticleSlug(article.id, api.slug))
       .catch((err) => console.error('Failed to persist new article', err));
+  },
+
+  addArticleAndWait: async (article) => {
+    set((state) => ({ articles: [...state.articles, article] }));
+    try {
+      const api = await articlesApi.createArticle(await articleToApiPayload(article));
+      adoptArticleSlug(article.id, api.slug);
+      return true;
+    } catch (err) {
+      console.error('Failed to persist new article', err);
+      return false;
+    }
   },
 
   updateArticle: (id, patch) => {
@@ -195,6 +211,7 @@ export const useArticleStore = create<ArticleStoreState>((set, get) => ({
     if (merged) {
       articleToApiPayload(merged)
         .then((payload) => articlesApi.updateArticle(id, payload))
+        .then((api) => adoptArticleSlug(id, api.slug))
         .catch((err) => console.error('Failed to persist article update', err));
     }
   },
@@ -240,6 +257,14 @@ export const useArticleStore = create<ArticleStoreState>((set, get) => ({
 
 /** True when `folderId` is `ancestorId` or sits anywhere beneath it. Walks parent links with a
  * visited set, so a cycle already in the data cannot hang the page. */
+/** Server-made slug (R8) copied back into the optimistic row - see useNoteStore's twin. */
+function adoptArticleSlug(id: string, slug: string | null | undefined) {
+  if (!slug) return;
+  const article = useArticleStore.getState().articles.find((a) => a.id === id);
+  if (!article || article.slug === slug) return;
+  useArticleStore.setState((state) => ({ articles: state.articles.map((a) => (a.id === id ? { ...a, slug } : a)) }));
+}
+
 export function isFolderWithin(folders: ArticleFolder[], folderId: string, ancestorId: string): boolean {
   const seen = new Set<string>();
   let cursor: string | null = folderId;

@@ -30,6 +30,7 @@ from app.api.routers import (
     search,
     item_usage,
     session_chats,
+    slugs,
     sources,
     spells,
     table_formats,
@@ -41,6 +42,7 @@ from app.api.routers import (
 api_router = APIRouter(prefix="/api")
 
 api_router.include_router(worlds.router)
+api_router.include_router(slugs.router)
 api_router.include_router(campaigns.router)
 api_router.include_router(articles.router)
 api_router.include_router(articles.folders_router)

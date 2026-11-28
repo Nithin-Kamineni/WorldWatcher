@@ -16,8 +16,10 @@ router = APIRouter()
 async def room_socket(websocket: WebSocket, room: str):
     await manager.connect(room, websocket)
     client_id = str(uuid.uuid4())
-    await websocket.send_text(json.dumps({"type": "connected", "client_id": client_id, "room": room}))
     try:
+        # Inside the try: a tab closed during the handshake used to raise here, outside the
+        # handler, leaving a dead socket registered in the room (and a traceback per close).
+        await websocket.send_text(json.dumps({"type": "connected", "client_id": client_id, "room": room}))
         while True:
             raw = await websocket.receive_text()
             try:

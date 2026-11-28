@@ -4,6 +4,7 @@ import { usePlayLayoutStore, getPlayLayoutState, getLayoutSlots } from '../../st
 import type { PaneSlot } from './layout/playLayoutTrees';
 import type { Note } from '../../types/note';
 import type { SessionChat } from '../../types/sessionChat';
+import { campaignPath } from '../../routes/paths';
 
 /** Opens one DM-notes thread in the Play page's Chat window (issues.txt 10.b.3).
  *
@@ -50,5 +51,5 @@ export function openChatInPlay(
   const anchorNote = sessionNotes.find((note) => note.id === chat.noteId) ?? sessionNotes[0];
   if (anchorNote) usePlayUiStore.getState().startSession(campaignId, anchorNote.id, chat.id);
 
-  navigate(`/w/${worldId}/c/${campaignId}/play`);
+  navigate(campaignPath(worldId, campaignId, '/play'));
 }

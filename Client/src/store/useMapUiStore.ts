@@ -14,6 +14,9 @@ export type MapSidebarWidthKey = 'tokens' | 'floors' | 'initiative' | 'dice' | '
 export const MAP_SIDEBAR_MIN_WIDTH = 160;
 export const MAP_SIDEBAR_MAX_WIDTH = 900;
 
+export type AoeSaveAbility = 'str' | 'dex' | 'con' | 'int' | 'wis' | 'cha' | 'none';
+const AOE_SAVE_ABILITIES: AoeSaveAbility[] = ['str', 'dex', 'con', 'int', 'wis', 'cha', 'none'];
+
 interface MapUiState {
   sidebarWidths: Partial<Record<MapSidebarWidthKey, number>>;
   /** During an active encounter, draw live line of sight for the current combatant only. */
@@ -24,6 +27,13 @@ interface MapUiState {
   /** Dropped tokens land on the grid (F1.2). Off by default - many battle maps are not
    * painted on a regular grid, and snapping would fight them. */
   snapTokensToGrid: boolean;
+  /** The last saving throw an AoE asked for - the next Fireball is usually the same DC, so
+   * "Apply to N inside" comes up ready and the DM only types the damage. 'none' = no save. */
+  aoeSaveAbility: AoeSaveAbility;
+  aoeSaveDc: number;
+  /** What a successful save does: half damage (Fireball) or none (most cantrips). */
+  aoeSaveOnSuccess: 'half' | 'none';
+  setAoeSave: (save: { ability?: AoeSaveAbility; dc?: number; onSuccess?: 'half' | 'none' }) => void;
   setSnapTokensToGrid: (on: boolean) => void;
   setSidebarCollapsed: (collapsed: boolean) => void;
   toggleSidebar: () => void;
@@ -39,6 +49,15 @@ export const useMapUiStore = create<MapUiState>()(
       turnPerspectiveFog: true,
       sidebarCollapsed: true,
       snapTokensToGrid: false,
+      aoeSaveAbility: 'dex',
+      aoeSaveDc: 15,
+      aoeSaveOnSuccess: 'half',
+      setAoeSave: (save) =>
+        set((state) => ({
+          aoeSaveAbility: save.ability ?? state.aoeSaveAbility,
+          aoeSaveDc: save.dc ?? state.aoeSaveDc,
+          aoeSaveOnSuccess: save.onSuccess ?? state.aoeSaveOnSuccess,
+        })),
       setSnapTokensToGrid: (on) => set({ snapTokensToGrid: on }),
       setSidebarCollapsed: (collapsed) => set({ sidebarCollapsed: collapsed }),
       toggleSidebar: () => set((state) => ({ sidebarCollapsed: !state.sidebarCollapsed })),
@@ -66,6 +85,9 @@ export const useMapUiStore = create<MapUiState>()(
           turnPerspectiveFog?: unknown;
           sidebarCollapsed?: unknown;
           snapTokensToGrid?: unknown;
+          aoeSaveAbility?: unknown;
+          aoeSaveDc?: unknown;
+          aoeSaveOnSuccess?: unknown;
         };
         const widths: Partial<Record<MapSidebarWidthKey, number>> = {};
         if (saved.sidebarWidths && typeof saved.sidebarWidths === 'object') {
@@ -82,6 +104,13 @@ export const useMapUiStore = create<MapUiState>()(
             typeof saved.sidebarCollapsed === 'boolean' ? saved.sidebarCollapsed : current.sidebarCollapsed,
           snapTokensToGrid:
             typeof saved.snapTokensToGrid === 'boolean' ? saved.snapTokensToGrid : current.snapTokensToGrid,
+          aoeSaveAbility: AOE_SAVE_ABILITIES.includes(saved.aoeSaveAbility as AoeSaveAbility)
+            ? (saved.aoeSaveAbility as AoeSaveAbility)
+            : current.aoeSaveAbility,
+          aoeSaveDc:
+            typeof saved.aoeSaveDc === 'number' && Number.isFinite(saved.aoeSaveDc) ? saved.aoeSaveDc : current.aoeSaveDc,
+          aoeSaveOnSuccess:
+            saved.aoeSaveOnSuccess === 'half' || saved.aoeSaveOnSuccess === 'none' ? saved.aoeSaveOnSuccess : current.aoeSaveOnSuccess,
         };
       },
     },

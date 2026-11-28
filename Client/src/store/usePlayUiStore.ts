@@ -13,12 +13,17 @@ interface CampaignPlayState {
    * workspace still opens (a Chat-kind pane just renders its blurred "choose or start" prompt
    * until one is picked). */
   chatId: string | null;
+  /** The map a Map pane shows (null: the pane lists the campaign's maps to pick one). Added
+   * after records were already being persisted - read it through getPlayState, which fills it
+   * in for an older record. */
+  mapId: string | null;
 }
 
 const DEFAULT_CAMPAIGN_STATE: CampaignPlayState = {
   sessionNoteId: null,
   displayedNoteId: null,
   chatId: null,
+  mapId: null,
 };
 
 interface PlayUiState {
@@ -29,6 +34,7 @@ interface PlayUiState {
   /** Swaps which note the Session Notes panel displays, independent of the anchor session. */
   setDisplayedNote: (campaignId: string, noteId: string) => void;
   setChat: (campaignId: string, chatId: string) => void;
+  setMap: (campaignId: string, mapId: string | null) => void;
   /** Reopens the setup screen ("back to setup") - clears the session/note/chat. */
   endSession: (campaignId: string) => void;
 }
@@ -67,6 +73,14 @@ export const usePlayUiStore = create<PlayUiState>()(
           },
         })),
 
+      setMap: (campaignId, mapId) =>
+        set((state) => ({
+          byCampaignId: {
+            ...state.byCampaignId,
+            [campaignId]: { ...(state.byCampaignId[campaignId] ?? DEFAULT_CAMPAIGN_STATE), mapId },
+          },
+        })),
+
       endSession: (campaignId) =>
         set((state) => ({
           byCampaignId: { ...state.byCampaignId, [campaignId]: DEFAULT_CAMPAIGN_STATE },
@@ -78,5 +92,8 @@ export const usePlayUiStore = create<PlayUiState>()(
 
 export function getPlayState(byCampaignId: Record<string, CampaignPlayState>, campaignId: string | undefined): CampaignPlayState {
   if (!campaignId) return DEFAULT_CAMPAIGN_STATE;
-  return byCampaignId[campaignId] ?? DEFAULT_CAMPAIGN_STATE;
+  const stored = byCampaignId[campaignId];
+  // Spread over the defaults so a record saved before a field existed (mapId) reads it as null,
+  // not undefined.
+  return stored ? { ...DEFAULT_CAMPAIGN_STATE, ...stored } : DEFAULT_CAMPAIGN_STATE;
 }

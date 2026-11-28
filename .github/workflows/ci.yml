@@ -1,0 +1,85 @@
+# CI (checklist R16): the same gates CLAUDE.md lists under "Verifying a change", plus the
+# backend pytest suite against a real PostgreSQL 16.
+#
+# Not included: the Playwright e2e smoke (e2e/). It cannot run here as written:
+#   - e2e/playwright.config.ts starts the backend with the Windows venv path
+#     (Server/.venv/Scripts/python.exe);
+#   - e2e/global-setup.ts discovers a real world -> campaign -> map (plus note, chat,
+#     article) and fails on an empty database, and map floors need their image files on
+#     disk. CI only has the empty schema. Running it would need a small committed seed
+#     (SQL + a couple of images) and a cross-platform python path in the config.
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  client:
+    name: Client (vitest, tsc -b, oxlint, build)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: Client
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: Client/package-lock.json
+      - run: npm ci
+      - name: Unit tests
+        run: npm test
+      - name: Type-check
+        # Not `tsc --noEmit`: the root tsconfig is a solution file and that checks zero files.
+        run: npx tsc -b
+      - name: Lint
+        run: npx oxlint src
+      - name: Build
+        run: npm run build
+
+  server:
+    name: Server (pytest on PostgreSQL 16)
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+    env:
+      # Server/tests/conftest.py creates and drops its own WorldWatcher_test_<random>
+      # database on this server; only the connection details come from here.
+      WW_DB_HOST: localhost
+      WW_DB_PORT: 5432
+      WW_DB_USER: postgres
+      WW_DB_PASSWORD: postgres
+    defaults:
+      run:
+        working-directory: Server
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          # Matches Server/Dockerfile (python:3.12-slim), i.e. what is deployed.
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: Server/requirements*.txt
+      - run: pip install -r requirements-dev.txt
+      - name: pytest
+        run: python -m pytest -q

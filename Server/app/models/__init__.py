@@ -1,5 +1,5 @@
 """Import every model so they register on Base.metadata for Alembic autogenerate."""
-from app.models.article import Article, ArticleFolder
+from app.models.article import Article, ArticleFolder, ArticleStockItem
 from app.models.bastions import Bastion, BastionFacility, BastionFacilityInstance
 from app.models.campaign import (
     Campaign,
@@ -74,6 +74,7 @@ __all__ = [
     "World",
     "Article",
     "ArticleFolder",
+    "ArticleStockItem",
     "Source",
     "Asset",
     "Condition",
@@ -145,3 +146,9 @@ __all__ = [
     "Generator",
     "GeneratorComponent",
 ]
+
+# Readable URL slugs (R8): every ORM flush that creates or renames a world, campaign, map,
+# note, article or session chat gives it a scoped-unique slug. See app/services/slugs.py.
+from app.services.slugs import install_slug_hooks  # noqa: E402
+
+install_slug_hooks()

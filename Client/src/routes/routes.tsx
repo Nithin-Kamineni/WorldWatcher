@@ -1,8 +1,12 @@
-import { lazy, Suspense } from 'react';
-import { Navigate, Route, Routes, useParams } from 'react-router-dom';
-import Box from '@mui/material/Box';
-import LinearProgress from '@mui/material/LinearProgress';
+import { lazy, Suspense, useLayoutEffect } from 'react';
+import { Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { LegacyCampaignRedirect } from '../components/shell/LegacyRedirect';
+import { PageErrorBoundary } from '../components/shell/PageErrorBoundary';
+import { useNavMemoryStore } from '../store/useNavMemoryStore';
+import { RouteFallback } from './RouteFallback';
+import { RouteIdsGate } from './RouteIdsGate';
+import { useRouteIds } from './useRouteIds';
+import { campaignPath, worldPath } from './paths';
 
 /** Every page is a dynamic import, so a route only downloads what it needs.
  *
@@ -34,24 +38,23 @@ const CampaignSettingsPage = lazy(() => import('../pages/campaign/CampaignSettin
 const MapPage = lazy(() => import('../pages/MapPage').then((m) => ({ default: m.MapPage })));
 const PlayerViewPage = lazy(() => import('../pages/PlayerViewPage').then((m) => ({ default: m.PlayerViewPage })));
 
-/** Shown while a route's chunk is in flight. A top-edge progress bar rather than a centred
- * spinner: the wait is normally a few hundred milliseconds on a cold route and nothing at all
- * on a warm one, and a full-screen spinner for that reads as a page that broke. */
-function RouteFallback() {
-  return (
-    <Box sx={{ position: 'fixed', inset: 0, zIndex: (theme) => theme.zIndex.appBar + 1 }}>
-      <LinearProgress />
-    </Box>
-  );
-}
-
 export function AppRoutes() {
+  const { pathname } = useLocation();
+  // The outermost net (R3): a page that throws before its SectionLayout renders, or a lazy
+  // chunk that fails to download after a redeploy, lands here instead of on a blank #root.
+  // SectionLayout has its own boundary around page content, which keeps the shell alive for
+  // everything else. Keyed on the pathname so leaving the broken page clears it.
   return (
+    <PageErrorBoundary variant="app" resetKey={pathname}>
     <Suspense fallback={<RouteFallback />}>
       <Routes>
         <Route path="/" element={<Navigate to="/dashboard" replace />} />
         <Route path="/dashboard" element={<DashboardPage />} />
 
+        {/* Every /w/... URL spells its entities as slugs (/w/eboron/c/the-last-war/maps/
+            abandoned-church) - or, for links from before R8, as UUIDs. RouteIdsGate resolves
+            either to ids for useRouteIds() and rewrites a UUID URL to its slug form. */}
+        <Route element={<RouteIdsGate />}>
         <Route path="/w/:worldId" element={<WorldHomeRedirect />} />
         <Route path="/w/:worldId/home" element={<WorldHomePage />} />
         <Route path="/w/:worldId/manager" element={<WorldManagerPage />} />
@@ -93,6 +96,7 @@ export function AppRoutes() {
         <Route path="/w/:worldId/c/:campaignId/plots" element={<NotesTabRedirect tab="plots" />} />
         <Route path="/w/:worldId/c/:campaignId/quests" element={<NotesTabRedirect tab="quests" />} />
         <Route path="/w/:worldId/c/:campaignId/party" element={<PartyRedirect />} />
+        </Route>
 
         {/* Legacy campaign-first URLs redirect into the new World -> Campaign shell */}
         <Route path="/campaigns" element={<Navigate to="/dashboard" replace />} />
@@ -106,25 +110,34 @@ export function AppRoutes() {
         <Route path="*" element={<Navigate to="/dashboard" replace />} />
       </Routes>
     </Suspense>
+    </PageErrorBoundary>
   );
 }
 
 function WorldHomeRedirect() {
-  const { worldId } = useParams<{ worldId: string }>();
-  return <Navigate to={`/w/${worldId}/home`} replace />;
+  const { worldId } = useRouteIds();
+  return <Navigate to={worldPath(worldId ?? '', '/home')} replace />;
 }
 
+/** A campaign card, the campaign switcher and old links all land here. Campaign Home is
+ * gone, so this goes to World Home - but it first makes the campaign the world's active one,
+ * which is the point of clicking a campaign (Play, the Run menu and the palette's campaign
+ * commands key off it). A layout effect, so it lands before Navigate's own effect. */
 function CampaignHomeRedirect() {
-  const { worldId } = useParams<{ worldId: string }>();
-  return <Navigate to={`/w/${worldId}/home`} replace />;
+  const { worldId, campaignId } = useRouteIds();
+  const setActiveCampaign = useNavMemoryStore((s) => s.setActiveCampaign);
+  useLayoutEffect(() => {
+    if (worldId && campaignId) setActiveCampaign(worldId, campaignId);
+  }, [worldId, campaignId, setActiveCampaign]);
+  return <Navigate to={worldPath(worldId ?? '', '/home')} replace />;
 }
 
 function NotesTabRedirect({ tab }: { tab: 'plots' | 'quests' }) {
-  const { worldId, campaignId } = useParams<{ worldId: string; campaignId: string }>();
-  return <Navigate to={`/w/${worldId}/c/${campaignId}/notes?tab=${tab}`} replace />;
+  const { worldId, campaignId } = useRouteIds();
+  return <Navigate to={campaignPath(worldId ?? '', campaignId ?? '', `/notes?tab=${tab}`)} replace />;
 }
 
 function PartyRedirect() {
-  const { worldId } = useParams<{ worldId: string }>();
-  return <Navigate to={`/w/${worldId}/manager?folder=places-bastions`} replace />;
+  const { worldId } = useRouteIds();
+  return <Navigate to={worldPath(worldId ?? '', '/manager?folder=places-bastions')} replace />;
 }

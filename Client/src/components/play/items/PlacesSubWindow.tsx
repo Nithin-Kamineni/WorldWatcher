@@ -8,16 +8,18 @@ import ListItemText from '@mui/material/ListItemText';
 import { ItemsSearchFilterBar, type FilterGroupDef } from './ItemsSearchFilterBar';
 import { ItemsBrowseSection, BROWSE_PAGE } from './ItemsBrowseSection';
 import { PinnableItemRow } from './PinnableItemRow';
-import { PlaceBuilderLauncher } from './BuilderLaunchers';
+import { PlaceBuilderLauncher, ShopBuilderLauncher } from './BuilderLaunchers';
+import { SavedShopStock } from '../../dm/shop/ShopStockList';
 import { getArticleCategoryIcon } from '../../world/articleIcons';
 import { rankByUsefulness, type UsefulnessSignals } from '../../dm/randomTables/tableSearch';
 import { useArticleStore, getArticlesForWorld } from '../../../store/useArticleStore';
 import { useItemUsageStore, getItemUsage } from '../../../store/useItemUsageStore';
-import { usePlayItemsStore, getPlayItemsState, getSlotItems } from '../../../store/usePlayItemsStore';
+import { usePlayItemsStore, getPlayItemsState, getSlotItems, compositeId } from '../../../store/usePlayItemsStore';
 import type { ItemsSurface } from '../layout/playLayoutTrees';
 import { articleTemplate, getArticleTemplatesByGroup } from '../../../types/article';
 import { thinScrollbarSx, FLOATING_SCROLLBAR_CLASS } from '../../../theme/scrollbarSx';
 import { su } from '../../../theme/uiScale';
+import { articlePath } from '../../../routes/paths';
 
 interface PlacesSubWindowProps {
   worldId: string;
@@ -47,6 +49,7 @@ export function PlacesSubWindow({ worldId, campaignId, slot }: PlacesSubWindowPr
   const pinItem = usePlayItemsStore((s) => s.pinItem);
   const unpinItem = usePlayItemsStore((s) => s.unpinItem);
   const toggleExpandedAction = usePlayItemsStore((s) => s.toggleExpanded);
+  const focusItemInTab = usePlayItemsStore((s) => s.focusItemInTab);
   const slotState = getSlotItems(getPlayItemsState(byCampaignId, campaignId), slot);
   const pinned = slotState.pinnedByKind.places;
   const current = slotState.currentByKind.places;
@@ -149,7 +152,7 @@ export function PlacesSubWindow({ worldId, campaignId, slot }: PlacesSubWindowPr
                   onTogglePin={() => (isPinned ? unpinItem(campaignId, slot, 'places', place.id) : pinItem(campaignId, slot, 'places', place.id))}
                   expanded={isExpanded}
                   onToggleExpand={() => toggleExpanded(place.id)}
-                  onOpenNewTab={() => window.open(`/w/${worldId}/manager/entry/${place.id}`, '_blank')}
+                  onOpenNewTab={() => window.open(articlePath(worldId, place.id), '_blank')}
                 >
                   <Stack spacing={0.5}>
                     {Object.entries(place.fieldValues)
@@ -161,6 +164,9 @@ export function PlacesSubWindow({ worldId, campaignId, slot }: PlacesSubWindowPr
                           </Typography>
                         ) : null,
                       )}
+                    {place.tags.includes('shop') && (
+                      <SavedShopStock articleId={place.id} onOpenItem={(itemId) => focusItemInTab(campaignId, slot, 'stats', compositeId('item', itemId))} />
+                    )}
                     {place.body && (
                       <Typography variant="caption" color="text.secondary">
                         {place.body.slice(0, 140)}
@@ -175,6 +181,7 @@ export function PlacesSubWindow({ worldId, campaignId, slot }: PlacesSubWindowPr
         )}
 
         <PlaceBuilderLauncher worldId={worldId} campaignId={campaignId} slot={slot} />
+        <ShopBuilderLauncher worldId={worldId} campaignId={campaignId} slot={slot} />
 
         <ItemsBrowseSection
           matched={matched.length}

@@ -72,10 +72,10 @@ declare module '@3d-dice/dice-box' {
   export default class DiceBox {
     constructor(config: DiceBoxConfig);
     init(): Promise<void>;
-    /** Clears the table, then throws. */
-    roll(notation: string): Promise<DiceBoxResult[]>;
+    /** Clears the table, then throws. An array throws one group per entry. */
+    roll(notation: string | string[]): Promise<DiceBoxResult[]>;
     /** Throws onto a table that already has dice on it. */
-    add(notation: string): Promise<DiceBoxResult[]>;
+    add(notation: string | string[]): Promise<DiceBoxResult[]>;
     clear(): this;
     hide(): this;
     show(): this;

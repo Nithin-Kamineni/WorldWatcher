@@ -112,6 +112,60 @@ async def get_asset_thumb(asset_id: uuid.UUID, size: int = 480, db: AsyncSession
     return FileResponse(thumb, media_type="image/jpeg", headers={"Cache-Control": "public, max-age=604800"})
 
 
+# Every client upload path is an image picker (checklist R14). Raster formats only: an SVG is
+# served back inline from this origin by get_asset_file, so it could carry script.
+# Maps each allowed format to (extensions, accepted declared content types).
+_UPLOAD_FORMATS: dict[str, tuple[tuple[str, ...], tuple[str, ...]]] = {
+    "png": ((".png",), ("image/png",)),
+    "jpeg": ((".jpg", ".jpeg", ".jfif"), ("image/jpeg", "image/jpg", "image/pjpeg")),
+    "gif": ((".gif",), ("image/gif",)),
+    "webp": ((".webp",), ("image/webp",)),
+    "bmp": ((".bmp",), ("image/bmp", "image/x-ms-bmp")),
+    "avif": ((".avif",), ("image/avif",)),
+}
+# Declared types that say nothing either way (some browsers send these for any file); the
+# extension and the file's own bytes still have to agree.
+_GENERIC_CONTENT_TYPES = {"", "application/octet-stream"}
+
+
+def _sniff_image_format(head: bytes) -> Optional[str]:
+    """The format the file's leading bytes actually are, or None if it is not an allowed image."""
+    if head.startswith(b"\x89PNG\r\n\x1a\n"):
+        return "png"
+    if head.startswith(b"\xff\xd8\xff"):
+        return "jpeg"
+    if head.startswith((b"GIF87a", b"GIF89a")):
+        return "gif"
+    if head[:4] == b"RIFF" and head[8:12] == b"WEBP":
+        return "webp"
+    if head.startswith(b"BM"):
+        return "bmp"
+    if head[4:8] == b"ftyp" and head[8:12] in (b"avif", b"avis"):
+        return "avif"
+    return None
+
+
+def _validate_upload(filename: str, content_type: str, content: bytes) -> str:
+    """Check an upload is an allowed image by extension, declared type AND content. Returns the
+    normalised extension to store it under; raises 415 otherwise."""
+    allowed = ", ".join(ext for exts, _ in _UPLOAD_FORMATS.values() for ext in exts)
+    fmt = _sniff_image_format(content[:16])
+    if fmt is None:
+        raise HTTPException(status_code=415, detail=f"Unsupported file type. Allowed image formats: {allowed}")
+    exts, types = _UPLOAD_FORMATS[fmt]
+    ext = os.path.splitext(filename)[1].lower()
+    if ext and ext not in exts:
+        raise HTTPException(
+            status_code=415, detail=f"File extension '{ext}' does not match its {fmt.upper()} content"
+        )
+    declared = (content_type or "").split(";")[0].strip().lower()
+    if declared not in _GENERIC_CONTENT_TYPES and declared not in types:
+        raise HTTPException(
+            status_code=415, detail=f"Content type '{declared}' does not match its {fmt.upper()} content"
+        )
+    return ext or exts[0]
+
+
 @router.post("/upload", response_model=AssetRead, status_code=201)
 async def upload_asset(
     file: UploadFile,
@@ -121,12 +175,18 @@ async def upload_asset(
     if asset_type not in get_args(AssetType):
         raise HTTPException(status_code=400, detail=f"Invalid asset_type '{asset_type}'")
 
-    content = await file.read()
+    max_bytes = settings.ww_asset_upload_max_mb * 1024 * 1024
+    too_big = HTTPException(status_code=413, detail=f"File exceeds {settings.ww_asset_upload_max_mb}MB limit")
+    # Refuse on the multipart part's size before reading it into memory when it is known.
+    if file.size is not None and file.size > max_bytes:
+        raise too_big
+    content = await file.read(max_bytes + 1)
     if not content:
         raise HTTPException(status_code=400, detail="Uploaded file is empty")
-    max_bytes = settings.ww_asset_upload_max_mb * 1024 * 1024
     if len(content) > max_bytes:
-        raise HTTPException(status_code=413, detail=f"File exceeds {settings.ww_asset_upload_max_mb}MB limit")
+        raise too_big
+
+    ext = _validate_upload(file.filename or "", file.content_type or "", content)
 
     sha256 = hashlib.sha256(content).hexdigest()
 
@@ -134,7 +194,6 @@ async def upload_asset(
     if existing:
         return _with_url(existing)
 
-    ext = os.path.splitext(file.filename or "")[1] or mimetypes.guess_extension(file.content_type or "") or ""
     relative_dir = os.path.join("uploads", asset_type)
     storage_path = os.path.join(relative_dir, f"{sha256}{ext}")
     full_path = _safe_path(storage_path)

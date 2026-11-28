@@ -1,5 +1,6 @@
 import { useEffect } from 'react';
-import { useParams, Navigate } from 'react-router-dom';
+import { Navigate } from 'react-router-dom';
+import { useRouteIds } from '../../routes/useRouteIds';
 import Box from '@mui/material/Box';
 import CircularProgress from '@mui/material/CircularProgress';
 import Button from '@mui/material/Button';
@@ -23,9 +24,10 @@ import { useWorldStore, getWorldById, getCampaignsForWorld } from '../../store/u
 import { useCampaignStore } from '../../store/useCampaignStore';
 import { useNavMemoryStore } from '../../store/useNavMemoryStore';
 import { SectionTitle } from '../../components/shell/PageTitle';
+import { worldPath } from '../../routes/paths';
 
 export function WorldHomePage() {
-  const { worldId } = useParams<{ worldId: string }>();
+  const { worldId } = useRouteIds();
   const worlds = useWorldStore((s) => s.worlds);
   const worldsLoaded = useWorldStore((s) => s.worldsLoaded);
   const fetchWorlds = useWorldStore((s) => s.fetchWorlds);
@@ -89,7 +91,7 @@ export function WorldHomePage() {
           size="small"
           startIcon={<TuneIcon fontSize="small" />}
           component={RouterLink}
-          to={`/w/${world.id}/settings?section=widgets`}
+          to={worldPath(world.id, '/settings?section=widgets')}
         >
           Customize
         </Button>

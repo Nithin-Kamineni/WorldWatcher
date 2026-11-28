@@ -22,9 +22,14 @@ import { ChatMessageRow } from '../notes/ChatMessageRow';
 import { ConfirmDeleteDialog } from '../dm/ConfirmDeleteDialog';
 import { useSessionChatStore, getChatsForNote } from '../../store/useSessionChatStore';
 import { usePlayUiStore } from '../../store/usePlayUiStore';
+import { DIE_SIDES, useDiceRollStore } from '../../store/useDiceRollStore';
+import { parseRollCommand, rollParsedNotation, toPhysicalNotation, type RollCommand } from '../../utils/dice';
+import { isFocusChatHotkey } from '../../utils/hotkeys';
+import { formatInterruptedRoll, formatRollMessage, htmlToCommandText, type RolledGroup } from './chatRoll';
 import { thinScrollbarSx, FLOATING_SCROLLBAR_CLASS } from '../../theme/scrollbarSx';
 import type { ChatMessage, SessionChat } from '../../types/sessionChat';
 import { su } from '../../theme/uiScale';
+import { chatPath } from '../../routes/paths';
 
 interface ChatPanelProps extends PaneCloseProps {
   /** Which pane this panel occupies - the header uses it as its drag handle identity. */
@@ -41,6 +46,11 @@ interface ChatPanelProps extends PaneCloseProps {
 function newChatName(): string {
   return `Chat — ${new Date().toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}`;
 }
+
+/** `${campaignId}:${noteId}` keys whose thread is being auto-picked right now. Module-level so
+ * StrictMode's back-to-back double effect (and two chat panes mounting together) cannot both
+ * see "no thread" and create two. Cleared once the pick has landed in the store. */
+const autoPicking = new Set<string>();
 
 /** The DM's own running scratchpad for a session - not a player-facing chat. Anything worth
  * remembering mid-scene gets typed here and is saved to this note's session folder
@@ -65,7 +75,10 @@ export function ChatPanel({
   const updateMessage = useSessionChatStore((s) => s.updateMessage);
   const deleteMessage = useSessionChatStore((s) => s.deleteMessage);
   const setChat = usePlayUiStore((s) => s.setChat);
+  const rollForResult = useDiceRollStore((s) => s.rollForResult);
   const navigate = useNavigate();
+  const loadKey = `${campaignId}:${noteId}`;
+  const threadsLoaded = useSessionChatStore((s) => s.loadedNoteKeys.includes(loadKey));
 
   useEffect(() => {
     fetchChatsForNote(campaignId, noteId);
@@ -73,16 +86,10 @@ export function ChatPanel({
 
   const threads = getChatsForNote(chats, noteId);
   const activeChat = chatId ? chats.find((c) => c.id === chatId) : undefined;
+  /** Bumped to pull focus into the composer - see the Enter hotkey below. */
+  const [focusSignal, setFocusSignal] = useState(0);
 
-  const [anchorEl, setAnchorEl] = useState<HTMLElement | null>(null);
-  const [pendingDelete, setPendingDelete] = useState<ChatMessage | null>(null);
-  const listEndRef = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    listEndRef.current?.scrollIntoView({ block: 'end' });
-  }, [activeChat?.messages.length]);
-
-  const handleNewChat = () => {
+  const createChat = () => {
     const now = Date.now();
     const chat: SessionChat = {
       id: crypto.randomUUID(),
@@ -95,7 +102,80 @@ export function ChatPanel({
     };
     addChat(chat);
     setChat(campaignId, chat.id);
+    return chat;
+  };
+
+  // A chat pane with no thread used to sit on a "choose or start" prompt - two or three clicks
+  // before the DM could jot anything (report.md section 3). Once this note's threads are known
+  // (never before: that would create a duplicate of one still loading), pick the most recently
+  // touched one, or start one. A failed load never sets the loaded key, so it creates nothing.
+  useEffect(() => {
+    if (!threadsLoaded || activeChat || autoPicking.has(loadKey)) return;
+    autoPicking.add(loadKey);
+    if (threads.length > 0) setChat(campaignId, threads[0].id);
+    else createChat();
+    window.setTimeout(() => autoPicking.delete(loadKey), 0);
+    // threads/createChat are derived each render; the pick only depends on these.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [threadsLoaded, activeChat, loadKey]);
+
+  // Enter with focus on nothing in particular jumps to the composer, so sending a message is
+  // Enter, then type and Enter - without stealing focus on mount, which would turn every other
+  // single-key hotkey on the page (D for dice) into typing.
+  useEffect(() => {
+    if (!activeChat) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.defaultPrevented || !isFocusChatHotkey(e)) return;
+      e.preventDefault();
+      setFocusSignal((n) => n + 1);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [activeChat]);
+
+  /** `/r 2d6+3` - thrown on the 3D table and logged with whatever the dice landed on. A die
+   * the table has no model for (d100, d3), or a machine without WebGL, rolls with the plain
+   * RNG instead and the message says so; nothing is ever animated over a pre-decided number. */
+  const logRoll = async (targetChatId: string, command: RollCommand) => {
+    const { notation } = command;
+    const physical = toPhysicalNotation(notation, DIE_SIDES);
+    const rng = (): RolledGroup[] => rollParsedNotation(notation).rolls;
+    if (!physical) {
+      appendMessage(targetChatId, formatRollMessage(command, rng(), notation.modifier, 'rolled without 3D dice'));
+      return;
+    }
+    const outcome = await rollForResult(physical.length === 1 ? physical[0] : physical);
+    if (outcome === 'interrupted') {
+      appendMessage(targetChatId, formatInterruptedRoll(command));
+      return;
+    }
+    if (outcome === 'unavailable') {
+      appendMessage(targetChatId, formatRollMessage(command, rng(), notation.modifier, '3D dice unavailable'));
+      return;
+    }
+    // The simulation carries the modifier on its group; the faces are what landed.
+    const groups = outcome.map((g) => ({ sides: g.sides, values: g.rolls }));
+    appendMessage(targetChatId, formatRollMessage(command, groups, notation.modifier));
+  };
+
+  const handleSubmit = (targetChatId: string, html: string) => {
+    const command = parseRollCommand(htmlToCommandText(html));
+    if (command) void logRoll(targetChatId, command);
+    else appendMessage(targetChatId, html);
+  };
+
+  const [anchorEl, setAnchorEl] = useState<HTMLElement | null>(null);
+  const [pendingDelete, setPendingDelete] = useState<ChatMessage | null>(null);
+  const listEndRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    listEndRef.current?.scrollIntoView({ block: 'end' });
+  }, [activeChat?.messages.length]);
+
+  const handleNewChat = () => {
+    createChat();
     setAnchorEl(null);
+    setFocusSignal((n) => n + 1);
   };
 
   const noChatPicked = !chatId || !activeChat;
@@ -119,7 +199,7 @@ export function ChatPanel({
                 <IconButton
                   size="small"
                   aria-label="Open this thread as a page"
-                  onClick={() => navigate(`/w/${worldId}/c/${campaignId}/chats/${activeChat.id}`)}
+                  onClick={() => navigate(chatPath(worldId, campaignId, activeChat.id))}
                 >
                   <OpenInNewIcon fontSize="small" />
                 </IconButton>
@@ -147,6 +227,7 @@ export function ChatPanel({
             onClick={() => {
               setChat(campaignId, t.id);
               setAnchorEl(null);
+              setFocusSignal((n) => n + 1);
             }}
           >
             <ListItemText primary={t.name} secondary={`${t.messages.length} note${t.messages.length === 1 ? '' : 's'}`} />
@@ -221,7 +302,9 @@ export function ChatPanel({
               worldId={worldId}
               campaignId={campaignId}
               compact
-              onSubmit={(html) => appendMessage(activeChat.id, html)}
+              placeholder='Quick note… "@" to mention, "/r 2d6+3" to roll'
+              focusSignal={focusSignal}
+              onSubmit={(html) => handleSubmit(activeChat.id, html)}
             />
           </Box>
         </>

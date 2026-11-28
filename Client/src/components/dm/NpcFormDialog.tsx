@@ -53,6 +53,7 @@ import {
 } from '../../types/creature';
 import { DEFAULT_RELATIVE_SIZE, MAX_RELATIVE_SIZE, MIN_RELATIVE_SIZE, sizeCategoryToScale } from '../../types/token';
 import { su } from '../../theme/uiScale';
+import { articlePath } from '../../routes/paths';
 
 /** Relative odds for the Importance dice (checklist F5.2). It used to pick uniformly among
  * every value but 'monster', so a rolled shopkeeper came out a Boss or a Summon one time in
@@ -584,7 +585,21 @@ export function NpcFormDialog({
           </Stack>
 
           <Stack direction="row" spacing={0.5} sx={{ alignItems: 'flex-start' }}>
-            <TextField label="Name" value={state.name} onChange={(e) => set('name', e.target.value)} required fullWidth autoFocus />
+            <TextField
+              label="Name"
+              value={state.name}
+              onChange={(e) => set('name', e.target.value)}
+              // Name then Enter saves - a new entry from the palette is Ctrl+K, "new ...", name.
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' && !e.nativeEvent.isComposing) {
+                  e.preventDefault();
+                  handleSubmit();
+                }
+              }}
+              required
+              fullWidth
+              autoFocus
+            />
             <FieldRandomizer locked={locked.has('name')} onToggleLock={() => toggleLock('name')} onRandomize={randomizeName} />
           </Stack>
 
@@ -978,7 +993,7 @@ export function NpcFormDialog({
                   startIcon={<ArticleIcon fontSize="small" />}
                   onClick={() => {
                     onClose();
-                    navigate(`/w/${worldId}/manager/entry/${linkedArticle.id}`);
+                    navigate(articlePath(worldId, linkedArticle.id));
                   }}
                   sx={{ alignSelf: 'flex-start' }}
                 >

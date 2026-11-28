@@ -60,11 +60,15 @@ export function WorldCoverHero({ world }: { world: World }) {
         overflow: 'hidden',
         borderRadius: 3,
         mb: 3,
-        // Wide on purpose: a banner, not a portrait. Clamped so it neither towers over the
-        // page on a tall monitor nor collapses to a strip on a phone.
-        aspectRatio: { xs: '16 / 9', sm: '21 / 7' },
-        maxHeight: su(360),
-        minHeight: su(180),
+        // Wide on purpose: a banner, not a portrait, always the full content width. The height
+        // follows the viewport width, clamped so it neither towers over the page on a big
+        // monitor nor collapses to a strip on a phone. NOT aspect-ratio + maxHeight: CSS
+        // transfers max-height through the ratio into a max-width, which left the banner at
+        // 3/4 of the page on a wide window.
+        width: '100%',
+        // Plain px, not su(): this is artwork, not chrome - at the 0.6 default scale su(360)
+        // squashed a full-width banner into a 9:1 strip.
+        height: { xs: 'clamp(180px, 50vw, 300px)', sm: 'clamp(200px, 22vw, 460px)' },
         backgroundColor: 'grey.900',
         backgroundImage: hasCover ? `url(${world.coverImageSrc})` : nameGradient(world.name),
         backgroundSize: 'cover',

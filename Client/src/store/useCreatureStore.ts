@@ -221,6 +221,16 @@ export const useCreatureStore = create<CreatureStoreState>((set, get) => ({
   fetchCreatureById: async (id) => {
     const cached = get().creaturesById[id];
     if (cached) return cached;
+    // A creature this session just created (optimistically, with a client id) is already in a
+    // campaign list but may not have reached the server yet - asking for it by id then 404s.
+    // That is what "Save NPC" -> open it in the Stats sub-window did.
+    const local = Object.values(get().creaturesByCampaignId)
+      .flat()
+      .find((c) => c.id === id);
+    if (local) {
+      set((state) => ({ creaturesById: { ...state.creaturesById, [id]: local } }));
+      return local;
+    }
     try {
       const apiCreature = await creaturesApi.getCreature(id);
       const creature = apiCreatureToCreature(apiCreature);

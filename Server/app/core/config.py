@@ -2,7 +2,11 @@
 import os
 from functools import lru_cache
 
+from pydantic import model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+DEFAULT_SECRET_KEY = "dev-secret-change-me"
+PRODUCTION_ENVS = {"production", "prod"}
 
 _HERE = os.path.dirname(os.path.abspath(__file__))
 _SERVER_ROOT = os.path.normpath(os.path.join(_HERE, "..", ".."))
@@ -15,7 +19,10 @@ class Settings(BaseSettings):
         extra="ignore",
     )
 
-    ww_secret_key: str = "dev-secret-change-me"
+    # "development" (the default) or "production". Production refuses to start with the
+    # placeholder secret key below (checklist R14); dev behaviour is unchanged.
+    ww_env: str = "development"
+    ww_secret_key: str = DEFAULT_SECRET_KEY
 
     ww_db_host: str = "localhost"
     ww_db_port: int = 5432
@@ -37,8 +44,23 @@ class Settings(BaseSettings):
     ww_host: str = "0.0.0.0"
     # Kept in step with Client/.env, which is what the browser actually calls; this said 8000
     # long after the client moved to 8006.
-    ww_port: int = 8008
+    ww_port: int = 8009
     ww_debug: bool = True
+
+    @property
+    def is_production(self) -> bool:
+        return self.ww_env.strip().lower() in PRODUCTION_ENVS
+
+    @model_validator(mode="after")
+    def _refuse_default_secret_in_production(self) -> "Settings":
+        # Raised while the settings are built at import time, so uvicorn exits before it
+        # binds a port instead of serving production traffic signed with a public key.
+        if self.is_production and (not self.ww_secret_key.strip() or self.ww_secret_key == DEFAULT_SECRET_KEY):
+            raise ValueError(
+                "WW_ENV is production but WW_SECRET_KEY is unset or still the default "
+                f"'{DEFAULT_SECRET_KEY}'. Set WW_SECRET_KEY to a long random value."
+            )
+        return self
 
     @property
     def cors_origins(self) -> list[str]:

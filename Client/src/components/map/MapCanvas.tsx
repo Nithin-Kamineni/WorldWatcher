@@ -17,7 +17,8 @@ import type { GridType } from '../../types/map';
 import type { DoorSegment, FogState, WallSegment } from '../../types/fog';
 import type { MapToolMode } from '../../types/tool';
 import { computeBackgroundFit, gridBoundsFor, stagePointToImage, type BackgroundFit } from '../../utils/mapFit';
-import { toLocalVector } from '../../utils/floorTransform';
+import { toLocalVector, toVisualVector } from '../../utils/floorTransform';
+import { snapShapeSize, snapToIntersection } from '../../utils/aoeGeometry';
 import {
   ENCOUNTER_ENTRY_DRAG_MIME,
   FAVORITE_CREATURE_DRAG_MIME,
@@ -50,6 +51,14 @@ interface MapCanvasProps {
   markerWidth: number;
   onShapeComplete: (shape: AoEShape) => void;
   onEraseShape: (shapeId: string) => void;
+  /** The template picked up with the Select tool, if any - see MapOverlayLayer's handles. */
+  selectedShapeId?: string | null;
+  onSelectShape?: (shapeId: string | null) => void;
+  /** A template was moved or resized (one call per drag). */
+  onShapeChange?: (shape: AoEShape) => void;
+  /** Snap template drafts to the grid: origin on an intersection, size in whole squares. Alt
+   * while drawing draws freely. */
+  snapShapes?: boolean;
   onDropToken: (tokenDefId: string, point: StagePoint) => void;
   onDropEncounterCreature?: (entryId: string, point: StagePoint) => void;
   onDropFavoriteCreature?: (creatureId: string, point: StagePoint) => void;
@@ -100,6 +109,10 @@ interface MapCanvasProps {
 
 const MIN_DRAFT_SIZE = 6;
 
+// Stable fallbacks for the player view, which never selects or edits templates.
+const noopSelectShape = () => {};
+const noopShapeChange = () => {};
+
 const AOE_TOOL_TO_SHAPE: Partial<Record<MapToolMode, AoEShapeType>> = {
   'aoe-circle': 'circle',
   'aoe-cone': 'cone',
@@ -146,6 +159,12 @@ interface FloorTransform {
  */
 function toLocalPoint(visual: StagePoint, t: FloorTransform): StagePoint {
   const v = toLocalVector(visual.x - t.pivot.x, visual.y - t.pivot.y, t);
+  return { x: t.pivot.x + v.x, y: t.pivot.y + v.y };
+}
+
+/** The inverse of toLocalPoint: a stored-space point as drawn on screen. */
+function toVisualPoint(local: StagePoint, t: FloorTransform): StagePoint {
+  const v = toVisualVector(local.x - t.pivot.x, local.y - t.pivot.y, t);
   return { x: t.pivot.x + v.x, y: t.pivot.y + v.y };
 }
 
@@ -201,6 +220,10 @@ export function MapCanvas({
   markerWidth,
   onShapeComplete,
   onEraseShape,
+  selectedShapeId = null,
+  onSelectShape,
+  onShapeChange,
+  snapShapes = false,
   onDropToken,
   onDropEncounterCreature,
   onDropFavoriteCreature,
@@ -243,6 +266,12 @@ export function MapCanvas({
   const isSegmentDraw = isWallDraw || isDoorDraw;
 
   const draftStart = useRef<StagePoint | null>(null);
+  /** Whether the current template draft snaps - decided at pointer-down (Alt = free). */
+  const draftSnaps = useRef(false);
+  /** MP20: set when a pointer-up commits a template, so the Stage click that the same release
+   * produces does not deselect the template the commit just selected. Cleared on every
+   * pointer-down, so a release that produced no click cannot swallow a later one. */
+  const swallowNextStageClick = useRef(false);
   const [draftShape, setDraftShape] = useState<AoEShape | null>(null);
 
   const rulerStart = useRef<StagePoint | null>(null);
@@ -378,10 +407,12 @@ export function MapCanvas({
   };
 
   const handlePointerDown = (e: Konva.KonvaEventObject<PointerEvent>) => {
+    swallowNextStageClick.current = false;
     if (!e.evt.isPrimary) {
       cancelDraft();
       return;
     }
+    draftSnaps.current = snapShapes && gridSize > 0 && !e.evt.altKey;
     handleMouseDown();
   };
 
@@ -439,11 +470,15 @@ export function MapCanvas({
 
     const type = AOE_TOOL_TO_SHAPE[activeTool];
     if (!type) return;
+    // 5e templates start on a grid intersection. Snapped in LOCAL space, where the grid is
+    // ruled, then mapped back to the visual space the draft is drawn in.
+    const origin = draftSnaps.current ? toVisualPoint(snapToIntersection(toLocalPoint(point, transform), gridSize), transform) : point;
+    draftStart.current = origin;
     setDraftShape({
       id: 'draft',
       type,
-      x: point.x,
-      y: point.y,
+      x: origin.x,
+      y: origin.y,
       radius: 0,
       rotation: 0,
       color: shapeColor,
@@ -490,8 +525,14 @@ export function MapCanvas({
     const dx = point.x - draftStart.current.x;
     const dy = point.y - draftStart.current.y;
 
+    const snapDraft = draftSnaps.current;
     setDraftShape((prev) => {
       if (!prev) return prev;
+      const next = nextDraft(prev);
+      return snapDraft && next && next.type !== 'freehand' ? snapShapeSize(next, gridSize) : next;
+    });
+
+    function nextDraft(prev: AoEShape): AoEShape {
       switch (prev.type) {
         case 'freehand':
           return { ...prev, points: [...(prev.points ?? []), dx, dy] };
@@ -514,7 +555,7 @@ export function MapCanvas({
         default:
           return prev;
       }
-    });
+    }
   };
 
   const handleMouseUp = () => {
@@ -552,6 +593,7 @@ export function MapCanvas({
     if (draftStart.current && draftShape && isDraftBigEnough(draftShape)) {
       const stored = toStoredShape(draftShape, transform);
       onShapeComplete({ ...stored, id: crypto.randomUUID() });
+      swallowNextStageClick.current = true;
     }
     draftStart.current = null;
     setDraftShape(null);
@@ -594,8 +636,17 @@ export function MapCanvas({
   // Clicking empty canvas (the stage itself, not a token/shape) clears the multi-select -
   // only fires when the event target IS the stage, so token clicks (handled in
   // MapObjectsLayer) never bubble into clearing the selection they just set.
+  // A drag that started on empty canvas ends in a Stage click too; that one belongs to the
+  // draw, not to "click empty canvas", and must not drop the template it just selected (MP20).
   const handleStageClick = (e: Konva.KonvaEventObject<MouseEvent | TouchEvent>) => {
-    if (e.target === e.target.getStage()) onClearSelection();
+    if (swallowNextStageClick.current) {
+      swallowNextStageClick.current = false;
+      return;
+    }
+    if (e.target === e.target.getStage()) {
+      onClearSelection();
+      onSelectShape?.(null);
+    }
   };
 
   // The browser's menu never opens over the map. A token's own right-click handler (Konva,
@@ -629,8 +680,12 @@ export function MapCanvas({
     >
       <Stage
         ref={stageRef}
-        width={width}
-        height={height}
+        // Never 0 (MP21): the box measures 0x0 before its first ResizeObserver callback and
+        // whenever a Play pane collapses, and Konva sizes its shared buffer canvas from these.
+        // A buffered shape (fill + stroke + opacity) then drawImage()s a 0-size canvas, which
+        // throws InvalidStateError mid-draw.
+        width={Math.max(1, width)}
+        height={Math.max(1, height)}
         draggable={!readOnly && activeTool === 'select'}
         listening={!readOnly}
         onWheel={readOnly ? undefined : onWheel}
@@ -680,6 +735,11 @@ export function MapCanvas({
           eraserActive={activeTool === 'eraser'}
           onEraseShape={onEraseShape}
           rulerLine={rulerLine}
+          shapesSelectable={!readOnly && activeTool === 'select' && !!onShapeChange}
+          selectedShapeId={selectedShapeId}
+          onSelectShape={onSelectShape ?? noopSelectShape}
+          onShapeChange={onShapeChange ?? noopShapeChange}
+          snapShapes={snapShapes}
           flipPivot={flipPivot}
           flippedHorizontal={flippedHorizontal}
           flippedVertical={flippedVertical}

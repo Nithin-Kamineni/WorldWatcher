@@ -1,0 +1,68 @@
+import { defineConfig, devices } from '@playwright/test';
+import { BASE_URL, OWN_SERVERS, TEST_API_PORT, TEST_APP_PORT } from './env';
+
+/** Fast by construction:
+ * - one command, headless, every test in parallel (one browser context per test);
+ * - by default it starts ITS OWN servers: the production build (vite preview) and a
+ *   single-process backend without --reload. Dev mode is ~10x slower per page and
+ *   `--reload` routes everything through one supervisor + child process, which is also
+ *   what leaves orphaned children holding a port (see CLAUDE.md "Ports");
+ * - discovery happens once in globalSetup (tests/fixtures.json), not per test;
+ * - tests wait on DOM conditions and in-flight requests, never fixed sleeps;
+ * - no traces/videos unless a test fails.
+ * Set E2E_BASE_URL (e.g. http://localhost:5173) to test the already-running dev servers
+ * instead - slower, but no build step.
+ *
+ * Agents: run `npm run smoke` here instead of clicking routes one MCP call at a time. */
+const repo = '..';
+
+export default defineConfig({
+  testDir: './tests',
+  globalSetup: './global-setup.ts',
+  fullyParallel: true,
+  // 8 is the measured sweet spot: past it, the single backend process is the queue.
+  workers: process.env.E2E_WORKERS ? Number(process.env.E2E_WORKERS) : 8,
+  retries: 0,
+  timeout: 30_000,
+  expect: { timeout: 15_000 },
+  reporter: [[process.env.CI ? 'dot' : 'list'], ['html', { open: 'never', outputFolder: 'report' }]],
+  outputDir: 'results',
+  use: {
+    baseURL: BASE_URL,
+    headless: true,
+    viewport: { width: 1600, height: 900 },
+    trace: 'retain-on-failure',
+    screenshot: 'only-on-failure',
+    video: 'off',
+  },
+  webServer: OWN_SERVERS
+    ? [
+        {
+          // Single process, no --reload: no child to orphan, and fast enough (measured).
+          command: `"${repo}/Server/.venv/Scripts/python.exe" -m uvicorn app.main:app --port ${TEST_API_PORT}`,
+          cwd: `${repo}/Server`,
+          url: `http://localhost:${TEST_API_PORT}/health`,
+          env: { WW_CORS_ORIGINS: `http://localhost:${TEST_APP_PORT},http://127.0.0.1:${TEST_APP_PORT}` },
+          reuseExistingServer: false,
+          timeout: 60_000,
+        },
+        {
+          // Always rebuild: a reused preview would test yesterday's code. ~1-2 s.
+          command: `npx vite build --outDir ../e2e/.app-build --emptyOutDir --logLevel warn && npx vite preview --outDir ../e2e/.app-build --port ${TEST_APP_PORT} --strictPort`,
+          cwd: `${repo}/Client`,
+          url: `http://localhost:${TEST_APP_PORT}`,
+          env: {
+            VITE_API_BASE_URL: `http://localhost:${TEST_API_PORT}/api`,
+            VITE_WS_BASE_URL: `ws://localhost:${TEST_API_PORT}/ws`,
+          },
+          reuseExistingServer: false,
+          timeout: 120_000,
+        },
+      ]
+    : undefined,
+  projects: [
+    { name: 'smoke', testMatch: /smoke\.spec\.ts/, use: { ...devices['Desktop Chrome'], viewport: { width: 1600, height: 900 } } },
+    // Flows drive whole map/Play sessions; under 8 workers one takes ~20 s, so give headroom.
+    { name: 'flows', testMatch: /flows\/.*\.spec\.ts/, timeout: 60_000, use: { ...devices['Desktop Chrome'], viewport: { width: 1600, height: 900 } } },
+  ],
+});

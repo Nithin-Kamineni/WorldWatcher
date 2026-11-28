@@ -12,6 +12,7 @@ import LockOpenOutlinedIcon from '@mui/icons-material/LockOpenOutlined';
 import RestartAltIcon from '@mui/icons-material/RestartAlt';
 import GridViewOutlinedIcon from '@mui/icons-material/GridViewOutlined';
 import { LayoutGlyph } from './LayoutGlyph';
+import { ConfirmDeleteDialog } from '../../dm/ConfirmDeleteDialog';
 import { ALL_LAYOUT_IDS, PLAY_LAYOUTS, QUICK_LAYOUT_IDS, type PaneSlot, type PlayLayoutId } from './playLayoutTrees';
 import { primaryForeground } from '../../../theme/theme';
 import { su } from '../../../theme/uiScale';
@@ -87,6 +88,8 @@ export function PlayLayoutControls({
   onRestorePanes,
 }: PlayLayoutControlsProps) {
   const [moreAnchor, setMoreAnchor] = useState<HTMLElement | null>(null);
+  // Confirmed: a reset throws away splits, sizes, closed windows and window kinds at once.
+  const [confirmReset, setConfirmReset] = useState(false);
   const otherLayouts = ALL_LAYOUT_IDS.filter((id) => !QUICK_LAYOUT_IDS.includes(id));
   const moreActive = otherLayouts.includes(layoutId);
 
@@ -151,11 +154,24 @@ export function PlayLayoutControls({
 
       <Tooltip title="Reset this layout (sizes, closed windows and window types)">
         <span>
-          <IconButton size="small" aria-label="Reset this layout" onClick={onResetLayout} disabled={locked}>
+          <IconButton size="small" aria-label="Reset this layout" onClick={() => setConfirmReset(true)} disabled={locked}>
             <RestartAltIcon fontSize="small" />
           </IconButton>
         </span>
       </Tooltip>
+
+      <ConfirmDeleteDialog
+        open={confirmReset}
+        itemName=""
+        title="Reset this layout?"
+        confirmLabel="Reset"
+        message="Window sizes, splits, closed windows and window types go back to the preset, and every Items window forgets its pins and open rows. This can't be undone."
+        onCancel={() => setConfirmReset(false)}
+        onConfirm={() => {
+          setConfirmReset(false);
+          onResetLayout();
+        }}
+      />
 
       <Popover
         open={!!moreAnchor}

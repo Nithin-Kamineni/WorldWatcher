@@ -1,4 +1,4 @@
-import { useParams } from 'react-router-dom';
+import { useRouteIds } from '../../routes/useRouteIds';
 import CalendarMonthIcon from '@mui/icons-material/CalendarMonth';
 import { SectionLayout } from '../../components/shell/SectionLayout';
 import { ComingSoon } from '../../components/shell/ComingSoon';
@@ -7,7 +7,7 @@ import { useWorldStore, getWorldById } from '../../store/useWorldStore';
 import { su } from '../../theme/uiScale';
 
 export function TimelinePage() {
-  const { worldId } = useParams<{ worldId: string }>();
+  const { worldId } = useRouteIds();
   const worlds = useWorldStore((s) => s.worlds);
   const world = getWorldById(worlds, worldId);
 

@@ -1,0 +1,5 @@
+node_modules/
+report/
+results/
+tests/fixtures.json
+.app-build/

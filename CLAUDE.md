@@ -117,6 +117,12 @@ Built 2026-09-22, closing `G6`. Three layers, each usable without the next:
 manual reveal brushes, then walls + line of sight, then OpenCV wall detection.
 See `I-FOG` in `checklist.txt`.
 
+- **The live-session engine is `hooks/useMapSession.ts`**, not MapPage (PM1):
+  the floor WS room, per-token vision memo, debounced explored-mask
+  accumulator, undo/redo and every token / initiative / AoE / fog-brush
+  action. MapPage and Play's Map pane both call it; MapPage adds only what
+  the pane never shows (walls, grid, drops, sidebar, fullscreen) on top of its
+  `mutateActiveFloorWithHistory` / `pushHistory`. Change map behaviour there.
 - **Two coordinate spaces, and the split is the whole design.** Tokens, AoE
   shapes and the grid live in raw **stage** pixels. Walls (`types/fog.ts`) and
   the fog mask live in **image** pixels. Image space is what makes them survive
@@ -252,6 +258,34 @@ of an article, NPC, homebrew creature or faction.
   that document it (`services/article_links.py`). Bulk deletes (a whole
   campaign) do not go through that path.
 
+### URLs and slugs
+
+Built 2026-11-28 (`R8`). URLs read `/w/eboron-the-last-war/c/the-last-war/maps/astral-observatory-gate`
+instead of three UUIDs. **Code keeps using ids everywhere; slugs exist only in the address bar.**
+
+- **Build every in-app URL with `routes/paths.ts`** (`worldPath`, `campaignPath`, `mapPath`,
+  `playerViewPath`, `notePath`, `chatPath`, `articlePath` - ids in, `rest` like `'/play'` or
+  `'?tab=plots'` appended). They take the slug from whichever store has the row loaded and
+  fall back to the id, so they never wait. Never hand-write `` `/w/${...}` `` again.
+- **Read route ids with `useRouteIds()`, never `useParams()`.** `routes/RouteIdsGate.tsx` is
+  a layout route around every `/w/...` page: it resolves each segment (slug or legacy UUID)
+  to its id - stores first, then `GET /api/slugs/resolve` - and rewrites a UUID URL (or a
+  renamed entity's old slug) to the slug form with `replace`, so old bookmarks keep working.
+  An unknown slug falls through to the page as-is, i.e. its usual "not found".
+- Code that recognises a page by its path must use `pathHasSection` / `maskEntitySegments`
+  (`routes/slugs.ts`): a slug can contain "play" or "home"; a UUID never could.
+- **Server owns slugs.** `Server/app/services/slugs.py` - one `before_flush` hook (installed
+  from `app/models/__init__.py`) slugs every ORM create and rename, so no router calls it.
+  Lowercase ASCII, hyphens, <= 48 chars, collision -> `-2`, `-3`; `new` is reserved (it is a
+  route). Uniqueness scopes (alembic `e1b5c8d2a7f3`, unique indexes): worlds global,
+  campaigns and articles per world, maps / notes / session chats per campaign, library maps
+  (campaign_id NULL) among themselves. `slug` is NULLable so raw-SQL seeds still insert; a
+  NULL slug just means that URL shows the id (`seed_map_library.py` fills its own).
+- Optimistic stores (notes, chats, articles, maps) copy the server's slug back from the
+  create/update response (`adopt*Slug`), local state only.
+- A rename changes the slug, and the old slug is not kept: a bookmark to it falls through
+  to "not found". Slug history is not built.
+
 ### The Play page
 
 The most important screen in the app, and the most machinery per pixel. Worth
@@ -301,6 +335,24 @@ knowing before touching it:
   all five end in the shared `ItemsBrowseSection` (Browse heading, live count
   chip, `BROWSE_PAGE` rows at a time, "Show N more" plus a scroll sentinel).
   Add a sixth sub-window and it inherits all of that.
+- **The Map pane is a live DM map** (PM1, `components/play/map/`):
+  `MapPaneSession` runs `useMapSession` + `MapCanvas` on the same floor WS room
+  as the map page. What it shows follows the pane's **measured** size
+  (`mapPane.ts` `mapPaneTier`, ResizeObserver on strip+canvas), never the
+  preset: *compact* (every size) = canvas, pan/zoom, fit, drag tokens,
+  right-click `TokenQuickMenu`, type-a-number `QuickHpPopover`, double-click ->
+  Stats in an Items pane, current turn highlighted, Next turn in the header,
+  map picker / floor switcher / player view / "open full map"; *full* (area
+  >= 500k px, >= 560 wide, >= 360 tall - every half and a third at 2000x1000,
+  not a quarter) adds the initiative strip (Prev/Next, Start combat, Run
+  encounter) and C/V/Q/X templates + "Apply to N" + the F fog brush. Walls,
+  grid, the token library and map creation stay on the full page.
+  **One live Map pane per Play page** (`mapPaneOwner`): a second shows "already
+  open in another pane" - two sessions on one floor would race their fog
+  writes. Map hotkeys fire only while the pane is hovered or focused and never
+  take D / Enter / Ctrl+. (`mapPaneActions`). The picked map is still
+  `usePlayUiStore.mapId`. Opening a stat block never converts the map's own
+  slot or the session note into Items.
 
 ## Running it
 
@@ -352,19 +404,27 @@ terminal. Everything else about the script works without it.
 
 ### Ports — read this before starting the backend
 
-The backend port has drifted repeatedly because stale processes hold ports open
-and cannot be killed on this machine (8000 → 8001 → 8002 → 8003 → 8006 → 8007 → 8008). **The
-port is whatever `Client/.env` says**, currently `8008`:
+The backend port has drifted repeatedly because stale processes held ports open
+(8000 → 8001 → 8002 → 8003 → 8006 → 8007 → 8008 → 8009). **The cause, found
+2026-11-28:** `uvicorn --reload` serves from a multiprocessing child
+(`spawn_main(parent_pid=…)`) that inherits the listening socket. Kill the reloader
+parent and the child lives on, still serving the *old* code, while
+`Get-NetTCPConnection` reports the *dead parent's* pid, so killing "the owner"
+did nothing. Kill the child: find `python.exe` processes whose `ParentProcessId`
+is that dead pid. `dev-backend.ps1 -Stop` now kills the whole tree
+(`Stop-PortHolder`), so this shouldn't recur. Don't use `uvicorn --workers` on
+Windows ad hoc for the same reason. **The port is whatever `Client/.env` says**,
+currently `8009`:
 
 ```
-VITE_API_BASE_URL=http://localhost:8008/api
-VITE_WS_BASE_URL=ws://localhost:8008/ws
+VITE_API_BASE_URL=http://localhost:8009/api
+VITE_WS_BASE_URL=ws://localhost:8009/ws
 ```
 
 There is no Vite dev proxy, so the client talks to that absolute URL directly.
 If you must move the port, change `Client/.env` and restart Vite, otherwise the
 UI silently fails every request. `Server/.env` and `core/config.py` now both say
-8008 as well (they said 8000 long after the client moved); the README still says
+8009 as well (they said 8000 long after the client moved); the README still says
 8001 and is stale. `dev-backend.ps1` reads the port out of `Client/.env`, so use
 it rather than retyping a `--port` flag.
 
@@ -396,7 +456,37 @@ cd Client; npm test            # vitest     — unit tests, all pass
 cd Client; npx tsc -b          # type-check — clean, keep it that way
 cd Client; npx oxlint src      # lint       — 10 warnings, no errors
 cd Client; npm run build       # tsc -b + vite build, and it passes
+cd Server; .venv/Scripts/python.exe -m pytest -q   # backend, throwaway DB
+cd e2e; npm run flows          # browser flow tests on scratch data
+./scripts/backup.ps1           # before a session; restore.ps1 -List
+cd e2e; npm run smoke          # browser   — every route loads, ~25 s
 ```
+
+**`e2e/` is the browser gate, and it's how to test UI.** It's a Playwright suite in
+its own folder with its own `node_modules`, so installing there never touches
+`Client/node_modules` under a running Vite. First time: `cd e2e;
+$env:PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1; npm install` (Chromium 1234 is already
+in `~/AppData/Local/ms-playwright`).
+
+- `npm run smoke` builds the client and starts **its own** servers: `vite preview`
+  on 5179 and a single-process backend without `--reload` on 8019, against the
+  dev DB. It loads every route in `routes.tsx` 8-way parallel and fails on a
+  blank `#root`, an uncaught error, a console error or a Vite 504. Your dev
+  servers are untouched. `E2E_BASE_URL=http://localhost:5173 npm run smoke`
+  tests the running dev servers instead (slower, no build).
+- `npm test` also runs `tests/flows/*.spec.ts`. Flows that **write** use the
+  `scratch` fixture (`tests/flows/scratch.ts`), which creates a throwaway world
+  and campaign and deletes everything afterwards. Never write to the DM's real
+  campaigns. `examples.spec.ts` has the two templates (scratch write, read-only).
+- **Prefer a scripted test over Playwright-MCP click-throughs.** One MCP click
+  costs a model round trip; a script re-runs in seconds. Write the flow once in
+  `e2e/tests/flows/`, run it, keep it. Use the MCP tools only to explore a page
+  you're about to script.
+- Add new routes to `ROUTES` in `tests/smoke.spec.ts`. External calls
+  (`/api/external/*`, GitHub/Docker Hub) are stubbed in `tests/base.ts`, because
+  GitHub rate-limits repeated runs.
+- Speed notes (measured): the single backend process is the bottleneck past 8
+  workers, and the dev server is ~10× slower per page than the preview build.
 
 `npm test` (Vitest, `test` block in `vite.config.ts`) is node-only and runs in
 well under a second. It covers the pure, risky modules - `mapFit`, `fogMask`,
@@ -484,7 +574,7 @@ cd Server; .venv/Scripts/python.exe -m alembic upgrade head
   groups, pinnable rows, split panes and BBCode/TipTap editors. Look for the
   existing component before writing a parallel one.
 - Some files are large by intent (`EncounterFormDialog.tsx` ~1600 lines,
-  `adapters.ts` ~1400, `MapPage.tsx` ~1200). Match the surrounding style;
+  `adapters.ts` ~1400, `MapPage.tsx` ~1550). Match the surrounding style;
   don't opportunistically refactor them as part of an unrelated change.
 
 ## Known dead weight

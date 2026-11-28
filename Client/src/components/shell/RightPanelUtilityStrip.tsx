@@ -18,6 +18,7 @@ import DeleteIcon from '@mui/icons-material/Delete';
 import { useQuickToolsStore } from '../../store/useQuickToolsStore';
 import { useShellStore } from '../../store/useShellStore';
 import { su } from '../../theme/uiScale';
+import { worldPath } from '../../routes/paths';
 
 interface RightPanelUtilityStripProps {
   worldId?: string;
@@ -154,14 +155,14 @@ export function RightPanelUtilityStrip({ worldId }: RightPanelUtilityStripProps)
       label: 'Create new item',
       icon: <BuildIcon fontSize="small" />,
       color: '#15803d',
-      onClick: () => worldId && navigate(`/w/${worldId}/manager/entry/new`),
+      onClick: () => worldId && navigate(worldPath(worldId, '/manager/entry/new')),
     },
     {
       key: 'create-content',
       label: 'Create new content',
       icon: <AddIcon fontSize="small" />,
       color: '#166534',
-      onClick: () => worldId && navigate(`/w/${worldId}/manager/entry/new`),
+      onClick: () => worldId && navigate(worldPath(worldId, '/manager/entry/new')),
     },
     {
       key: 'collapse',

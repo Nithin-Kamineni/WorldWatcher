@@ -959,6 +959,40 @@ CREATE INDEX IF NOT EXISTS map_tag_tag_id_idx ON map_tag (tag_id);
 CREATE INDEX IF NOT EXISTS maps_library_idx ON maps (name) WHERE campaign_id IS NULL;
 ALTER TABLE maps ALTER COLUMN campaign_id DROP NOT NULL;
 
+-- Shop stock (alembic c7e2a9f4b1d6). A shop is a Places article; what it sells
+-- references the item compendium - only quantity, this shop's price and shelf
+-- order live here, never a copy of the item.
+CREATE TABLE IF NOT EXISTS article_stock_items (
+  id         UUID    NOT NULL DEFAULT gen_random_uuid() PRIMARY KEY,
+  article_id UUID    NOT NULL REFERENCES articles (id) ON DELETE CASCADE,
+  item_id    UUID    NOT NULL REFERENCES items (id) ON DELETE CASCADE,
+  quantity   INTEGER NOT NULL DEFAULT 1 CHECK (quantity >= 0),
+  price_gp   NUMERIC,
+  sort_order INTEGER NOT NULL DEFAULT 0,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  UNIQUE (article_id, item_id)
+);
+CREATE INDEX IF NOT EXISTS article_stock_items_item_id_idx ON article_stock_items (item_id);
+
+-- Readable URL slugs (alembic e1b5c8d2a7f3, checklist R8). Generated from the name by
+-- Server/app/services/slugs.py on every ORM create/rename; NULL is allowed so a raw-SQL
+-- seed still inserts (the client then falls back to the id in that URL). Unique within
+-- the scope the URL needs: worlds globally, campaigns/articles per world, maps/notes/chats
+-- per campaign, and library maps (campaign_id NULL) among themselves.
+ALTER TABLE worlds        ADD COLUMN IF NOT EXISTS slug TEXT NULL;
+ALTER TABLE campaigns     ADD COLUMN IF NOT EXISTS slug TEXT NULL;
+ALTER TABLE maps          ADD COLUMN IF NOT EXISTS slug TEXT NULL;
+ALTER TABLE notes         ADD COLUMN IF NOT EXISTS slug TEXT NULL;
+ALTER TABLE articles      ADD COLUMN IF NOT EXISTS slug TEXT NULL;
+ALTER TABLE session_chats ADD COLUMN IF NOT EXISTS slug TEXT NULL;
+CREATE UNIQUE INDEX IF NOT EXISTS worlds_slug_uidx ON worlds (slug);
+CREATE UNIQUE INDEX IF NOT EXISTS campaigns_world_slug_uidx ON campaigns (world_id, slug);
+CREATE UNIQUE INDEX IF NOT EXISTS maps_campaign_slug_uidx ON maps (campaign_id, slug) WHERE campaign_id IS NOT NULL;
+CREATE UNIQUE INDEX IF NOT EXISTS maps_library_slug_uidx ON maps (slug) WHERE campaign_id IS NULL;
+CREATE UNIQUE INDEX IF NOT EXISTS notes_campaign_slug_uidx ON notes (campaign_id, slug);
+CREATE UNIQUE INDEX IF NOT EXISTS articles_world_slug_uidx ON articles (world_id, slug);
+CREATE UNIQUE INDEX IF NOT EXISTS session_chats_campaign_slug_uidx ON session_chats (campaign_id, slug);
+
 -- table_entry_tag is declared after table_entries below (needs that table to exist).
 
 CREATE TABLE IF NOT EXISTS table_columns (
@@ -1488,6 +1522,29 @@ CREATE TABLE IF NOT EXISTS random_settlement_rumors_hooks (
 -- for random tables, baked into [ref] markup already stored in users' note
 -- bodies - it is not a use of this table and must not be renamed.
 DROP TABLE IF EXISTS situational_tables CASCADE;
+
+-- ============================================================
+-- 3d. item_usage
+-- ============================================================
+-- Server-side usefulness signals for the Play page's Items window (alembic
+-- a3d565c82927, checklist I-P9). One row per (campaign, kind, item).
+-- item_id is TEXT and deliberately NOT a foreign key: the kinds point at
+-- different tables, and the Stats kind uses composite "creature:<uuid>" ids.
+-- The unique constraint is named because the router's upsert targets it by
+-- name in ON CONFLICT.
+CREATE TABLE IF NOT EXISTS item_usage (
+  id            UUID          NOT NULL DEFAULT gen_random_uuid() PRIMARY KEY,
+  campaign_id   UUID          NOT NULL REFERENCES campaigns (id) ON DELETE CASCADE,
+  kind          TEXT          NOT NULL,
+  item_id       TEXT          NOT NULL,
+  rolls         BIGINT        NOT NULL DEFAULT 0,
+  opens         BIGINT        NOT NULL DEFAULT 0,
+  last_used_at  TIMESTAMPTZ   NULL DEFAULT now(),
+  created_at    TIMESTAMPTZ   NULL DEFAULT now(),
+  updated_at    TIMESTAMPTZ   NULL DEFAULT now(),
+  CONSTRAINT uq_item_usage_campaign_kind_item UNIQUE (campaign_id, kind, item_id)
+);
+CREATE INDEX IF NOT EXISTS item_usage_campaign_id_idx ON item_usage (campaign_id);
 
 -- ============================================================
 -- 3e. entity_revisions

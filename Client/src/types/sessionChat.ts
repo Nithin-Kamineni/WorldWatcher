@@ -14,6 +14,8 @@ export interface SessionChat {
   campaignId: string;
   noteId: string | null;
   name: string;
+  /** URL spelling (R8) - see routes/paths.ts. Undefined until the server has sent it. */
+  slug?: string;
   messages: ChatMessage[];
   createdAt: number;
   updatedAt: number;

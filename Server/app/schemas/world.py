@@ -9,6 +9,7 @@ class WorldRead(BaseModel):
     model_config = ConfigDict(from_attributes=True)
     id: uuid.UUID
     name: str
+    slug: Optional[str] = None
     description: Optional[str] = None
     image_asset_id: Optional[uuid.UUID] = None
     cover_image_asset_id: Optional[uuid.UUID] = None

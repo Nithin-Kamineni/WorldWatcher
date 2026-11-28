@@ -78,6 +78,28 @@ function Get-PortOwner {
     Select-Object -First 1 -ExpandProperty OwningProcess
 }
 
+function Stop-PortHolder {
+  # WHY THE PORT "WOULD NOT DIE" (8000 -> ... -> 8008): uvicorn --reload serves from a
+  # multiprocessing child (`spawn_main(parent_pid=...)`) that inherits the listening socket.
+  # Killing the reloader parent leaves that child alive, still serving the OLD code, while
+  # Get-NetTCPConnection keeps reporting the DEAD parent's pid - so Stop-Process on "the
+  # owner" did nothing. Found 2026-11-28. Kill the owner's whole tree, including children
+  # whose parent is already gone.
+  param([int]$OwnerPid)
+  $all = Get-CimInstance Win32_Process -ErrorAction SilentlyContinue
+  $doomed = New-Object System.Collections.Generic.List[int]
+  $queue = New-Object System.Collections.Generic.Queue[int]
+  $queue.Enqueue($OwnerPid)
+  while ($queue.Count -gt 0) {
+    $p = $queue.Dequeue()
+    if ($doomed.Contains($p)) { continue }
+    $doomed.Add($p)
+    $all | Where-Object { $_.ParentProcessId -eq $p } | ForEach-Object { $queue.Enqueue([int]$_.ProcessId) }
+  }
+  foreach ($p in $doomed) { Stop-Process -Id $p -Force -ErrorAction SilentlyContinue }
+  return $doomed.Count
+}
+
 # ---------------------------------------------------------------- scheduled task
 
 if ($Uninstall) {
@@ -138,8 +160,8 @@ if ($Stop) {
   }
   $owner = Get-PortOwner $port
   if ($owner) {
-    Stop-Process -Id $owner -Force -ErrorAction SilentlyContinue
-    Write-Log "Stopped the process listening on $port (pid $owner)."
+    $n = Stop-PortHolder $owner
+    Write-Log "Stopped the process tree listening on $port (pid $owner, $n process(es))."
   }
   return
 }
@@ -170,7 +192,7 @@ if (-not (Test-Path $Python)) {
 $owner = Get-PortOwner $port
 if ($owner -and $owner -ne $PID) {
   Write-Log "Port $port is already served by pid $owner; stopping it so this supervisor owns the port." 'WARN'
-  Stop-Process -Id $owner -Force -ErrorAction SilentlyContinue
+  Stop-PortHolder $owner | Out-Null
   Start-Sleep -Seconds 1
   if (Get-PortOwner $port) {
     Write-Log "pid $owner will not die and still holds $port. Move BOTH Client/.env and this to a new port, or reboot." 'ERROR'

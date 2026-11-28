@@ -206,7 +206,21 @@ export function FactionFormDialog({
             <input ref={fileInputRef} type="file" accept="image/png,image/jpeg" hidden onChange={handleFileSelected} />
           </Stack>
 
-          <TextField label="Name" value={state.name} onChange={(e) => set('name', e.target.value)} required fullWidth autoFocus />
+          <TextField
+            label="Name"
+            value={state.name}
+            onChange={(e) => set('name', e.target.value)}
+            // Name then Enter saves - a new entry from the palette is Ctrl+K, "new ...", name.
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' && !e.nativeEvent.isComposing) {
+                e.preventDefault();
+                handleSubmit();
+              }
+            }}
+            required
+            fullWidth
+            autoFocus
+          />
           <TextField
             label="Description"
             value={state.description}

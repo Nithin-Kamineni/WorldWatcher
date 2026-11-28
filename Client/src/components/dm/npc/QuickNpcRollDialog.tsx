@@ -50,9 +50,9 @@ import type { RandomTable } from '../../../types/randomTable';
 import type { Creature } from '../../../types/creature';
 import type { NpcRollPrefill } from '../NpcFormDialog';
 import { RandomTableFullView } from '../randomTables/RandomTableFullView';
+import { NPC_GENERATOR_SLUGS, npcPrefillFromEntries, npcSlotMeta } from './npcPrefill';
 import { su } from '../../../theme/uiScale';
 
-const GENERATOR_SLUGS = ['npc-builder', 'npc-quick-roll', 'quick-npc'];
 const STEPS = ['Choose tables', 'Roll attributes', 'Review & add'];
 const NPC_FACETS = [
   { namespace: 'npc-name-style', label: 'Name style', description: 'The feeling and culture behind generated names.' },
@@ -82,26 +82,6 @@ function writePresets(campaignId: string, presets: NpcBuilderPreset[]) {
   catch { /* Private browsing can make localStorage unavailable; the in-memory copy still works. */ }
 }
 
-const SLOT_META: Record<string, { label: string; description: string; prefillKey: keyof NpcRollPrefill }> = {
-  name: { label: 'Name', description: 'A ready-to-use character name.', prefillKey: 'name' },
-  appearance: { label: 'Appearance', description: 'A memorable physical detail or first impression.', prefillKey: 'appearance' },
-  occupation: { label: 'Occupation', description: 'Their trade, station, or everyday role.', prefillKey: 'occupation' },
-  motivation: { label: 'Motivation', description: 'What they want badly enough to act on.', prefillKey: 'motivation' },
-  secret: { label: 'Secret', description: 'Hidden leverage, danger, or a story hook.', prefillKey: 'secret' },
-  alignment: { label: 'Alignment', description: 'Their broad moral outlook.', prefillKey: 'alignment' },
-  personality: { label: 'Personality trait', description: 'A strong behavior players can notice.', prefillKey: 'personality' },
-  trait: { label: 'Personality trait', description: 'A strong behavior players can notice.', prefillKey: 'personality' },
-  pitfall: { label: 'Flaw or pitfall', description: 'A weakness that complicates their choices.', prefillKey: 'pitfall' },
-  relationship: { label: 'Relationship', description: 'A useful connection to another character.', prefillKey: 'relationship' },
-  history: { label: 'History hook', description: 'A past event that can pull them into play.', prefillKey: 'history' },
-  voice: { label: 'Voice & mannerism', description: 'A quick roleplaying cue for the table.', prefillKey: 'description' },
-  ancestry: { label: 'Ancestry', description: 'Their lineage, heritage, or people.', prefillKey: 'description' },
-  age: { label: 'Age', description: 'Their age or stage of life.', prefillKey: 'description' },
-  attitude: { label: 'Attitude', description: 'How they initially respond to the party.', prefillKey: 'personality' },
-  ideal: { label: 'Ideal', description: 'The principle that guides their choices.', prefillKey: 'motivation' },
-  bond: { label: 'Bond', description: 'A person, place, or cause they cannot abandon.', prefillKey: 'relationship' },
-};
-
 interface QuickNpcRollDialogProps {
   open: boolean;
   onClose: () => void;
@@ -110,20 +90,8 @@ interface QuickNpcRollDialogProps {
   onAddToExisting: (creature: Creature, prefill: NpcRollPrefill) => void;
 }
 
-function titleCase(value: string) {
-  return value.replace(/[_-]+/g, ' ').replace(/\b\w/g, (letter) => letter.toUpperCase());
-}
-
-function slotMeta(slot: string) {
-  return SLOT_META[slot] ?? {
-    label: titleCase(slot),
-    description: 'An additional detail appended to the NPC notes.',
-    prefillKey: 'description' as const,
-  };
-}
-
 function componentMeta(component: GeneratorComponent, table?: RandomTable) {
-  if (!component.outputSlot.startsWith('additional:')) return slotMeta(component.outputSlot);
+  if (!component.outputSlot.startsWith('additional:')) return npcSlotMeta(component.outputSlot);
   return {
     label: table?.name ?? 'Additional table',
     description: table?.description ?? 'An extra detail from your NPC table library.',
@@ -205,7 +173,7 @@ export function QuickNpcRollDialog({ open, onClose, campaignId, onAddToNew, onAd
 
   useEffect(() => {
     if (!open || components) return;
-    const match = GENERATOR_SLUGS.map((slug) => generatorResults.find((generator) => generator.slug === slug)).find(Boolean);
+    const match = NPC_GENERATOR_SLUGS.map((slug) => generatorResults.find((generator) => generator.slug === slug)).find(Boolean);
     if (!match) {
       if (!generatorSearching) setLoadFailed(true);
       return;
@@ -339,20 +307,9 @@ export function QuickNpcRollDialog({ open, onClose, campaignId, onAddToNew, onAd
 
   const rollSelected = async () => Promise.all(selectedComponents.map(rollComponent));
 
-  const buildPrefill = (): NpcRollPrefill => {
-    const prefill: NpcRollPrefill = {};
-    selectedComponents.forEach((component) => {
-      const value = results[component.outputSlot];
-      if (!value) return;
-      const meta = componentMeta(component, tables[component.tableId]);
-      if (meta.prefillKey === 'description') {
-        prefill.description = [prefill.description, `${meta.label}: ${value}`].filter(Boolean).join('\n');
-      } else {
-        prefill[meta.prefillKey] = [prefill[meta.prefillKey], value].filter(Boolean).join('\n');
-      }
-    });
-    return prefill;
-  };
+  const buildPrefill = (): NpcRollPrefill => npcPrefillFromEntries(
+    selectedComponents.map((component) => ({ meta: componentMeta(component, tables[component.tableId]), value: results[component.outputSlot] ?? '' })),
+  );
 
   const handleAdd = () => {
     const prefill = buildPrefill();

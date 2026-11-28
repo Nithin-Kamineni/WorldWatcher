@@ -39,3 +39,6 @@ Prompt Images
 # Playwright MCP scratch output (page snapshots, console logs, screenshots)
 .playwright-mcp/
 Server/logs/
+
+# Session backups from scripts/backup.ps1 (pg_dump of the live DB: personal data, large)
+Database/backups/

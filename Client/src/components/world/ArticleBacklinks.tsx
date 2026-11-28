@@ -13,6 +13,7 @@ import { articleTemplate, type ArticleBacklink, type ArticleCategory } from '../
 import { getArticleCategoryIcon } from './articleIcons';
 import { formatRelativeTime } from '../../utils/formatRelativeTime';
 import { su } from '../../theme/uiScale';
+import { articlePath, campaignPath, notePath } from '../../routes/paths';
 
 interface ArticleBacklinksProps {
   worldId: string;
@@ -50,10 +51,10 @@ export function ArticleBacklinks({ worldId, articleId, linkKey }: ArticleBacklin
   }, [articleId, linkKey]);
 
   const open = (link: ArticleBacklink) => {
-    const returnTo = encodeURIComponent(`/w/${worldId}/manager/entry/${articleId}`);
-    if (link.kind === 'article') navigate(`/w/${worldId}/manager/entry/${link.id}?returnTo=${returnTo}`);
-    else if (link.kind === 'note' && link.campaignId) navigate(`/w/${worldId}/c/${link.campaignId}/notes/${link.id}`);
-    else if (link.kind === 'chat' && link.campaignId) navigate(`/w/${worldId}/c/${link.campaignId}/play`);
+    const returnTo = encodeURIComponent(articlePath(worldId, articleId));
+    if (link.kind === 'article') navigate(articlePath(worldId, link.id, `?returnTo=${returnTo}`));
+    else if (link.kind === 'note' && link.campaignId) navigate(notePath(worldId, link.campaignId, link.id));
+    else if (link.kind === 'chat' && link.campaignId) navigate(campaignPath(worldId, link.campaignId, '/play'));
   };
 
   const iconFor = (link: ArticleBacklink) => {
