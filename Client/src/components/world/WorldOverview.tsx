@@ -44,7 +44,7 @@ import * as itemsApi from '../../api/resources/items';
 import * as articlesApi from '../../api/resources/articles';
 import { canvasItemCount } from '../../types/noteCanvas';
 import { getArticleBodyTemplate } from './richtext/articleBodyTemplates';
-import { ARTICLE_TEMPLATES, type Article, type ArticleCategory } from '../../types/article';
+import { articleTemplate, type Article, type ArticleCategory } from '../../types/article';
 import type { Creature } from '../../types/creature';
 import type { Faction } from '../../types/faction';
 import type { EntityRevision, RevisionAction } from '../../types/revision';
@@ -133,7 +133,7 @@ function groupAccent(theme: Theme, group: string): string {
 /** The taxonomy's groups ARE the sidebar's now (F2.7), so this is a straight lookup - it used
  * to translate Powers & Things / Story into Factions / Codex by hand. */
 function groupForCategory(category: ArticleCategory): string {
-  return ARTICLE_TEMPLATES[category]?.group ?? 'Codex';
+  return articleTemplate(category)?.group ?? 'Codex';
 }
 
 const ACTION_META: Record<RevisionAction, { label: string; icon: ReactNode }> = {
@@ -324,7 +324,7 @@ export function WorldOverview({
     if (!q) return [];
     const out: SearchHit[] = [];
     for (const a of rankLocal(articles, q, (a) => a.name, (a) => a.tags).slice(0, SEARCH_LOCAL_LIMIT)) {
-      const t = ARTICLE_TEMPLATES[a.category];
+      const t = articleTemplate(a.category);
       const tags = a.tags.filter((tag) => tag.toLowerCase() !== t.label.toLowerCase()).slice(0, 3);
       out.push({
         key: `article-${a.id}`,
@@ -434,7 +434,7 @@ export function WorldOverview({
       if (type === 'article') {
         const a = articleById.get(id);
         if (!a) return null;
-        const t = ARTICLE_TEMPLATES[a.category];
+        const t = articleTemplate(a.category);
         return { key: `a-${id}`, name: a.name, label: t.label, icon: getArticleCategoryIcon(t.icon), image: a.coverImageSrc || undefined, group: groupForCategory(a.category), at, open: () => onOpenArticle(id) };
       }
       if (type === 'npc') {
@@ -888,8 +888,8 @@ export function WorldOverview({
               onCreateArticle(c);
             }}
           >
-            <ListItemIcon sx={{ '& svg': { fontSize: su(20) } }}>{getArticleCategoryIcon(ARTICLE_TEMPLATES[c].icon)}</ListItemIcon>
-            <ListItemText primary={ARTICLE_TEMPLATES[c].label} />
+            <ListItemIcon sx={{ '& svg': { fontSize: su(20) } }}>{getArticleCategoryIcon(articleTemplate(c).icon)}</ListItemIcon>
+            <ListItemText primary={articleTemplate(c).label} />
           </MenuItem>
         ))}
       </Menu>
@@ -1049,7 +1049,7 @@ function NeedsAttention({ worldId, articles, onOpenArticle }: { worldId: string;
                   </Typography>
                 </Stack>
                 {shown.map((a) => {
-                  const template = ARTICLE_TEMPLATES[a.category];
+                  const template = articleTemplate(a.category);
                   return (
                     <ButtonBase
                       key={a.id}
@@ -1258,11 +1258,11 @@ function EmptyWorld({ onCreate }: { onCreate: (category?: ArticleCategory) => vo
             <Button
               key={c}
               variant="outlined"
-              startIcon={getArticleCategoryIcon(ARTICLE_TEMPLATES[c].icon)}
+              startIcon={getArticleCategoryIcon(articleTemplate(c).icon)}
               onClick={() => onCreate(c)}
               sx={{ borderRadius: 2, color: accent, borderColor: alpha(accent, 0.5), '&:hover': { borderColor: accent, bgcolor: alpha(accent, 0.08) } }}
             >
-              New {ARTICLE_TEMPLATES[c].label.toLowerCase()}
+              New {articleTemplate(c).label.toLowerCase()}
             </Button>
           );
         })}

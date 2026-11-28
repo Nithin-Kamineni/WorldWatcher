@@ -130,6 +130,12 @@ export interface PlacedToken {
   /** Spell slots and named counters tracked in combat (F1.5). Persisted in map_tokens.raw_data
    * next to tempHp/visionRadius - see TokenResources. */
   resources?: TokenResources;
+  /** Every OTHER key of map_tokens.raw_data, carried through untouched (F1.9). The sync
+   * rebuilds raw_data from the fields above on every save, and the server replaces the
+   * column wholesale, so without this any edit silently dropped keys the client does not
+   * model - e.g. MP7's `pre_mp7`, which its alembic downgrade reads. Opaque on purpose:
+   * read nothing out of it; give a key its own field above if the client needs it. */
+  rawDataExtra?: Record<string, unknown>;
   /** Derived at render time only (see MapPage's mapTokens) - never persisted. */
   relationTint?: string;
   /** Derived at render time only (see MapPage's mapTokens) - never persisted. */

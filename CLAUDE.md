@@ -60,27 +60,17 @@ Database/Maintainance/
 finish or discover work — do not create new `issues*.txt` / `progress*.txt`
 files, they were consolidated into it.
 
-It holds **only open work**: finished items were stripped out on 2026-09-03 so
-it reads as a to-do list rather than a history, and it now uses just
-⚠️ partial / ❌ not done. Three live backlogs, kept apart on purpose:
+It holds **only open work** - things not done that could still be done -
+grouped by area (map, notes/articles, Play, UI scale, testing, content,
+cleanup) and marked ⚠️ partial / ❌ not done. It was last stripped to that on
+2026-11-27, so the Parts (A-I, I-FOG, I-HIST, ...) are gone. **Remove an item
+when it is finished**; don't mark it ✅ and leave it.
 
-- **Part E** — the tail of the two big feature efforts (Play panel redesign;
-  Random Tables + Encounters), verified against the code.
-- **Part I** — the UI-refinement backlog: what the Play-page refinement round
-  did not do, plus the same class of problem elsewhere in the app.
-- **Parts F–G** — the older map / notes / articles / shell backlog inherited
-  from the deleted `Client/` tracking files. *Not* re-verified — check these
-  against the code before acting on them.
-
-**Part H** records where the deleted DB-architecture spec's content survives.
-Parts A–D keep only their still-open items; C and D were entirely finished
-and are gone.
-
-Many source comments still cite requirement numbers like `issues.txt 10.c.3a`
-or `Task 4.3.7`. Those files are gone, and so is the text of every *finished*
-requirement — look those numbers up in `checklist.txt`'s **git history** (the
-commit before the 2026-09-03 strip). Numbers that are still open resolve
-against **Part A** (issues.txt numbering) and **Part B** (task numbering).
+Source comments and this file cite item IDs (`I-FOG`, `I-HIST`, `I-S`, `B0`,
+`E9`, `M3`, `MP7`, `issues.txt 10.c.3a`, `Task 4.3.7`, ...). Open ones are
+still in `checklist.txt` under the same ID; for a finished one, read
+`checklist.txt`'s **git history** (the version before the 2026-11-27 strip
+has every item finished up to then, with its write-up).
 
 ### Map coordinates — read this before touching MapCanvas
 
@@ -453,12 +443,9 @@ schemas) is **gone** — deleted, and unregistered from `api/router.py`. That wa
 `E5`, and it is done. Don't reintroduce them; random tables are one unified
 system now (`models/random_tables.py`).
 
-`components/layout/AppShell.tsx` has **no callers left**. It was the pre-redesign
-shell (a bare "WorldWatcher" AppBar); `MapPage` was the last page on it and moved to
-`SectionLayout` on 2026-09-22 (`M3` in `checklist.txt`). It is still in the tree, and
-two comments in `TutorialOverlay.tsx` / `tutorialSteps.ts` still point at it for the
-`data-tour` targets - `TopBar` carries `data-tour="navbar-brand"` now. Deleting it is a
-safe, separate cleanup; don't route a new page through it.
+`components/layout/AppShell.tsx` (the pre-redesign shell) is **gone**, deleted
+2026-11-27 once it had no callers. Every page uses `SectionLayout`; the tour's
+`data-tour` targets live on `shell/TopBar.tsx`.
 
 `BBCodeEditor.tsx` is **gone** too, along with `utils/bbcode.ts`'s
 `BBCODE_TOOLBAR_TAGS` (its only remaining caller). That was `N7`. The rest of

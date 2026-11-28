@@ -33,7 +33,7 @@ function measure(el: Element): Rect {
 /** Top-level product tour: darkens the whole viewport except the current step's target
  * element, and asks the user to click it to advance (with a "Next" button as a fallback for
  * steps where that's awkward, e.g. the very first "welcome" step). See tutorialSteps.ts for
- * the step list and AppShell.tsx/DMPanelPage.tsx for the `data-tour` targets. */
+ * the step list and shell/TopBar.tsx for the `data-tour` targets. */
 export function TutorialOverlay() {
   const active = useTutorialStore((s) => s.active);
   const stepIndex = useTutorialStore((s) => s.stepIndex);

@@ -15,7 +15,7 @@ import { useArticleStore, getArticlesForWorld } from '../../../store/useArticleS
 import { useItemUsageStore, getItemUsage } from '../../../store/useItemUsageStore';
 import { usePlayItemsStore, getPlayItemsState, getSlotItems } from '../../../store/usePlayItemsStore';
 import type { ItemsSurface } from '../layout/playLayoutTrees';
-import { ARTICLE_TEMPLATES, getArticleTemplatesByGroup } from '../../../types/article';
+import { articleTemplate, getArticleTemplatesByGroup } from '../../../types/article';
 import { thinScrollbarSx, FLOATING_SCROLLBAR_CLASS } from '../../../theme/scrollbarSx';
 
 interface PlacesSubWindowProps {
@@ -77,7 +77,7 @@ export function PlacesSubWindow({ worldId, campaignId, slot }: PlacesSubWindowPr
       {
         key: 'category',
         label: 'Type',
-        options: Array.from(PLACE_CATEGORIES).map((c) => ({ value: c, label: ARTICLE_TEMPLATES[c].label })),
+        options: Array.from(PLACE_CATEGORIES).map((c) => ({ value: c, label: articleTemplate(c).label })),
       },
     ],
     [],
@@ -137,7 +137,7 @@ export function PlacesSubWindow({ worldId, campaignId, slot }: PlacesSubWindowPr
             {displayPlaces.map((place) => {
               const isExpanded = expanded.includes(place.id);
               const isPinned = pinned.includes(place.id);
-              const template = ARTICLE_TEMPLATES[place.category];
+              const template = articleTemplate(place.category);
               return (
                 <PinnableItemRow
                   key={place.id}
@@ -189,7 +189,7 @@ export function PlacesSubWindow({ worldId, campaignId, slot }: PlacesSubWindowPr
               <ListItemButton key={a.id} onClick={() => focusItem(a.id)} sx={{ borderRadius: 1.5 }}>
                 <ListItemText
                   primary={a.name}
-                  secondary={ARTICLE_TEMPLATES[a.category].label}
+                  secondary={articleTemplate(a.category).label}
                   slotProps={{ primary: { sx: { fontSize: 13.5 } }, secondary: { sx: { fontSize: 11.5 } } }}
                 />
               </ListItemButton>

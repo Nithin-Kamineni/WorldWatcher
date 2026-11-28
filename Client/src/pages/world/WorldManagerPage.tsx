@@ -63,7 +63,7 @@ import {
   getFoldersForWorld,
 } from '../../store/useArticleStore';
 import { useRevisionStore, getRevisionsForWorld } from '../../store/useRevisionStore';
-import { ARTICLE_TEMPLATES, getArticleTemplatesByGroup, type ArticleCategory, type ArticleGroup } from '../../types/article';
+import { articleTemplate, getArticleTemplatesByGroup, type ArticleCategory, type ArticleGroup } from '../../types/article';
 import type { EntityRevision } from '../../types/revision';
 
 type Folder =
@@ -99,7 +99,6 @@ type Folder =
 interface FolderItemDef {
   key: Folder;
   label: string;
-  comingSoon?: boolean;
   /** The article categories this item's table is scoped to - set on every sub-item backed by
    * world articles (Places' 4, People's Characters/Deities, Codex's Items/Lore). */
   categories?: ArticleCategory[];
@@ -389,7 +388,7 @@ export function WorldManagerPage() {
   }, [visibleArticles, articleSearch, articleCategoryFilter]);
   const categoryOptionsPresent = useMemo(() => {
     const present = new Set(visibleArticles.map((a) => a.category));
-    return Array.from(present).map((c) => ({ value: c, label: ARTICLE_TEMPLATES[c].label }));
+    return Array.from(present).map((c) => ({ value: c, label: articleTemplate(c).label }));
   }, [visibleArticles]);
   const singleScopedCategory = scopedCategories && scopedCategories.length === 1 ? scopedCategories[0] : undefined;
   /** The Place Builder promo belongs to Places only - the same category-scoped chrome now
@@ -408,7 +407,7 @@ export function WorldManagerPage() {
     ? `/w/${worldId}/manager/entry/new?type=${singleScopedCategory}`
     : `/w/${worldId}/manager/entry/new`;
   const createButtonLabel = singleScopedCategory
-    ? `Create ${ARTICLE_TEMPLATES[singleScopedCategory].label}`
+    ? `Create ${articleTemplate(singleScopedCategory).label}`
     : isCategoryScopedView
       ? folderGroup?.createLabel ?? 'Create entry'
       : 'Create article';
@@ -671,7 +670,6 @@ export function WorldManagerPage() {
                             primary={item.label}
                             slotProps={{ primary: { variant: 'body2', sx: { color: 'text.secondary' } } }}
                           />
-                          {item.comingSoon && <Chip label="Soon" size="small" variant="outlined" sx={{ height: 18, fontSize: 10 }} />}
                         </ListItemButton>
                       ))}
                     </Box>
@@ -816,11 +814,11 @@ export function WorldManagerPage() {
                     <Typography variant="subtitle1" sx={{ fontWeight: 850 }}>Place Builder</Typography>
                     <Chip size="small" color="primary" label="Multi-table" />
                     <Chip size="small" variant="outlined" label="Recommended" />
-                    {singleScopedCategory && <Chip size="small" variant="outlined" label={`${ARTICLE_TEMPLATES[singleScopedCategory].label} selected`} />}
+                    {singleScopedCategory && <Chip size="small" variant="outlined" label={`${articleTemplate(singleScopedCategory).label} selected`} />}
                   </Stack>
                   <Typography variant="body2" color="text.secondary">
                     {singleScopedCategory
-                      ? `Guide and roll a complete ${ARTICLE_TEMPLATES[singleScopedCategory].label.toLowerCase()}, then save it as an article.`
+                      ? `Guide and roll a complete ${articleTemplate(singleScopedCategory).label.toLowerCase()}, then save it as an article.`
                       : 'Choose a Country, Settlement, Building, or Dungeon; guide its taxonomy and roll every detail independently.'}
                   </Typography>
                 </Box>
@@ -935,17 +933,6 @@ export function WorldManagerPage() {
           )}
           </Box>
         </Box>
-      ) : folderItem?.comingSoon ? (
-        <ComingSoon
-          icon={<BadgeIcon sx={{ fontSize: 56 }} />}
-          title={`${folderItem.label} - coming soon`}
-          description={
-            folder === 'characters'
-              ? 'Player pages - each player character with their backstory, portrait and ties to your world - are still being built.'
-              : 'Deity pages - pantheons, domains and the faithful who serve them - are still being built.'
-          }
-          note="Use NPCs or an article in the Articles tree in the meantime."
-        />
       ) : needsCampaign && !primaryCampaign ? (
         <ComingSoon
           icon={<FolderIcon sx={{ fontSize: 56 }} />}
@@ -1025,11 +1012,11 @@ function SavedView({
       {entries.map((e) => (
         <ListItemButton key={`${e.kind}-${e.id}`} onClick={() => onOpen(e)} sx={{ borderRadius: 2 }}>
           <ListItemIcon sx={{ minWidth: 32 }}>
-            {e.category ? getArticleCategoryIcon(ARTICLE_TEMPLATES[e.category].icon) : <BadgeIcon fontSize="small" />}
+            {e.category ? getArticleCategoryIcon(articleTemplate(e.category).icon) : <BadgeIcon fontSize="small" />}
           </ListItemIcon>
           <ListItemText
             primary={e.name}
-            secondary={e.kind === 'npc' ? 'NPC' : e.kind === 'faction' ? 'Faction' : ARTICLE_TEMPLATES[e.category!].label}
+            secondary={e.kind === 'npc' ? 'NPC' : e.kind === 'faction' ? 'Faction' : articleTemplate(e.category!).label}
           />
         </ListItemButton>
       ))}

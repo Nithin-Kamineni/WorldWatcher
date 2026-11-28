@@ -36,7 +36,7 @@ import PetsIcon from '@mui/icons-material/Pets';
 import { su } from '../../theme/uiScale';
 import { primaryForeground } from '../../theme/theme';
 import { formatRelativeTime } from '../../utils/formatRelativeTime';
-import { ARTICLE_TEMPLATES, type Article } from '../../types/article';
+import { articleTemplate, type Article } from '../../types/article';
 import { getArticleCategoryIcon } from './articleIcons';
 import type {
   EntityRevision,
@@ -109,7 +109,7 @@ function entityFace(revision: EntityRevision, articles: Article[]): { label: str
   if (revision.entityType !== 'article') return { label: base.label, icon: base.icon };
   const article = articles.find((a) => a.id === revision.entityId);
   if (!article) return { label: base.label, icon: base.icon };
-  const template = ARTICLE_TEMPLATES[article.category];
+  const template = articleTemplate(article.category);
   return {
     label: template.label,
     icon: <Box sx={{ display: 'flex', fontSize: su(14) }}>{getArticleCategoryIcon(template.icon)}</Box>,
