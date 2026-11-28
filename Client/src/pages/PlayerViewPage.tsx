@@ -18,7 +18,8 @@ import { getPrimaryFloor, type GridType, type MapData, type MapFloor } from '../
 import { DEFAULT_VISION_SQUARES } from '../types/fog';
 import type { PlacedToken } from '../types/token';
 import type { BackgroundFit } from '../utils/mapFit';
-import { useVisionPolygons } from '../hooks/useVisionPolygons';
+import { useVisionPolygons, isPartySightSource } from '../hooks/useVisionPolygons';
+import { useCreatureStore, getCreaturesForCampaign } from '../store/useCreatureStore';
 import { openPlayerViewChannel, type PlayerViewMessage } from '../utils/playerViewChannel';
 
 const noop = () => {};
@@ -38,7 +39,18 @@ const noop = () => {};
  * it refuses to render a floor that has no authored size rather than migrate one.
  */
 export function PlayerViewPage() {
-  const { mapId } = useParams<{ mapId: string }>();
+  const { mapId, campaignId } = useParams<{ mapId: string; campaignId: string }>();
+  const creaturesByCampaignId = useCreatureStore((s) => s.creaturesByCampaignId);
+  const fetchCreaturesForCampaign = useCreatureStore((s) => s.fetchCreaturesForCampaign);
+  useEffect(() => {
+    if (campaignId) void fetchCreaturesForCampaign(campaignId);
+  }, [campaignId, fetchCreaturesForCampaign]);
+  // The party's creatures: only their tokens (and any the DM granted sight) light up this screen.
+  const partyCreatureIds = useMemo(
+    () => new Set(getCreaturesForCampaign(creaturesByCampaignId, campaignId).filter((c) => c.relation === 'player').map((c) => c.id)),
+    [creaturesByCampaignId, campaignId],
+  );
+  const isSource = useCallback((t: PlacedToken) => isPartySightSource(t, partyCreatureIds), [partyCreatureIds]);
   const [searchParams] = useSearchParams();
   const [map, setMap] = useState<MapData | null>(null);
   const [loadError, setLoadError] = useState(false);
@@ -166,6 +178,7 @@ export function PlayerViewPage() {
     fit,
     fogEnabled,
     visionSquares * (map?.gridSize ?? 0),
+    isSource,
   );
 
   /** Whose turn it is is table knowledge, so the gold ring stays; everything else a token

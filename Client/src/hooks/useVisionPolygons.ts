@@ -19,6 +19,9 @@ export function useVisionPolygons(
   fit: BackgroundFit | null,
   enabled: boolean,
   defaultRadius: number,
+  /** Which tokens count as eyes. The player view passes the party filter (isPartySightSource)
+   * so players never see what a monster sees; omitted, every token sees, as on the DM page. */
+  isSource?: (token: PlacedToken) => boolean,
 ): number[][] {
   const cache = useRef<{
     walls: WallSegment[] | undefined;
@@ -39,6 +42,7 @@ export function useVisionPolygons(
     const live = new Set<string>();
     const polygons: number[][] = [];
     for (const token of tokens) {
+      if (isSource && !isSource(token)) continue;
       const radius = token.visionRadius ?? defaultRadius;
       if (!(radius > 0)) continue;
       live.add(token.id);
@@ -57,5 +61,14 @@ export function useVisionPolygons(
       if (!live.has(id)) c.byToken.delete(id);
     }
     return polygons;
-  }, [tokens, walls, doors, fit, enabled, defaultRadius]);
+  }, [tokens, walls, doors, fit, enabled, defaultRadius, isSource]);
+}
+
+/** Whether a token's sight belongs to the PLAYERS: it is linked to a creature whose relation is
+ * 'player', or the DM granted it a sight range explicitly (Grant sight - an explicit 0, Blind,
+ * still sees nothing). Drives the player view and the explored mask, so a second screen only
+ * ever reveals what the party has actually seen. */
+export function isPartySightSource(token: PlacedToken, partyCreatureIds: ReadonlySet<string>): boolean {
+  if (token.visionRadius != null) return token.visionRadius > 0;
+  return !!token.creatureId && partyCreatureIds.has(token.creatureId);
 }

@@ -29,6 +29,7 @@ import { useNavMemoryStore } from '../store/useNavMemoryStore';
 import { useTokenLibraryStore } from '../store/useTokenLibraryStore';
 import { useEncounterStore, getEncountersForCampaign } from '../store/useEncounterStore';
 import { useCreatureStore, getCreaturesForCampaign } from '../store/useCreatureStore';
+import { isPartySightSource } from '../hooks/useVisionPolygons';
 import { useShortcutStore, getEffectiveCombo } from '../store/useShortcutStore';
 import { useMapUiStore } from '../store/useMapUiStore';
 import { apiMapShapeToAoEShape, apiMapTokenToPlacedToken, applyApiFloorMetaPatch } from '../api/adapters';
@@ -493,14 +494,34 @@ export function MapPage() {
    * option on) it is the current combatant's alone, so on each turn the DM sees exactly what
    * that creature can see - and a Blind one sees nothing. Outside combat, everyone's.
    *
-   * Only the DISPLAY narrows. The explored mask still accumulates from every token's sight
-   * (the effect below reads `visionPolygons`), so the party's map memory is not rewritten by
-   * whose turn it happens to be. Reads the per-token cache the memo above just filled, so this
+   * Only the DISPLAY narrows. The explored mask accumulates from the party's sight
+   * (`partyVisionPolygons`), so the party's map memory is not rewritten by whose turn it
+   * happens to be. Reads the per-token cache the memo above just filled, so this
    * costs a lookup, not a sweep. */
   const currentTurnTokenId =
     activeFloor?.initiative.status === 'active'
       ? activeFloor.initiative.entries.find((e) => e.id === activeFloor.initiative.currentEntryId)?.tokenId
       : undefined;
+  /** The party's share of that sight - tokens linked to a 'player' creature, or granted sight
+   * explicitly (isPartySightSource). The explored mask accumulates from THIS, not from every
+   * token: the player view (FOG5) draws that mask, and a monster's sight must not become the
+   * party's map memory. Cache lookups only. */
+  const partyCreatureIds = useMemo(
+    () => new Set(getCreaturesForCampaign(creaturesByCampaignId, campaignId).filter((c) => c.relation === 'player').map((c) => c.id)),
+    [creaturesByCampaignId, campaignId],
+  );
+  const partyVisionPolygons = useMemo(() => {
+    const out: number[][] = [];
+    for (const token of floorTokens ?? []) {
+      if (!isPartySightSource(token, partyCreatureIds)) continue;
+      const polygon = visionCache.current.byToken.get(token.id)?.polygon;
+      if (polygon && polygon.length >= 6) out.push(polygon);
+    }
+    return out;
+    // visionPolygons is the cache's change signal: it changes whenever an entry does.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [visionPolygons, floorTokens, partyCreatureIds]);
+
   const displayedVisionPolygons = useMemo(() => {
     if (!turnPerspectiveFog || !currentTurnTokenId) return visionPolygons;
     const polygon = visionCache.current.byToken.get(currentTurnTokenId)?.polygon;
@@ -533,7 +554,7 @@ export function MapPage() {
   const activeFloorId2 = activeFloor?.id;
   useEffect(() => {
     if (!campaignId || !map?.id || !activeFloorId2 || !activeFogState?.enabled || !fit) return;
-    if (visionPolygons.length === 0) return;
+    if (partyVisionPolygons.length === 0) return;
 
     const accum = fogAccum.current;
     if (accum.floorId !== activeFloorId2 || !accum.grid || accum.grid.cols !== activeFogState.cols) {
@@ -544,7 +565,7 @@ export function MapPage() {
     }
 
     let changed = false;
-    for (const polygon of visionPolygons) {
+    for (const polygon of partyVisionPolygons) {
       if (markPolygon(accum.grid, fit.imageWidth, fit.imageHeight, polygon, 1)) changed = true;
     }
     if (!changed) return;
@@ -558,7 +579,7 @@ export function MapPage() {
         fog: { ...floor.fog, explored },
       }));
     }, FOG_PERSIST_DEBOUNCE_MS);
-  }, [visionPolygons, activeFogState, fit, campaignId, map?.id, activeFloorId2, updateFloorInMap]);
+  }, [partyVisionPolygons, activeFogState, fit, campaignId, map?.id, activeFloorId2, updateFloorInMap]);
 
   // Drop the pending write when the page goes away, so a queued reveal cannot land on a
   // floor the DM has already navigated off.
