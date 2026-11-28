@@ -269,8 +269,8 @@ export function TopBar({ worldId, campaignId }: TopBarProps) {
             {mode === 'dark' ? <LightModeIcon fontSize="small" /> : <DarkModeIcon fontSize="small" />}
           </IconButton>
 
-          <IconButton onClick={(e) => setAccountAnchor(e.currentTarget)} size="small">
-            <Avatar sx={{ width: 28, height: 28, fontSize: 13 }}>NK</Avatar>
+          <IconButton onClick={(e) => setAccountAnchor(e.currentTarget)} size="small" aria-label="Account menu" aria-haspopup="menu">
+            <Avatar sx={{ width: su(28), height: su(28), fontSize: su(13) }}>NK</Avatar>
           </IconButton>
         </Toolbar>
       </AppBar>

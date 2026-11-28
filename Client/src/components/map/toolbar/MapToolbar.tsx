@@ -46,6 +46,7 @@ import type { MapToolMode } from '../../../types/tool';
 import { AOE_COLOR_PRESETS, MAX_MARKER_WIDTH, MIN_MARKER_WIDTH } from '../../../types/shape';
 import type { WallDetectMode } from '../../../types/fog';
 import { FOG_BRUSH_MAX, FOG_BRUSH_MIN, WALL_DETECT_MODES } from '../../../types/fog';
+import { su } from '../../../theme/uiScale';
 
 interface MapToolbarProps {
   onZoomIn: () => void;
@@ -275,8 +276,8 @@ export function MapToolbar({
         <IconButton size="small" onClick={(e) => setColorAnchor(e.currentTarget)}>
           <Box
             sx={{
-              width: 16,
-              height: 16,
+              width: su(16),
+              height: su(16),
               borderRadius: '50%',
               bgcolor: shapeColor,
               border: '1px solid rgba(255,255,255,0.4)',
@@ -324,7 +325,7 @@ export function MapToolbar({
         anchorOrigin={{ vertical: 'top', horizontal: 'center' }}
         transformOrigin={{ vertical: 'bottom', horizontal: 'center' }}
       >
-        <Stack sx={{ p: 1, width: 220 }} spacing={0.5}>
+        <Stack sx={{ p: 1, width: su(220) }} spacing={0.5}>
           {SHAPE_TOOLS.map(({ tool, label, icon }) => (
             <Stack
               key={tool}
@@ -357,7 +358,7 @@ export function MapToolbar({
         anchorOrigin={{ vertical: 'top', horizontal: 'center' }}
         transformOrigin={{ vertical: 'bottom', horizontal: 'center' }}
       >
-        <Box sx={{ p: 1.5, width: 200 }}>
+        <Box sx={{ p: 1.5, width: su(200) }}>
           <Typography variant="caption" color="text.secondary">
             Shape / marker color
           </Typography>
@@ -367,8 +368,8 @@ export function MapToolbar({
                 key={color}
                 onClick={() => onShapeColorChange(color)}
                 sx={{
-                  width: 24,
-                  height: 24,
+                  width: su(24),
+                  height: su(24),
                   borderRadius: '50%',
                   bgcolor: color,
                   cursor: 'pointer',
@@ -382,7 +383,7 @@ export function MapToolbar({
             type="color"
             value={shapeColor}
             onChange={(e) => onShapeColorChange(e.target.value)}
-            style={{ width: '100%', height: 32, border: 'none', background: 'none', cursor: 'pointer' }}
+            style={{ width: '100%', height: su(32), border: 'none', background: 'none', cursor: 'pointer' }}
           />
           {activeTool === 'marker' && (
             <Box sx={{ mt: 1.5 }}>
@@ -408,7 +409,7 @@ export function MapToolbar({
         anchorOrigin={{ vertical: 'top', horizontal: 'center' }}
         transformOrigin={{ vertical: 'bottom', horizontal: 'center' }}
       >
-        <Box sx={{ p: 1.5, width: 288 }}>
+        <Box sx={{ p: 1.5, width: su(288) }}>
           <FormControlLabel
             control={<Switch size="small" checked={fogEnabled} onChange={onToggleFog} />}
             label="Fog of war"

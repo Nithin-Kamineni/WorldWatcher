@@ -65,6 +65,7 @@ import {
 import { useRevisionStore, getRevisionsForWorld } from '../../store/useRevisionStore';
 import { articleTemplate, getArticleTemplatesByGroup, type ArticleCategory, type ArticleGroup } from '../../types/article';
 import type { EntityRevision } from '../../types/revision';
+import { su } from '../../theme/uiScale';
 
 type Folder =
   | 'overview'
@@ -691,7 +692,7 @@ export function WorldManagerPage() {
           </Button>
 
           {/* Pushes "Recently edited" to the floor of the panel. */}
-          <Box sx={{ flexGrow: 1, minHeight: 12 }} />
+          <Box sx={{ flexGrow: 1, minHeight: su(12) }} />
 
           <Divider sx={{ mb: 0.5 }} />
           {/* The last survivor of the old "SAVED VIEWS" block, and not merely a convenience:
@@ -806,7 +807,7 @@ export function WorldManagerPage() {
               }}
             >
               <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1.75} sx={{ alignItems: { sm: 'center' } }}>
-                <Box sx={{ width: 48, height: 48, borderRadius: 2.5, bgcolor: 'primary.main', color: 'primary.contrastText', display: 'grid', placeItems: 'center', flexShrink: 0 }}>
+                <Box sx={{ width: su(48), height: su(48), borderRadius: 2.5, bgcolor: 'primary.main', color: 'primary.contrastText', display: 'grid', placeItems: 'center', flexShrink: 0 }}>
                   <AutoAwesomeIcon />
                 </Box>
                 <Box sx={{ flexGrow: 1 }}>
@@ -861,7 +862,7 @@ export function WorldManagerPage() {
                   placeholder="Search articles…"
                   value={articleSearch}
                   onChange={(e) => setArticleSearch(e.target.value)}
-                  sx={{ width: 220 }}
+                  sx={{ width: su(220) }}
                   slotProps={{
                     input: { startAdornment: <InputAdornment position="start"><SearchIcon fontSize="small" /></InputAdornment> },
                   }}
@@ -935,7 +936,7 @@ export function WorldManagerPage() {
         </Box>
       ) : needsCampaign && !primaryCampaign ? (
         <ComingSoon
-          icon={<FolderIcon sx={{ fontSize: 56 }} />}
+          icon={<FolderIcon sx={{ fontSize: su(56) }} />}
           title="No campaign yet"
           description="NPCs, Monsters, Factions, Spells, Magic Items, and Bastions are tracked per-campaign today. Create a campaign in this world to start filling these in."
         />
@@ -984,7 +985,7 @@ export function WorldManagerPage() {
         />
       ) : (
         <ComingSoon
-          icon={<BadgeIcon sx={{ fontSize: 56 }} />}
+          icon={<BadgeIcon sx={{ fontSize: su(56) }} />}
           title={`${getFolderLabel(folder) ?? folder} is coming soon`}
           description="This folder doesn't have a working feature behind it yet."
         />
@@ -1011,7 +1012,7 @@ function SavedView({
     <List>
       {entries.map((e) => (
         <ListItemButton key={`${e.kind}-${e.id}`} onClick={() => onOpen(e)} sx={{ borderRadius: 2 }}>
-          <ListItemIcon sx={{ minWidth: 32 }}>
+          <ListItemIcon sx={{ minWidth: su(32) }}>
             {e.category ? getArticleCategoryIcon(articleTemplate(e.category).icon) : <BadgeIcon fontSize="small" />}
           </ListItemIcon>
           <ListItemText

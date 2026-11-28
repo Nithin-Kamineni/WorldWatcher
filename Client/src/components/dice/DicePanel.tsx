@@ -11,6 +11,7 @@ import CasinoIcon from '@mui/icons-material/Casino';
 import DeleteSweepOutlinedIcon from '@mui/icons-material/DeleteSweepOutlined';
 import { SectionHeader } from '../shell/SectionHeader';
 import { DIE_SIDES, diceNotation, useDiceRollStore, type DiceGroupResult } from '../../store/useDiceRollStore';
+import { su } from '../../theme/uiScale';
 
 const MAX_COUNT = 20;
 const MAX_MODIFIER = 30;
@@ -62,7 +63,7 @@ function Stepper({
       <IconButton size="small" aria-label={`Decrease ${label}`} disabled={value <= min} onClick={() => onChange(value - 1)}>
         <RemoveIcon fontSize="small" />
       </IconButton>
-      <Typography variant="body2" sx={{ minWidth: 28, textAlign: 'center', fontWeight: 700, fontVariantNumeric: 'tabular-nums' }}>
+      <Typography variant="body2" sx={{ minWidth: su(28), textAlign: 'center', fontWeight: 700, fontVariantNumeric: 'tabular-nums' }}>
         {format(value)}
       </Typography>
       <IconButton size="small" aria-label={`Increase ${label}`} disabled={value >= max} onClick={() => onChange(value + 1)}>

@@ -68,6 +68,7 @@ import * as generatorsApi from '../../api/resources/generators';
 import { apiRandomTableToTable, apiGeneratorToGenerator } from '../../api/adapters';
 import type { RandomTable } from '../../types/randomTable';
 import type { Generator } from '../../types/generator';
+import { su } from '../../theme/uiScale';
 
 interface EncounterFormDialogProps {
   open: boolean;
@@ -149,7 +150,7 @@ function CustomEntrySizeRow({
   const known = CUSTOM_SIZE_CATEGORIES.some((c) => c.value === defaultSize);
   return (
     <Stack direction="row" spacing={1} sx={{ mt: 1, alignItems: 'center' }}>
-      <FormControl size="small" sx={{ minWidth: 170 }}>
+      <FormControl size="small" sx={{ minWidth: su(170) }}>
         <InputLabel>Size</InputLabel>
         <Select
           label="Size"
@@ -192,7 +193,7 @@ function EnumSelect({
   label, value, options, onChange, sx,
 }: { label: string; value: string | null; options: string[]; onChange: (v: string | null) => void; sx?: object }) {
   return (
-    <FormControl size="small" sx={{ minWidth: 180, flex: 1, ...sx }}>
+    <FormControl size="small" sx={{ minWidth: su(180), flex: 1, ...sx }}>
       <InputLabel>{label}</InputLabel>
       <Select label={label} value={value ?? ''} onChange={(e) => onChange(e.target.value ? e.target.value : null)}>
         <MenuItem value=""><em>—</em></MenuItem>
@@ -864,7 +865,7 @@ export function EncounterFormDialog({ open, onClose, onSubmit, initialEncounter,
             <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mb: 0.5 }}>
               Category
             </Typography>
-            <Paper variant="outlined" sx={{ p: 1, borderRadius: 2, maxHeight: 220, overflowY: 'auto' }}>
+            <Paper variant="outlined" sx={{ p: 1, borderRadius: 2, maxHeight: su(220), overflowY: 'auto' }}>
               <CategoryTreeBrowser selectedId={state.categoryId} onSelect={(id) => set('categoryId', id)} />
             </Paper>
           </Box>
@@ -943,7 +944,7 @@ export function EncounterFormDialog({ open, onClose, onSubmit, initialEncounter,
                       label="Quantity"
                       value={reward.quantity}
                       onChange={(e) => updateReward({ quantity: Math.max(1, Number(e.target.value) || 1) })}
-                      sx={{ width: 100 }}
+                      sx={{ width: su(100) }}
                     />
                     <IconButton onClick={() => set('rewards', state.rewards.filter((_, i) => i !== index))}>
                       <DeleteOutlineIcon />
@@ -1020,9 +1021,9 @@ export function EncounterFormDialog({ open, onClose, onSubmit, initialEncounter,
                   <li {...props} key={option.id}>
                     <Stack direction="row" spacing={1.5} sx={{ alignItems: 'center' }}>
                       {option.tokenImage ? (
-                        <Avatar src={option.tokenImage} sx={{ width: 24, height: 24 }} />
+                        <Avatar src={option.tokenImage} sx={{ width: su(24), height: su(24) }} />
                       ) : (
-                        <Avatar sx={{ width: 24, height: 24 }}>{option.name.charAt(0)}</Avatar>
+                        <Avatar sx={{ width: su(24), height: su(24) }}>{option.name.charAt(0)}</Avatar>
                       )}
                       <Typography variant="body2">{option.name}</Typography>
                     </Stack>
@@ -1062,9 +1063,9 @@ export function EncounterFormDialog({ open, onClose, onSubmit, initialEncounter,
                     <Paper key={entry.id} variant="outlined" sx={{ p: 1, borderRadius: 2, bgcolor: 'action.hover' }}>
                       <Stack direction="row" spacing={1.5} sx={{ alignItems: 'center' }}>
                         {entry.imageSrc ? (
-                          <Avatar src={entry.imageSrc} sx={{ width: 32, height: 32 }} />
+                          <Avatar src={entry.imageSrc} sx={{ width: su(32), height: su(32) }} />
                         ) : (
-                          <Avatar sx={{ width: 32, height: 32 }}>{entry.name.charAt(0)}</Avatar>
+                          <Avatar sx={{ width: su(32), height: su(32) }}>{entry.name.charAt(0)}</Avatar>
                         )}
                         <Typography variant="body2" sx={{ flexGrow: 1 }} noWrap>
                           {entry.name}
@@ -1078,7 +1079,7 @@ export function EncounterFormDialog({ open, onClose, onSubmit, initialEncounter,
                         <IconButton size="small" onClick={() => updateQuantity(entry.id, -1)}>
                           <RemoveIcon fontSize="small" />
                         </IconButton>
-                        <Box sx={{ minWidth: 24, textAlign: 'center' }}>
+                        <Box sx={{ minWidth: su(24), textAlign: 'center' }}>
                           <Typography variant="body2">{entry.quantity}</Typography>
                         </Box>
                         <IconButton size="small" onClick={() => updateQuantity(entry.id, 1)}>
@@ -1097,7 +1098,7 @@ export function EncounterFormDialog({ open, onClose, onSubmit, initialEncounter,
                         />
                       )}
                       <Stack direction="row" spacing={1} sx={{ mt: 1 }}>
-                        <FormControl size="small" sx={{ minWidth: 170 }}>
+                        <FormControl size="small" sx={{ minWidth: su(170) }}>
                           <InputLabel>Combat role</InputLabel>
                           <Select
                             label="Combat role"
@@ -1139,7 +1140,7 @@ export function EncounterFormDialog({ open, onClose, onSubmit, initialEncounter,
                   label="Page"
                   value={state.page}
                   onChange={(e) => set('page', e.target.value)}
-                  sx={{ width: 90 }}
+                  sx={{ width: su(90) }}
                 />
               </Stack>
               <Typography variant="caption" color="text.secondary">
@@ -1157,7 +1158,7 @@ export function EncounterFormDialog({ open, onClose, onSubmit, initialEncounter,
                       value={table.diceExpression}
                       onChange={(e) => updateTable(tableIndex, { diceExpression: e.target.value })}
                       placeholder="1d10, d100, d12 + d8…"
-                      sx={{ width: 160 }}
+                      sx={{ width: su(160) }}
                     />
                     <TextField
                       size="small"
@@ -1165,7 +1166,7 @@ export function EncounterFormDialog({ open, onClose, onSubmit, initialEncounter,
                       label="Min level"
                       value={table.minlvl ?? ''}
                       onChange={(e) => updateTable(tableIndex, { minlvl: e.target.value ? Number(e.target.value) : null })}
-                      sx={{ width: 100 }}
+                      sx={{ width: su(100) }}
                     />
                     <TextField
                       size="small"
@@ -1173,7 +1174,7 @@ export function EncounterFormDialog({ open, onClose, onSubmit, initialEncounter,
                       label="Max level"
                       value={table.maxlvl ?? ''}
                       onChange={(e) => updateTable(tableIndex, { maxlvl: e.target.value ? Number(e.target.value) : null })}
-                      sx={{ width: 100 }}
+                      sx={{ width: su(100) }}
                     />
                     <Box sx={{ flexGrow: 1 }} />
                     <Tooltip title="Remove table">
@@ -1193,7 +1194,7 @@ export function EncounterFormDialog({ open, onClose, onSubmit, initialEncounter,
                             label="Min"
                             value={row.min}
                             onChange={(e) => updateRow(tableIndex, rowIndex, { min: Number(e.target.value) })}
-                            sx={{ width: 80 }}
+                            sx={{ width: su(80) }}
                           />
                           <TextField
                             size="small"
@@ -1201,7 +1202,7 @@ export function EncounterFormDialog({ open, onClose, onSubmit, initialEncounter,
                             label="Max"
                             value={row.max}
                             onChange={(e) => updateRow(tableIndex, rowIndex, { max: Number(e.target.value) })}
-                            sx={{ width: 80 }}
+                            sx={{ width: su(80) }}
                           />
                           <TextField
                             size="small"
@@ -1243,7 +1244,7 @@ export function EncounterFormDialog({ open, onClose, onSubmit, initialEncounter,
                                   updateRowCreature(tableIndex, rowIndex, creatureIndex, parseCountInput(e.target.value))
                                 }
                                 placeholder="2d4 or 1"
-                                sx={{ width: 90 }}
+                                sx={{ width: su(90) }}
                               />
                               <IconButton
                                 size="small"
@@ -1298,7 +1299,7 @@ export function EncounterFormDialog({ open, onClose, onSubmit, initialEncounter,
                     value={state.combatBlock.difficultyBand}
                     options={DIFFICULTY_BANDS}
                     onChange={(v) => updateCombatBlock({ difficultyBand: v })}
-                    sx={{ minWidth: 320 }}
+                    sx={{ minWidth: su(320) }}
                   />
                   <TextField
                     size="small"
@@ -1306,13 +1307,13 @@ export function EncounterFormDialog({ open, onClose, onSubmit, initialEncounter,
                     label="Computed XP"
                     value={state.combatBlock.computedXp ?? ''}
                     onChange={(e) => updateCombatBlock({ computedXp: e.target.value ? Number(e.target.value) : null })}
-                    sx={{ minWidth: 140 }}
+                    sx={{ minWidth: su(140) }}
                   />
                 </Stack>
 
                 <Paper variant="outlined" sx={{ p: 2, borderRadius: 2 }}><Typography variant="subtitle2" sx={{ mb: 1 }}>Reinforcements</Typography><Stack direction={{ xs: 'column', md: 'row' }} spacing={1}>
                   <EnumSelect label="Mode" value={state.combatBlock.reinforcements?.mode ?? null} options={['none', 'fixed_wave', 'triggered', 'escalating']} onChange={(mode) => updateCombatBlock({ reinforcements: mode ? { mode, trigger: state.combatBlock?.reinforcements?.trigger ?? '', round: state.combatBlock?.reinforcements?.round ?? null, tableId: state.combatBlock?.reinforcements?.tableId ?? null } : null })} />
-                  <TextField size="small" type="number" label="Round" value={state.combatBlock.reinforcements?.round ?? ''} onChange={(e) => updateCombatBlock({ reinforcements: { mode: state.combatBlock?.reinforcements?.mode ?? 'fixed_wave', trigger: state.combatBlock?.reinforcements?.trigger ?? '', round: parseOptionalInt(e.target.value), tableId: state.combatBlock?.reinforcements?.tableId ?? null } })} sx={{ width: 100 }} />
+                  <TextField size="small" type="number" label="Round" value={state.combatBlock.reinforcements?.round ?? ''} onChange={(e) => updateCombatBlock({ reinforcements: { mode: state.combatBlock?.reinforcements?.mode ?? 'fixed_wave', trigger: state.combatBlock?.reinforcements?.trigger ?? '', round: parseOptionalInt(e.target.value), tableId: state.combatBlock?.reinforcements?.tableId ?? null } })} sx={{ width: su(100) }} />
                   <TextField size="small" label="Trigger" value={state.combatBlock.reinforcements?.trigger ?? ''} onChange={(e) => updateCombatBlock({ reinforcements: { mode: state.combatBlock?.reinforcements?.mode ?? 'triggered', trigger: e.target.value, round: state.combatBlock?.reinforcements?.round ?? null, tableId: state.combatBlock?.reinforcements?.tableId ?? null } })} sx={{ flex: 1 }} />
                   <Autocomplete options={randomTableOptions} getOptionLabel={(table) => table.name} value={randomTableOptions.find((table) => table.id === state.combatBlock?.reinforcements?.tableId) ?? null} onChange={(_e, value) => updateCombatBlock({ reinforcements: { mode: state.combatBlock?.reinforcements?.mode ?? 'triggered', trigger: state.combatBlock?.reinforcements?.trigger ?? '', round: state.combatBlock?.reinforcements?.round ?? null, tableId: value?.id ?? null } })} renderInput={(params) => <TextField {...params} size="small" label="Reinforcement table" />} sx={{ flex: 1 }} />
                 </Stack></Paper>
@@ -1410,9 +1411,9 @@ export function EncounterFormDialog({ open, onClose, onSubmit, initialEncounter,
               <li {...props} key={option.id}>
                 <Stack direction="row" spacing={1.5} sx={{ alignItems: 'center' }}>
                   {option.tokenImage ? (
-                    <Avatar src={option.tokenImage} sx={{ width: 24, height: 24 }} />
+                    <Avatar src={option.tokenImage} sx={{ width: su(24), height: su(24) }} />
                   ) : (
-                    <Avatar sx={{ width: 24, height: 24 }}>{option.name.charAt(0)}</Avatar>
+                    <Avatar sx={{ width: su(24), height: su(24) }}>{option.name.charAt(0)}</Avatar>
                   )}
                   <Typography variant="body2">{option.name}</Typography>
                 </Stack>
@@ -1431,9 +1432,9 @@ export function EncounterFormDialog({ open, onClose, onSubmit, initialEncounter,
                 <Paper key={npc.id} variant="outlined" sx={{ p: 1.5, borderRadius: 2 }}>
                   <Stack direction="row" spacing={1.5} sx={{ alignItems: 'center', mb: 1.25 }}>
                     {npc.imageSrc ? (
-                      <Avatar src={npc.imageSrc} sx={{ width: 32, height: 32 }} />
+                      <Avatar src={npc.imageSrc} sx={{ width: su(32), height: su(32) }} />
                     ) : (
-                      <Avatar sx={{ width: 32, height: 32 }}>{npc.name.charAt(0)}</Avatar>
+                      <Avatar sx={{ width: su(32), height: su(32) }}>{npc.name.charAt(0)}</Avatar>
                     )}
                     <Typography variant="body2" sx={{ fontWeight: 600, flexGrow: 1 }} noWrap>
                       {npc.name}
@@ -1485,10 +1486,10 @@ export function EncounterFormDialog({ open, onClose, onSubmit, initialEncounter,
                       RP cues
                     </Typography>
                     <Stack direction="row" spacing={1} useFlexGap sx={{ flexWrap: 'wrap' }}>
-                      <TextField size="small" label="Voice" value={npc.rpCues?.voice ?? ''} onChange={(e) => updateNpcRpCue(npc.id, 'voice', e.target.value)} sx={{ minWidth: 140, flex: 1 }} />
-                      <TextField size="small" label="Mannerism" value={npc.rpCues?.mannerism ?? ''} onChange={(e) => updateNpcRpCue(npc.id, 'mannerism', e.target.value)} sx={{ minWidth: 140, flex: 1 }} />
-                      <TextField size="small" label="Appearance tag" value={npc.rpCues?.appearanceTag ?? ''} onChange={(e) => updateNpcRpCue(npc.id, 'appearanceTag', e.target.value)} sx={{ minWidth: 140, flex: 1 }} />
-                      <TextField size="small" label="Catchphrase" value={npc.rpCues?.catchphrase ?? ''} onChange={(e) => updateNpcRpCue(npc.id, 'catchphrase', e.target.value)} sx={{ minWidth: 140, flex: 1 }} />
+                      <TextField size="small" label="Voice" value={npc.rpCues?.voice ?? ''} onChange={(e) => updateNpcRpCue(npc.id, 'voice', e.target.value)} sx={{ minWidth: su(140), flex: 1 }} />
+                      <TextField size="small" label="Mannerism" value={npc.rpCues?.mannerism ?? ''} onChange={(e) => updateNpcRpCue(npc.id, 'mannerism', e.target.value)} sx={{ minWidth: su(140), flex: 1 }} />
+                      <TextField size="small" label="Appearance tag" value={npc.rpCues?.appearanceTag ?? ''} onChange={(e) => updateNpcRpCue(npc.id, 'appearanceTag', e.target.value)} sx={{ minWidth: su(140), flex: 1 }} />
+                      <TextField size="small" label="Catchphrase" value={npc.rpCues?.catchphrase ?? ''} onChange={(e) => updateNpcRpCue(npc.id, 'catchphrase', e.target.value)} sx={{ minWidth: su(140), flex: 1 }} />
                     </Stack>
                   </Stack>
                 </Paper>
@@ -1532,7 +1533,7 @@ export function EncounterFormDialog({ open, onClose, onSubmit, initialEncounter,
                       <Paper key={i} variant="outlined" sx={{ p: 1, borderRadius: 2, bgcolor: 'action.hover' }}>
                         <Stack direction="row" spacing={1} sx={{ alignItems: 'center', mb: 0.5 }}>
                           <EnumSelect label="Skill" value={c.skill || null} options={SKILLS} onChange={(value) => updateKeyCheck(i, { skill: value ?? '' })} />
-                          <TextField size="small" type="number" label="DC" value={c.dc} onChange={(e) => updateKeyCheck(i, { dc: Number(e.target.value) })} sx={{ width: 90 }} />
+                          <TextField size="small" type="number" label="DC" value={c.dc} onChange={(e) => updateKeyCheck(i, { dc: Number(e.target.value) })} sx={{ width: su(90) }} />
                           <IconButton size="small" onClick={() => removeKeyCheck(i)}>
                             <DeleteOutlineIcon fontSize="small" />
                           </IconButton>
@@ -1556,7 +1557,7 @@ export function EncounterFormDialog({ open, onClose, onSubmit, initialEncounter,
                   <Stack spacing={1} sx={{ mt: 1 }}>
                     {outcomeTierRows().map((row, i) => (
                       <Stack key={row.tier} direction="row" spacing={1} sx={{ alignItems: 'center' }}>
-                        <Typography variant="body2" sx={{ width: 150, fontWeight: 600, flexShrink: 0 }}>
+                        <Typography variant="body2" sx={{ width: su(150), fontWeight: 600, flexShrink: 0 }}>
                           {row.tier}
                         </Typography>
                         <TextField size="small" fullWidth value={row.consequence} onChange={(e) => updateOutcomeTier(i, e.target.value)} placeholder="Consequence…" />
@@ -1667,7 +1668,7 @@ export function EncounterFormDialog({ open, onClose, onSubmit, initialEncounter,
                   <Stack spacing={1} sx={{ mt: 1 }}>
                     {state.explorationBlock.sensoryClues.map((s, i) => (
                       <Stack key={i} direction="row" spacing={1} sx={{ alignItems: 'center' }}>
-                        <FormControl size="small" sx={{ width: 110 }}>
+                        <FormControl size="small" sx={{ width: su(110) }}>
                           <InputLabel>Sense</InputLabel>
                           <Select label="Sense" value={s.sense} onChange={(e) => updateSensoryClue(i, { sense: e.target.value })}>
                             {SENSES.map((v) => (
@@ -1682,7 +1683,7 @@ export function EncounterFormDialog({ open, onClose, onSubmit, initialEncounter,
                           label="Perceive DC"
                           value={s.perceiveDc ?? ''}
                           onChange={(e) => updateSensoryClue(i, { perceiveDc: e.target.value ? Number(e.target.value) : null })}
-                          sx={{ width: 110 }}
+                          sx={{ width: su(110) }}
                         />
                         <IconButton size="small" onClick={() => removeSensoryClue(i)}>
                           <DeleteOutlineIcon fontSize="small" />
@@ -1726,7 +1727,7 @@ export function EncounterFormDialog({ open, onClose, onSubmit, initialEncounter,
 
                 <Paper variant="outlined" sx={{ p: 2, borderRadius: 2 }}><Typography variant="subtitle2" sx={{ mb: 1 }}>Navigation check</Typography><Stack direction={{ xs: 'column', md: 'row' }} spacing={1}>
                   <EnumSelect label="Skill" value={ensureNavigation().skill} options={SKILLS} onChange={(value) => updateExplorationBlock({ navigation: { ...ensureNavigation(), skill: value } })} />
-                  <TextField size="small" type="number" label="DC" value={ensureNavigation().dc ?? ''} onChange={(e) => updateExplorationBlock({ navigation: { ...ensureNavigation(), dc: parseOptionalInt(e.target.value) } })} sx={{ width: 100 }} />
+                  <TextField size="small" type="number" label="DC" value={ensureNavigation().dc ?? ''} onChange={(e) => updateExplorationBlock({ navigation: { ...ensureNavigation(), dc: parseOptionalInt(e.target.value) } })} sx={{ width: su(100) }} />
                   <TextField size="small" label="On success" value={ensureNavigation().success} onChange={(e) => updateExplorationBlock({ navigation: { ...ensureNavigation(), success: e.target.value } })} sx={{ flex: 1 }} />
                   <TextField size="small" label="On failure" value={ensureNavigation().failure} onChange={(e) => updateExplorationBlock({ navigation: { ...ensureNavigation(), failure: e.target.value } })} sx={{ flex: 1 }} />
                 </Stack></Paper>

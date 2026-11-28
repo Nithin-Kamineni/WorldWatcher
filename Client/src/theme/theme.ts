@@ -25,6 +25,17 @@ export function primaryForeground(theme: Theme): string {
 export function getTheme(mode: PaletteMode): Theme {
   const isDark = mode === 'dark';
 
+  // THE keyboard focus ring (checklist U6b). One colour, one width, keyed off :focus-visible
+  // (MUI's .Mui-focusVisible for ButtonBase) so it appears for Tab and never for a mouse click.
+  // The deep/light amber pair is the same one primaryForeground picks: on this app's surfaces it
+  // is 5.2-5.9:1 against the light surfaces and 7.7-8.5:1 against the dark ones (measured), over the 3:1 a
+  // focus indicator needs. Not put through `su` - a 2px ring is a hairline, not chrome size.
+  const focusRingColor = isDark ? amberLight : amberDeep;
+  const focusRing = { outline: `2px solid ${focusRingColor}`, outlineOffset: 2 };
+  // Full-bleed rows (menu items, list rows, tabs) sit flush inside scroll containers that clip
+  // anything drawn outside them, so their ring is drawn inside the edge instead.
+  const insetFocusRing = { '&.Mui-focusVisible': { outline: `2px solid ${focusRingColor}`, outlineOffset: -2 } };
+
   return createTheme({
     palette: {
       mode,
@@ -76,7 +87,7 @@ export function getTheme(mode: PaletteMode): Theme {
       },
       MuiListItemButton: {
         styleOverrides: {
-          root: { paddingTop: su(8), paddingBottom: su(8), paddingLeft: su(16), paddingRight: su(16) },
+          root: { paddingTop: su(8), paddingBottom: su(8), paddingLeft: su(16), paddingRight: su(16), ...insetFocusRing },
         },
       },
       MuiListItem: {
@@ -91,7 +102,7 @@ export function getTheme(mode: PaletteMode): Theme {
       },
       MuiMenuItem: {
         styleOverrides: {
-          root: { minHeight: su(48), paddingTop: su(6), paddingBottom: su(6) },
+          root: { minHeight: su(48), paddingTop: su(6), paddingBottom: su(6), ...insetFocusRing },
         },
       },
       MuiTableCell: {
@@ -108,7 +119,7 @@ export function getTheme(mode: PaletteMode): Theme {
       },
       MuiTab: {
         styleOverrides: {
-          root: { minHeight: su(48), padding: `${su(12)}px ${su(16)}px` },
+          root: { minHeight: su(48), padding: `${su(12)}px ${su(16)}px`, ...insetFocusRing },
         },
       },
       MuiToolbar: {
@@ -174,6 +185,17 @@ export function getTheme(mode: PaletteMode): Theme {
           },
           '*::-webkit-scrollbar-thumb:hover': { backgroundColor: isDark ? '#81798e' : '#6f685f' },
           '*::-webkit-scrollbar-corner': { background: 'transparent' },
+          // Native focusables that are not MUI buttons (plain <a>, <button>, a tabIndex=0 Box).
+          // Excluded: text entry, where :focus-visible also matches on click and the field's own
+          // focused border is the indicator; tabIndex=-1, which is how MUI marks containers it
+          // focuses programmatically (dialog, menu list); and ButtonBase, handled below.
+          ':focus-visible:not(input):not(textarea):not(select):not([contenteditable="true"]):not([tabindex="-1"]):not(.MuiButtonBase-root)':
+            focusRing,
+        },
+      },
+      MuiButtonBase: {
+        styleOverrides: {
+          root: { '&.Mui-focusVisible': focusRing },
         },
       },
       // Surfaces that take the bare theme radius get a little more than the 2px base, so a

@@ -67,7 +67,7 @@ function TodoPopoverContent({ worldId }: { worldId: string }) {
             >
               {t.text}
             </Typography>
-            <IconButton size="small" onClick={() => deleteTodo(worldId, t.id)}>
+            <IconButton size="small" aria-label={`Delete to-do: ${t.text}`} onClick={() => deleteTodo(worldId, t.id)}>
               <DeleteIcon fontSize="inherit" />
             </IconButton>
           </Stack>
@@ -82,7 +82,7 @@ function TodoPopoverContent({ worldId }: { worldId: string }) {
           onChange={(e) => setDraft(e.target.value)}
           onKeyDown={(e) => e.key === 'Enter' && submit()}
         />
-        <IconButton size="small" onClick={submit}>
+        <IconButton size="small" aria-label="Add to-do" onClick={submit}>
           <AddIcon fontSize="small" />
         </IconButton>
       </Stack>

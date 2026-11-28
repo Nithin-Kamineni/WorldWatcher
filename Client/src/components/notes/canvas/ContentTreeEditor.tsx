@@ -50,6 +50,7 @@ import {
   type TreeOrientation,
 } from '../../../types/noteCanvas';
 import type { CanvasEditorProps } from './canvasShared';
+import { su } from '../../../theme/uiScale';
 
 type Selection = { type: 'node'; id: string } | { type: 'link'; id: string } | null;
 
@@ -345,7 +346,7 @@ export function ContentTreeEditor({ canvas, onPersist }: CanvasEditorProps) {
               <ZoomOutIcon fontSize="small" />
             </IconButton>
           </Tooltip>
-          <Typography variant="caption" sx={{ width: 42, textAlign: 'center', color: 'text.secondary' }}>
+          <Typography variant="caption" sx={{ width: su(42), textAlign: 'center', color: 'text.secondary' }}>
             {Math.round(doc.view.zoom * 100)}%
           </Typography>
           <Tooltip title="Zoom in">
@@ -400,7 +401,7 @@ export function ContentTreeEditor({ canvas, onPersist }: CanvasEditorProps) {
                   links: d.links.map((l) => (l.id === selectedLink.id ? { ...l, label: e.target.value } : l)),
                 }))
               }
-              sx={{ width: 260 }}
+              sx={{ width: su(260) }}
             />
             <Tooltip title="Delete link (Del)">
               <IconButton
@@ -650,8 +651,8 @@ export function ContentTreeEditor({ canvas, onPersist }: CanvasEditorProps) {
               spacing={1.5}
               sx={{ position: 'absolute', inset: 0, alignItems: 'center', justifyContent: 'center', pointerEvents: 'none' }}
             >
-              <AccountTreeIcon sx={{ fontSize: 56, color: 'text.disabled' }} />
-              <Typography variant="body2" color="text.secondary" sx={{ maxWidth: 420, textAlign: 'center' }}>
+              <AccountTreeIcon sx={{ fontSize: su(56), color: 'text.disabled' }} />
+              <Typography variant="body2" color="text.secondary" sx={{ maxWidth: su(420), textAlign: 'center' }}>
                 An empty tree. Add a root node, then hover a node and press + to grow a branch under it.
               </Typography>
             </Stack>
@@ -674,7 +675,7 @@ export function ContentTreeEditor({ canvas, onPersist }: CanvasEditorProps) {
         {selectedNode && (
           <Paper
             variant="outlined"
-            sx={{ width: 300, flexShrink: 0, borderRadius: 0, borderRight: 0, borderBottom: 0, p: 2, overflowY: 'auto' }}
+            sx={{ width: su(300), flexShrink: 0, borderRadius: 0, borderRight: 0, borderBottom: 0, p: 2, overflowY: 'auto' }}
           >
             <Stack direction="row" sx={{ alignItems: 'center', justifyContent: 'space-between', mb: 1.5 }}>
               <Typography variant="subtitle2" sx={{ fontWeight: 700 }}>

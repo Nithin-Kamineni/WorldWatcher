@@ -14,6 +14,7 @@ import FullscreenExitIcon from '@mui/icons-material/FullscreenExit';
 import { SectionLayout } from '../components/shell/SectionLayout';
 import { Breadcrumbs } from '../components/layout/Breadcrumbs';
 import { MapCanvas } from '../components/map/MapCanvas';
+import { MapTokenScreenReaderList } from '../components/map/MapTokenScreenReaderList';
 import { InitiativeBar } from '../components/map/InitiativeBar';
 import { MapSidebar, type SidebarOpenRequest } from '../components/map/sidebar/MapSidebar';
 import { usePlayItemsStore, compositeId } from '../store/usePlayItemsStore';
@@ -1681,6 +1682,7 @@ export function MapPage() {
               onCanvasContextMenu={(clientX, clientY) => setMapMenuAt({ top: clientY, left: clientX })}
             />
           )}
+          {activeFloor && <MapTokenScreenReaderList tokens={mapTokens} floorName={activeFloor.name} />}
           {activeFloor && (
             <Box
               sx={{

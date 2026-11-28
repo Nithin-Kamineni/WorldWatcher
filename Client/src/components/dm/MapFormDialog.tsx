@@ -65,6 +65,7 @@ import {
   type MapKind,
   type MapSetting,
 } from '../../types/map';
+import { su } from '../../theme/uiScale';
 
 interface MapFormDialogProps {
   open: boolean;
@@ -187,7 +188,7 @@ function GridPreview({
 
   if (!imageSrc) {
     return (
-      <Box sx={{ height: 240, display: 'grid', placeItems: 'center', borderRadius: 3, border: '1px dashed', borderColor: 'divider' }}>
+      <Box sx={{ height: su(240), display: 'grid', placeItems: 'center', borderRadius: 3, border: '1px dashed', borderColor: 'divider' }}>
         <Typography variant="body2" color="text.secondary">
           Add a floor image to preview the grid.
         </Typography>
@@ -197,7 +198,7 @@ function GridPreview({
 
   const patternId = 'map-grid-preview-pattern';
   return (
-    <Box sx={{ position: 'relative', height: 240, borderRadius: 3, overflow: 'hidden', bgcolor: 'action.hover' }}>
+    <Box sx={{ position: 'relative', height: su(240), borderRadius: 3, overflow: 'hidden', bgcolor: 'action.hover' }}>
       <Box
         component="img"
         src={imageSrc}
@@ -368,10 +369,10 @@ export function MapFormDialog({ open, onClose, onSubmit, initialMap }: MapFormDi
   const HeaderIcon = STEPS[step].icon;
 
   return (
-    <Dialog open={open} onClose={onClose} maxWidth="md" fullWidth slotProps={{ paper: { sx: { borderRadius: 4, minHeight: 640, maxHeight: '94vh' } } }}>
+    <Dialog open={open} onClose={onClose} maxWidth="md" fullWidth slotProps={{ paper: { sx: { borderRadius: 4, minHeight: su(640), maxHeight: '94vh' } } }}>
       <DialogTitle sx={{ px: { xs: 2, md: 3 }, pt: 2.5, pb: 1.5 }}>
         <Stack direction="row" spacing={1.5} sx={{ alignItems: 'center' }}>
-          <Box sx={{ width: 44, height: 44, display: 'grid', placeItems: 'center', borderRadius: 2.5, bgcolor: 'primary.main', color: 'primary.contrastText' }}>
+          <Box sx={{ width: su(44), height: su(44), display: 'grid', placeItems: 'center', borderRadius: 2.5, bgcolor: 'primary.main', color: 'primary.contrastText' }}>
             <HeaderIcon />
           </Box>
           <Box sx={{ minWidth: 0 }}>
@@ -438,7 +439,7 @@ export function MapFormDialog({ open, onClose, onSubmit, initialMap }: MapFormDi
                     variant="outlined"
                     sx={{
                       p: 1.75,
-                      minHeight: 116,
+                      minHeight: su(116),
                       textAlign: 'left',
                       cursor: 'pointer',
                       borderRadius: 3,
@@ -520,7 +521,7 @@ export function MapFormDialog({ open, onClose, onSubmit, initialMap }: MapFormDi
                 transition: '150ms',
               }}
             >
-              <AddPhotoAlternateIcon color={dragActive ? 'primary' : 'action'} sx={{ fontSize: 40 }} />
+              <AddPhotoAlternateIcon color={dragActive ? 'primary' : 'action'} sx={{ fontSize: su(40) }} />
               <Typography variant="subtitle1" sx={{ fontWeight: 800, mt: 0.5 }}>
                 Drop PNG or JPG images here
               </Typography>
@@ -548,7 +549,7 @@ export function MapFormDialog({ open, onClose, onSubmit, initialMap }: MapFormDi
                         component="img"
                         src={floor.imageSrc}
                         alt={floor.name}
-                        sx={{ width: 64, height: 64, borderRadius: 2, objectFit: 'cover', flexShrink: 0 }}
+                        sx={{ width: su(64), height: su(64), borderRadius: 2, objectFit: 'cover', flexShrink: 0 }}
                       />
                       <TextField
                         value={floor.name}
@@ -656,7 +657,7 @@ export function MapFormDialog({ open, onClose, onSubmit, initialMap }: MapFormDi
                         placeholder="Label"
                         value={detail.label}
                         onChange={(e) => updateCustomDetail(detail.id, { label: e.target.value })}
-                        sx={{ width: 160 }}
+                        sx={{ width: su(160) }}
                       />
                       <TextField
                         size="small"
@@ -709,7 +710,7 @@ export function MapFormDialog({ open, onClose, onSubmit, initialMap }: MapFormDi
                         <HexagonOutlinedIcon fontSize="small" sx={{ mr: 0.75 }} /> Hex
                       </ToggleButton>
                     </ToggleButtonGroup>
-                    <FormControl size="small" sx={{ minWidth: 150 }}>
+                    <FormControl size="small" sx={{ minWidth: su(150) }}>
                       <InputLabel id="grid-thickness-label">Line thickness</InputLabel>
                       <Select
                         labelId="grid-thickness-label"
@@ -746,8 +747,8 @@ export function MapFormDialog({ open, onClose, onSubmit, initialMap }: MapFormDi
                           aria-label={`Grid colour ${color}`}
                           onClick={() => setGridColor(color)}
                           sx={{
-                            width: 32,
-                            height: 32,
+                            width: su(32),
+                            height: su(32),
                             borderRadius: '50%',
                             cursor: 'pointer',
                             bgcolor: color,
@@ -777,7 +778,7 @@ export function MapFormDialog({ open, onClose, onSubmit, initialMap }: MapFormDi
             <Paper variant="outlined" sx={{ borderRadius: 3, overflow: 'hidden', bgcolor: 'background.paper' }}>
               <Stack direction="row" spacing={2} sx={{ p: 2, alignItems: 'center' }}>
                 {coverFloor && (
-                  <Box component="img" src={coverFloor.imageSrc} alt="" sx={{ width: 84, height: 84, borderRadius: 2, objectFit: 'cover', flexShrink: 0 }} />
+                  <Box component="img" src={coverFloor.imageSrc} alt="" sx={{ width: su(84), height: su(84), borderRadius: 2, objectFit: 'cover', flexShrink: 0 }} />
                 )}
                 <Box sx={{ minWidth: 0 }}>
                   <Typography variant="subtitle1" sx={{ fontWeight: 850 }} noWrap>
@@ -817,7 +818,7 @@ export function MapFormDialog({ open, onClose, onSubmit, initialMap }: MapFormDi
               ].map((row, index, rows) => (
                 <Box key={row.label}>
                   <Stack direction="row" spacing={2} sx={{ px: 2, py: 1.25 }}>
-                    <Typography variant="body2" color="text.secondary" sx={{ width: 160, flexShrink: 0, fontWeight: 750 }}>
+                    <Typography variant="body2" color="text.secondary" sx={{ width: su(160), flexShrink: 0, fontWeight: 750 }}>
                       {row.label}
                     </Typography>
                     <Typography variant="body2" sx={{ minWidth: 0 }}>

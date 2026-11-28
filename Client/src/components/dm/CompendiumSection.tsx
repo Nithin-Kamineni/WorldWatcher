@@ -36,6 +36,7 @@ import { CREATURE_ALIGNMENT_OPTIONS, CREATURE_TYPE_OPTIONS, type Creature } from
 import TextField from '@mui/material/TextField';
 import { SPELL_CLASS_OPTIONS, SPELL_SCHOOL_OPTIONS, formatSpellLevel, type Spell } from '../../types/spell';
 import { MAGIC_ITEM_RARITY_OPTIONS, type MagicItem } from '../../types/magicItem';
+import { su } from '../../theme/uiScale';
 
 interface CompendiumSectionProps {
   campaignId: string;
@@ -69,9 +70,9 @@ const DEFAULT_PAGE_SIZE = 50;
 const SEARCH_DEBOUNCE_MS = 350;
 
 const MENU_CARDS: { view: CompendiumView; icon: React.ReactNode; title: string; description: string }[] = [
-  { view: 'monsters', icon: <PetsIcon sx={{ fontSize: 40 }} color="primary" />, title: 'Monsters', description: 'Vanilla stat blocks' },
-  { view: 'spells', icon: <AutoStoriesIcon sx={{ fontSize: 40 }} color="primary" />, title: 'Spells', description: 'Spell reference' },
-  { view: 'items', icon: <DiamondIcon sx={{ fontSize: 40 }} color="primary" />, title: 'Magic Items', description: 'Item reference' },
+  { view: 'monsters', icon: <PetsIcon sx={{ fontSize: su(40) }} color="primary" />, title: 'Monsters', description: 'Vanilla stat blocks' },
+  { view: 'spells', icon: <AutoStoriesIcon sx={{ fontSize: su(40) }} color="primary" />, title: 'Spells', description: 'Spell reference' },
+  { view: 'items', icon: <DiamondIcon sx={{ fontSize: su(40) }} color="primary" />, title: 'Magic Items', description: 'Item reference' },
 ];
 
 function SectionHeader({
@@ -386,7 +387,7 @@ export function CompendiumSection({ campaignId, worldId, openCreatureId, openSpe
     return (
       <Stack direction="row" spacing={3} sx={{ flexWrap: 'wrap' }}>
         {MENU_CARDS.map((card) => (
-          <Paper key={card.view} elevation={2} sx={{ borderRadius: 4, width: 220 }}>
+          <Paper key={card.view} elevation={2} sx={{ borderRadius: 4, width: su(220) }}>
             <Card onClick={() => goToView(card.view)} sx={{ p: 3, borderRadius: 4 }}>
               <Stack spacing={1.5} sx={{ alignItems: 'center', textAlign: 'center' }}>
                 {card.icon}
@@ -466,7 +467,7 @@ export function CompendiumSection({ campaignId, worldId, openCreatureId, openSpe
                   label="Min"
                   value={acMin}
                   onChange={(e) => setAcMin(e.target.value === '' ? '' : Number(e.target.value))}
-                  sx={{ width: 90 }}
+                  sx={{ width: su(90) }}
                 />
                 <TextField
                   size="small"
@@ -474,7 +475,7 @@ export function CompendiumSection({ campaignId, worldId, openCreatureId, openSpe
                   label="Max"
                   value={acMax}
                   onChange={(e) => setAcMax(e.target.value === '' ? '' : Number(e.target.value))}
-                  sx={{ width: 90 }}
+                  sx={{ width: su(90) }}
                 />
               </Stack>
             </Stack>
@@ -489,7 +490,7 @@ export function CompendiumSection({ campaignId, worldId, openCreatureId, openSpe
                   label="Min"
                   value={crMinFilter}
                   onChange={(e) => setCrMinFilter(e.target.value === '' ? '' : Number(e.target.value))}
-                  sx={{ width: 90 }}
+                  sx={{ width: su(90) }}
                 />
                 <TextField
                   size="small"
@@ -497,7 +498,7 @@ export function CompendiumSection({ campaignId, worldId, openCreatureId, openSpe
                   label="Max"
                   value={crMaxFilter}
                   onChange={(e) => setCrMaxFilter(e.target.value === '' ? '' : Number(e.target.value))}
-                  sx={{ width: 90 }}
+                  sx={{ width: su(90) }}
                 />
               </Stack>
             </Stack>
@@ -508,7 +509,7 @@ export function CompendiumSection({ campaignId, worldId, openCreatureId, openSpe
             <CircularProgress />
           </Box>
         ) : total === 0 ? (
-          <EmptyState icon={<PetsIcon sx={{ fontSize: 56, color: 'text.disabled' }} />} title="No monsters yet" isFiltered={isFiltered} />
+          <EmptyState icon={<PetsIcon sx={{ fontSize: su(56), color: 'text.disabled' }} />} title="No monsters yet" isFiltered={isFiltered} />
         ) : (
           <>
             <Box sx={{ opacity: creatureBrowseLoading ? 0.6 : 1, transition: 'opacity 0.15s' }}>
@@ -622,7 +623,7 @@ export function CompendiumSection({ campaignId, worldId, openCreatureId, openSpe
             <CircularProgress />
           </Box>
         ) : total === 0 ? (
-          <EmptyState icon={<AutoStoriesIcon sx={{ fontSize: 56, color: 'text.disabled' }} />} title="No spells yet" isFiltered={isFiltered} />
+          <EmptyState icon={<AutoStoriesIcon sx={{ fontSize: su(56), color: 'text.disabled' }} />} title="No spells yet" isFiltered={isFiltered} />
         ) : (
           <>
             <Box sx={{ opacity: spellBrowseLoading ? 0.6 : 1, transition: 'opacity 0.15s' }}>
@@ -724,7 +725,7 @@ export function CompendiumSection({ campaignId, worldId, openCreatureId, openSpe
           <CircularProgress />
         </Box>
       ) : total === 0 ? (
-        <EmptyState icon={<DiamondIcon sx={{ fontSize: 56, color: 'text.disabled' }} />} title="No magic items yet" isFiltered={isFilteredItems} />
+        <EmptyState icon={<DiamondIcon sx={{ fontSize: su(56), color: 'text.disabled' }} />} title="No magic items yet" isFiltered={isFilteredItems} />
       ) : (
         <>
           <Box sx={{ opacity: magicItemBrowseLoading ? 0.6 : 1, transition: 'opacity 0.15s' }}>
