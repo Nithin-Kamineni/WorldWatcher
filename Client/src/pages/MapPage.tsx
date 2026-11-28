@@ -647,12 +647,15 @@ export function MapPage() {
    *         grid on/off, size, colour, thickness and type (size also restores the token
    *         rescale it caused on every floor - MP8); rolling / re-rolling initiative, Start,
    *         End and Cancel Encounter, Cancel Roll, locking or unlocking an encounter and its
-   *         rolled roster. Those are the one-click actions that throw state away, i.e. the
-   *         ones a DM actually wants back.
-   *   OUT - Next/Previous Turn (each is already the other's undo, and recording them would
-   *         bury every real edit under a stack of turn changes), typing an initiative number
-   *         and the row lock toggle (keystroke-level, and their own inverse), line-of-sight
-   *         fog reveals (would flood the stack as the party walks - see the fog effect).
+   *         rolled roster; and since F1.4b Next/Previous Turn (one step each - a mis-click
+   *         past a combatant is exactly what Ctrl+Z is reached for), typing an initiative
+   *         number (one step per row per burst of typing, via its coalesceKey) and a row's
+   *         lock toggle.
+   *   OUT - line-of-sight fog reveals. They are not an action the DM took: they happen on
+   *         their own as tokens move, dozens per walk, and the token move that caused them is
+   *         already the undo step. Recording them would flood the stack (see the fog effect);
+   *         undoing a move does not un-explore what was seen, by design - "once revealed, it
+   *         stays revealed". A fog BRUSH stroke, which is a DM action, is undoable.
    *
    * A burst of edits sharing a `coalesceKey` within HISTORY_COALESCE_MS becomes one step, which
    * is what keeps a colour-picker drag from pushing fifty entries.
@@ -672,9 +675,9 @@ export function MapPage() {
   };
 
   /** Same as mutateActiveFloor, but records an undo step first (used only for edits the DM would plausibly want to undo). */
-  const mutateActiveFloorWithHistory = (updater: (floor: typeof activeFloor) => typeof activeFloor) => {
+  const mutateActiveFloorWithHistory = (updater: (floor: typeof activeFloor) => typeof activeFloor, coalesceKey?: string) => {
     if (!activeFloor) return;
-    pushHistory({ floors: [activeFloor] });
+    pushHistory({ floors: [activeFloor], coalesceKey });
     updateFloorInMap(campaignId, map.id, activeFloor.id, updater as never);
   };
 
@@ -910,7 +913,8 @@ export function MapPage() {
   };
 
   const handleUpdateBaseRoll = (entryId: string, baseRoll: number) => {
-    mutateActiveFloor((floor) => ({
+    // Each keystroke lands here; the per-row coalesceKey folds typing "17" into one step.
+    mutateActiveFloorWithHistory((floor) => ({
       ...floor!,
       initiative: {
         ...floor!.initiative,
@@ -920,11 +924,11 @@ export function MapPage() {
             : e,
         ),
       },
-    }));
+    }), `initiative:${entryId}`);
   };
 
   const handleToggleEntryLock = (entryId: string) => {
-    mutateActiveFloor((floor) => ({
+    mutateActiveFloorWithHistory((floor) => ({
       ...floor!,
       initiative: {
         ...floor!.initiative,
@@ -952,7 +956,7 @@ export function MapPage() {
   };
 
   const handleNextTurn = () => {
-    mutateActiveFloor((floor) => {
+    mutateActiveFloorWithHistory((floor) => {
       const sorted = [...floor!.initiative.entries].sort((a, b) => (b.roll ?? 0) - (a.roll ?? 0));
       if (sorted.length === 0) return floor!;
       const currentIndex = sorted.findIndex((e) => e.id === floor!.initiative.currentEntryId);
@@ -978,7 +982,7 @@ export function MapPage() {
   };
 
   const handlePreviousTurn = () => {
-    mutateActiveFloor((floor) => {
+    mutateActiveFloorWithHistory((floor) => {
       const sorted = [...floor!.initiative.entries].sort((a, b) => (b.roll ?? 0) - (a.roll ?? 0));
       if (sorted.length === 0) return floor!;
       const currentIndex = sorted.findIndex((e) => e.id === floor!.initiative.currentEntryId);
