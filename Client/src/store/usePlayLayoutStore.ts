@@ -2,6 +2,7 @@ import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 import {
   PLAY_LAYOUTS,
+  moveLeaf,
   nextFreeSlot,
   removeLeaf,
   splitLeaf,
@@ -162,6 +163,10 @@ interface PlayLayoutStoreState {
   /** Takes a pane out of the edited tree entirely, rather than leaving an empty placeholder -
    * what "give this space back" means once the tree is the DM's own. */
   removePane: (campaignId: string, layoutId: PlayLayoutId, slot: PaneSlot) => void;
+  /** Moves `source` to the `side` of `target` - a pane dropped on another pane's edge
+   * (checklist P1b). The pane keeps its slot, so its window and Items state go with it and
+   * usePlayItemsStore needs no matching call. Seeds the editable tree like splitPane. */
+  movePane: (campaignId: string, layoutId: PlayLayoutId, source: PaneSlot, target: PaneSlot, side: SplitSide) => void;
   /** Finds a pane of `kind` in the current layout, converting/uncollapsing one if none is
    * currently visible, and returns its slot. Used so an @-mention click always has an Items
    * window to open into (see EntityRefPreview), and so opening a DM-notes thread from the
@@ -289,6 +294,14 @@ export const usePlayLayoutStore = create<PlayLayoutStoreState>()(
         }));
         return newSlot;
       },
+
+      movePane: (campaignId, layoutId, source, target, side) =>
+        set((state) => ({
+          byCampaignId: patch(state.byCampaignId, campaignId, (c) => {
+            const moved = moveLeaf(getLayoutTree(c, layoutId), source, target, side);
+            return moved ? { customTrees: { ...c.customTrees, [layoutId]: moved } } : {};
+          }),
+        })),
 
       removePane: (campaignId, layoutId, slot) =>
         set((state) => ({
