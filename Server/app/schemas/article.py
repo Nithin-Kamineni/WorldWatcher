@@ -73,3 +73,26 @@ class ArticleUpdate(BaseModel):
     body: Optional[str] = None
     linked_entity_type: Optional[str] = None
     linked_entity_id: Optional[uuid.UUID] = None
+
+
+class ArticleBacklinkRead(BaseModel):
+    """One thing whose body @-mentions an article - see app/services/backlinks.py."""
+
+    kind: Literal["article", "note", "chat"]
+    id: uuid.UUID
+    name: str
+    # Article category, or a note's doc_type; None for chats.
+    category: Optional[str] = None
+    # Notes and chats live in a campaign; articles in the world.
+    campaign_id: Optional[uuid.UUID] = None
+    snippet: str = ""
+    # Chats only: how many of the log's messages mention it.
+    count: Optional[int] = None
+    updated_at: datetime
+
+
+class ArticleAttentionRead(BaseModel):
+    """Server-side "Needs attention" signals for a world - see app/services/backlinks.py."""
+
+    unreferenced: list[uuid.UUID]
+    dangling_links: list[uuid.UUID]

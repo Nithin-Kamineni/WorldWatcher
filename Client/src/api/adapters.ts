@@ -7,6 +7,7 @@ import { assetFileUrl } from './client';
 import { uploadAsset } from './resources/assets';
 import type {
   ApiArticle,
+  ApiArticleBacklink,
   ApiArticleFolder,
   ApiBastion,
   ApiBastionDetail,
@@ -56,7 +57,15 @@ import type {
   ApiTokenLibraryEntry,
   ApiWorld,
 } from './types';
-import type { Article, ArticleCategory, ArticleFolder, ArticleVisibility } from '../types/article';
+import {
+  ARTICLE_CANVAS_KEY,
+  ARTICLE_DOC_TYPE_KEY,
+  type Article,
+  type ArticleBacklink,
+  type ArticleCategory,
+  type ArticleFolder,
+  type ArticleVisibility,
+} from '../types/article';
 import type { Note, NoteFolder, NoteKind } from '../types/note';
 import { NOTE_DOC_TYPES, asCanvas, type NoteDocType } from '../types/noteCanvas';
 import type { SessionChat } from '../types/sessionChat';
@@ -273,9 +282,24 @@ function fieldValuesFromJson(value: unknown): Record<string, string> {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return {};
   const out: Record<string, string> = {};
   for (const [key, v] of Object.entries(value as Record<string, unknown>)) {
-    if (typeof v === 'string') out[key] = v;
+    // `__`-prefixed keys are the reserved docType/canvas slots, not template fields.
+    if (typeof v === 'string' && !key.startsWith('__')) out[key] = v;
   }
   return out;
+}
+
+/** Lifts an article's docType/canvas out of the reserved field_values keys (see
+ * ARTICLE_DOC_TYPE_KEY). Anything missing or unrecognised reads as a plain text article, so
+ * every article saved before N12 is exactly what it was. */
+function articleDocFromJson(value: unknown): Pick<Article, 'docType' | 'canvas'> {
+  const bag = value && typeof value === 'object' && !Array.isArray(value) ? (value as Record<string, unknown>) : {};
+  const rawType = bag[ARTICLE_DOC_TYPE_KEY];
+  const docType = NOTE_DOC_TYPES.includes(rawType as NoteDocType) ? (rawType as NoteDocType) : 'text';
+  const rawCanvas = bag[ARTICLE_CANVAS_KEY];
+  // A text article can still carry the board it was switched away from - keep it.
+  const canvasType: NoteDocType | null =
+    docType !== 'text' ? docType : rawCanvas && typeof rawCanvas === 'object' ? ((rawCanvas as { kind?: unknown }).kind === 'tree' ? 'tree' : 'whiteboard') : null;
+  return { docType, canvas: canvasType ? asCanvas(canvasType, rawCanvas) : null };
 }
 
 export function apiArticleToArticle(a: ApiArticle): Article {
@@ -290,6 +314,7 @@ export function apiArticleToArticle(a: ApiArticle): Article {
     visibility: a.visibility as ArticleVisibility,
     fieldValues: fieldValuesFromJson(a.field_values),
     body: a.body,
+    ...articleDocFromJson(a.field_values),
     linkedEntityType: (a.linked_entity_type as Article['linkedEntityType']) ?? null,
     linkedEntityId: a.linked_entity_id,
     createdAt: toEpochMs(a.created_at),
@@ -323,10 +348,27 @@ export async function articleToApiPayload(article: Article): Promise<Record<stri
     cover_image_asset_id: assetId,
     tags: article.tags,
     visibility: article.visibility,
-    field_values: article.fieldValues,
+    field_values: {
+      ...article.fieldValues,
+      ...(article.docType !== 'text' ? { [ARTICLE_DOC_TYPE_KEY]: article.docType } : {}),
+      ...(article.canvas ? { [ARTICLE_CANVAS_KEY]: article.canvas } : {}),
+    },
     body,
     linked_entity_type: article.linkedEntityType,
     linked_entity_id: article.linkedEntityId,
+  };
+}
+
+export function apiArticleBacklinkToBacklink(b: ApiArticleBacklink): ArticleBacklink {
+  return {
+    kind: b.kind,
+    id: b.id,
+    name: b.name,
+    category: b.category,
+    campaignId: b.campaign_id,
+    snippet: b.snippet,
+    count: b.count,
+    updatedAt: toEpochMs(b.updated_at),
   };
 }
 

@@ -6,8 +6,6 @@ import TextField from '@mui/material/TextField';
 import MenuItem from '@mui/material/MenuItem';
 import Button from '@mui/material/Button';
 import Typography from '@mui/material/Typography';
-import Autocomplete from '@mui/material/Autocomplete';
-import Chip from '@mui/material/Chip';
 import IconButton from '@mui/material/IconButton';
 import Tooltip from '@mui/material/Tooltip';
 import ToggleButtonGroup from '@mui/material/ToggleButtonGroup';
@@ -25,6 +23,8 @@ import { toEditorHtml } from './richtext/bbcodeMigration';
 import { getArticleBodyTemplate } from './richtext/articleBodyTemplates';
 import { ArticleContentView } from './ArticleContentView';
 import { ItemListField } from '../dm/ItemListField';
+import { TagListField } from '../dm/TagListField';
+import { getFolderTreeOrder } from '../../store/useArticleStore';
 import { useArticleRandomBankStore, pickRandomFromBank, randomTavernName } from '../../store/useArticleRandomBankStore';
 import {
   ARTICLE_TEMPLATES,
@@ -34,9 +34,11 @@ import {
   type Article,
   type ArticleCategory,
   type ArticleFolder,
+  type ArticleDocType,
   type ArticleLinkedEntityType,
   type ArticleVisibility,
 } from '../../types/article';
+import { NOTE_DOC_TYPES, NOTE_DOC_TYPE_META, emptyWhiteboard, seedTree } from '../../types/noteCanvas';
 
 interface ArticleFormProps {
   worldId: string;
@@ -46,6 +48,10 @@ interface ArticleFormProps {
   /** Set when this article is being created to document a "real" NPC/Creature/Spell/Item
    * (issue 4c/4f/4h) - carried through onto the submitted Article so the two stay linked. */
   linkedEntity?: { type: ArticleLinkedEntityType; id: string } | null;
+  /** The article's linked entity no longer exists (F2.6 - deleted before unlink-on-delete
+   * existed). The link is kept as-is, but the fields hidden "because the linked card shows
+   * them" come back, since there is no linked card any more. */
+  linkBroken?: boolean;
   onCancel: () => void;
   onSubmit: (article: Article) => void;
 }
@@ -60,20 +66,6 @@ function parseItems(text: string): string[] {
     .filter(Boolean);
 }
 
-function TagListField({ value, onChange }: { value: string[]; onChange: (v: string[]) => void }) {
-  return (
-    <Autocomplete<string, true, false, true>
-      multiple
-      freeSolo
-      options={[]}
-      value={value}
-      onChange={(_e, next) => onChange(next as string[])}
-      renderValue={(vals, getItemProps) => vals.map((tag, index) => <Chip label={tag} size="small" {...getItemProps({ index })} key={tag} />)}
-      renderInput={(params) => <TextField {...params} label="Tags" placeholder="Type and press Enter" />}
-    />
-  );
-}
-
 const COVER_BANNER_HEIGHT = 280;
 
 /** One generic editor, driven entirely by ARTICLE_TEMPLATES[category].sections (types/
@@ -83,7 +75,7 @@ const COVER_BANNER_HEIGHT = 280;
  * name/cover/body collapses into a "More options" accordion (folder/visibility/tags, then
  * the per-category template fields - filtered through getVisibleSections so fields that
  * duplicate a linked NPC's own Combat/Roleplay card never appear here or in Preview). */
-export function ArticleForm({ worldId, category, folders, initialArticle, linkedEntity, onCancel, onSubmit }: ArticleFormProps) {
+export function ArticleForm({ worldId, category, folders, initialArticle, linkedEntity, linkBroken, onCancel, onSubmit }: ArticleFormProps) {
   const template = ARTICLE_TEMPLATES[category];
   const isEditMode = !!initialArticle;
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -98,9 +90,10 @@ export function ArticleForm({ worldId, category, folders, initialArticle, linked
   const [body, setBody] = useState(() =>
     initialArticle ? toEditorHtml(initialArticle.body) : getArticleBodyTemplate(category),
   );
+  const [docType, setDocType] = useState<ArticleDocType>(initialArticle?.docType ?? 'text');
 
   const linkedEntityType = initialArticle?.linkedEntityType ?? linkedEntity?.type ?? null;
-  const visibleSections = getVisibleSections(template, linkedEntityType);
+  const visibleSections = getVisibleSections(template, linkBroken ? null : linkedEntityType);
 
   const fetchArticleRandomBanks = useArticleRandomBankStore((s) => s.fetchBanks);
   useEffect(() => {
@@ -115,6 +108,7 @@ export function ArticleForm({ worldId, category, folders, initialArticle, linked
     setFolderId(initialArticle?.folderId ?? null);
     setFieldValues(initialArticle?.fieldValues ?? {});
     setBody(initialArticle ? toEditorHtml(initialArticle.body) : getArticleBodyTemplate(category));
+    setDocType(initialArticle?.docType ?? 'text');
   }, [initialArticle, category]);
 
   const setField = (key: string, value: string) => setFieldValues((prev) => ({ ...prev, [key]: value }));
@@ -140,7 +134,19 @@ export function ArticleForm({ worldId, category, folders, initialArticle, linked
       tags,
       visibility,
       fieldValues,
-      body: body.trim(),
+      // A brand-new board does not need the text template's scaffold hiding behind it.
+      body: !isEditMode && docType !== 'text' ? '' : body.trim(),
+      docType,
+      // The canvas is edited on the article page itself (it saves as you work), never here -
+      // this only carries it through, or starts one the first time the article becomes a board.
+      canvas:
+        initialArticle?.canvas?.kind === docType
+          ? initialArticle.canvas
+          : docType === 'tree'
+            ? seedTree(name.trim() || template.label)
+            : docType === 'whiteboard'
+              ? emptyWhiteboard()
+              : initialArticle?.canvas ?? null,
       linkedEntityType,
       linkedEntityId: initialArticle?.linkedEntityId ?? linkedEntity?.id ?? null,
       createdAt: initialArticle?.createdAt ?? now,
@@ -185,7 +191,7 @@ export function ArticleForm({ worldId, category, folders, initialArticle, linked
       </Stack>
 
       {mode === 'preview' ? (
-        <ArticleContentView article={buildDraft()} template={template} />
+        <ArticleContentView article={buildDraft()} template={template} linkBroken={linkBroken} />
       ) : (
         <Stack spacing={2.5}>
           <Box
@@ -243,7 +249,35 @@ export function ArticleForm({ worldId, category, folders, initialArticle, linked
             )}
           </Stack>
 
-          <TipTapArticleEditor value={body} onChange={setBody} placeholder="Write your article…" />
+          <Stack direction="row" spacing={1.5} sx={{ alignItems: 'center', flexWrap: 'wrap', rowGap: 1 }}>
+            <Typography variant="body2" color="text.secondary">
+              Content
+            </Typography>
+            <ToggleButtonGroup size="small" exclusive value={docType} onChange={(_e, v: ArticleDocType | null) => v && setDocType(v)}>
+              {NOTE_DOC_TYPES.map((t) => (
+                <ToggleButton key={t} value={t}>
+                  {NOTE_DOC_TYPE_META[t].label}
+                </ToggleButton>
+              ))}
+            </ToggleButtonGroup>
+            {initialArticle?.canvas && docType !== 'text' && initialArticle.canvas.kind !== docType && (
+              <Typography variant="caption" color="warning.main">
+                Saving replaces this article's {NOTE_DOC_TYPE_META[initialArticle.canvas.kind].label.toLowerCase()}.
+              </Typography>
+            )}
+          </Stack>
+
+          {docType === 'text' ? (
+            <TipTapArticleEditor value={body} onChange={setBody} placeholder="Write your article…" />
+          ) : (
+            <Paper variant="outlined" sx={{ p: 2.5, borderRadius: 2, borderStyle: 'dashed' }}>
+              <Typography variant="body2" color="text.secondary">
+                {NOTE_DOC_TYPE_META[docType].description} {isEditMode ? 'Save, then' : 'Create the article, then'} draw it on the
+                article page - the canvas saves itself as you work.
+                {isEditMode && body.trim() ? ' The written text is kept, and comes back if you switch to Text document again.' : ''}
+              </Typography>
+            </Paper>
+          )}
 
           <Accordion disableGutters sx={{ '&:before': { display: 'none' } }}>
             <AccordionSummary expandIcon={<ExpandMoreIcon />}>
@@ -263,8 +297,8 @@ export function ArticleForm({ worldId, category, folders, initialArticle, linked
                     fullWidth
                   >
                     <MenuItem value="">(none)</MenuItem>
-                    {folders.map((f) => (
-                      <MenuItem key={f.id} value={f.id}>
+                    {getFolderTreeOrder(folders).map(({ folder: f, depth }) => (
+                      <MenuItem key={f.id} value={f.id} sx={{ pl: 2 + depth * 2 }}>
                         {f.name}
                       </MenuItem>
                     ))}
@@ -305,7 +339,7 @@ export function ArticleForm({ worldId, category, folders, initialArticle, linked
                                 label={field.label}
                                 items={items}
                                 onChange={(next) => setField(field.key, next.join('\n'))}
-                                onPickRandom={() => (field.bankKey ? pickRandomFromBank(field.bankKey) : '')}
+                                onPickRandom={field.bankKey ? () => pickRandomFromBank(field.bankKey!) : undefined}
                               />
                             </Box>
                           );

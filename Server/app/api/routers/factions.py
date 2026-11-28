@@ -18,6 +18,7 @@ from app.schemas.campaign import (
 )
 from app.schemas.common import Page, PageMeta
 from app.services import revisions
+from app.services.article_links import prune_all, unlink_articles
 
 router = APIRouter(prefix="/factions", tags=["factions"])
 
@@ -110,6 +111,8 @@ async def update_faction(faction_id: uuid.UUID, payload: FactionUpdate, db: Asyn
 async def delete_faction(faction_id: uuid.UUID, db: AsyncSession = Depends(get_db)):
     obj = await get_or_404(db, Faction, faction_id)
     world_id = await revisions.record(db, obj, action="delete", before=revisions.snapshot(obj))
+    unlinked_worlds = await unlink_articles(db, ("faction",), obj.id)
     await db.delete(obj)
     await db.commit()
     await revisions.prune(db, world_id)
+    await prune_all(db, unlinked_worlds - {world_id})

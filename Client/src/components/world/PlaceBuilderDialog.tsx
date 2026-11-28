@@ -232,7 +232,7 @@ export function PlaceBuilderDialog({ open, worldId, campaignId, initialType, onC
       id: crypto.randomUUID(), worldId, folderId: null, category: placeType as ArticleCategory,
       name: results.name || `Unnamed ${TYPE_META[placeType].label}`,
       coverImageSrc: '', tags: Array.from(new Set([placeType, ...taxonomy.map((tag) => tag.value)])), visibility: 'gm',
-      fieldValues: rolledFields, body: `<h2>Generated overview</h2>${summary}`, linkedEntityType: null, linkedEntityId: null,
+      fieldValues: rolledFields, body: `<h2>Generated overview</h2>${summary}`, docType: 'text', canvas: null, linkedEntityType: null, linkedEntityId: null,
       createdAt: now, updatedAt: now,
     };
     addArticle(article);

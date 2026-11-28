@@ -9,6 +9,7 @@ import { getArticleCategoryIcon } from './articleIcons';
 import { TipTapArticleEditor } from './richtext/TipTapArticleEditor';
 import { toEditorHtml } from './richtext/bbcodeMigration';
 import { PageTitle } from '../shell/PageTitle';
+import { NOTE_DOC_TYPE_META } from '../../types/noteCanvas';
 
 const VISIBILITY_COLOR: Record<Article['visibility'], 'warning' | 'info' | 'success'> = {
   gm: 'warning',
@@ -27,14 +28,21 @@ interface ArticleContentViewProps {
   /** Extra controls rendered next to the visibility chip - e.g. ArticleDetailPage's "Edit"
    * button. Omitted entirely in ArticleForm's Preview tab, which has no such action. */
   headerActions?: React.ReactNode;
+  /** Whiteboard / content-tree articles only (N12): the live canvas editor, rendered where a
+   * text article's body goes. ArticleDetailPage passes it; the form's Preview does not, and
+   * gets a one-line placeholder instead, since the canvas is edited on the article page. */
+  canvasSlot?: React.ReactNode;
+  /** The linked entity is gone (F2.6): show the fields that are normally hidden because the
+   * linked card would show them. */
+  linkBroken?: boolean;
 }
 
 /** The published-post rendering of an Article - cover banner, title, tags, rendered BBCode
  * body, then whatever template fields aren't already covered by a linked entity's own card
  * (getVisibleSections). Shared by ArticleDetailPage's read view and ArticleForm's Preview
  * tab so neither re-implements "what an Article actually looks like." */
-export function ArticleContentView({ article, template, headerActions }: ArticleContentViewProps) {
-  const fieldBoxes = getVisibleSections(template, article.linkedEntityType).flatMap((section) =>
+export function ArticleContentView({ article, template, headerActions, canvasSlot, linkBroken }: ArticleContentViewProps) {
+  const fieldBoxes = getVisibleSections(template, linkBroken ? null : article.linkedEntityType).flatMap((section) =>
     section.fields
       .filter((field) => !field.showWhen || article.fieldValues[field.showWhen.field] === field.showWhen.equals)
       .filter((field) => (article.fieldValues[field.key] ?? '').trim().length > 0)
@@ -95,10 +103,20 @@ export function ArticleContentView({ article, template, headerActions }: Article
         </Stack>
       )}
 
-      {article.body && (
-        <Box sx={{ mb: 3 }}>
-          <TipTapArticleEditor value={toEditorHtml(article.body)} editable={false} />
-        </Box>
+      {article.docType !== 'text' ? (
+        canvasSlot ?? (
+          <Paper variant="outlined" sx={{ p: 2.5, mb: 3, borderRadius: 2, borderStyle: 'dashed' }}>
+            <Typography variant="body2" color="text.secondary">
+              {NOTE_DOC_TYPE_META[article.docType].label} - drawn on the article page.
+            </Typography>
+          </Paper>
+        )
+      ) : (
+        article.body && (
+          <Box sx={{ mb: 3 }}>
+            <TipTapArticleEditor value={toEditorHtml(article.body)} editable={false} />
+          </Box>
+        )
       )}
 
       {fieldBoxes.length > 0 && (

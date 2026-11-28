@@ -8,6 +8,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.api.utils import PaginationDep, apply_search, apply_sort, get_or_404, paginate
 from app.core.database import get_db
 from app.models import Quest
+from app.services.article_links import prune_all, unlink_articles
 from app.schemas.campaign import QuestCreate, QuestRead, QuestUpdate
 from app.schemas.common import Page, PageMeta
 
@@ -61,5 +62,7 @@ async def update_quest(quest_id: uuid.UUID, payload: QuestUpdate, db: AsyncSessi
 @router.delete("/{quest_id}", status_code=204)
 async def delete_quest(quest_id: uuid.UUID, db: AsyncSession = Depends(get_db)):
     obj = await get_or_404(db, Quest, quest_id)
+    unlinked_worlds = await unlink_articles(db, ("quest",), obj.id)
     await db.delete(obj)
     await db.commit()
+    await prune_all(db, unlinked_worlds)

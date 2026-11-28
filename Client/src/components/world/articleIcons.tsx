@@ -11,6 +11,16 @@ import RouteIcon from '@mui/icons-material/Route';
 import EventIcon from '@mui/icons-material/Event';
 import CastleIcon from '@mui/icons-material/Castle';
 import DescriptionIcon from '@mui/icons-material/Description';
+import Diversity3Icon from '@mui/icons-material/Diversity3';
+import LayersIcon from '@mui/icons-material/Layers';
+import PrecisionManufacturingIcon from '@mui/icons-material/PrecisionManufacturing';
+import SailingIcon from '@mui/icons-material/Sailing';
+import TranslateIcon from '@mui/icons-material/Translate';
+import CelebrationIcon from '@mui/icons-material/Celebration';
+import WorkIcon from '@mui/icons-material/Work';
+import HistoryEduIcon from '@mui/icons-material/HistoryEdu';
+import ArticleIcon from '@mui/icons-material/Article';
+import MilitaryTechIcon from '@mui/icons-material/MilitaryTech';
 
 const ICON_MAP: Record<string, ReactNode> = {
   Person: <PersonIcon />,
@@ -24,6 +34,16 @@ const ICON_MAP: Record<string, ReactNode> = {
   Route: <RouteIcon />,
   Event: <EventIcon />,
   Castle: <CastleIcon />,
+  Diversity3: <Diversity3Icon />,
+  Layers: <LayersIcon />,
+  PrecisionManufacturing: <PrecisionManufacturingIcon />,
+  Sailing: <SailingIcon />,
+  Translate: <TranslateIcon />,
+  Celebration: <CelebrationIcon />,
+  Work: <WorkIcon />,
+  HistoryEdu: <HistoryEduIcon />,
+  Article: <ArticleIcon />,
+  MilitaryTech: <MilitaryTechIcon />,
 };
 
 /** Resolves an ArticleTemplate's plain-string `icon` key (types/article.ts is kept JSX-free)

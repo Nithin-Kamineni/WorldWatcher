@@ -46,6 +46,7 @@ import { BastionsSection } from '../../components/dm/BastionsSection';
 import { FilterChipGroup } from '../../components/dm/FilterChipGroup';
 import { ArticleGridStage, type ArticleGridStageHandle } from '../../components/world/ArticleGridStage';
 import { ArticleTable } from '../../components/world/ArticleTable';
+import { ArticleFolderTree, UNFILED_FOLDER } from '../../components/world/ArticleFolderTree';
 import { RecentChangesTimeline } from '../../components/world/RecentChangesTimeline';
 import { WorldOverview, type OverviewGroup, type OverviewNavParams } from '../../components/world/WorldOverview';
 import { PlaceBuilderDialog, type PlaceType } from '../../components/world/PlaceBuilderDialog';
@@ -62,7 +63,7 @@ import {
   getFoldersForWorld,
 } from '../../store/useArticleStore';
 import { useRevisionStore, getRevisionsForWorld } from '../../store/useRevisionStore';
-import { ARTICLE_TEMPLATES, type ArticleCategory } from '../../types/article';
+import { ARTICLE_TEMPLATES, getArticleTemplatesByGroup, type ArticleCategory, type ArticleGroup } from '../../types/article';
 import type { EntityRevision } from '../../types/revision';
 
 type Folder =
@@ -71,6 +72,7 @@ type Folder =
   | 'npcs'
   | 'deities'
   | 'characters'
+  | 'species'
   | 'monsters'
   | 'places'
   | 'places-countries'
@@ -131,6 +133,12 @@ interface FolderGroupDef {
   items: FolderItemDef[];
 }
 
+/** Every article category the taxonomy (types/article.ts) files under one sidebar group. The
+ * group headings and catch-all items below read this rather than listing categories by hand,
+ * so a template added to ARTICLE_TEMPLATES shows up under the group it declares without a
+ * second edit here - which is how the two vocabularies drifted apart before (F2.7). */
+const groupCategories = (group: ArticleGroup): ArticleCategory[] => getArticleTemplatesByGroup(group).map((t) => t.category);
+
 /** Sidebar structure for the context sidebar's collapsible group headings (People/Places/
  * Factions/Codex). The groups behave as an accordion - at most one is open at a time, and
  * opening one closes the other three - and each heading is itself a navigable "everything in
@@ -153,6 +161,7 @@ const FOLDER_TREE: FolderGroupDef[] = [
       { key: 'npcs', label: 'NPCs' },
       { key: 'characters', label: 'Players', categories: ['character'] },
       { key: 'deities', label: 'Deities', categories: ['deity'] },
+      { key: 'species', label: 'Species', categories: ['species'] },
       { key: 'monsters', label: 'Monsters', compendium: 'monsters' },
     ],
   },
@@ -160,7 +169,7 @@ const FOLDER_TREE: FolderGroupDef[] = [
     group: 'Places',
     icon: <PublicIcon fontSize="small" />,
     headingKey: 'places',
-    categories: ['country', 'settlement', 'building', 'dungeon', 'geography'],
+    categories: groupCategories('Places'),
     createLabel: 'Create place',
     placeBuilder: true,
     items: [
@@ -188,18 +197,18 @@ const FOLDER_TREE: FolderGroupDef[] = [
       // leave every Faction article reachable only from the Articles tree / All entries. These
       // are what the faction form's "also create a world article" checkbox and the faction
       // card's "Add article" button write.
-      { key: 'factions-articles', label: 'Faction articles', categories: ['faction'] },
+      { key: 'factions-articles', label: 'Faction articles', categories: groupCategories('Factions') },
     ],
   },
   {
     group: 'Codex',
     icon: <MenuBookIcon fontSize="small" />,
     headingKey: 'codex',
-    // Items and Lore were removed from the Codex (2026-09-25). Their article categories
-    // ('item', 'plot', 'event') still exist - magic items and quests write linked articles in
-    // them - they just no longer get a Codex page of their own; those entries stay reachable
-    // from All entries and the Articles tree.
-    categories: ['spell'],
+    // Items and Lore lost their own Codex sub-items (HM2, 2026-09-25), but the heading's
+    // combined table spans every category the taxonomy files under Codex - item, spell, plot,
+    // event and the lore templates (myth, language, tradition, document, ...). Before F2.7 it
+    // was just 'spell', which left every other Codex article reachable only by search.
+    categories: groupCategories('Codex'),
     createLabel: 'Create codex entry',
     items: [
       { key: 'codex-magic-items', label: 'Magic Items', compendium: 'items' },
@@ -304,6 +313,14 @@ export function WorldManagerPage() {
   const allArticles = useArticleStore((s) => s.articles);
   const allFolders = useArticleStore((s) => s.folders);
   const ensureSeeded = useArticleStore((s) => s.ensureSeeded);
+  const updateArticle = useArticleStore((s) => s.updateArticle);
+  const addFolder = useArticleStore((s) => s.addFolder);
+  const renameFolder = useArticleStore((s) => s.renameFolder);
+  const moveFolder = useArticleStore((s) => s.moveFolder);
+  const deleteFolder = useArticleStore((s) => s.deleteFolder);
+  const [folderSearch, setFolderSearch] = useState('');
+  /** F2.3 - files an article from a table row's menu or a drag onto the folder tree. */
+  const moveArticleToFolder = (articleId: string, folderId: string | null) => updateArticle(articleId, { folderId });
 
   useEffect(() => {
     fetchCampaigns();
@@ -357,9 +374,11 @@ export function WorldManagerPage() {
   const needsCampaign = folder === 'npcs' || folder === 'places-bastions' || isFactionsView || compendiumView !== undefined;
   const visibleArticles = isCategoryScopedView
     ? worldArticles.filter((a) => scopedCategories!.includes(a.category))
-    : articleFolderId
-      ? worldArticles.filter((a) => a.folderId === articleFolderId)
-      : worldArticles;
+    : articleFolderId === UNFILED_FOLDER
+      ? worldArticles.filter((a) => a.folderId === null || !worldFolders.some((f) => f.id === a.folderId))
+      : articleFolderId
+        ? worldArticles.filter((a) => a.folderId === articleFolderId)
+        : worldArticles;
   const tableArticles = useMemo(() => {
     const q = articleSearch.trim().toLowerCase();
     return visibleArticles.filter((a) => {
@@ -424,28 +443,52 @@ export function WorldManagerPage() {
   const bastionCount = primaryCampaign ? (bastionsByCampaignId[primaryCampaign.id] ?? []).length : 0;
   /** FOLDER_TREE with a count on every item the page already holds in memory. The Overview
    * counts the Compendium-backed items itself, from the server's totals. */
-  const overviewGroups: OverviewGroup[] = FOLDER_TREE.map((g) => ({
-    group: g.group,
-    icon: g.icon,
-    headingKey: g.headingKey ?? g.items[0].key,
-    items: g.items.map((item) => ({
-      key: item.key,
-      label: item.label,
-      compendium: item.compendium,
-      categories: item.categories,
-      count: item.categories
-        ? worldArticles.filter((a) => item.categories!.includes(a.category)).length
-        : item.factionType
-          ? factions.filter((f) => f.factionType === item.factionType).length
-          : item.key === 'npcs'
-            ? npcs.length
-            : item.key === 'places-bastions'
-              ? bastionCount
-              : undefined,
-    })),
-  }));
+  const overviewGroups: OverviewGroup[] = FOLDER_TREE.map((g) => {
+    const itemCategories = new Set(g.items.flatMap((i) => i.categories ?? []));
+    const extraCategories = (g.categories ?? []).filter((c) => !itemCategories.has(c));
+    return {
+      group: g.group,
+      icon: g.icon,
+      headingKey: g.headingKey ?? g.items[0].key,
+      categories: extraCategories,
+      extraCount: worldArticles.filter((a) => extraCategories.includes(a.category)).length,
+      items: g.items.map((item) => ({
+        key: item.key,
+        label: item.label,
+        compendium: item.compendium,
+        categories: item.categories,
+        count: item.categories
+          ? worldArticles.filter((a) => item.categories!.includes(a.category)).length
+          : item.factionType
+            ? factions.filter((f) => f.factionType === item.factionType).length
+            : item.key === 'npcs'
+              ? npcs.length
+              : item.key === 'places-bastions'
+                ? bastionCount
+                : undefined,
+      })),
+    };
+  });
 
-  const selectedArticleFolderName = articleFolderId ? worldFolders.find((f) => f.id === articleFolderId)?.name : undefined;
+  const selectedArticleFolderName =
+    articleFolderId === UNFILED_FOLDER ? 'No folder' : articleFolderId ? worldFolders.find((f) => f.id === articleFolderId)?.name : undefined;
+  const setArticleFolder = (id: string | null) =>
+    setSearchParams((prev) => {
+      prev.set('folder', 'articles');
+      if (id) prev.set('afid', id);
+      else prev.delete('afid');
+      return prev;
+    });
+  /** Direct article counts per folder for the tree ('' = no folder). */
+  const folderCounts = useMemo(() => {
+    const counts: Record<string, number> = {};
+    const known = new Set(worldFolders.map((f) => f.id));
+    for (const a of worldArticles) {
+      const key = a.folderId && known.has(a.folderId) ? a.folderId : '';
+      counts[key] = (counts[key] ?? 0) + 1;
+    }
+    return counts;
+  }, [worldArticles, worldFolders]);
 
   /** The label for the 3rd breadcrumb crumb given the current sidebar folder - also threaded
    * onto article-open links as `from`/`fromLabel` so ArticleDetailPage can render the same
@@ -658,6 +701,21 @@ export function WorldManagerPage() {
               truncated), so it stays the one flat cross-cutting view now that the folder tree
               and "All entries" are gone. */}
           <List dense disablePadding>
+            {/* F2.3: the user-defined folder tree lives in this view (left column), with
+                drag-and-drop filing; the sidebar only carries the entry point. */}
+            <ListItemButton
+              selected={folder === 'articles'}
+              onClick={() => setFolder('articles')}
+              sx={{ borderRadius: 2, py: 0.5, gap: 0.5, pl: 1 }}
+            >
+              <ListItemIcon sx={{ minWidth: 0, color: folder === 'articles' ? 'primary.main' : 'text.disabled' }}>
+                <FolderIcon fontSize="small" />
+              </ListItemIcon>
+              <ListItemText
+                primary="Article folders"
+                slotProps={{ primary: { variant: 'body2', sx: { color: folder === 'articles' ? 'text.primary' : 'text.secondary' } } }}
+              />
+            </ListItemButton>
             <ListItemButton
               selected={folder === 'recent'}
               onClick={() => setFolder('recent')}
@@ -709,7 +767,31 @@ export function WorldManagerPage() {
           onOpenRevision={openRevisionEntity}
         />
       ) : folder === 'articles' || isCategoryScopedView ? (
-        <>
+        <Box sx={folder === 'articles' ? { display: 'flex', gap: 3, alignItems: 'flex-start', flexWrap: { xs: 'wrap', md: 'nowrap' } } : undefined}>
+          {folder === 'articles' && (
+            <Box sx={{ width: { xs: '100%', md: 260 }, flexShrink: 0, position: { md: 'sticky' }, top: 0 }}>
+              <ArticleFolderTree
+                worldId={worldId!}
+                folders={worldFolders}
+                selectedFolderId={articleFolderId}
+                onSelectFolder={setArticleFolder}
+                search={folderSearch}
+                onSearchChange={setFolderSearch}
+                onAddFolder={addFolder}
+                onRenameFolder={renameFolder}
+                onDeleteFolder={(id) => {
+                  deleteFolder(id);
+                  if (articleFolderId === id) setArticleFolder(null);
+                }}
+                onMoveArticle={moveArticleToFolder}
+                onMoveFolder={(id, parentId) => {
+                  moveFolder(id, parentId);
+                }}
+                counts={folderCounts}
+              />
+            </Box>
+          )}
+          <Box sx={{ flexGrow: 1, minWidth: 0 }}>
           {showPlaceBuilder && (
             <Paper
               variant="outlined"
@@ -831,7 +913,12 @@ export function WorldManagerPage() {
               onCreate={() => navigate(createEntryHref)}
             />
           ) : (
-            <ArticleTable articles={tableArticles} folders={worldFolders} onOpen={(id) => navigate(entryHref(id))} />
+            <ArticleTable
+              articles={tableArticles}
+              folders={worldFolders}
+              onOpen={(id) => navigate(entryHref(id))}
+              onMoveToFolder={moveArticleToFolder}
+            />
           )}
           {showPlaceBuilder && (
             <PlaceBuilderDialog
@@ -846,7 +933,8 @@ export function WorldManagerPage() {
               }}
             />
           )}
-        </>
+          </Box>
+        </Box>
       ) : folderItem?.comingSoon ? (
         <ComingSoon
           icon={<BadgeIcon sx={{ fontSize: 56 }} />}

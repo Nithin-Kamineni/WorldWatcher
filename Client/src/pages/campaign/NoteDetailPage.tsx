@@ -33,7 +33,7 @@ import { useUnsavedDraft } from '../../hooks/useUnsavedDraft';
 import { TipTapArticleEditor } from '../../components/world/richtext/TipTapArticleEditor';
 import { toEditorHtml } from '../../components/world/richtext/bbcodeMigration';
 import { NoteContentView } from '../../components/notes/NoteContentView';
-import { NoteTagsField } from '../../components/notes/NoteTagsField';
+import { TagListField } from '../../components/dm/TagListField';
 import { CanvasNoteWorkspace } from '../../components/notes/canvas/CanvasNoteWorkspace';
 import { useWorldStore, getWorldById } from '../../store/useWorldStore';
 import { useCampaignStore, getCampaignById } from '../../store/useCampaignStore';
@@ -488,7 +488,7 @@ export function NoteDetailPage() {
                         ))}
                       </TextField>
 
-                      <NoteTagsField
+                      <TagListField
                         value={tags}
                         onChange={(next) => {
                           setTags(next);

@@ -30,6 +30,10 @@ import EditIcon from '@mui/icons-material/EditOutlined';
 import AddCircleIcon from '@mui/icons-material/AddCircleOutlineOutlined';
 import DeleteIcon from '@mui/icons-material/DeleteOutlineOutlined';
 import UndoIcon from '@mui/icons-material/Undo';
+import LinkOffIcon from '@mui/icons-material/LinkOff';
+import NoteAddIcon from '@mui/icons-material/NoteAddOutlined';
+import CallMissedIcon from '@mui/icons-material/CallMissedOutgoing';
+import ReportIcon from '@mui/icons-material/ReportProblemOutlined';
 import { su } from '../../theme/uiScale';
 import { primaryForeground } from '../../theme/theme';
 import { formatRelativeTime } from '../../utils/formatRelativeTime';
@@ -37,6 +41,9 @@ import { useDebouncedValue } from '../../hooks/useDebouncedValue';
 import * as creaturesApi from '../../api/resources/creatures';
 import * as spellsApi from '../../api/resources/spells';
 import * as itemsApi from '../../api/resources/items';
+import * as articlesApi from '../../api/resources/articles';
+import { canvasItemCount } from '../../types/noteCanvas';
+import { getArticleBodyTemplate } from './richtext/articleBodyTemplates';
 import { ARTICLE_TEMPLATES, type Article, type ArticleCategory } from '../../types/article';
 import type { Creature } from '../../types/creature';
 import type { Faction } from '../../types/faction';
@@ -80,6 +87,12 @@ export interface OverviewGroup {
   icon: ReactNode;
   headingKey: string;
   items: OverviewGroupItem[];
+  /** Article categories the group's heading spans beyond its items' - Codex's lore templates
+   * have no sub-item of their own. Offered in the New menu alongside the items' categories. */
+  categories?: ArticleCategory[];
+  /** Articles in `categories` that no item counts, so the card total does not read "Nothing
+   * yet" over a group full of lore entries. */
+  extraCount?: number;
 }
 
 interface WorldOverviewProps {
@@ -117,11 +130,10 @@ function groupAccent(theme: Theme, group: string): string {
   }
 }
 
+/** The taxonomy's groups ARE the sidebar's now (F2.7), so this is a straight lookup - it used
+ * to translate Powers & Things / Story into Factions / Codex by hand. */
 function groupForCategory(category: ArticleCategory): string {
-  const g = ARTICLE_TEMPLATES[category].group;
-  if (g === 'People' || g === 'Places') return g;
-  if (category === 'faction') return 'Factions';
-  return 'Codex';
+  return ARTICLE_TEMPLATES[category]?.group ?? 'Codex';
 }
 
 const ACTION_META: Record<RevisionAction, { label: string; icon: ReactNode }> = {
@@ -656,8 +668,8 @@ export function WorldOverview({
             <Box sx={{ display: 'grid', gap: 2, gridTemplateColumns: { xs: '1fr', md: 'repeat(2, minmax(0, 1fr))' } }}>
               {groups.map((g) => {
                 const accent = groupAccent(theme, g.group);
-                const creatable = Array.from(new Set(g.items.flatMap((i) => i.categories ?? [])));
-                const total = g.items.reduce((sum, i) => sum + (i.compendium ? 0 : (i.count ?? 0)), 0);
+                const creatable = Array.from(new Set([...g.items.flatMap((i) => i.categories ?? []), ...(g.categories ?? [])]));
+                const total = g.items.reduce((sum, i) => sum + (i.compendium ? 0 : (i.count ?? 0)), g.extraCount ?? 0);
                 return (
                   <Paper
                     key={g.group}
@@ -855,6 +867,8 @@ export function WorldOverview({
                 })
               )}
             </Paper>
+
+            <NeedsAttention worldId={worldId} articles={articles} onOpenArticle={onOpenArticle} />
           </Box>
         </Box>
       )}
@@ -907,6 +921,177 @@ function StatPill({ value, label }: { value: number; label: string }) {
     </Box>
   );
 }
+
+const ATTENTION_ROWS = 4;
+
+const plainText = (html: string) => html.replace(/<[^>]+>/g, ' ').replace(/&nbsp;/g, ' ').replace(/\s+/g, ' ').trim();
+
+/** An article with nothing in it: an empty body, or the new-article scaffold left untouched
+ * (headings and italic prompts only), or a board / tree with nothing on it. Template fields do
+ * not count - a Settlement with a population and no description is still an empty page. */
+function isStubArticle(article: Article): boolean {
+  if (article.docType !== 'text') return canvasItemCount(article.docType, article.canvas) === 0;
+  const text = plainText(article.body);
+  return text.length === 0 || text === plainText(getArticleBodyTemplate(article.category));
+}
+
+interface AttentionGroup {
+  key: string;
+  title: string;
+  hint: string;
+  icon: ReactNode;
+  tone: 'warning' | 'info' | 'neutral';
+  articles: Article[];
+}
+
+/** "Needs attention" (OVW5): the world's loose ends, each row opening the article. Only signals
+ * backed by real data are shown -
+ *   - Dead links: an article documenting an NPC / creature / spell / item / faction / quest /
+ *     bastion that was deleted (server-checked; see F2.6).
+ *   - Empty pages: computed here from the loaded articles.
+ *   - Nothing links here: no article, note or session chat @-mentions it (server-checked, one
+ *     pass over every mention in the world).
+ * "NPCs with no faction / location" is deliberately absent: NPCs have no faction or location
+ * field to be empty - a Character article's Affiliation/Location are free text - so there is
+ * nothing real to check yet. */
+function NeedsAttention({ worldId, articles, onOpenArticle }: { worldId: string; articles: Article[]; onOpenArticle: (id: string) => void }) {
+  const theme = useTheme();
+  const [server, setServer] = useState<{ unreferenced: Set<string>; dangling: Set<string> } | null>(null);
+  const [expanded, setExpanded] = useState<Record<string, boolean>>({});
+
+  // Refetched when the article set changes size (a create/delete can move both lists), not on
+  // every edit - neither signal changes when an article's own text is edited.
+  const articleCount = articles.length;
+  useEffect(() => {
+    let cancelled = false;
+    articlesApi
+      .getArticlesNeedingAttention(worldId)
+      .then((res) => {
+        if (!cancelled) setServer({ unreferenced: new Set(res.unreferenced), dangling: new Set(res.dangling_links) });
+      })
+      .catch(() => {
+        if (!cancelled) setServer({ unreferenced: new Set(), dangling: new Set() });
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [worldId, articleCount]);
+
+  const groups: AttentionGroup[] = useMemo(() => {
+    const byName = (a: Article, b: Article) => a.name.localeCompare(b.name);
+    const all: AttentionGroup[] = [
+      {
+        key: 'dangling',
+        title: 'Dead links',
+        hint: 'Documents something that was deleted',
+        icon: <LinkOffIcon />,
+        tone: 'warning',
+        articles: server ? articles.filter((a) => server.dangling.has(a.id) && a.linkedEntityId).sort(byName) : [],
+      },
+      {
+        key: 'stub',
+        title: 'Empty pages',
+        hint: 'No text yet',
+        icon: <NoteAddIcon />,
+        tone: 'info',
+        articles: articles.filter(isStubArticle).sort((a, b) => b.updatedAt - a.updatedAt),
+      },
+      {
+        key: 'unreferenced',
+        title: 'Nothing links here',
+        hint: 'Not @-mentioned anywhere',
+        icon: <CallMissedIcon />,
+        tone: 'neutral',
+        articles: server ? articles.filter((a) => server.unreferenced.has(a.id)).sort(byName) : [],
+      },
+    ];
+    return all.filter((g) => g.articles.length > 0);
+  }, [articles, server]);
+
+  if (articles.length === 0) return null;
+
+  const toneColor = (tone: AttentionGroup['tone']) =>
+    tone === 'warning' ? theme.palette.warning.main : tone === 'info' ? theme.palette.info.main : theme.palette.text.secondary;
+
+  return (
+    <Box sx={{ mt: 3 }}>
+      <SectionHeading title="Needs attention" />
+      <Paper variant="outlined" sx={{ borderRadius: 3, overflow: 'hidden' }}>
+        {server === null && groups.length === 0 ? (
+          <Box sx={{ p: 2 }}>
+            <Skeleton variant="text" height={su(44)} />
+            <Skeleton variant="text" height={su(44)} />
+          </Box>
+        ) : groups.length === 0 ? (
+          <Stack spacing={1} sx={{ alignItems: 'center', textAlign: 'center', px: 3, py: 3, color: 'text.secondary' }}>
+            <ReportIcon sx={{ fontSize: su(32), color: 'text.disabled' }} />
+            <Typography variant="body2">No loose ends - every article has content and something links to it.</Typography>
+          </Stack>
+        ) : (
+          groups.map((g, gi) => {
+            const color = toneColor(g.tone);
+            const open = expanded[g.key] === true;
+            const shown = open ? g.articles : g.articles.slice(0, ATTENTION_ROWS);
+            return (
+              <Box key={g.key} sx={{ borderTop: gi === 0 ? 0 : 1, borderColor: 'divider', py: 1 }}>
+                <Stack direction="row" spacing={1} sx={{ alignItems: 'center', px: 1.75, pb: 0.5 }}>
+                  <Box sx={{ display: 'flex', color, '& svg': { fontSize: su(18) } }}>{g.icon}</Box>
+                  <Box sx={{ flexGrow: 1, minWidth: 0 }}>
+                    <Typography variant="body2" sx={{ fontWeight: 700 }}>
+                      {g.title}
+                    </Typography>
+                    <Typography variant="caption" color="text.disabled" sx={{ display: 'block' }}>
+                      {g.hint}
+                    </Typography>
+                  </Box>
+                  <Typography variant="caption" sx={{ color, fontWeight: 700, fontVariantNumeric: 'tabular-nums' }}>
+                    {g.articles.length}
+                  </Typography>
+                </Stack>
+                {shown.map((a) => {
+                  const template = ARTICLE_TEMPLATES[a.category];
+                  return (
+                    <ButtonBase
+                      key={a.id}
+                      onClick={() => onOpenArticle(a.id)}
+                      sx={{
+                        width: '100%',
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'flex-start',
+                        gap: 1,
+                        px: 1.75,
+                        py: 0.6,
+                        textAlign: 'left',
+                        '&:hover': { bgcolor: 'action.hover' },
+                      }}
+                    >
+                      <Box sx={{ display: 'flex', color: 'text.disabled', '& svg': { fontSize: su(16) } }}>
+                        {getArticleCategoryIcon(template?.icon ?? '')}
+                      </Box>
+                      <Typography variant="body2" noWrap sx={{ flexGrow: 1, minWidth: 0 }}>
+                        {a.name || 'Untitled'}
+                      </Typography>
+                      <Typography variant="caption" color="text.disabled" noWrap sx={{ flexShrink: 0 }}>
+                        {template?.label ?? a.category}
+                      </Typography>
+                    </ButtonBase>
+                  );
+                })}
+                {g.articles.length > ATTENTION_ROWS && (
+                  <Button size="small" onClick={() => setExpanded((prev) => ({ ...prev, [g.key]: !open }))} sx={{ ml: 1 }}>
+                    {open ? 'Show fewer' : `Show ${g.articles.length - ATTENTION_ROWS} more`}
+                  </Button>
+                )}
+              </Box>
+            );
+          })
+        )}
+      </Paper>
+    </Box>
+  );
+}
+
 
 function SectionHeading({ title, action }: { title: string; action?: ReactNode }) {
   return (

@@ -8,6 +8,8 @@ import Button from '@mui/material/Button';
 import AddIcon from '@mui/icons-material/Add';
 import { ARTICLE_TEMPLATES, type Article } from '../../types/article';
 import { getArticleCategoryIcon } from './articleIcons';
+import { ARTICLE_DRAG_MIME } from './ArticleFolderTree';
+import { canvasSearchText } from '../../types/noteCanvas';
 
 interface Layout {
   key: string;
@@ -52,11 +54,19 @@ const ROTATE_INTERVAL_MS = 7000;
 
 function ArticlePreviewCard({ article, area, onOpen }: { article: Article; area?: string; onOpen: () => void }) {
   const template = ARTICLE_TEMPLATES[article.category];
-  const snippet = article.body.length > 140 ? `${article.body.slice(0, 140)}…` : article.body;
+  // A whiteboard / tree article (N12) has no body to quote - its stickies and nodes are the text.
+  const text = article.docType !== 'text' ? canvasSearchText(article.canvas) : article.body;
+  const snippet = text.length > 140 ? `${text.slice(0, 140)}…` : text;
 
   return (
     <ButtonBase
       onClick={onOpen}
+      // Draggable onto the Articles view's folder tree (F2.3); harmless anywhere else.
+      draggable
+      onDragStart={(e) => {
+        e.dataTransfer.setData(ARTICLE_DRAG_MIME, article.id);
+        e.dataTransfer.effectAllowed = 'move';
+      }}
       sx={{ display: 'block', width: '100%', height: '100%', textAlign: 'left', borderRadius: 3, ...(area && { gridArea: area }) }}
     >
       <Paper

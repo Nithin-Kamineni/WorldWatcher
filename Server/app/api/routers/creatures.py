@@ -19,6 +19,7 @@ from app.core.database import get_db
 from app.models import Creature, CreatureAction
 from app.schemas.common import Page, PageMeta
 from app.services import revisions
+from app.services.article_links import prune_all, unlink_articles
 from app.schemas.creatures import (
     CreatureActionCreate,
     CreatureActionRead,
@@ -127,9 +128,12 @@ async def update_creature(creature_id: uuid.UUID, payload: CreatureUpdate, db: A
 async def delete_creature(creature_id: uuid.UUID, db: AsyncSession = Depends(get_db)):
     obj = await get_or_404(db, Creature, creature_id)
     world_id = await revisions.record(db, obj, action="delete", before=revisions.snapshot(obj))
+    # NPCs and creatures share this table, and an article can point at either spelling.
+    unlinked_worlds = await unlink_articles(db, ("npc", "creature"), obj.id)
     await db.delete(obj)
     await db.commit()
     await revisions.prune(db, world_id)
+    await prune_all(db, unlinked_worlds - {world_id})
 
 
 # ---- Nested: creature actions ----

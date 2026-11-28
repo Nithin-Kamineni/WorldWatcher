@@ -17,6 +17,7 @@ from app.api.utils import (
 )
 from app.core.database import get_db
 from app.models import Bastion, BastionFacility, BastionFacilityInstance
+from app.services.article_links import prune_all, unlink_articles
 from app.schemas.bastions import (
     BastionCreate,
     BastionDetail,
@@ -141,8 +142,10 @@ async def update_bastion(bastion_id: uuid.UUID, payload: BastionUpdate, db: Asyn
 @router.delete("/{bastion_id}", status_code=204)
 async def delete_bastion(bastion_id: uuid.UUID, db: AsyncSession = Depends(get_db)):
     obj = await get_or_404(db, Bastion, bastion_id)
+    unlinked_worlds = await unlink_articles(db, ("bastion",), obj.id)
     await db.delete(obj)
     await db.commit()
+    await prune_all(db, unlinked_worlds)
 
 
 # ---- Nested: bastion facility instances ----

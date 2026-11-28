@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { useNoteStore } from '../../../store/useNoteStore';
 import type { NoteCanvas } from '../../../types/noteCanvas';
 
 /** How long after the last edit the canvas is written back to the note. Short enough that a
@@ -32,10 +31,12 @@ export interface CanvasDoc<T extends NoteCanvas> {
   pending: boolean;
 }
 
-/** State, history and persistence for one canvas note (whiteboard or content tree).
+/** State, history and persistence for one canvas document (whiteboard or content tree) - a
+ * campaign note's, or a world article's (N12). `persist` is how the owner writes it back:
+ * `updateNote(id, { canvas })` for a note, `updateArticle(id, { canvas })` for an article.
  *
- * The editor owns the document while it is open and pushes it back to useNoteStore on a
- * debounce; the store is optimistic, so the PATCH happens in the background exactly as it does
+ * The editor owns the document while it is open and pushes it back through `persist` on a
+ * debounce; both stores are optimistic, so the PATCH happens in the background exactly as it does
  * for a text note's body. Unlike the text editor there is no explicit Save button: on a canvas
  * the gesture IS the commit - dragging a sticky and then being asked to press Save would be a
  * worse lie than autosaving, and the map behaves the same way.
@@ -43,8 +44,7 @@ export interface CanvasDoc<T extends NoteCanvas> {
  * It deliberately does NOT re-sync from the note prop. Mount the editor with `key={note.id}`
  * so switching documents remounts it; that keeps one writer for the document and avoids the
  * store's own optimistic echo fighting an in-flight drag. */
-export function useCanvasDoc<T extends NoteCanvas>(noteId: string, initial: T): CanvasDoc<T> {
-  const updateNote = useNoteStore((s) => s.updateNote);
+export function useCanvasDoc<T extends NoteCanvas>(persist: (canvas: T) => void, initial: T): CanvasDoc<T> {
   const [state, setState] = useState<HistoryState<T>>(() => ({ doc: initial, past: [], future: [] }));
   const [pending, setPending] = useState(false);
 
@@ -53,10 +53,10 @@ export function useCanvasDoc<T extends NoteCanvas>(noteId: string, initial: T): 
   const stateRef = useRef(state);
   const timer = useRef<number | null>(null);
   const latest = useRef<T>(initial);
-  const noteIdRef = useRef(noteId);
-  noteIdRef.current = noteId;
-  const updateNoteRef = useRef(updateNote);
-  updateNoteRef.current = updateNote;
+  // Latest callback, read at save time - an inline arrow from the caller is a new function
+  // every render, and the unmount flush below must not capture a stale one.
+  const persistRef = useRef(persist);
+  persistRef.current = persist;
 
   const schedule = useCallback((next: T) => {
     latest.current = next;
@@ -64,7 +64,7 @@ export function useCanvasDoc<T extends NoteCanvas>(noteId: string, initial: T): 
     if (timer.current !== null) window.clearTimeout(timer.current);
     timer.current = window.setTimeout(() => {
       timer.current = null;
-      updateNoteRef.current(noteIdRef.current, { canvas: latest.current });
+      persistRef.current(latest.current);
       setPending(false);
     }, SAVE_DEBOUNCE_MS);
   }, []);
@@ -76,7 +76,7 @@ export function useCanvasDoc<T extends NoteCanvas>(noteId: string, initial: T): 
       if (timer.current === null) return;
       window.clearTimeout(timer.current);
       timer.current = null;
-      updateNoteRef.current(noteIdRef.current, { canvas: latest.current });
+      persistRef.current(latest.current);
     },
     [],
   );

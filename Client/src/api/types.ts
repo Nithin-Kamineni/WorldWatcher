@@ -340,6 +340,22 @@ export interface ApiArticle {
   updated_at: string;
 }
 
+export interface ApiArticleBacklink {
+  kind: 'article' | 'note' | 'chat';
+  id: string;
+  name: string;
+  category: string | null;
+  campaign_id: string | null;
+  snippet: string;
+  count: number | null;
+  updated_at: string;
+}
+
+export interface ApiArticleAttention {
+  unreferenced: string[];
+  dangling_links: string[];
+}
+
 export interface ApiNoteFolder {
   id: string;
   campaign_id: string;

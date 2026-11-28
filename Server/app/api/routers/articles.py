@@ -1,7 +1,7 @@
 import uuid
 from typing import Optional
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -9,6 +9,8 @@ from app.api.utils import PaginationDep, apply_search, apply_sort, create_kwargs
 from app.core.database import get_db
 from app.models import Article, ArticleFolder
 from app.schemas.article import (
+    ArticleAttentionRead,
+    ArticleBacklinkRead,
     ArticleCreate,
     ArticleFolderCreate,
     ArticleFolderRead,
@@ -18,6 +20,7 @@ from app.schemas.article import (
 )
 from app.schemas.common import Page, PageMeta
 from app.services import revisions
+from app.services.backlinks import find_backlinks, needs_attention
 
 router = APIRouter(prefix="/articles", tags=["articles"])
 folders_router = APIRouter(prefix="/article-folders", tags=["articles"])
@@ -40,9 +43,24 @@ async def list_articles(
     return Page(items=items, meta=PageMeta(**meta))
 
 
+@router.get("/needs-attention", response_model=ArticleAttentionRead)
+async def get_articles_needing_attention(world_id: uuid.UUID, db: AsyncSession = Depends(get_db)):
+    """Articles in a world that nothing mentions, and articles whose linked entity is gone.
+    Declared before /{article_id} so the literal path wins."""
+    return await needs_attention(db, world_id)
+
+
 @router.get("/{article_id}", response_model=ArticleRead)
 async def get_article(article_id: uuid.UUID, db: AsyncSession = Depends(get_db)):
     return await get_or_404(db, Article, article_id)
+
+
+@router.get("/{article_id}/backlinks", response_model=list[ArticleBacklinkRead])
+async def get_article_backlinks(article_id: uuid.UUID, db: AsyncSession = Depends(get_db)):
+    """Articles, notes and session chats in this article's world whose body @-mentions it,
+    directly or through the NPC / creature / spell / faction it documents. Newest first."""
+    article = await get_or_404(db, Article, article_id)
+    return await find_backlinks(db, article)
 
 
 @router.post("", response_model=ArticleRead, status_code=201)
@@ -115,7 +133,22 @@ async def create_article_folder(payload: ArticleFolderCreate, db: AsyncSession =
 @folders_router.patch("/{folder_id}", response_model=ArticleFolderRead)
 async def update_article_folder(folder_id: uuid.UUID, payload: ArticleFolderUpdate, db: AsyncSession = Depends(get_db)):
     obj = await get_or_404(db, ArticleFolder, folder_id)
-    for key, value in payload.model_dump(exclude_unset=True).items():
+    changes = payload.model_dump(exclude_unset=True)
+    # Re-parenting (F2.3): refuse a move into the folder itself or anywhere beneath it - that
+    # would detach the subtree into a cycle no tree view can reach.
+    new_parent = changes.get("parent_id")
+    if new_parent is not None:
+        cursor: Optional[uuid.UUID] = new_parent
+        seen: set[uuid.UUID] = set()
+        while cursor is not None and cursor not in seen:
+            if cursor == obj.id:
+                raise HTTPException(status_code=400, detail="A folder cannot be moved inside itself")
+            seen.add(cursor)
+            parent = await db.get(ArticleFolder, cursor)
+            if parent is None or parent.world_id != obj.world_id:
+                raise HTTPException(status_code=400, detail="Target folder is not in this world")
+            cursor = parent.parent_id
+    for key, value in changes.items():
         setattr(obj, key, value)
     await db.commit()
     await db.refresh(obj)
