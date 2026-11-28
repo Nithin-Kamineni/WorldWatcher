@@ -79,7 +79,7 @@ interface MapCanvasProps {
   onFitChange: (fit: BackgroundFit | null) => void;
   /** The canvas size this floor's tokens/shapes were authored against - see
    * MapFloor.authoredStage. Undefined on a floor that predates it. */
-  authoredStage?: { width: number; height: number };
+  authoredStage?: { width: number; height: number; fitScale?: number };
   /** Fired once for a floor that has no authored size yet, with the size to adopt. */
   onAuthoredStageResolved: (size: { width: number; height: number }) => void;
   /** Right-click on the map itself (not on a token), in viewport px - opens the map menu. */
@@ -292,9 +292,12 @@ export function MapCanvas({
   // identity on each render, so react-konva re-applied it to all five Groups and Konva
   // marked all five layers dirty - including a full redraw of the scaled background bitmap -
   // every time anything on the page changed, e.g. a token moving.
+  // Independent of rotation (F1.8 - see computeBackgroundFit): turning the floor is the
+  // Group's rotation, never a rescale of the image under the tokens.
+  const pinnedFitScale = authoredStage?.fitScale;
   const fit = useMemo(
-    () => (image && hasAuthored ? computeBackgroundFit(authoredW, authoredH, image.width, image.height, rotation) : null),
-    [image, hasAuthored, authoredW, authoredH, rotation],
+    () => (image && hasAuthored ? computeBackgroundFit(authoredW, authoredH, image.width, image.height, pinnedFitScale) : null),
+    [image, hasAuthored, authoredW, authoredH, pinnedFitScale],
   );
 
   // Flip and rotate pivot about the BACKGROUND IMAGE's centre (F1.1), read off the fit, so

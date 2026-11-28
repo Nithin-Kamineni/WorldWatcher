@@ -89,6 +89,15 @@ Adapting to whatever window is actually open is a single transform on the Konva
   live canvas; there is no longer any frozen-fit or frozen-pivot ref, because
   those existed only to paper over this.
 - A floor with no `authoredStage` adopts the canvas it is first opened at.
+- **Rotation never changes the fit** (F1.8). Tokens rotate with the background in
+  the same Group, so the image is always contain-fitted *unrotated*; framing a
+  90/270 floor in the window is the Stage transform's job. It used to re-fit with
+  the sides swapped, which slid every token off its spot on rotate. Floors saved
+  at 90/270 under that old rule pin their scale in `authoredStage.fitScale`
+  (alembic `d2a7f4c9e1b3`), which `computeBackgroundFit` honours.
+- Floor and token `raw_data` are rewritten **whole** by the client, so each
+  model carries the keys it doesn't understand in `rawDataExtra` and writes them
+  back. A new raw_data key the client should read needs its own field.
 - Walls and the fog mask are stored in **image pixels** instead, and convert
   through the fit — see below.
 

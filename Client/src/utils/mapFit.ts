@@ -44,23 +44,26 @@ export interface BackgroundFit {
   imageHeight: number;
 }
 
-/** Contain-fit of an `imageW`x`imageH` image into a `stageW`x`stageH` stage.
- * `rotation` only affects the SCALE (90/270 swap the on-screen bounding box);
- * the offset stays in unrotated image space because the render-time Konva
- * Group rotates around the stage centre after the fact. Mirrors what
- * MapBackgroundLayer drew inline before this was lifted out of it. */
+/** Contain-fit of an `imageW`x`imageH` image into a `stageW`x`stageH` stage, centred.
+ *
+ * ROTATION DOES NOT ENTER INTO IT (F1.8). It used to: 90/270 re-fitted the image with its
+ * sides swapped, i.e. at a different scale. But tokens, shapes and the grid sit in the same
+ * Konva Group as the background and rotate with it, in raw stage pixels - so rescaling the
+ * image alone slid every token off its spot the moment the floor was turned. The image's
+ * on-screen orientation is the Group's job, and framing it in the window is the Stage
+ * transform's (MapCanvas), which already swaps width/height at 90/270.
+ *
+ * `pinnedScale` is MapFloor.authoredStage.fitScale: floors saved at 90/270 under the old
+ * rule keep the scale their contents were placed against. */
 export function computeBackgroundFit(
   stageW: number,
   stageH: number,
   imageW: number,
   imageH: number,
-  rotation?: number,
+  pinnedScale?: number,
 ): BackgroundFit | null {
   if (!(stageW > 0) || !(stageH > 0) || !(imageW > 0) || !(imageH > 0)) return null;
-  const rotated = rotation === 90 || rotation === 270;
-  const effW = rotated ? imageH : imageW;
-  const effH = rotated ? imageW : imageH;
-  const scale = Math.min(stageW / effW, stageH / effH);
+  const scale = pinnedScale && pinnedScale > 0 ? pinnedScale : Math.min(stageW / imageW, stageH / imageH);
   return {
     scale,
     x: (stageW - imageW * scale) / 2,
@@ -102,8 +105,8 @@ export interface GridBounds {
  * Content layers draw inside a Group that flips and rotates about the canvas centre, so the
  * grid is laid out in that Group's local space. Unrotated, the canvas rectangle is enough.
  * At 90/270 it is not: that rectangle turns into a tall band down the middle of the screen,
- * and the image - which at 90/270 is fitted with its sides swapped - overhangs the canvas in
- * local space. So this is the union of three rectangles:
+ * and the image can overhang the canvas in local space (a pinned fitScale larger than the
+ * contain-fit does so at any rotation). So this is the union of three rectangles:
  *   - the canvas itself (what the grid always covered, letterbox included);
  *   - the canvas's footprint seen through the rotation, i.e. the same size with width and
  *     height swapped about the same centre - the part of local space that lands on screen;
