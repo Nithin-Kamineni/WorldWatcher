@@ -26,6 +26,7 @@ import {
 import { SpellDetailDialog } from './SpellDetailDialog';
 import { ImagePreviewPopper } from './ImagePreviewPopper';
 import { TokenThumbnail } from '../map/TokenThumbnail';
+import { su } from '../../theme/uiScale';
 
 interface SpellsTableProps {
   spells: Spell[];
@@ -70,13 +71,13 @@ export function SpellsTable({ spells, onEdit, onDelete }: SpellsTableProps) {
         <TableBody>
           {spells.map((spell) => (
             <TableRow key={spell.id} hover sx={{ '&:last-child td': { borderBottom: 0 } }}>
-              <TableCell sx={{ width: 56 }}>
+              <TableCell sx={{ width: su(56) }}>
                 <Box
                   onMouseEnter={(e) => handleMouseEnter(e, spell)}
                   onMouseLeave={handleMouseLeave}
                   sx={{ display: 'inline-flex', cursor: spell.imageSrc ? 'pointer' : undefined }}
                 >
-                  <TokenThumbnail src={spell.imageSrc} name={spell.name} size={40} />
+                  <TokenThumbnail src={spell.imageSrc} name={spell.name} size={su(40)} />
                 </Box>
               </TableCell>
               <TableCell>

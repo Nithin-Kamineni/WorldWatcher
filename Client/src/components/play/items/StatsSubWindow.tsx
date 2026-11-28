@@ -25,6 +25,7 @@ import { formatSpellLevel, SPELL_SCHOOL_COLORS, schoolTextColor } from '../../..
 import { getMagicItemRarityOption } from '../../../types/magicItem';
 import { CreatureExpandedDetails } from '../../dm/CreatureExpandedDetails';
 import { thinScrollbarSx, FLOATING_SCROLLBAR_CLASS } from '../../../theme/scrollbarSx';
+import { su } from '../../../theme/uiScale';
 
 interface StatsSubWindowProps {
   worldId: string;
@@ -294,7 +295,7 @@ export function StatsSubWindow({ worldId, campaignId, slot }: StatsSubWindowProp
                   primary={row.name}
                   secondary={row.tagline}
                   sx={{ ml: 1 }}
-                  slotProps={{ primary: { sx: { fontSize: 13.5 } }, secondary: { sx: { fontSize: 11.5 } } }}
+                  slotProps={{ primary: { sx: { fontSize: su(13.5) } }, secondary: { sx: { fontSize: su(11.5) } } }}
                 />
               </ListItemButton>
             ))}

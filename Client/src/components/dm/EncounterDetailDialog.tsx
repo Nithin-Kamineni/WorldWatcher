@@ -21,6 +21,7 @@ import { nextEncounterObjective } from '../../utils/encounterObjectives';
 import { useCreatureStore } from '../../store/useCreatureStore';
 import { useEncounterDifficultySettingsStore } from '../../store/useEncounterDifficultySettingsStore';
 import { computeEncounterDifficulty } from '../../utils/encounterCalculator';
+import { su } from '../../theme/uiScale';
 
 function title(value: string | null | undefined): string { return value ? value.replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase()) : 'Unclassified'; }
 function Section({ heading, children }: { heading: string; children: React.ReactNode }) { return <Box><Typography variant="subtitle2" color="primary" sx={{ fontWeight: 850, mb: 0.75 }}>{heading}</Typography>{children}</Box>; }
@@ -51,7 +52,7 @@ export function EncounterDetailDialog({ encounter, creatures = [], campaignId, o
   return <>
     <Dialog open onClose={onClose} maxWidth="md" fullWidth slotProps={{ paper: { sx: { borderRadius: 3 } } }}>
       <DialogTitle><Stack direction="row" spacing={1.5} sx={{ alignItems: 'center' }}>
-        <Avatar src={image || undefined} sx={{ width: 52, height: 52 }}>{encounter.name.charAt(0)}</Avatar>
+        <Avatar src={image || undefined} sx={{ width: su(52), height: su(52) }}>{encounter.name.charAt(0)}</Avatar>
         <Box sx={{ flexGrow: 1, minWidth: 0 }}><Typography variant="h6" sx={{ fontWeight: 850, lineHeight: 1.2 }}>{encounter.name}</Typography><Typography variant="body2" color="text.secondary">{title(encounter.primaryType)} encounter{encounter.theme ? ` · ${encounter.theme}` : ''}</Typography></Box>
         <Chip size="small" color={encounter.status === 'ready' ? 'success' : 'default'} label={title(encounter.status)} />
       </Stack></DialogTitle>

@@ -13,6 +13,7 @@ import MenuItem from '@mui/material/MenuItem';
 import CasinoIcon from '@mui/icons-material/Casino';
 import { useGeneratorStore } from '../../../store/useGeneratorStore';
 import type { Generator, GeneratorRollResult } from '../../../types/generator';
+import { su } from '../../../theme/uiScale';
 
 interface GeneratorRunnerProps {
   generator: Generator;
@@ -53,7 +54,7 @@ export function GeneratorRunner({ generator }: GeneratorRunnerProps) {
         <Stack direction="row" spacing={2} sx={{ flexWrap: 'wrap' }} useFlexGap>
           {generator.parameters.map((p) =>
             p.type === 'tag' ? (
-              <FormControl key={p.key} size="small" sx={{ minWidth: 180 }}>
+              <FormControl key={p.key} size="small" sx={{ minWidth: su(180) }}>
                 <InputLabel id={`param-${p.key}`}>{p.label}</InputLabel>
                 <Select
                   labelId={`param-${p.key}`}
@@ -76,7 +77,7 @@ export function GeneratorRunner({ generator }: GeneratorRunnerProps) {
                 label={p.label}
                 value={params[p.key] ?? ''}
                 onChange={(e) => setParam(p.key, e.target.value)}
-                sx={{ minWidth: 180 }}
+                sx={{ minWidth: su(180) }}
               />
             ),
           )}

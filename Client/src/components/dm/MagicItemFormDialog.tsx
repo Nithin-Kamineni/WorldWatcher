@@ -20,6 +20,7 @@ import { useArticleStore } from '../../store/useArticleStore';
 import { buildLinkedArticle, type ArticleLinkOutcome } from '../../types/article';
 import { LinkArticleFields } from '../world/LinkArticleFields';
 import { MAGIC_ITEM_RARITY_OPTIONS, type MagicItem, type MagicItemRarity } from '../../types/magicItem';
+import { su } from '../../theme/uiScale';
 
 interface MagicItemFormDialogProps {
   open: boolean;
@@ -114,9 +115,9 @@ export function MagicItemFormDialog({ open, onClose, onSubmit, initialItem, worl
         <Stack spacing={2.5} sx={{ pt: 1 }}>
           <Stack direction="row" spacing={2} sx={{ alignItems: 'center' }}>
             {state.imageSrc ? (
-              <Avatar src={state.imageSrc} variant="rounded" sx={{ width: 56, height: 56 }} />
+              <Avatar src={state.imageSrc} variant="rounded" sx={{ width: su(56), height: su(56) }} />
             ) : (
-              <Avatar variant="rounded" sx={{ width: 56, height: 56 }}>
+              <Avatar variant="rounded" sx={{ width: su(56), height: su(56) }}>
                 {state.name.charAt(0) || '?'}
               </Avatar>
             )}

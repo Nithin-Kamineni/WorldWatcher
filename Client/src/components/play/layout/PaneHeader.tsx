@@ -19,6 +19,7 @@ import UnfoldLessIcon from '@mui/icons-material/UnfoldLess';
 import { SECTION_HEADER_HEIGHT, useIsTruncated } from '../../../theme/headerScale';
 import { usePaneDrag, PANE_DRAG_TYPE } from './paneDrag';
 import type { ItemsSurface, SplitDirection } from './playLayoutTrees';
+import { su } from '../../../theme/uiScale';
 
 /** One height for every pane header in the workspace. The Items window's tab strip set the bar
  * here (it was the only one that looked deliberate), and matching it everywhere is what makes
@@ -143,7 +144,7 @@ export function PaneHeader({
                 onClick={(event) => setMoveAnchor(event.currentTarget)}
                 sx={{ color: 'text.disabled', p: 0.25 }}
               >
-                <DragIndicatorIcon sx={{ fontSize: 16 }} />
+                <DragIndicatorIcon sx={{ fontSize: su(16) }} />
               </IconButton>
             </Box>
           </Tooltip>
@@ -220,7 +221,7 @@ export function PaneHeader({
                 onClick={onClose}
                 disabled={closeDisabled}
               >
-                <CloseIcon sx={{ fontSize: 17 }} />
+                <CloseIcon sx={{ fontSize: su(17) }} />
               </IconButton>
             </span>
           </Tooltip>

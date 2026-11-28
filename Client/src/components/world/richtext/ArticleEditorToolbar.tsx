@@ -40,6 +40,7 @@ import ViewAgendaIcon from '@mui/icons-material/ViewAgenda';
 import LockOutlinedIcon from '@mui/icons-material/LockOutlined';
 import SmartButtonIcon from '@mui/icons-material/SmartButton';
 import { isAllowedImageFile } from '../../../utils/fileValidation';
+import { su } from '../../../theme/uiScale';
 
 const FONT_FAMILIES = [
   { label: 'Default', value: '' },
@@ -130,7 +131,7 @@ function ColorSwatchPopover({
         </IconButton>
       </Tooltip>
       <Popover open={open} anchorEl={anchorRef.current} onClose={() => setOpen(false)}>
-        <Stack direction="row" spacing={0.75} sx={{ p: 1.25, flexWrap: 'wrap', maxWidth: 180 }}>
+        <Stack direction="row" spacing={0.75} sx={{ p: 1.25, flexWrap: 'wrap', maxWidth: su(180) }}>
           {colors.map((c) => (
             <Box
               key={c}
@@ -139,8 +140,8 @@ function ColorSwatchPopover({
                 setOpen(false);
               }}
               sx={{
-                width: 22,
-                height: 22,
+                width: su(22),
+                height: su(22),
                 borderRadius: '50%',
                 bgcolor: c,
                 border: '1px solid rgba(0,0,0,0.2)',
@@ -300,7 +301,7 @@ export function ArticleEditorToolbar({ editor }: { editor: Editor }) {
           if (level === 0) editor.chain().focus().setParagraph().run();
           else editor.chain().focus().setHeading({ level: level as 1 | 2 | 3 }).run();
         }}
-        sx={{ minWidth: 130, '& .MuiSelect-select': { py: 0.5 } }}
+        sx={{ minWidth: su(130), '& .MuiSelect-select': { py: 0.5 } }}
       >
         <MenuItem value={0}>Normal text</MenuItem>
         <MenuItem value={1}>Heading 1</MenuItem>
@@ -317,7 +318,7 @@ export function ArticleEditorToolbar({ editor }: { editor: Editor }) {
           if (v) editor.chain().focus().setFontFamily(v).run();
           else editor.chain().focus().unsetFontFamily().run();
         }}
-        sx={{ minWidth: 130, '& .MuiSelect-select': { py: 0.5 } }}
+        sx={{ minWidth: su(130), '& .MuiSelect-select': { py: 0.5 } }}
       >
         {FONT_FAMILIES.map((f) => (
           <MenuItem key={f.label} value={f.value} sx={{ fontFamily: f.value || undefined }}>
@@ -335,7 +336,7 @@ export function ArticleEditorToolbar({ editor }: { editor: Editor }) {
           if (v) editor.chain().focus().setFontSize(`${v}px`).run();
           else editor.chain().focus().unsetFontSize().run();
         }}
-        sx={{ minWidth: 70, '& .MuiSelect-select': { py: 0.5 } }}
+        sx={{ minWidth: su(70), '& .MuiSelect-select': { py: 0.5 } }}
       >
         <MenuItem value="">--</MenuItem>
         {FONT_SIZES.map((s) => (

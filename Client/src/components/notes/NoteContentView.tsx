@@ -6,6 +6,7 @@ import Typography from '@mui/material/Typography';
 import { EntityRefPreview } from './EntityRefPreview';
 import type { NoteKind } from '../../types/note';
 import { PageTitle } from '../shell/PageTitle';
+import { su } from '../../theme/uiScale';
 
 const KIND_LABEL: Record<NoteKind, string> = {
   session_prep: 'Session',
@@ -58,7 +59,7 @@ export function NoteContentView({ worldId, campaignId, name, kind, tags, body, h
           campaignId={campaignId}
           noteName={name}
           onBodyChange={onBodyChange}
-          sx={{ fontSize: 16, lineHeight: 1.75 }}
+          sx={{ fontSize: su(16), lineHeight: 1.75 }}
         />
       ) : (
         <Typography variant="body2" color="text.secondary">

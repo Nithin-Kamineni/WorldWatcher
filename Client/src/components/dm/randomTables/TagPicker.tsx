@@ -5,6 +5,7 @@ import Chip from '@mui/material/Chip';
 import Typography from '@mui/material/Typography';
 import { useTagStore } from '../../../store/useTagStore';
 import type { Tag } from '../../../types/tag';
+import { su } from '../../../theme/uiScale';
 
 interface TagPickerProps {
   selectedTagIds: string[];
@@ -118,7 +119,7 @@ export function TagPicker({ selectedTagIds, onChange, label = 'Tags', placeholde
                 size="small"
                 variant="outlined"
                 label={`${count} ${countLabel}${count === 1 ? '' : 's'}`}
-                sx={{ height: 20, fontSize: 11, ml: 1, flexShrink: 0 }}
+                sx={{ height: su(20), fontSize: su(11), ml: 1, flexShrink: 0 }}
               />
             )}
           </li>

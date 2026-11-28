@@ -454,7 +454,7 @@ function RandomEncounterRollBlock({
               spacing={1}
               sx={{ alignItems: 'center', p: 0.75, borderRadius: 2, bgcolor: 'action.selected' }}
             >
-              <TokenThumbnail src={getEncounterFallbackImage(pickedEncounter)} name={pickedEncounter.name} size={32} />
+              <TokenThumbnail src={getEncounterFallbackImage(pickedEncounter)} name={pickedEncounter.name} size={su(32)} />
               <Typography variant="body2" sx={{ fontWeight: 600, flexGrow: 1 }}>
                 {pickedEncounter.name}
               </Typography>
@@ -571,7 +571,7 @@ export function EncountersTokenTab({
             spacing={1.5}
             sx={{ alignItems: 'center', p: 1, borderRadius: 2, '&:hover': { bgcolor: 'action.hover' } }}
           >
-            <TokenThumbnail src={getEncounterFallbackImage(encounter)} name={encounter.name} size={32} />
+            <TokenThumbnail src={getEncounterFallbackImage(encounter)} name={encounter.name} size={su(32)} />
             <Box sx={{ flexGrow: 1, minWidth: 0 }}>
               <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
                 <Typography variant="body2" sx={{ fontWeight: 600 }} noWrap>

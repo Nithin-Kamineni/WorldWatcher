@@ -22,6 +22,7 @@ import { formatRelativeTime } from '../../utils/formatRelativeTime';
 import { MapPreviewPopper } from './MapPreviewPopper';
 import { MapDetailsDialog } from './MapDetailsDialog';
 import { isRowSelectClick } from '../../utils/rowSelect';
+import { su } from '../../theme/uiScale';
 
 interface MapsTableProps {
   maps: MapData[];
@@ -74,7 +75,7 @@ export function MapsTable({ maps, onOpen, onEdit, onDelete, selectedId, onSelect
                 onClick={onSelect ? (e) => isRowSelectClick(e) && onSelect(map) : undefined}
                 sx={{ '&:last-child td': { borderBottom: 0 }, cursor: onSelect ? 'pointer' : undefined }}
               >
-                <TableCell sx={{ maxWidth: 360 }}>
+                <TableCell sx={{ maxWidth: su(360) }}>
                   <Stack direction="row" spacing={2} sx={{ alignItems: 'center' }}>
                     <Box
                       onMouseEnter={(e) => handleMouseEnter(e, map)}
@@ -83,8 +84,8 @@ export function MapsTable({ maps, onOpen, onEdit, onDelete, selectedId, onSelect
                       src={primaryFloor?.imageSrc}
                       alt={map.name}
                       sx={{
-                        width: 64,
-                        height: 64,
+                        width: su(64),
+                        height: su(64),
                         borderRadius: 2,
                         objectFit: 'cover',
                         flexShrink: 0,
@@ -112,7 +113,7 @@ export function MapsTable({ maps, onOpen, onEdit, onDelete, selectedId, onSelect
                 </TableCell>
 
                 <TableCell>
-                  <Stack direction="row" spacing={0.5} useFlexGap sx={{ flexWrap: 'wrap', maxWidth: 220 }}>
+                  <Stack direction="row" spacing={0.5} useFlexGap sx={{ flexWrap: 'wrap', maxWidth: su(220) }}>
                     {map.kinds.map((kind) => {
                       const option = getMapKindOption(kind);
                       return <Chip key={kind} label={option.label} color={option.color} size="small" />;

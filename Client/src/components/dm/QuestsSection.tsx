@@ -19,6 +19,7 @@ import { useFactionStore, getFactionsForCampaign } from '../../store/useFactionS
 import { QUEST_STATUS_OPTIONS, type Quest } from '../../types/quest';
 import { useNewParam } from '../../hooks/useNewParam';
 import { useShellStore } from '../../store/useShellStore';
+import { su } from '../../theme/uiScale';
 
 interface QuestsSectionProps {
   campaignId: string;
@@ -114,7 +115,7 @@ export function QuestsSection({ campaignId, worldId }: QuestsSectionProps) {
 
       {quests.length === 0 ? (
         <Box sx={{ textAlign: 'center', py: 8, px: 3, borderRadius: 4, border: '1px dashed', borderColor: 'divider' }}>
-          <AssignmentIcon sx={{ fontSize: 56, mb: 1, color: 'text.disabled' }} />
+          <AssignmentIcon sx={{ fontSize: su(56), mb: 1, color: 'text.disabled' }} />
           <Typography variant="h6" sx={{ mb: 0.5 }}>
             No quests yet
           </Typography>

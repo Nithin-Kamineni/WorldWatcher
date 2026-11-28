@@ -9,6 +9,7 @@ import CloseIcon from '@mui/icons-material/Close';
 import TouchAppIcon from '@mui/icons-material/TouchApp';
 import { useTutorialStore } from '../../store/useTutorialStore';
 import { TUTORIAL_STEPS } from './tutorialSteps';
+import { su } from '../../theme/uiScale';
 
 const OVERLAY_Z_INDEX = 2000;
 const SPOTLIGHT_PADDING = 8;
@@ -152,8 +153,8 @@ export function TutorialOverlay() {
         sx={{
           position: 'fixed',
           top: cardTop,
-          left: Math.min(Math.max(16, rect.left), window.innerWidth - 336),
-          width: 320,
+          left: Math.min(Math.max(16, rect.left), window.innerWidth - su(320) - 16),
+          width: su(320),
           p: 2.5,
           borderRadius: 3,
           pointerEvents: 'auto',

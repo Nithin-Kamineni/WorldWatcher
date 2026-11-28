@@ -17,6 +17,7 @@ import { buildLinkedArticle, type ArticleLinkOutcome } from '../../types/article
 import { LinkArticleFields } from '../world/LinkArticleFields';
 import { type AbilityScores, type Creature } from '../../types/creature';
 import { DEFAULT_RELATIVE_SIZE, MAX_RELATIVE_SIZE, MIN_RELATIVE_SIZE, sizeCategoryToScale } from '../../types/token';
+import { su } from '../../theme/uiScale';
 
 interface CreatureFormDialogProps {
   open: boolean;
@@ -159,9 +160,9 @@ export function CreatureFormDialog({ open, onClose, onSubmit, initialCreature, w
         <Stack spacing={3} sx={{ pt: 1 }}>
           <Stack direction="row" spacing={2} sx={{ alignItems: 'center' }}>
             {state.tokenImage ? (
-              <Avatar src={state.tokenImage} sx={{ width: 56, height: 56 }} />
+              <Avatar src={state.tokenImage} sx={{ width: su(56), height: su(56) }} />
             ) : (
-              <Avatar sx={{ width: 56, height: 56 }}>{state.name.charAt(0) || '?'}</Avatar>
+              <Avatar sx={{ width: su(56), height: su(56) }}>{state.name.charAt(0) || '?'}</Avatar>
             )}
             <Button size="small" variant="outlined" startIcon={<AddPhotoAlternateIcon />} onClick={() => fileInputRef.current?.click()}>
               Upload portrait

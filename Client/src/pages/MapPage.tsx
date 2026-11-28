@@ -61,6 +61,7 @@ import type { VisibilitySegment } from '../utils/visibility';
 import { computeVisibilityPolygon, sightBlockingSegments } from '../utils/visibility';
 import { SHORTCUT_ACTIONS, comboFromKeyboardEvent, formatCombo } from '../types/shortcut';
 import { openPlayerViewChannel, playerViewPath, type PlayerViewMessage } from '../utils/playerViewChannel';
+import { su } from '../theme/uiScale';
 
 const ZOOM_STEP = 1.2;
 const MIN_SCALE = 0.2;
@@ -1687,7 +1688,7 @@ export function MapPage() {
             <Box
               sx={{
                 position: 'absolute',
-                top: 16,
+                top: su(16),
                 left: 0,
                 right: 0,
                 display: 'flex',
@@ -1706,7 +1707,7 @@ export function MapPage() {
           <Box
             sx={{
               position: 'absolute',
-              bottom: 16,
+              bottom: su(16),
               left: 0,
               right: 0,
               display: 'flex',
@@ -1807,7 +1808,7 @@ export function MapPage() {
         <Fab
           size="medium"
           onClick={toggleFullscreen}
-          sx={{ position: 'fixed', bottom: 16, right: 16, zIndex: (theme) => theme.zIndex.fab }}
+          sx={{ position: 'fixed', bottom: su(16), right: su(16), zIndex: (theme) => theme.zIndex.fab }}
         >
           {isFullscreen ? <FullscreenExitIcon /> : <FullscreenIcon />}
         </Fab>

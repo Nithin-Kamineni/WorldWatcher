@@ -30,6 +30,7 @@ import {
 } from '../../types/bastion';
 import { TokenThumbnail } from '../map/TokenThumbnail';
 import { isRowSelectClick } from '../../utils/rowSelect';
+import { su } from '../../theme/uiScale';
 
 interface BastionsTableProps {
   bastions: Bastion[];
@@ -91,8 +92,8 @@ function BastionDetailRow({
               spacing={1.5}
               sx={{ alignItems: 'center', p: 1, borderRadius: 2, bgcolor: 'action.hover' }}
             >
-              <TokenThumbnail src={facility?.imageSrc ?? ''} name={facility?.name ?? instance.customName} size={32} />
-              <Typography variant="body2" sx={{ flexGrow: 1, minWidth: 120, fontWeight: 600 }}>
+              <TokenThumbnail src={facility?.imageSrc ?? ''} name={facility?.name ?? instance.customName} size={su(32)} />
+              <Typography variant="body2" sx={{ flexGrow: 1, minWidth: su(120), fontWeight: 600 }}>
                 {facility?.name ?? instance.customName ?? 'Facility'}
               </Typography>
               <TextField
@@ -102,7 +103,7 @@ function BastionDetailRow({
                 onChange={(e) =>
                   onUpdateFacility(bastion.id, { ...instance, status: e.target.value as BastionFacilityInstanceStatus })
                 }
-                sx={{ width: 170 }}
+                sx={{ width: su(170) }}
               >
                 {BASTION_FACILITY_INSTANCE_STATUS_OPTIONS.map((o) => (
                   <MenuItem key={o.value} value={o.value}>
@@ -116,7 +117,7 @@ function BastionDetailRow({
                 label="Defenders"
                 value={instance.defendersAssigned}
                 onChange={(e) => onUpdateFacility(bastion.id, { ...instance, defendersAssigned: Number(e.target.value) })}
-                sx={{ width: 110 }}
+                sx={{ width: su(110) }}
               />
               <Tooltip title="Remove facility">
                 <IconButton size="small" onClick={() => onRemoveFacility(bastion.id, instance.id)}>
@@ -135,7 +136,7 @@ function BastionDetailRow({
         renderInput={(params) => (
           <TextField {...params} size="small" label="Build a facility" placeholder="Search the facility catalog…" />
         )}
-        sx={{ maxWidth: 360 }}
+        sx={{ maxWidth: su(360) }}
       />
     </Box>
   );
@@ -190,7 +191,7 @@ export function BastionsTable({
                   onClick={onSelect ? (e) => isRowSelectClick(e) && onSelect(bastion) : undefined}
                   sx={{ '& > td': { borderBottom: expanded ? 0 : undefined }, cursor: onSelect ? 'pointer' : undefined }}
                 >
-                  <TableCell sx={{ width: 40 }}>
+                  <TableCell sx={{ width: su(40) }}>
                     <IconButton size="small" onClick={() => toggleExpand(bastion)}>
                       {expanded ? <ExpandMoreIcon fontSize="small" /> : <ChevronRightIcon fontSize="small" />}
                     </IconButton>

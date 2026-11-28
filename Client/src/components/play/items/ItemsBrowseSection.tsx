@@ -3,6 +3,7 @@ import Button from '@mui/material/Button';
 import Chip from '@mui/material/Chip';
 import Stack from '@mui/material/Stack';
 import Typography from '@mui/material/Typography';
+import { su } from '../../../theme/uiScale';
 
 /** How many browse rows an Items sub-window renders at once, and how many more each step adds.
  *
@@ -67,7 +68,7 @@ export function ItemsBrowseSection({ matched, total, narrowed, noun, emptyLabel,
           size="small"
           variant="outlined"
           label={narrowed ? `${matched} of ${total}` : `${total} ${noun}`}
-          sx={{ height: 18, fontSize: 10.5 }}
+          sx={{ height: su(18), fontSize: su(10.5) }}
         />
       </Stack>
 

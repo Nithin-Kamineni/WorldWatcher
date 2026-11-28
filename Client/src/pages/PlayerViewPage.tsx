@@ -21,6 +21,7 @@ import type { BackgroundFit } from '../utils/mapFit';
 import { useVisionPolygons, isPartySightSource } from '../hooks/useVisionPolygons';
 import { useCreatureStore, getCreaturesForCampaign } from '../store/useCreatureStore';
 import { openPlayerViewChannel, type PlayerViewMessage } from '../utils/playerViewChannel';
+import { su } from '../theme/uiScale';
 
 const noop = () => {};
 
@@ -298,8 +299,8 @@ export function PlayerViewPage() {
           onClick={toggleFullscreen}
           sx={{
             position: 'fixed',
-            top: 12,
-            right: 12,
+            top: su(12),
+            right: su(12),
             color: 'grey.300',
             bgcolor: 'rgba(0,0,0,0.5)',
             opacity: chromeVisible ? 1 : 0,

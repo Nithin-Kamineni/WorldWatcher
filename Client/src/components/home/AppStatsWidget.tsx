@@ -11,6 +11,7 @@ import { WidgetCard } from './WidgetCard';
 import { useWorldStore, getCampaignsForWorld } from '../../store/useWorldStore';
 import { useCampaignStore } from '../../store/useCampaignStore';
 import { useArticleStore, getArticlesForWorld } from '../../store/useArticleStore';
+import { su } from '../../theme/uiScale';
 
 interface AppStat {
   label: string;
@@ -68,7 +69,7 @@ export function AppStatsWidget({ worldId }: { worldId: string }) {
           const Icon = stat.icon;
           return (
             <Stack key={stat.label} direction="row" spacing={1} sx={{ alignItems: 'center' }}>
-              <Icon sx={{ fontSize: 20, color: 'primary.main' }} />
+              <Icon sx={{ fontSize: su(20), color: 'primary.main' }} />
               <Box>
                 <Typography variant="subtitle2" sx={{ fontWeight: 700, lineHeight: 1.2 }}>
                   {stat.value ?? '—'}

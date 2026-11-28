@@ -27,7 +27,7 @@ export function DiceMenuButton() {
         anchorOrigin={{ vertical: 'bottom', horizontal: 'right' }}
         transformOrigin={{ vertical: 'top', horizontal: 'right' }}
       >
-        <Box sx={{ width: 300, height: 440 }}>
+        <Box sx={{ width: su(300), height: su(440) }}>
           <DicePanel />
         </Box>
       </Popover>

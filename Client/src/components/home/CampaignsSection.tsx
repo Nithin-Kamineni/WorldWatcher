@@ -17,6 +17,7 @@ import { useCampaignStore } from '../../store/useCampaignStore';
 import { useShellStore } from '../../store/useShellStore';
 import { NameDescriptionDialog } from '../shell/NameDescriptionDialog';
 import type { Campaign } from '../../types/campaign';
+import { su } from '../../theme/uiScale';
 
 interface CampaignsSectionProps {
   worldId: string;
@@ -73,7 +74,7 @@ export function CampaignsSection({ worldId, worldName, worldCampaigns, activeCam
         <Box sx={{ mt: 2.5 }}>
           {worldCampaigns.length === 0 ? (
             <Box sx={{ textAlign: 'center', py: 6, border: '1px dashed', borderColor: 'divider', borderRadius: 3 }}>
-              <CastleIcon sx={{ fontSize: 48, color: 'text.disabled', mb: 1 }} />
+              <CastleIcon sx={{ fontSize: su(48), color: 'text.disabled', mb: 1 }} />
               <Typography variant="body2" color="text.secondary">
                 No campaigns yet in {worldName}. Start one to unlock Play, Notes, Encounters, and Maps.
               </Typography>
@@ -121,9 +122,9 @@ export function CampaignsSection({ worldId, worldName, worldCampaigns, activeCam
                       e.stopPropagation();
                       setEditingCampaignId(c.id);
                     }}
-                    sx={{ position: 'absolute', top: 8, right: 8 }}
+                    sx={{ position: 'absolute', top: su(8), right: su(8) }}
                   >
-                    <EditIcon sx={{ fontSize: 16 }} />
+                    <EditIcon sx={{ fontSize: su(16) }} />
                   </IconButton>
                 </Box>
                 );

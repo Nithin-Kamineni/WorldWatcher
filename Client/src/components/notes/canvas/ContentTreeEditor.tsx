@@ -661,7 +661,7 @@ export function ContentTreeEditor({ canvas, onPersist }: CanvasEditorProps) {
           {linking && (
             <Paper
               elevation={4}
-              sx={{ position: 'absolute', left: '50%', bottom: 16, transform: 'translateX(-50%)', px: 2, py: 0.75, borderRadius: 5 }}
+              sx={{ position: 'absolute', left: '50%', bottom: su(16), transform: 'translateX(-50%)', px: 2, py: 0.75, borderRadius: 5 }}
             >
               <Typography variant="caption">
                 {linkFrom ? 'Now click the node to link it to' : 'Click the first node to link'} · Esc to stop

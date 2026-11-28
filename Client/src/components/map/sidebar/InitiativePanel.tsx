@@ -36,6 +36,7 @@ import { TokenEffectsEditor } from './TokenEffectsEditor';
 import { TokenResourcesEditor } from './TokenResourcesEditor';
 import { formatCombo } from '../../../types/shortcut';
 import { getEffectiveCombo, type ShortcutOverride } from '../../../store/useShortcutStore';
+import { su } from '../../../theme/uiScale';
 
 type TokenCombatChanges = Partial<Pick<PlacedToken, 'hp' | 'concentrating' | 'deathSaves' | 'notes' | 'effects' | 'resources'>>;
 
@@ -200,15 +201,15 @@ export function InitiativePanel({
                 >
                   <Stack direction="row" spacing={1} sx={{ alignItems: 'center', p: 1 }}>
                     <Box sx={{ position: 'relative', flexShrink: 0 }}>
-                      <TokenThumbnail src={token.imageSrc} name={token.name} size={32} border={`2px solid ${token.outlineColor}`} />
+                      <TokenThumbnail src={token.imageSrc} name={token.name} size={su(32)} border={`2px solid ${token.outlineColor}`} />
                       {token.concentrating && (
                         <Box
                           sx={{
                             position: 'absolute',
                             bottom: -1,
                             right: -1,
-                            width: 9,
-                            height: 9,
+                            width: su(9),
+                            height: su(9),
                             borderRadius: '50%',
                             bgcolor: '#1e88e5',
                             border: '1.5px solid',
@@ -222,8 +223,8 @@ export function InitiativePanel({
                             position: 'absolute',
                             top: -1,
                             right: -1,
-                            width: 9,
-                            height: 9,
+                            width: su(9),
+                            height: su(9),
                             borderRadius: '50%',
                             bgcolor: '#c0392b',
                             border: '1.5px solid',
@@ -261,7 +262,7 @@ export function InitiativePanel({
                           onKeyDown={(e) => {
                             if (e.key === 'Enter') (e.target as HTMLInputElement).blur();
                           }}
-                          sx={{ width: 34 }}
+                          sx={{ width: su(34) }}
                           slotProps={{ htmlInput: { style: { textAlign: 'right' } } }}
                         />
                         <Typography variant="caption" color="text.secondary">
@@ -272,13 +273,13 @@ export function InitiativePanel({
                       <Stack direction="row" spacing={0.75} sx={{ alignItems: 'center' }}>
                         <Tooltip title="Armor Class">
                           <Stack direction="row" spacing={0.25} sx={{ alignItems: 'center' }}>
-                            <ShieldIcon sx={{ fontSize: 15, color: 'text.secondary' }} />
+                            <ShieldIcon sx={{ fontSize: su(15), color: 'text.secondary' }} />
                             <Typography variant="caption">{token.ac ?? '—'}</Typography>
                           </Stack>
                         </Tooltip>
                         <Tooltip title={`Hit Points - Apply Damage (${comboLabel(shortcutOverrides, 'applyDamage')}) / Apply Healing (${comboLabel(shortcutOverrides, 'applyHealing')})`}>
                           <Stack direction="row" spacing={0.25} sx={{ alignItems: 'center' }}>
-                            <FavoriteIcon sx={{ fontSize: 15, color: 'error.main' }} />
+                            <FavoriteIcon sx={{ fontSize: su(15), color: 'error.main' }} />
                             <Typography variant="caption">
                               {token.hp ? `${token.hp.current}/${token.hp.max}` : '—'}
                             </Typography>
@@ -334,7 +335,7 @@ export function InitiativePanel({
                               onChange={(e) =>
                                 onUpdateToken(token.id, { hp: { current: Math.max(0, Number(e.target.value)), max: token.hp?.max ?? 0 } })
                               }
-                              sx={{ width: 56 }}
+                              sx={{ width: su(56) }}
                             />
                             <Typography variant="body2" color="text.secondary">
                               /
@@ -348,7 +349,7 @@ export function InitiativePanel({
                               onChange={(e) =>
                                 onUpdateToken(token.id, { hp: { current: token.hp?.current ?? 0, max: Math.max(0, Number(e.target.value)) } })
                               }
-                              sx={{ width: 56 }}
+                              sx={{ width: su(56) }}
                             />
                             <FormControlLabel
                               sx={{ ml: 1 }}

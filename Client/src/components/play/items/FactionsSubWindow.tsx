@@ -16,6 +16,7 @@ import { useItemUsageStore, getItemUsage } from '../../../store/useItemUsageStor
 import { usePlayItemsStore, getPlayItemsState, getSlotItems } from '../../../store/usePlayItemsStore';
 import type { ItemsSurface } from '../layout/playLayoutTrees';
 import { thinScrollbarSx, FLOATING_SCROLLBAR_CLASS } from '../../../theme/scrollbarSx';
+import { su } from '../../../theme/uiScale';
 
 interface FactionsSubWindowProps {
   worldId: string;
@@ -177,7 +178,7 @@ export function FactionsSubWindow({ worldId, campaignId, slot }: FactionsSubWind
                 <ListItemText
                   primary={f.name}
                   secondary={f.factionType || 'Faction'}
-                  slotProps={{ primary: { sx: { fontSize: 13.5 } }, secondary: { sx: { fontSize: 11.5 } } }}
+                  slotProps={{ primary: { sx: { fontSize: su(13.5) } }, secondary: { sx: { fontSize: su(11.5) } } }}
                 />
               </ListItemButton>
             ))}

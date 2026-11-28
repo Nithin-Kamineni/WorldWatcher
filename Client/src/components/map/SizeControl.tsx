@@ -4,6 +4,7 @@ import IconButton from '@mui/material/IconButton';
 import Tooltip from '@mui/material/Tooltip';
 import RestartAltIcon from '@mui/icons-material/RestartAlt';
 import { MAX_RELATIVE_SIZE, MIN_RELATIVE_SIZE } from '../../types/token';
+import { su } from '../../theme/uiScale';
 
 interface SizeControlProps {
   currentSize: number;
@@ -28,7 +29,7 @@ export function SizeControl({ currentSize, defaultSize, onCurrentChange, size = 
         variant="standard"
         value={currentSize}
         onChange={(e) => onCurrentChange(clampRelative(Number(e.target.value)))}
-        sx={{ width: 44 }}
+        sx={{ width: su(44) }}
         slotProps={{
           htmlInput: { step: 0.1, min: MIN_RELATIVE_SIZE, max: MAX_RELATIVE_SIZE, style: { textAlign: 'right' } },
         }}

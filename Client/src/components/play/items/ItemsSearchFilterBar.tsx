@@ -13,6 +13,7 @@ import Divider from '@mui/material/Divider';
 import SearchIcon from '@mui/icons-material/Search';
 import FilterListIcon from '@mui/icons-material/FilterList';
 import { thinScrollbarSx, FLOATING_SCROLLBAR_CLASS } from '../../../theme/scrollbarSx';
+import { su } from '../../../theme/uiScale';
 
 export interface FilterGroupOption {
   value: string;
@@ -57,7 +58,7 @@ function FilterGroupSection({ group, selected, onToggle }: FilterGroupSectionPro
           value={query}
           onChange={(e) => setQuery(e.target.value)}
           sx={{ mb: 0.75 }}
-          slotProps={{ input: { sx: { fontSize: 13 } } }}
+          slotProps={{ input: { sx: { fontSize: su(13) } } }}
         />
       )}
       <Stack
@@ -65,7 +66,7 @@ function FilterGroupSection({ group, selected, onToggle }: FilterGroupSectionPro
         spacing={0.5}
         useFlexGap
         className={FLOATING_SCROLLBAR_CLASS}
-        sx={{ flexWrap: 'wrap', maxHeight: 140, overflowY: 'auto', ...thinScrollbarSx }}
+        sx={{ flexWrap: 'wrap', maxHeight: su(140), overflowY: 'auto', ...thinScrollbarSx }}
       >
         {filtered.length === 0 && (
           <Typography variant="caption" color="text.secondary">
@@ -163,7 +164,7 @@ export function ItemsSearchFilterBar({
         anchorOrigin={{ vertical: 'bottom', horizontal: 'right' }}
         transformOrigin={{ vertical: 'top', horizontal: 'right' }}
       >
-        <Box sx={{ p: 1.5, width: 260 }}>
+        <Box sx={{ p: 1.5, width: su(260) }}>
           {groups.map((group) => (
             <FilterGroupSection key={group.key} group={group} selected={selected[group.key] ?? []} onToggle={(v) => onToggle(group.key, v)} />
           ))}

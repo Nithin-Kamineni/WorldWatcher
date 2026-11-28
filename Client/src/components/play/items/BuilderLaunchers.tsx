@@ -20,6 +20,7 @@ import { useEncounterDifficultySettingsStore } from '../../../store/useEncounter
 import { usePlayItemsStore } from '../../../store/usePlayItemsStore';
 import type { ItemsSurface } from '../layout/playLayoutTrees';
 import type { Creature } from '../../../types/creature';
+import { su } from '../../../theme/uiScale';
 
 /** Quick access to the NPC / Place / Encounter builders from inside the Play page's Items
  * sub-windows.
@@ -60,15 +61,15 @@ function BuilderLaunchCard({ icon, title, description, badge, buttonLabel, onLau
       <Stack direction="row" spacing={1.25} sx={{ alignItems: 'center' }}>
         <Box
           sx={{
-            width: 34,
-            height: 34,
+            width: su(34),
+            height: su(34),
             borderRadius: 2,
             bgcolor: 'primary.main',
             color: 'primary.contrastText',
             display: 'grid',
             placeItems: 'center',
             flexShrink: 0,
-            '& .MuiSvgIcon-root': { fontSize: 20 },
+            '& .MuiSvgIcon-root': { fontSize: su(20) },
           }}
         >
           {icon}
@@ -78,7 +79,7 @@ function BuilderLaunchCard({ icon, title, description, badge, buttonLabel, onLau
             <Typography variant="body2" sx={{ fontWeight: 800 }} noWrap>
               {title}
             </Typography>
-            {badge && <Chip size="small" color="primary" label={badge} sx={{ height: 17, fontSize: 10, flexShrink: 0 }} />}
+            {badge && <Chip size="small" color="primary" label={badge} sx={{ height: su(17), fontSize: su(10), flexShrink: 0 }} />}
           </Stack>
           <Typography variant="caption" color="text.secondary" sx={{ display: 'block' }}>
             {description}
@@ -87,7 +88,7 @@ function BuilderLaunchCard({ icon, title, description, badge, buttonLabel, onLau
         <Button
           size="small"
           variant="contained"
-          startIcon={<CasinoIcon sx={{ fontSize: 16 }} />}
+          startIcon={<CasinoIcon sx={{ fontSize: su(16) }} />}
           onClick={(event) => {
             event.stopPropagation();
             onLaunch();
@@ -234,7 +235,7 @@ export function AllBuilderLaunchers({ worldId, campaignId, slot }: { worldId: st
   return (
     <>
       <Stack direction="row" spacing={0.75} sx={{ alignItems: 'center', mb: 0.75, mt: 0.25 }}>
-        <AutoAwesomeIcon sx={{ fontSize: 15, color: 'text.secondary' }} />
+        <AutoAwesomeIcon sx={{ fontSize: su(15), color: 'text.secondary' }} />
         <Typography variant="overline" color="text.secondary">
           Builders
         </Typography>

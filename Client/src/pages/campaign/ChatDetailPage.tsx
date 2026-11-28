@@ -29,6 +29,7 @@ import { useNoteStore, getNoteById } from '../../store/useNoteStore';
 import { useSessionChatStore } from '../../store/useSessionChatStore';
 import type { ChatMessage } from '../../types/sessionChat';
 import { PageTitle } from '../../components/shell/PageTitle';
+import { su } from '../../theme/uiScale';
 
 /** How many messages the transcript opens with, and how many each "show earlier" step adds. */
 const TRANSCRIPT_PAGE = 50;
@@ -196,7 +197,7 @@ export function ChatDetailPage() {
         ]}
       />
 
-      <Box sx={{ maxWidth: 920 }}>
+      <Box sx={{ maxWidth: su(920) }}>
         <Stack direction="row" spacing={1.5} sx={{ alignItems: 'center', flexWrap: 'wrap', gap: 1, mb: 2 }}>
           {nameDraft !== null ? (
             <TextField
@@ -209,8 +210,8 @@ export function ChatDetailPage() {
                 if (e.key === 'Enter') e.currentTarget.blur();
                 if (e.key === 'Escape') setNameDraft(null);
               }}
-              slotProps={{ input: { sx: { fontSize: 30, fontWeight: 700 } } }}
-              sx={{ flexGrow: 1, minWidth: 260 }}
+              slotProps={{ input: { sx: { fontSize: su(30), fontWeight: 700 } } }}
+              sx={{ flexGrow: 1, minWidth: su(260) }}
             />
           ) : (
             <PageTitle sx={{ flexGrow: 1, cursor: 'text' }}>

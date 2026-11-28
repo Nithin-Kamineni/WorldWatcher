@@ -442,7 +442,7 @@ export function QuickNpcRollDialog({ open, onClose, campaignId, onAddToNew, onAd
                   <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}><BookmarkIcon color="primary" fontSize="small" /><Typography variant="subtitle1" sx={{ fontWeight: 850 }}>Saved NPC setups</Typography></Stack>
                   <Typography variant="body2" color="text.secondary">Load your favorite constraints and table selections in one click.</Typography>
                 </Box>
-                <Stack direction="row" spacing={1} sx={{ minWidth: { sm: 330 } }}>
+                <Stack direction="row" spacing={1} sx={{ minWidth: { sm: su(330) } }}>
                   <TextField size="small" fullWidth value={presetName} onChange={(event) => setPresetName(event.target.value)} placeholder="Setup name" slotProps={{ htmlInput: { 'aria-label': 'Saved setup name' } }} />
                   <Button variant="outlined" startIcon={<BookmarkBorderIcon />} disabled={selectedComponents.length === 0} onClick={savePreset}>Save</Button>
                 </Stack>
@@ -502,7 +502,7 @@ export function QuickNpcRollDialog({ open, onClose, campaignId, onAddToNew, onAd
                       <Box sx={{ minWidth: 0 }}><Typography sx={{ fontWeight: 800 }}>{meta.label}</Typography><Typography variant="body2" sx={{ opacity: 0.82 }}>{meta.description}</Typography><Typography variant="caption" sx={{ display: 'block', mt: 0.75, opacity: 0.7 }}>{table?.name ?? 'Loading table…'}{table?.sourceBook ? ` · ${table.sourceBook}` : ''}</Typography></Box>
                     </Stack>
                     </Box>
-                    {isAdditional && <Tooltip title="Remove added table"><IconButton size="small" onClick={() => removeAdditionalTable(component)} sx={{ position: 'absolute', top: 8, right: 8, color: selected ? 'primary.contrastText' : 'text.secondary' }}><CloseIcon fontSize="small" /></IconButton></Tooltip>}
+                    {isAdditional && <Tooltip title="Remove added table"><IconButton size="small" onClick={() => removeAdditionalTable(component)} sx={{ position: 'absolute', top: su(8), right: su(8), color: selected ? 'primary.contrastText' : 'text.secondary' }}><CloseIcon fontSize="small" /></IconButton></Tooltip>}
                     <Button fullWidth size="small" color="inherit" startIcon={<VisibilityOutlinedIcon />} endIcon={<ExpandMoreIcon sx={{ transform: expandedTableIds.has(component.tableId) ? 'rotate(180deg)' : 'none', transition: 'transform 150ms' }} />} onClick={() => void toggleTablePreview(component.tableId)} sx={{ borderRadius: 0, justifyContent: 'space-between', px: 2 }}>
                       {expandedTableIds.has(component.tableId) ? 'Hide table' : 'View table'}
                     </Button>

@@ -10,6 +10,7 @@ import TableCell from '@mui/material/TableCell';
 import TableRow from '@mui/material/TableRow';
 import Chip from '@mui/material/Chip';
 import { getMapKindOption, MAP_SETTING_OPTIONS, type MapData } from '../../types/map';
+import { su } from '../../theme/uiScale';
 
 interface MapDetailsDialogProps {
   open: boolean;
@@ -21,7 +22,7 @@ function Row({ label, value }: { label: string; value: React.ReactNode }) {
   if (value === undefined || value === null || value === '') return null;
   return (
     <TableRow>
-      <TableCell sx={{ fontWeight: 700, width: 160, borderColor: 'divider', verticalAlign: 'top' }}>{label}</TableCell>
+      <TableCell sx={{ fontWeight: 700, width: su(160), borderColor: 'divider', verticalAlign: 'top' }}>{label}</TableCell>
       <TableCell sx={{ borderColor: 'divider' }}>{value}</TableCell>
     </TableRow>
   );

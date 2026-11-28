@@ -29,6 +29,7 @@ import { encounterCreatureSummary, getEncounterFallbackImage } from '../../types
 import { getMapKindOption, getPrimaryFloor } from '../../types/map';
 import { BASTION_FACILITY_INSTANCE_STATUS_OPTIONS } from '../../types/bastion';
 import type { Creature } from '../../types/creature';
+import { su } from '../../theme/uiScale';
 
 type Selected = NonNullable<RightPanelSelection>;
 
@@ -55,7 +56,7 @@ function Header({ type, name, image, onClose }: { type: Selected['type']; name: 
   return (
     <Stack direction="row" spacing={1.25} sx={{ alignItems: 'center', mb: 1.5, pl: 1.5 }}>
       {image !== undefined && (
-        <Avatar src={image || undefined} variant="rounded" sx={{ width: 40, height: 40 }}>
+        <Avatar src={image || undefined} variant="rounded" sx={{ width: su(40), height: su(40) }}>
           {name.charAt(0)}
         </Avatar>
       )}

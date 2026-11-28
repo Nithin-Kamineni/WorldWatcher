@@ -2,6 +2,7 @@ import Box from '@mui/material/Box';
 import Stack from '@mui/material/Stack';
 import Tooltip from '@mui/material/Tooltip';
 import { CANVAS_SWATCHES } from '../../../types/noteCanvas';
+import { su } from '../../../theme/uiScale';
 
 /** The colour row used by both editors' selection toolbars. */
 export function SwatchPicker({ value, onChange }: { value: string; onChange: (id: string) => void }) {
@@ -16,8 +17,8 @@ export function SwatchPicker({ value, onChange }: { value: string; onChange: (id
             aria-pressed={value === swatch.id}
             onClick={() => onChange(swatch.id)}
             sx={(theme) => ({
-              width: 20,
-              height: 20,
+              width: su(20),
+              height: su(20),
               p: 0,
               borderRadius: '50%',
               cursor: 'pointer',

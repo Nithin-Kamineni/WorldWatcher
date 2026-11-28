@@ -41,6 +41,7 @@ import { useNoteStore, getNoteById, getFoldersForCampaign } from '../../store/us
 import { useSessionChatStore, getChatsForNote } from '../../store/useSessionChatStore';
 import { openChatInPlay } from '../../components/play/openChatInPlay';
 import type { Note, NoteFolder } from '../../types/note';
+import { su } from '../../theme/uiScale';
 
 /** Session notes' attached DM-chat threads (issues.txt 10.b.3: "must be saved in the folders
  * section in the session folder and I must be able to see it, also edit it") - shown right on
@@ -250,7 +251,7 @@ export function NoteDetailPage() {
       return (
         <SectionLayout worldId={worldId} campaignId={campaignId}>
           <Stack sx={{ alignItems: 'center', justifyContent: 'center', py: 8 }}>
-            <CircularProgress size={28} />
+            <CircularProgress size={su(28)} />
           </Stack>
         </SectionLayout>
       );
@@ -348,7 +349,7 @@ export function NoteDetailPage() {
         </Typography>
       </MuiBreadcrumbs>
 
-      <Box sx={{ maxWidth: 920 }}>
+      <Box sx={{ maxWidth: su(920) }}>
         {draftGuard.recovered && (
           <Alert
             severity="info"
@@ -448,7 +449,7 @@ export function NoteDetailPage() {
                   }}
                   fullWidth
                   autoFocus={isNew}
-                  slotProps={{ input: { disableUnderline: true, sx: { fontSize: 34, fontWeight: 700 } } }}
+                  slotProps={{ input: { disableUnderline: true, sx: { fontSize: su(34), fontWeight: 700 } } }}
                 />
 
                 <TipTapArticleEditor

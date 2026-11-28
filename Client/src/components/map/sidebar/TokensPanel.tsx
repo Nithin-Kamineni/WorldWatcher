@@ -29,6 +29,7 @@ import { TokenResourcesEditor } from './TokenResourcesEditor';
 import { EncountersTokenTab } from './EncountersTokenTab';
 import { TokenLibraryPanel } from './TokenLibraryPanel';
 import { TokenThumbnail } from '../TokenThumbnail';
+import { su } from '../../../theme/uiScale';
 
 export type TokenChanges = Partial<
   Pick<PlacedToken, 'name' | 'size' | 'outlineColor' | 'effects' | 'hp' | 'concentrating' | 'deathSaves' | 'resources'>
@@ -85,7 +86,7 @@ function TokenRow({
         <TokenThumbnail
           src={token.imageSrc}
           name={token.name}
-          size={36}
+          size={su(36)}
           border={`${TOKEN_OUTLINE_WIDTH}px solid ${token.outlineColor}`}
         />
         <TextField
@@ -110,7 +111,7 @@ function TokenRow({
             other size control in the app already uses. Stored as px, converted through this
             map's grid. */}
         <Tooltip title="Size in grid squares (Medium = 1, Large = 2)">
-          <Typography variant="caption" color="text.secondary" sx={{ width: 32 }}>
+          <Typography variant="caption" color="text.secondary" sx={{ width: su(32) }}>
             Size
           </Typography>
         </Tooltip>
@@ -132,7 +133,7 @@ function TokenRow({
           variant="standard"
           value={squares}
           onChange={(e) => setSquares(Number(e.target.value))}
-          sx={{ width: 48, flexShrink: 0 }}
+          sx={{ width: su(48), flexShrink: 0 }}
           slotProps={{
             htmlInput: { min: MIN_RELATIVE_SIZE, max: MAX_RELATIVE_SIZE, step: 0.05, style: { textAlign: 'right' } },
           }}
@@ -141,7 +142,7 @@ function TokenRow({
           type="color"
           value={token.outlineColor}
           onChange={(e) => onUpdateToken(token.id, { outlineColor: e.target.value })}
-          style={{ width: 28, height: 28, border: 'none', background: 'none', cursor: 'pointer', flexShrink: 0 }}
+          style={{ width: su(28), height: su(28), border: 'none', background: 'none', cursor: 'pointer', flexShrink: 0 }}
         />
       </Stack>
       <TokenEffectsEditor
@@ -169,7 +170,7 @@ function TokenRow({
               onChange={(e) =>
                 onUpdateToken(token.id, { hp: { current: Math.max(0, Number(e.target.value)), max: token.hp?.max ?? 0 } })
               }
-              sx={{ width: 60 }}
+              sx={{ width: su(60) }}
             />
             <Typography variant="body2" color="text.secondary">
               /
@@ -183,7 +184,7 @@ function TokenRow({
               onChange={(e) =>
                 onUpdateToken(token.id, { hp: { current: token.hp?.current ?? 0, max: Math.max(0, Number(e.target.value)) } })
               }
-              sx={{ width: 60 }}
+              sx={{ width: su(60) }}
             />
             <FormControlLabel
               sx={{ ml: 1 }}

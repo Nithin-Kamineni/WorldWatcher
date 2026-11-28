@@ -24,6 +24,7 @@ import { TokenThumbnail } from '../TokenThumbnail';
 import type { Creature } from '../../../types/creature';
 import type { TokenDefinition } from '../../../types/token';
 import { TOKEN_DRAG_MIME, FAVORITE_CREATURE_DRAG_MIME } from '../../../utils/tokenDrag';
+import { su } from '../../../theme/uiScale';
 
 /** Server caps `limit` at 500 (see Server/app/api/utils.py's PaginationDep) - a library of
  * 4,000+ imported monsters needs real page accumulation, not just a growing single-page limit. */
@@ -160,7 +161,7 @@ export function TokenLibraryPanel({ campaignId }: TokenLibraryPanelProps) {
             <Typography variant="caption" color="text.secondary" sx={{ fontWeight: 700, flexGrow: 1 }}>
               Creatures ({allCreatures.length} of {creatureTotal})
             </Typography>
-            {creatureBrowseLoading && <CircularProgress size={12} />}
+            {creatureBrowseLoading && <CircularProgress size={su(12)} />}
           </Stack>
         )}
         {allCreatures.map((creature) => (
@@ -182,7 +183,7 @@ export function TokenLibraryPanel({ campaignId }: TokenLibraryPanelProps) {
               }}
               sx={{ alignItems: 'center', cursor: 'grab' }}
             >
-              <TokenThumbnail src={creature.tokenImage} name={creature.name} size={40} />
+              <TokenThumbnail src={creature.tokenImage} name={creature.name} size={su(40)} />
               <Typography variant="body2" sx={{ flexGrow: 1, minWidth: 0 }} noWrap>
                 {creature.name}
               </Typography>
@@ -249,7 +250,7 @@ export function TokenLibraryPanel({ campaignId }: TokenLibraryPanelProps) {
                 component="img"
                 src={token.imageSrc}
                 alt={token.name}
-                sx={{ width: 40, height: 40, borderRadius: '50%', objectFit: 'cover', flexShrink: 0 }}
+                sx={{ width: su(40), height: su(40), borderRadius: '50%', objectFit: 'cover', flexShrink: 0 }}
               />
               <Typography variant="body2" sx={{ flexGrow: 1, minWidth: 0 }} noWrap>
                 {token.name}

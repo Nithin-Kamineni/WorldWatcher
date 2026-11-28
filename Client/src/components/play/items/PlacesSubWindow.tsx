@@ -17,6 +17,7 @@ import { usePlayItemsStore, getPlayItemsState, getSlotItems } from '../../../sto
 import type { ItemsSurface } from '../layout/playLayoutTrees';
 import { articleTemplate, getArticleTemplatesByGroup } from '../../../types/article';
 import { thinScrollbarSx, FLOATING_SCROLLBAR_CLASS } from '../../../theme/scrollbarSx';
+import { su } from '../../../theme/uiScale';
 
 interface PlacesSubWindowProps {
   worldId: string;
@@ -190,7 +191,7 @@ export function PlacesSubWindow({ worldId, campaignId, slot }: PlacesSubWindowPr
                 <ListItemText
                   primary={a.name}
                   secondary={articleTemplate(a.category).label}
-                  slotProps={{ primary: { sx: { fontSize: 13.5 } }, secondary: { sx: { fontSize: 11.5 } } }}
+                  slotProps={{ primary: { sx: { fontSize: su(13.5) } }, secondary: { sx: { fontSize: su(11.5) } } }}
                 />
               </ListItemButton>
             ))}

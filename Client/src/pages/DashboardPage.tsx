@@ -161,7 +161,7 @@ export function DashboardPage() {
                         e.stopPropagation();
                         setEditingWorldId(world.id);
                       }}
-                      sx={{ position: 'absolute', top: 8, right: 8 }}
+                      sx={{ position: 'absolute', top: su(8), right: su(8) }}
                     >
                       <EditIcon sx={{ fontSize: su(16) }} />
                     </IconButton>

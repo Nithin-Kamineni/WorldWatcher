@@ -22,6 +22,7 @@ import { HomeWidgetsSettingItem } from '../../components/settings/HomeWidgetsSet
 import { useWorldStore, getWorldById } from '../../store/useWorldStore';
 import { useThemeMode } from '../../theme/ThemeModeContext';
 import { PageTitle } from '../../components/shell/PageTitle';
+import { su } from '../../theme/uiScale';
 
 const COMING_SOON_SECTIONS = ['Profile', 'Publishing', 'Players / invites', 'World settings', 'Integrations'];
 
@@ -38,7 +39,7 @@ export function WorldSettingsPage() {
     <SectionLayout worldId={worldId!}>
       <Breadcrumbs items={[{ label: world?.name ?? '…' }, { label: 'Settings' }]} />
       <PageTitle sx={{ mb: 2 }}>Settings</PageTitle>
-      <Paper variant="outlined" sx={{ borderRadius: 3, maxWidth: 480, overflow: 'hidden' }}>
+      <Paper variant="outlined" sx={{ borderRadius: 3, maxWidth: su(480), overflow: 'hidden' }}>
         <List disablePadding>
           <ListItemButton disableRipple sx={{ cursor: 'default' }}>
             <ListItemText primary="Appearance" secondary="Light / dark theme" />
@@ -54,7 +55,7 @@ export function WorldSettingsPage() {
           <DiceRollSettingItem />
           <HomeWidgetsSettingItem defaultOpen={searchParams.get('section') === 'widgets'} />
           <ListItemButton onClick={() => setShortcutsOpen(true)}>
-            <ListItemIcon sx={{ minWidth: 36 }}>
+            <ListItemIcon sx={{ minWidth: su(36) }}>
               <KeyboardIcon fontSize="small" />
             </ListItemIcon>
             <ListItemText primary="Keyboard shortcuts" secondary="Customize map & combat hotkeys" />

@@ -11,6 +11,7 @@ import Chip from '@mui/material/Chip';
 import Box from '@mui/material/Box';
 import Typography from '@mui/material/Typography';
 import type { BastionFacility } from '../../types/bastion';
+import { su } from '../../theme/uiScale';
 
 interface BastionFacilityDetailDialogProps {
   open: boolean;
@@ -22,7 +23,7 @@ function Row({ label, value }: { label: string; value: React.ReactNode }) {
   if (value === undefined || value === null || value === '') return null;
   return (
     <TableRow>
-      <TableCell sx={{ fontWeight: 700, width: 140, borderColor: 'divider', verticalAlign: 'top' }}>{label}</TableCell>
+      <TableCell sx={{ fontWeight: 700, width: su(140), borderColor: 'divider', verticalAlign: 'top' }}>{label}</TableCell>
       <TableCell sx={{ borderColor: 'divider' }}>{value}</TableCell>
     </TableRow>
   );
@@ -43,7 +44,7 @@ export function BastionFacilityDetailDialog({ open, facility, onClose }: Bastion
             component="img"
             src={facility.imageSrc}
             alt={facility.name}
-            sx={{ width: '100%', maxHeight: 260, objectFit: 'contain', borderRadius: 2, mb: 2, bgcolor: 'action.hover' }}
+            sx={{ width: '100%', maxHeight: su(260), objectFit: 'contain', borderRadius: 2, mb: 2, bgcolor: 'action.hover' }}
           />
         )}
         <Table size="small">

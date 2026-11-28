@@ -21,6 +21,7 @@ import { useCategoryStore, categoryPath } from '../../../store/useCategoryStore'
 import { useTagStore } from '../../../store/useTagStore';
 import { useTableFormatStore } from '../../../store/useTableFormatStore';
 import type { RandomTableDetail, TableEntry } from '../../../types/randomTable';
+import { su } from '../../../theme/uiScale';
 
 interface RandomTableFullViewProps {
   table: RandomTableDetail;
@@ -104,7 +105,7 @@ export function RandomTableFullView({ table, compact = false, onOpenEncounter }:
                 {categoryPath(categories, table.categoryId) || 'Uncategorized'}
               </Typography>
               {table.description && (
-                <Typography variant="body2" sx={{ mt: 1, maxWidth: 760 }}>{table.description}</Typography>
+                <Typography variant="body2" sx={{ mt: 1, maxWidth: su(760) }}>{table.description}</Typography>
               )}
             </Box>
             <Stack direction="row" spacing={2} sx={{ alignItems: 'center', flexShrink: 0 }}>
@@ -112,7 +113,7 @@ export function RandomTableFullView({ table, compact = false, onOpenEncounter }:
                 <Typography variant="caption" color="text.secondary">Structure</Typography>
                 <Typography variant="subtitle2">{table.columns.length} column{table.columns.length === 1 ? '' : 's'} · {table.columns.reduce((sum, column) => sum + column.entries.length, 0)} results</Typography>
               </Box>
-              <CasinoOutlinedIcon color="primary" sx={{ fontSize: 32 }} />
+              <CasinoOutlinedIcon color="primary" sx={{ fontSize: su(32) }} />
             </Stack>
           </Stack>
 
@@ -148,7 +149,7 @@ export function RandomTableFullView({ table, compact = false, onOpenEncounter }:
                 <Typography variant="caption" color="text.secondary">Source</Typography>
                 {table.sourceBook.toLowerCase().includes('5etools') ? (
                   <Link href="https://5e.tools/encounters.html" target="_blank" rel="noopener noreferrer" sx={{ display: 'inline-flex', alignItems: 'center', gap: 0.5, fontSize: '0.875rem' }}>
-                    {table.sourceBook}<OpenInNewIcon sx={{ fontSize: 15 }} />
+                    {table.sourceBook}<OpenInNewIcon sx={{ fontSize: su(15) }} />
                   </Link>
                 ) : <Typography variant="body2">{table.sourceBook}</Typography>}
               </Box>
@@ -190,11 +191,11 @@ export function RandomTableFullView({ table, compact = false, onOpenEncounter }:
                     <TableCell sx={{ width: grid ? 110 : 80, fontWeight: 800 }}>{weighted ? 'Weight' : grid ? 'Coordinates' : 'Roll'}</TableCell>
                     <TableCell sx={{ fontWeight: 800 }}>{encounterColumn ? 'Encounter' : 'Result'}</TableCell>
                     {encounterColumn && <TableCell sx={{ fontWeight: 800 }}>CR</TableCell>}
-                    {encounterColumn && <TableCell sx={{ fontWeight: 800, minWidth: 180 }}>Creatures</TableCell>}
+                    {encounterColumn && <TableCell sx={{ fontWeight: 800, minWidth: su(180) }}>Creatures</TableCell>}
                     {encounterColumn && <TableCell sx={{ fontWeight: 800 }}>Pillar</TableCell>}
                     {encounterColumn && <TableCell align="right" sx={{ fontWeight: 800 }}>XP</TableCell>}
-                    {!encounterColumn && !compact && <TableCell sx={{ width: 110, fontWeight: 800 }}>Type</TableCell>}
-                    {!encounterColumn && !compact && <TableCell align="right" sx={{ width: 88, fontWeight: 800 }}>Odds</TableCell>}
+                    {!encounterColumn && !compact && <TableCell sx={{ width: su(110), fontWeight: 800 }}>Type</TableCell>}
+                    {!encounterColumn && !compact && <TableCell align="right" sx={{ width: su(88), fontWeight: 800 }}>Odds</TableCell>}
                   </TableRow>
                 </TableHead>
                 <TableBody>

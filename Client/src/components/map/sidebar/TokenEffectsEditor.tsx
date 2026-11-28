@@ -130,7 +130,7 @@ export function TokenEffectsEditor({ effects, onChange }: TokenEffectsEditorProp
             onChange={(e) => setSearch(e.target.value)}
             slotProps={{ input: { startAdornment: <SearchIcon fontSize="small" sx={{ mr: 0.5, opacity: 0.6 }} /> } }}
           />
-          <Stack sx={{ maxHeight: 200, overflowY: 'auto', mt: 0.5 }}>
+          <Stack sx={{ maxHeight: su(200), overflowY: 'auto', mt: 0.5 }}>
             {totalVisible === 0 && (
               <Typography variant="caption" color="text.secondary" sx={{ textAlign: 'center', py: 1 }}>
                 No matching effects.
@@ -148,7 +148,7 @@ export function TokenEffectsEditor({ effects, onChange }: TokenEffectsEditorProp
                     fontWeight: 700,
                     letterSpacing: 0.4,
                     textTransform: 'uppercase',
-                    fontSize: 10,
+                    fontSize: su(10),
                   }}
                 >
                   {EFFECT_GROUP_LABELS[section.group]}

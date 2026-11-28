@@ -17,6 +17,7 @@ import {
   type FactionRelationType,
 } from '../../types/factionRelation';
 import type { Faction } from '../../types/faction';
+import { su } from '../../theme/uiScale';
 
 interface FactionRelationsFieldProps {
   campaignId: string;
@@ -83,7 +84,7 @@ export function FactionRelationsField({
             size="small"
             value={relation.type}
             onChange={(e) => onUpdateRelation({ ...relation, type: e.target.value as FactionRelationType })}
-            sx={{ width: 150 }}
+            sx={{ width: su(150) }}
           >
             {RELATION_TYPES.map((t) => (
               <MenuItem key={t} value={t}>
@@ -96,7 +97,7 @@ export function FactionRelationsField({
             size="small"
             value={relation.importance}
             onChange={(e) => onUpdateRelation({ ...relation, importance: e.target.value as FactionRelationImportance })}
-            sx={{ width: 130 }}
+            sx={{ width: su(130) }}
           >
             {RELATION_IMPORTANCE_OPTIONS.map((o) => (
               <MenuItem key={o.value} value={o.value}>

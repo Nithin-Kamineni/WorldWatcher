@@ -6,6 +6,7 @@ import WbSunnyIcon from '@mui/icons-material/WbSunny';
 import CloudIcon from '@mui/icons-material/Cloud';
 import GrainIcon from '@mui/icons-material/Grain';
 import { WidgetCard } from './WidgetCard';
+import { su } from '../../theme/uiScale';
 
 interface ForecastDay {
   label: string;
@@ -25,7 +26,7 @@ export function WeatherWidget() {
   return (
     <WidgetCard title="Weather" icon={<WbSunnyIcon fontSize="small" />} comingSoon>
       <Stack direction="row" spacing={2} sx={{ alignItems: 'center', mb: 2 }}>
-        <WbSunnyIcon sx={{ fontSize: 40, color: 'warning.main' }} />
+        <WbSunnyIcon sx={{ fontSize: su(40), color: 'warning.main' }} />
         <Box>
           <Typography variant="h5" sx={{ fontWeight: 700 }}>
             Clear, 68°
@@ -40,8 +41,8 @@ export function WeatherWidget() {
           const Icon = day.icon;
           return (
             <Stack key={day.label} direction="row" spacing={1.5} sx={{ alignItems: 'center' }}>
-              <Icon sx={{ fontSize: 18, color: 'text.secondary' }} />
-              <Typography variant="caption" sx={{ width: 72, flexShrink: 0, color: 'text.secondary' }}>
+              <Icon sx={{ fontSize: su(18), color: 'text.secondary' }} />
+              <Typography variant="caption" sx={{ width: su(72), flexShrink: 0, color: 'text.secondary' }}>
                 {day.label}
               </Typography>
               <Typography variant="body2" sx={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>

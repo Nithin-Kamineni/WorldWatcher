@@ -12,6 +12,7 @@ import { TokenThumbnail } from '../../map/TokenThumbnail';
 import { CreatureExpandedDetails } from '../../dm/CreatureExpandedDetails';
 import { useCreatureStore } from '../../../store/useCreatureStore';
 import type { Creature } from '../../../types/creature';
+import { su } from '../../../theme/uiScale';
 
 interface EncounterCreatureRowProps {
   /** The library creature this roster line references, or null for a one-off inline entry
@@ -64,7 +65,7 @@ export function EncounterCreatureRow({ creatureId, name, imageSrc, trailing, cre
           '&:hover': canOpen ? { bgcolor: 'action.hover' } : undefined,
         }}
       >
-        <TokenThumbnail src={imageSrc} name={name} size={22} />
+        <TokenThumbnail src={imageSrc} name={name} size={su(22)} />
         <Typography variant="caption" sx={{ flexGrow: 1, minWidth: 0 }} noWrap>
           {name}
         </Typography>
@@ -79,14 +80,14 @@ export function EncounterCreatureRow({ creatureId, name, imageSrc, trailing, cre
                 onOpenInStats();
               }}
             >
-              <AssignmentIndOutlinedIcon sx={{ fontSize: 15 }} />
+              <AssignmentIndOutlinedIcon sx={{ fontSize: su(15) }} />
             </IconButton>
           </Tooltip>
         )}
         {canOpen && (
           <Tooltip title={open ? 'Hide stat card' : 'Show stat card'}>
             <ExpandMoreIcon
-              sx={{ fontSize: 16, color: 'text.disabled', transform: open ? 'rotate(180deg)' : 'none', transition: 'transform .15s' }}
+              sx={{ fontSize: su(16), color: 'text.disabled', transform: open ? 'rotate(180deg)' : 'none', transition: 'transform .15s' }}
             />
           </Tooltip>
         )}

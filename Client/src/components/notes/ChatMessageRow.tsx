@@ -11,6 +11,7 @@ import { ChatComposer } from './ChatComposer';
 import { EntityRefPreview } from './EntityRefPreview';
 import { toEditorHtml } from '../world/richtext/bbcodeMigration';
 import type { ChatMessage } from '../../types/sessionChat';
+import { su } from '../../theme/uiScale';
 
 function formatChatTime(ts: number): string {
   return new Date(ts).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
@@ -86,7 +87,7 @@ export function ChatMessageRow({ message, worldId, campaignId, chatName, onSave,
             className="message-actions"
             direction="row"
             spacing={0.25}
-            sx={{ position: 'absolute', top: 4, right: 4, opacity: 0, transition: 'opacity 120ms' }}
+            sx={{ position: 'absolute', top: su(4), right: su(4), opacity: 0, transition: 'opacity 120ms' }}
           >
             <Tooltip title="Edit this message">
               <IconButton size="small" aria-label="Edit this message" onClick={() => setEditing(true)}>

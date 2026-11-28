@@ -11,6 +11,7 @@ import ChevronRightIcon from '@mui/icons-material/ChevronRight';
 import AddIcon from '@mui/icons-material/Add';
 import { useCategoryStore } from '../../../store/useCategoryStore';
 import type { CategoryNode } from '../../../types/category';
+import { su } from '../../../theme/uiScale';
 
 interface CategoryTreeBrowserProps {
   selectedId: string | null;
@@ -126,7 +127,7 @@ export function CategoryTreeBrowser({ selectedId, onSelect }: CategoryTreeBrowse
               {node.name}
             </Typography>
           </Box>
-          {node.isSystem && <Chip label="system" size="small" variant="outlined" sx={{ height: 16, fontSize: '0.6rem' }} />}
+          {node.isSystem && <Chip label="system" size="small" variant="outlined" sx={{ height: su(16), fontSize: '0.6rem' }} />}
           <Tooltip title="Add sub-category">
             <IconButton size="small" sx={{ p: 0.25 }} onClick={() => startAdd(node.id)}>
               <AddIcon fontSize="small" />
@@ -140,7 +141,7 @@ export function CategoryTreeBrowser({ selectedId, onSelect }: CategoryTreeBrowse
   };
 
   return (
-    <Box sx={{ minWidth: 220 }}>
+    <Box sx={{ minWidth: su(220) }}>
       <Stack direction="row" sx={{ alignItems: 'center', justifyContent: 'space-between', mb: 0.5 }}>
         <Typography variant="caption" color="text.secondary" sx={{ fontWeight: 700, textTransform: 'uppercase' }}>
           Categories
@@ -165,7 +166,7 @@ export function CategoryTreeBrowser({ selectedId, onSelect }: CategoryTreeBrowse
         }}
         onClick={() => onSelect(null)}
       >
-        <Box sx={{ width: 24, flexShrink: 0 }} />
+        <Box sx={{ width: su(24), flexShrink: 0 }} />
         <Typography variant="body2" sx={{ fontWeight: selectedId === null ? 700 : 400 }}>
           All categories
         </Typography>

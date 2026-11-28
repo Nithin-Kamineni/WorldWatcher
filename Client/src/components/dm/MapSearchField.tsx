@@ -20,6 +20,7 @@ import {
   rankMapsByQuery,
   type MapSearchIndex,
 } from './mapSearch';
+import { su } from '../../theme/uiScale';
 
 type Suggestion =
   | { key: string; group: string; kind: 'map'; label: string; secondary: string; map: MapData }
@@ -146,7 +147,7 @@ export function MapSearchField({
         if (picked.kind === 'location') onPickLocation(picked.value);
       }}
       noOptionsText="No map matches that"
-      slotProps={{ paper: { sx: { minWidth: 340 } } }}
+      slotProps={{ paper: { sx: { minWidth: su(340) } } }}
       renderOption={(props, option) => {
         const { key, ...rest } = props;
         const cover = option.kind === 'map' ? getPrimaryFloor(option.map)?.imageSrc : undefined;
@@ -158,7 +159,7 @@ export function MapSearchField({
                   component="img"
                   src={cover}
                   alt=""
-                  sx={{ width: 32, height: 32, borderRadius: 1, objectFit: 'cover', flexShrink: 0 }}
+                  sx={{ width: su(32), height: su(32), borderRadius: 1, objectFit: 'cover', flexShrink: 0 }}
                 />
               ) : (
                 <LayersIcon fontSize="small" color="action" />
@@ -181,7 +182,7 @@ export function MapSearchField({
                 size="small"
                 variant="outlined"
                 label={`${option.count} map${option.count === 1 ? '' : 's'}`}
-                sx={{ height: 20, fontSize: 11, flexShrink: 0 }}
+                sx={{ height: su(20), fontSize: su(11), flexShrink: 0 }}
               />
             )}
           </Box>
@@ -231,7 +232,7 @@ export function MapSearchField({
                     variant={value.trim() ? 'filled' : 'outlined'}
                     label={`${matches.length}`}
                     title={`${matches.length} map${matches.length === 1 ? '' : 's'} match`}
-                    sx={{ height: 20, fontSize: 11, fontWeight: 800, flexShrink: 0 }}
+                    sx={{ height: su(20), fontSize: su(11), fontWeight: 800, flexShrink: 0 }}
                   />
                   {params.slotProps.input.endAdornment}
                 </Stack>

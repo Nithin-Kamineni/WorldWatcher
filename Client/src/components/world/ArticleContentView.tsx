@@ -10,6 +10,7 @@ import { TipTapArticleEditor } from './richtext/TipTapArticleEditor';
 import { toEditorHtml } from './richtext/bbcodeMigration';
 import { PageTitle } from '../shell/PageTitle';
 import { NOTE_DOC_TYPE_META } from '../../types/noteCanvas';
+import { su } from '../../theme/uiScale';
 
 const VISIBILITY_COLOR: Record<Article['visibility'], 'warning' | 'info' | 'success'> = {
   gm: 'warning',
@@ -58,7 +59,7 @@ export function ArticleContentView({ article, template, headerActions, canvasSlo
     <Box>
       <Box
         sx={{
-          height: 280,
+          height: su(280),
           borderRadius: 3,
           mb: 3,
           backgroundImage: `url(${article.coverImageSrc || DEFAULT_ARTICLE_COVER_IMAGE})`,

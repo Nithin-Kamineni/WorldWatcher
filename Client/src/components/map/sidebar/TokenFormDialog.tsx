@@ -16,6 +16,7 @@ import {
   MIN_RELATIVE_SIZE,
   type TokenDefinition,
 } from '../../../types/token';
+import { su } from '../../../theme/uiScale';
 
 interface TokenFormDialogProps {
   open: boolean;
@@ -74,8 +75,8 @@ export function TokenFormDialog({ open, onClose, onSubmit, initialToken }: Token
           <Box
             onClick={() => fileInputRef.current?.click()}
             sx={{
-              width: 96,
-              height: 96,
+              width: su(96),
+              height: su(96),
               borderRadius: '50%',
               overflow: 'hidden',
               cursor: 'pointer',
@@ -91,7 +92,7 @@ export function TokenFormDialog({ open, onClose, onSubmit, initialToken }: Token
             {imageSrc ? (
               <Box component="img" src={imageSrc} alt={name} sx={{ width: '100%', height: '100%', objectFit: 'cover' }} />
             ) : (
-              <Box sx={{ fontSize: 12, color: 'text.secondary', textAlign: 'center', px: 1 }}>Click to upload</Box>
+              <Box sx={{ fontSize: su(12), color: 'text.secondary', textAlign: 'center', px: 1 }}>Click to upload</Box>
             )}
           </Box>
           <input

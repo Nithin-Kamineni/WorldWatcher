@@ -39,6 +39,7 @@ import {
   type ArticleVisibility,
 } from '../../types/article';
 import { NOTE_DOC_TYPES, NOTE_DOC_TYPE_META, emptyWhiteboard, seedTree } from '../../types/noteCanvas';
+import { su } from '../../theme/uiScale';
 
 interface ArticleFormProps {
   worldId: string;
@@ -160,7 +161,7 @@ export function ArticleForm({ worldId, category, folders, initialArticle, linked
   };
 
   return (
-    <Box sx={{ maxWidth: 920 }}>
+    <Box sx={{ maxWidth: su(920) }}>
       <Stack
         direction="row"
         sx={{
@@ -238,7 +239,7 @@ export function ArticleForm({ worldId, category, folders, initialArticle, linked
               required
               fullWidth
               autoFocus
-              slotProps={{ input: { disableUnderline: true, sx: { fontSize: 34, fontWeight: 700 } } }}
+              slotProps={{ input: { disableUnderline: true, sx: { fontSize: su(34), fontWeight: 700 } } }}
             />
             {category === 'building' && fieldValues.buildingType === 'Tavern' && (
               <Tooltip title="Generate a tavern name">

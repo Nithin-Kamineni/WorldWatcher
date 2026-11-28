@@ -42,6 +42,7 @@ import {
   type MapFilters,
   type MapSortKey,
 } from '../../components/dm/mapSearch';
+import { su } from '../../theme/uiScale';
 
 /** How many location chips the filter panel offers before it stops - locations are free text,
  * so a long campaign can accumulate dozens and the panel is a shortcut, not an index. Anything
@@ -154,7 +155,7 @@ export function MapsPage() {
       {/* No page title: the breadcrumb trail already ends in "Maps", and a second heading
           saying the same thing only pushed the library itself further down the page. */}
       <Stack direction={{ xs: 'column', md: 'row' }} spacing={1.5} sx={{ alignItems: { md: 'center' }, mb: 2 }}>
-        <Box sx={{ flexGrow: 1, minWidth: 0, maxWidth: { md: 560 } }}>
+        <Box sx={{ flexGrow: 1, minWidth: 0, maxWidth: { md: su(560) } }}>
           <MapSearchField
             value={search}
             onChange={setSearch}
@@ -176,7 +177,7 @@ export function MapsPage() {
           size="small"
           value={sort}
           onChange={(e) => setSort(e.target.value as MapSortKey)}
-          sx={{ minWidth: 190 }}
+          sx={{ minWidth: su(190) }}
           slotProps={{ input: { startAdornment: <SortIcon fontSize="small" sx={{ mr: 1, color: 'text.secondary' }} /> } }}
         >
           {MAP_SORT_OPTIONS.map((option) => (
@@ -284,7 +285,7 @@ export function MapsPage() {
         </Box>
       ) : maps.length === 0 ? (
         <Box sx={{ textAlign: 'center', py: 8, px: 3, borderRadius: 4, border: '1px dashed', borderColor: 'divider' }}>
-          <MapIcon sx={{ fontSize: 56, mb: 1, color: 'text.disabled' }} />
+          <MapIcon sx={{ fontSize: su(56), mb: 1, color: 'text.disabled' }} />
           <Typography variant="h6" sx={{ mb: 0.5 }}>
             No maps yet
           </Typography>

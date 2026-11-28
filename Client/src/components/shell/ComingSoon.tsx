@@ -7,6 +7,7 @@ import ListItemIcon from '@mui/material/ListItemIcon';
 import ListItemText from '@mui/material/ListItemText';
 import FiberManualRecordIcon from '@mui/icons-material/FiberManualRecord';
 import ConstructionIcon from '@mui/icons-material/Construction';
+import { su } from '../../theme/uiScale';
 
 interface ComingSoonProps {
   title: string;
@@ -29,11 +30,11 @@ export function ComingSoon({ title, description, icon, planned, note }: ComingSo
         borderRadius: 4,
         border: '1px dashed',
         borderColor: 'divider',
-        maxWidth: 520,
+        maxWidth: su(520),
         mx: 'auto',
       }}
     >
-      <Box sx={{ mb: 1, color: 'text.disabled' }}>{icon ?? <ConstructionIcon sx={{ fontSize: 56 }} />}</Box>
+      <Box sx={{ mb: 1, color: 'text.disabled' }}>{icon ?? <ConstructionIcon sx={{ fontSize: su(56) }} />}</Box>
       <Typography variant="h6" sx={{ mb: 0.5 }}>
         {title}
       </Typography>
@@ -44,8 +45,8 @@ export function ComingSoon({ title, description, icon, planned, note }: ComingSo
         <List dense sx={{ textAlign: 'left', display: 'inline-block' }}>
           {planned.map((item) => (
             <ListItem key={item} disableGutters sx={{ py: 0.25 }}>
-              <ListItemIcon sx={{ minWidth: 24 }}>
-                <FiberManualRecordIcon sx={{ fontSize: 6 }} />
+              <ListItemIcon sx={{ minWidth: su(24) }}>
+                <FiberManualRecordIcon sx={{ fontSize: su(6) }} />
               </ListItemIcon>
               <ListItemText primary={item} slotProps={{ primary: { variant: 'body2', color: 'text.secondary' } }} />
             </ListItem>

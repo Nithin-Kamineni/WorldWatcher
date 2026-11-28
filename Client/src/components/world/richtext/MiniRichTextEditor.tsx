@@ -2,6 +2,7 @@ import { useEffect } from 'react';
 import { useEditor, EditorContent } from '@tiptap/react';
 import StarterKit from '@tiptap/starter-kit';
 import Box from '@mui/material/Box';
+import { su } from '../../../theme/uiScale';
 
 /** A small, self-contained rich text editor used for a Button block's popup content - kept
  * deliberately separate from TipTapArticleEditor (rather than nesting the full article editor,
@@ -50,7 +51,7 @@ export function MiniRichTextEditor({ value, onChange, editable = true }: MiniRic
         '& .ProseMirror': {
           outline: 'none',
           minHeight: editable ? 100 : 'auto',
-          fontSize: 14,
+          fontSize: su(14),
           lineHeight: 1.6,
         },
       }}

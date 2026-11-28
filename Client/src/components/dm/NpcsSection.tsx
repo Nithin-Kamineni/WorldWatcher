@@ -29,6 +29,7 @@ import { useDebouncedValue } from '../../hooks/useDebouncedValue';
 import { useNewParam } from '../../hooks/useNewParam';
 import { useShellStore } from '../../store/useShellStore';
 import { CREATURE_IMPORTANCE_OPTIONS, CREATURE_RELATION_OPTIONS, type Creature } from '../../types/creature';
+import { su } from '../../theme/uiScale';
 
 const RETURN_STATE_MAX_AGE_MS = 15 * 60 * 1000;
 
@@ -236,7 +237,7 @@ export function NpcsSection({ campaignId, worldId, initialSearch, initialOpenId 
         </Box>
       ) : total === 0 ? (
         <Box sx={{ textAlign: 'center', py: 8, px: 3, borderRadius: 4, border: '1px dashed', borderColor: 'divider' }}>
-          <BadgeIcon sx={{ fontSize: 56, mb: 1, color: 'text.disabled' }} />
+          <BadgeIcon sx={{ fontSize: su(56), mb: 1, color: 'text.disabled' }} />
           <Typography variant="h6" sx={{ mb: 0.5 }}>
             No NPCs yet
           </Typography>

@@ -13,6 +13,7 @@ import type { InitiativeState } from '../../types/initiative';
 import type { PlacedToken } from '../../types/token';
 import { TokenThumbnail } from './TokenThumbnail';
 import { EffectBadge } from './EffectVisuals';
+import { su } from '../../theme/uiScale';
 
 interface InitiativeBarProps {
   placedTokens: PlacedToken[];
@@ -47,7 +48,7 @@ const scrollbarSx = {
   scrollbarWidth: 'thin',
   scrollbarColor: 'transparent transparent',
   '&:hover': { scrollbarColor: 'rgba(255,255,255,0.45) transparent' },
-  '&::-webkit-scrollbar': { height: 7 },
+  '&::-webkit-scrollbar': { height: su(7) },
   '&::-webkit-scrollbar-track': { background: 'transparent' },
   '&::-webkit-scrollbar-thumb': { background: 'transparent', borderRadius: 4 },
   '&:hover::-webkit-scrollbar-thumb': { background: 'rgba(255,255,255,0.45)' },

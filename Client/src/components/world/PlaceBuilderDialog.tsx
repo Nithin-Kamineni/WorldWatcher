@@ -259,7 +259,7 @@ export function PlaceBuilderDialog({ open, worldId, campaignId, initialType, onC
                 return <Paper component="button" type="button" key={type} onClick={() => chooseType(type)} variant="outlined" sx={{ p: 2, minHeight: su(142), textAlign: 'left', cursor: 'pointer', borderRadius: 3, borderColor: selected ? 'primary.main' : 'divider', bgcolor: selected ? 'primary.main' : 'background.paper', color: selected ? 'primary.contrastText' : 'text.primary', font: 'inherit', transition: '150ms', '&:hover': { boxShadow: 3 } }}><Icon /><Typography sx={{ fontWeight: 850, mt: 1 }}>{meta.label}</Typography><Typography variant="body2" sx={{ opacity: 0.8 }}>{meta.description}</Typography></Paper>;
               })}
             </Box>
-            {!components && !loadFailed && <Stack direction="row" spacing={1.5} sx={{ alignItems: 'center', justifyContent: 'center', py: 3 }}><CircularProgress size={24} /><Typography color="text.secondary">Loading {placeType} tables…</Typography></Stack>}
+            {!components && !loadFailed && <Stack direction="row" spacing={1.5} sx={{ alignItems: 'center', justifyContent: 'center', py: 3 }}><CircularProgress size={su(24)} /><Typography color="text.secondary">Loading {placeType} tables…</Typography></Stack>}
             {loadFailed && <Alert severity="warning">The {TYPE_META[placeType].label} Builder is not installed. Run the place-builder seed script, then reopen this dialog.</Alert>}
             {components && <>
               <Paper variant="outlined" sx={{ p: 2, borderRadius: 3, bgcolor: 'background.paper' }}>

@@ -23,6 +23,7 @@ import { getArticleCategoryIcon } from './articleIcons';
 import { ARTICLE_DRAG_MIME } from './ArticleFolderTree';
 import { getFolderPath, getFolderTreeOrder } from '../../store/useArticleStore';
 import { formatRelativeTime } from '../../utils/formatRelativeTime';
+import { su } from '../../theme/uiScale';
 
 type SortKey = 'name' | 'category' | 'folder' | 'updatedAt';
 
@@ -109,7 +110,7 @@ export function ArticleTable({ articles, folders, onOpen, onMoveToFolder }: Arti
                     <TableCell sx={{ fontWeight: 600 }}>{article.name}</TableCell>
                     <TableCell>
                       <Stack direction="row" spacing={0.75} sx={{ alignItems: 'center' }}>
-                        <Box sx={{ display: 'flex', fontSize: 16 }}>{getArticleCategoryIcon(template.icon)}</Box>
+                        <Box sx={{ display: 'flex', fontSize: su(16) }}>{getArticleCategoryIcon(template.icon)}</Box>
                         {template.label}
                       </Stack>
                     </TableCell>
@@ -117,7 +118,7 @@ export function ArticleTable({ articles, folders, onOpen, onMoveToFolder }: Arti
                     <TableCell>
                       <Stack direction="row" spacing={0.5} sx={{ flexWrap: 'wrap', gap: 0.5 }}>
                         {article.tags.slice(0, 3).map((tag) => (
-                          <Chip key={tag} label={tag} size="small" sx={{ height: 18, fontSize: 10 }} />
+                          <Chip key={tag} label={tag} size="small" sx={{ height: su(18), fontSize: su(10) }} />
                         ))}
                       </Stack>
                     </TableCell>

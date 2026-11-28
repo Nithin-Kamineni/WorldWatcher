@@ -27,6 +27,7 @@ import {
 } from '../../store/useFactionStore';
 import { RELATION_TYPE_META, RELATION_TYPES, findRelation } from '../../types/factionRelation';
 import { getFactionInfluenceOption, type Faction, type FactionInfluence } from '../../types/faction';
+import { su } from '../../theme/uiScale';
 
 interface FactionsRelationsGraphProps {
   campaignId: string;
@@ -174,7 +175,7 @@ export function FactionsRelationsGraph({ campaignId, search, influenceFilter, on
   if (factions.length === 0) {
     return (
       <Box sx={{ textAlign: 'center', py: 8, px: 3, borderRadius: 4, border: '1px dashed', borderColor: 'divider' }}>
-        <PublicIcon sx={{ fontSize: 56, mb: 1, color: 'text.disabled' }} />
+        <PublicIcon sx={{ fontSize: su(56), mb: 1, color: 'text.disabled' }} />
         <Typography variant="h6" sx={{ mb: 0.5 }}>
           No factions yet
         </Typography>
@@ -288,8 +289,8 @@ export function FactionsRelationsGraph({ campaignId, search, influenceFilter, on
               onClick={(e) => setLegendAnchorEl(e.currentTarget)}
               sx={{
                 position: 'absolute',
-                top: 4,
-                right: 4,
+                top: su(4),
+                right: su(4),
                 zIndex: 1,
                 bgcolor: 'background.paper',
                 border: '1px solid',
@@ -307,14 +308,14 @@ export function FactionsRelationsGraph({ campaignId, search, influenceFilter, on
             anchorOrigin={{ vertical: 'bottom', horizontal: 'right' }}
             transformOrigin={{ vertical: 'top', horizontal: 'right' }}
           >
-            <Box sx={{ p: 2, minWidth: 180 }}>
+            <Box sx={{ p: 2, minWidth: su(180) }}>
               <Typography variant="caption" color="text.secondary" sx={{ fontWeight: 700, letterSpacing: 0.4 }}>
                 LEGEND
               </Typography>
               <Stack spacing={0.75} sx={{ mt: 1 }}>
                 {RELATION_TYPES.map((t) => (
                   <Stack key={t} direction="row" spacing={1} sx={{ alignItems: 'center' }}>
-                    <Box sx={{ width: 20, height: 3, borderRadius: 2, bgcolor: RELATION_TYPE_META[t].color }} />
+                    <Box sx={{ width: su(20), height: su(3), borderRadius: 2, bgcolor: RELATION_TYPE_META[t].color }} />
                     <Typography variant="caption">{RELATION_TYPE_META[t].label}</Typography>
                   </Stack>
                 ))}
@@ -516,7 +517,7 @@ export function FactionsRelationsGraph({ campaignId, search, influenceFilter, on
           * its 300px whether or not it had anything in it, which is most of what squeezed the
           * canvas down to the size that exposed the scale bug above. */}
         {center && selected && (
-          <Stack spacing={2} sx={{ width: { xs: '100%', lg: 320 }, maxWidth: 360, flexShrink: 0 }}>
+          <Stack spacing={2} sx={{ width: { xs: '100%', lg: su(320) }, maxWidth: su(360), flexShrink: 0 }}>
             <FactionDetailPanel
               center={center}
               selected={selected}

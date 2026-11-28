@@ -20,6 +20,7 @@ import TableChartIcon from '@mui/icons-material/TableChart';
 import MapIcon from '@mui/icons-material/MapOutlined';
 import type { EntityRefType } from '../../utils/bbcode';
 import type { MentionableEntity } from '../../hooks/useMentionableEntities';
+import { su } from '../../theme/uiScale';
 
 const CATEGORY_META: Record<EntityRefType, { label: string; icon: ReactElement }> = {
   npc: { label: 'NPCs', icon: <PersonIcon fontSize="small" /> },
@@ -122,7 +123,7 @@ export const MentionPicker = forwardRef<MentionPickerHandle, MentionPickerProps>
       <ClickAwayListener onClickAway={onClose}>
         <Paper
           variant="outlined"
-          sx={{ width: 320, maxHeight: 360, display: 'flex', flexDirection: 'column', borderRadius: 2, overflow: 'hidden', boxShadow: 6, mt: 0.5 }}
+          sx={{ width: su(320), maxHeight: su(360), display: 'flex', flexDirection: 'column', borderRadius: 2, overflow: 'hidden', boxShadow: 6, mt: 0.5 }}
           // Keep focus (and the caret) in the textarea - clicking chips/items must not steal it.
           onMouseDown={(e) => e.preventDefault()}
         >
@@ -161,7 +162,7 @@ export const MentionPicker = forwardRef<MentionPickerHandle, MentionPickerProps>
                     onMouseEnter={() => setHighlighted(index)}
                     onClick={() => onSelect(entity)}
                   >
-                    <ListItemIcon sx={{ minWidth: 32 }}>{CATEGORY_META[entity.type].icon}</ListItemIcon>
+                    <ListItemIcon sx={{ minWidth: su(32) }}>{CATEGORY_META[entity.type].icon}</ListItemIcon>
                     <ListItemText
                       primary={entity.name}
                       secondary={entity.subtitle}

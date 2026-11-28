@@ -8,6 +8,7 @@ import Chip from '@mui/material/Chip';
 import Stack from '@mui/material/Stack';
 import Typography from '@mui/material/Typography';
 import type { Faction } from '../../types/faction';
+import { su } from '../../theme/uiScale';
 
 interface FactionPreviewCardProps {
   open: boolean;
@@ -49,7 +50,7 @@ export function FactionPreviewCard({ open, faction, onClose }: FactionPreviewCar
             component="img"
             src={faction.imageSrc}
             alt={faction.name}
-            sx={{ width: '100%', maxHeight: 220, objectFit: 'contain', borderRadius: 2, mb: 2, bgcolor: 'action.hover' }}
+            sx={{ width: '100%', maxHeight: su(220), objectFit: 'contain', borderRadius: 2, mb: 2, bgcolor: 'action.hover' }}
           />
         )}
         {faction.description && (

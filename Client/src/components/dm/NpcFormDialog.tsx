@@ -52,6 +52,7 @@ import {
   type CreatureRelation,
 } from '../../types/creature';
 import { DEFAULT_RELATIVE_SIZE, MAX_RELATIVE_SIZE, MIN_RELATIVE_SIZE, sizeCategoryToScale } from '../../types/token';
+import { su } from '../../theme/uiScale';
 
 /** Relative odds for the Importance dice (checklist F5.2). It used to pick uniformly among
  * every value but 'monster', so a rolled shopkeeper came out a Boss or a Summon one time in
@@ -572,9 +573,9 @@ export function NpcFormDialog({
         <Stack spacing={3} sx={{ pt: 1 }}>
           <Stack direction="row" spacing={2} sx={{ alignItems: 'center' }}>
             {state.tokenImage ? (
-              <Avatar src={state.tokenImage} sx={{ width: 56, height: 56 }} />
+              <Avatar src={state.tokenImage} sx={{ width: su(56), height: su(56) }} />
             ) : (
-              <Avatar sx={{ width: 56, height: 56 }}>{state.name.charAt(0) || '?'}</Avatar>
+              <Avatar sx={{ width: su(56), height: su(56) }}>{state.name.charAt(0) || '?'}</Avatar>
             )}
             <Button size="small" variant="outlined" startIcon={<AddPhotoAlternateIcon />} onClick={() => fileInputRef.current?.click()}>
               Upload portrait
@@ -683,7 +684,7 @@ export function NpcFormDialog({
               renderOption={(props, option) => (
                 <li {...props} key={option.id}>
                   <Stack direction="row" spacing={1.5} sx={{ alignItems: 'center' }}>
-                    <Avatar src={option.tokenImage} sx={{ width: 28, height: 28 }}>
+                    <Avatar src={option.tokenImage} sx={{ width: su(28), height: su(28) }}>
                       {option.name.charAt(0)}
                     </Avatar>
                     <Stack>

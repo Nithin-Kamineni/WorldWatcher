@@ -26,6 +26,7 @@ import { buildLinkedArticle } from '../../types/article';
 import { FACTION_INFLUENCE_OPTIONS, type Faction, type FactionInfluence } from '../../types/faction';
 import { useNewParam } from '../../hooks/useNewParam';
 import { useShellStore } from '../../store/useShellStore';
+import { su } from '../../theme/uiScale';
 
 interface FactionsSectionProps {
   campaignId: string;
@@ -208,7 +209,7 @@ export function FactionsSection({ campaignId, worldId, factionType, heading, ini
 
           {typeScopedFactions.length === 0 ? (
             <Box sx={{ textAlign: 'center', py: 8, px: 3, borderRadius: 4, border: '1px dashed', borderColor: 'divider' }}>
-              <GroupsIcon sx={{ fontSize: 56, mb: 1, color: 'text.disabled' }} />
+              <GroupsIcon sx={{ fontSize: su(56), mb: 1, color: 'text.disabled' }} />
               <Typography variant="h6" sx={{ mb: 0.5 }}>
                 No {heading?.toLowerCase() ?? 'factions'} yet
               </Typography>

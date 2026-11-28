@@ -25,6 +25,7 @@ import {
 import type { Category } from '../../../types/category';
 import type { RandomTable } from '../../../types/randomTable';
 import type { Tag } from '../../../types/tag';
+import { su } from '../../../theme/uiScale';
 
 type Suggestion =
   | { key: string; group: string; kind: 'table'; label: string; secondary: string; table: RandomTable }
@@ -196,7 +197,7 @@ export function RandomTableSearchField({
                 size="small"
                 variant="outlined"
                 label={`${option.count} table${option.count === 1 ? '' : 's'}`}
-                sx={{ height: 20, fontSize: 11, flexShrink: 0 }}
+                sx={{ height: su(20), fontSize: su(11), flexShrink: 0 }}
               />
             )}
           </Box>
@@ -247,7 +248,7 @@ export function RandomTableSearchField({
                     variant={value.trim() ? 'filled' : 'outlined'}
                     label={`${matches.length}`}
                     title={`${matches.length} table${matches.length === 1 ? '' : 's'} match`}
-                    sx={{ height: 20, fontSize: 11, fontWeight: 800, flexShrink: 0 }}
+                    sx={{ height: su(20), fontSize: su(11), fontWeight: 800, flexShrink: 0 }}
                   />
                   {params.slotProps.input.endAdornment}
                 </Stack>
