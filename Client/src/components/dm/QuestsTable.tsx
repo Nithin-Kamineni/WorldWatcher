@@ -32,12 +32,17 @@ import {
   type Quest,
   type QuestObjective,
 } from '../../types/quest';
+import { isRowSelectClick } from '../../utils/rowSelect';
 
 interface QuestsTableProps {
   quests: Quest[];
   onEdit: (quest: Quest) => void;
   onDelete: (quest: Quest) => void;
   onUpdateQuest: (quest: Quest) => void;
+  /** Right-panel selection (checklist F3.1): the highlighted row, and a click on the row's
+   * background or plain text - not on its buttons - selects it. */
+  selectedId?: string;
+  onSelect?: (quest: Quest) => void;
 }
 
 const STATUS_COLOR: Record<string, 'default' | 'info' | 'success' | 'error' | 'warning'> = {
@@ -163,11 +168,15 @@ function QuestRow({
   onEdit,
   onDelete,
   onUpdateQuest,
+  selected,
+  onSelect,
 }: {
   quest: Quest;
   onEdit: (quest: Quest) => void;
   onDelete: (quest: Quest) => void;
   onUpdateQuest: (quest: Quest) => void;
+  selected?: boolean;
+  onSelect?: (quest: Quest) => void;
 }) {
   const [expanded, setExpanded] = useState(false);
   const { done, total } = questProgress(quest.objectives);
@@ -175,7 +184,12 @@ function QuestRow({
 
   return (
     <>
-      <TableRow hover sx={{ '& > td': { borderBottom: expanded ? 0 : undefined } }}>
+      <TableRow
+        hover
+        selected={selected}
+        onClick={onSelect ? (e) => isRowSelectClick(e) && onSelect(quest) : undefined}
+        sx={{ '& > td': { borderBottom: expanded ? 0 : undefined }, cursor: onSelect ? 'pointer' : undefined }}
+      >
         <TableCell sx={{ width: 40 }}>
           <IconButton size="small" onClick={() => setExpanded((v) => !v)}>
             {expanded ? <ExpandMoreIcon fontSize="small" /> : <ChevronRightIcon fontSize="small" />}
@@ -249,7 +263,7 @@ function QuestRow({
   );
 }
 
-export function QuestsTable({ quests, onEdit, onDelete, onUpdateQuest }: QuestsTableProps) {
+export function QuestsTable({ quests, onEdit, onDelete, onUpdateQuest, selectedId, onSelect }: QuestsTableProps) {
   return (
     <TableContainer component={Paper} elevation={2} sx={{ borderRadius: 1.5, overflow: 'hidden' }}>
       <Table>
@@ -270,7 +284,15 @@ export function QuestsTable({ quests, onEdit, onDelete, onUpdateQuest }: QuestsT
         </TableHead>
         <TableBody>
           {quests.map((quest) => (
-            <QuestRow key={quest.id} quest={quest} onEdit={onEdit} onDelete={onDelete} onUpdateQuest={onUpdateQuest} />
+            <QuestRow
+              key={quest.id}
+              quest={quest}
+              onEdit={onEdit}
+              onDelete={onDelete}
+              onUpdateQuest={onUpdateQuest}
+              selected={!!selectedId && selectedId === quest.id}
+              onSelect={onSelect}
+            />
           ))}
         </TableBody>
       </Table>

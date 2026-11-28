@@ -29,6 +29,7 @@ import {
   type BastionFacilityInstanceStatus,
 } from '../../types/bastion';
 import { TokenThumbnail } from '../map/TokenThumbnail';
+import { isRowSelectClick } from '../../utils/rowSelect';
 
 interface BastionsTableProps {
   bastions: Bastion[];
@@ -39,6 +40,10 @@ interface BastionsTableProps {
   onAddFacility: (bastionId: string, instance: BastionFacilityInstance) => void;
   onUpdateFacility: (bastionId: string, instance: BastionFacilityInstance) => void;
   onRemoveFacility: (bastionId: string, instanceId: string) => void;
+  /** Right-panel selection (checklist F3.1): the highlighted row, and a click on the row's
+   * background or plain text - not on its buttons - selects it. */
+  selectedId?: string;
+  onSelect?: (bastion: Bastion) => void;
 }
 
 function newInstance(facilityId: string): BastionFacilityInstance {
@@ -145,6 +150,8 @@ export function BastionsTable({
   onAddFacility,
   onUpdateFacility,
   onRemoveFacility,
+  selectedId,
+  onSelect,
 }: BastionsTableProps) {
   const [expandedId, setExpandedId] = useState<string | null>(null);
 
@@ -177,7 +184,12 @@ export function BastionsTable({
             const expanded = expandedId === bastion.id;
             return (
               <Fragment key={bastion.id}>
-                <TableRow hover sx={{ '& > td': { borderBottom: expanded ? 0 : undefined } }}>
+                <TableRow
+                  hover
+                  selected={!!selectedId && selectedId === bastion.id}
+                  onClick={onSelect ? (e) => isRowSelectClick(e) && onSelect(bastion) : undefined}
+                  sx={{ '& > td': { borderBottom: expanded ? 0 : undefined }, cursor: onSelect ? 'pointer' : undefined }}
+                >
                   <TableCell sx={{ width: 40 }}>
                     <IconButton size="small" onClick={() => toggleExpand(bastion)}>
                       {expanded ? <ExpandMoreIcon fontSize="small" /> : <ChevronRightIcon fontSize="small" />}

@@ -23,6 +23,8 @@ import { FilterChipGroup } from './FilterChipGroup';
 import { useBastionFacilityStore } from '../../store/useBastionFacilityStore';
 import { useBastionStore, getBastionsForCampaign } from '../../store/useBastionStore';
 import { BASTION_FACILITY_TYPE_OPTIONS, type Bastion } from '../../types/bastion';
+import { useNewParam } from '../../hooks/useNewParam';
+import { useShellStore } from '../../store/useShellStore';
 
 interface BastionsSectionProps {
   campaignId: string;
@@ -64,6 +66,17 @@ export function BastionsSection({ campaignId, worldId }: BastionsSectionProps) {
   const [dialogOpen, setDialogOpen] = useState(false);
   const [editingBastion, setEditingBastion] = useState<Bastion | undefined>(undefined);
   const [deleteTarget, setDeleteTarget] = useState<Bastion | null>(null);
+  // Row click -> the shell's right-panel detail view (checklist F3.1).
+  const selection = useShellStore((s) => s.selection);
+  const select = useShellStore((s) => s.select);
+
+  // "New bastion" from the top bar / palette - the form lives on the Party Bastions view, so
+  // land there rather than on the two-card menu.
+  useNewParam(() => {
+    setView('tracker');
+    setEditingBastion(undefined);
+    setDialogOpen(true);
+  });
 
   const [filterOpen, setFilterOpen] = useState(false);
   const [search, setSearch] = useState('');
@@ -199,6 +212,8 @@ export function BastionsSection({ campaignId, worldId }: BastionsSectionProps) {
           onAddFacility={(bastionId, instance) => addFacilityToBastion(campaignId, bastionId, instance)}
           onUpdateFacility={(bastionId, instance) => updateFacilityInstance(campaignId, bastionId, instance)}
           onRemoveFacility={(bastionId, instanceId) => removeFacilityInstance(campaignId, bastionId, instanceId)}
+          selectedId={selection?.type === 'bastion' ? selection.id : undefined}
+          onSelect={(bastion) => select({ type: 'bastion', id: bastion.id, campaignId })}
         />
       )}
 

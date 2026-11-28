@@ -16,6 +16,7 @@ import EditIcon from '@mui/icons-material/Edit';
 import DeleteOutlineIcon from '@mui/icons-material/DeleteOutlined';
 import VisibilityIcon from '@mui/icons-material/Visibility';
 import { getFactionInfluenceOption, type Faction } from '../../types/faction';
+import { isRowSelectClick } from '../../utils/rowSelect';
 
 interface FactionsTableProps {
   factions: Faction[];
@@ -24,9 +25,13 @@ interface FactionsTableProps {
   onView: (faction: Faction) => void;
   onEdit: (faction: Faction) => void;
   onDelete: (faction: Faction) => void;
+  /** Right-panel selection (checklist F3.1): the highlighted row, and a click on the row's
+   * background or plain text - not on its buttons - selects it. */
+  selectedId?: string;
+  onSelect?: (faction: Faction) => void;
 }
 
-export function FactionsTable({ factions, onView, onEdit, onDelete }: FactionsTableProps) {
+export function FactionsTable({ factions, onView, onEdit, onDelete, selectedId, onSelect }: FactionsTableProps) {
   const rows = useMemo(() => factions, [factions]);
 
   return (
@@ -45,7 +50,13 @@ export function FactionsTable({ factions, onView, onEdit, onDelete }: FactionsTa
         </TableHead>
         <TableBody>
           {rows.map((faction) => (
-            <TableRow key={faction.id} hover sx={{ '&:last-child td': { borderBottom: 0 } }}>
+            <TableRow
+              key={faction.id}
+              hover
+              selected={!!selectedId && selectedId === faction.id}
+              onClick={onSelect ? (e) => isRowSelectClick(e) && onSelect(faction) : undefined}
+              sx={{ '&:last-child td': { borderBottom: 0 }, cursor: onSelect ? 'pointer' : undefined }}
+            >
               <TableCell sx={{ maxWidth: 280 }}>
                 <Stack direction="row" spacing={1.5} sx={{ alignItems: 'center' }}>
                   {faction.imageSrc ? (

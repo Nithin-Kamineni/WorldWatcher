@@ -27,9 +27,11 @@ const floatingArrowSx = {
 interface RightPanelProps {
   worldId?: string;
   children?: ReactNode;
+  /** Overrides the open width when there is content - the selection detail view is wider. */
+  width?: number;
 }
 
-export function RightPanel({ worldId, children }: RightPanelProps) {
+export function RightPanel({ worldId, children, width }: RightPanelProps) {
   const open = useShellStore((s) => s.rightPanelOpen);
   const toggle = useShellStore((s) => s.toggleRightPanel);
 
@@ -59,7 +61,7 @@ export function RightPanel({ worldId, children }: RightPanelProps) {
   return (
     <Box
       sx={{
-        width: children ? RIGHT_PANEL_WIDTH : RIGHT_PANEL_ICON_ONLY_WIDTH,
+        width: children ? (width ?? RIGHT_PANEL_WIDTH) : RIGHT_PANEL_ICON_ONLY_WIDTH,
         flexShrink: 0,
         borderLeft: 1,
         borderColor: 'divider',

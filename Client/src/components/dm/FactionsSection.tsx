@@ -24,6 +24,8 @@ import { useFactionStore, getFactionsForCampaign, getFactionRelationsForCampaign
 import { useArticleStore } from '../../store/useArticleStore';
 import { buildLinkedArticle } from '../../types/article';
 import { FACTION_INFLUENCE_OPTIONS, type Faction, type FactionInfluence } from '../../types/faction';
+import { useNewParam } from '../../hooks/useNewParam';
+import { useShellStore } from '../../store/useShellStore';
 
 interface FactionsSectionProps {
   campaignId: string;
@@ -49,6 +51,9 @@ export function FactionsSection({ campaignId, worldId, factionType, heading, ini
   const [editingFaction, setEditingFaction] = useState<Faction | undefined>(undefined);
   const [viewingFaction, setViewingFaction] = useState<Faction | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<Faction | null>(null);
+  // Row click -> the shell's right-panel detail view (checklist F3.1).
+  const selection = useShellStore((s) => s.selection);
+  const select = useShellStore((s) => s.select);
 
   const factionsByCampaignId = useFactionStore((s) => s.factionsByCampaignId);
   const addFactionToCampaign = useFactionStore((s) => s.addFactionToCampaign);
@@ -78,6 +83,13 @@ export function FactionsSection({ campaignId, worldId, factionType, heading, ini
   const [influenceFilter, setInfluenceFilter] = useState<FactionInfluence[]>(
     FACTION_INFLUENCE_OPTIONS.filter((o) => o.value !== 'petty').map((o) => o.value),
   );
+
+  // "New faction" from the top bar / palette. The form is rendered by the table view only.
+  useNewParam(() => {
+    setView('table');
+    setEditingFaction(undefined);
+    setDialogOpen(true);
+  });
 
   /** Everything of the scoped type (or everything, unscoped) - the basis for "is this view
    * empty" as opposed to "did the search match nothing". */
@@ -217,6 +229,8 @@ export function FactionsSection({ campaignId, worldId, factionType, heading, ini
                 setDialogOpen(true);
               }}
               onDelete={(faction) => setDeleteTarget(faction)}
+              selectedId={selection?.type === 'faction' ? selection.id : undefined}
+              onSelect={(faction) => select({ type: 'faction', id: faction.id, campaignId })}
             />
           )}
 

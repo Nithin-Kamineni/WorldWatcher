@@ -9,11 +9,13 @@ import ChevronRightIcon from '@mui/icons-material/ChevronRight';
 import { TopBar } from './TopBar';
 import { IconRail, getSectionLabel } from './IconRail';
 import { RightPanel } from './RightPanel';
+import { RightPanelSelection } from './RightPanelSelection';
 import { CommandPalette } from './CommandPalette';
 import { useNavMemoryStore } from '../../store/useNavMemoryStore';
+import { useShellStore } from '../../store/useShellStore';
 import { useWorldStore, getWorldById } from '../../store/useWorldStore';
 import { useCampaignStore, getCampaignById } from '../../store/useCampaignStore';
-import { SIDEBAR_WIDTH, COLLAPSED_SIDEBAR_WIDTH } from '../../theme/layout';
+import { SIDEBAR_WIDTH, COLLAPSED_SIDEBAR_WIDTH, RIGHT_PANEL_DETAIL_WIDTH } from '../../theme/layout';
 
 
 interface SectionLayoutProps {
@@ -48,6 +50,15 @@ export function SectionLayout({ worldId, campaignId, sidebar, right, children, d
   const setSidebarCollapsed = useNavMemoryStore((s) => s.setSidebarCollapsed);
   const worlds = useWorldStore((s) => s.worlds);
   const campaigns = useCampaignStore((s) => s.campaigns);
+  const selection = useShellStore((s) => s.selection);
+  const select = useShellStore((s) => s.select);
+
+  // The right panel's selection belongs to the list it was made in. Any navigation - another
+  // page, or another World manager folder (a query-string change) - drops it, so the panel
+  // never shows an NPC while you are looking at quests.
+  useEffect(() => {
+    select(null);
+  }, [location.pathname, location.search, select]);
 
   const effectiveCampaignId = campaignId ?? activeCampaignByWorldId[worldId];
 
@@ -140,7 +151,17 @@ export function SectionLayout({ worldId, campaignId, sidebar, right, children, d
         >
           {children}
         </Box>
-        <RightPanel worldId={worldId}>{right}</RightPanel>
+        {/* A page's own `right` content wins; otherwise the panel shows the row selected in
+            one of the list pages (checklist F3.1), at the wider detail width. */}
+        {right ? (
+          <RightPanel worldId={worldId}>{right}</RightPanel>
+        ) : selection ? (
+          <RightPanel worldId={worldId} width={RIGHT_PANEL_DETAIL_WIDTH}>
+            <RightPanelSelection selection={selection} />
+          </RightPanel>
+        ) : (
+          <RightPanel worldId={worldId} />
+        )}
       </Box>
       <CommandPalette worldId={worldId} campaignId={campaignId} />
     </Box>

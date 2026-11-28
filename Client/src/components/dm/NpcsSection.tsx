@@ -26,6 +26,8 @@ import { useArticleStore } from '../../store/useArticleStore';
 import { useNpcCardReturnStore } from '../../store/useNpcCardReturnStore';
 import { buildLinkedArticle } from '../../types/article';
 import { useDebouncedValue } from '../../hooks/useDebouncedValue';
+import { useNewParam } from '../../hooks/useNewParam';
+import { useShellStore } from '../../store/useShellStore';
 import { CREATURE_IMPORTANCE_OPTIONS, CREATURE_RELATION_OPTIONS, type Creature } from '../../types/creature';
 
 const RETURN_STATE_MAX_AGE_MS = 15 * 60 * 1000;
@@ -72,6 +74,16 @@ export function NpcsSection({ campaignId, worldId, initialSearch, initialOpenId 
   const [relationFilter, setRelationFilter] = useState<string[]>([]);
   const [importanceFilter, setImportanceFilter] = useState<string[]>([]);
   const [pendingReopenId, setPendingReopenId] = useState<string | null>(null);
+  // Row click -> the shell's right-panel detail view (checklist F3.1).
+  const selection = useShellStore((s) => s.selection);
+  const select = useShellStore((s) => s.select);
+
+  // "New NPC" from the top bar / palette (?folder=npcs&new=1).
+  useNewParam(() => {
+    setEditingCreature(undefined);
+    setNpcPrefill(undefined);
+    setDialogOpen(true);
+  });
 
   const creatureBrowse = useCreatureStore((s) => s.creatureBrowse);
   const creatureBrowseLoading = useCreatureStore((s) => s.creatureBrowseLoading);
@@ -246,6 +258,8 @@ export function NpcsSection({ campaignId, worldId, initialSearch, initialOpenId 
               }}
               onDelete={(creature) => setDeleteTarget(creature)}
               onUpdateCreature={(creature) => updateCreatureInCampaign(campaignId, creature)}
+              selectedId={selection?.type === 'npc' ? selection.id : undefined}
+              onSelect={(creature) => select({ type: 'npc', id: creature.id, campaignId })}
             />
           </Box>
           <TablePagination

@@ -17,6 +17,7 @@ import StarIcon from '@mui/icons-material/Star';
 import StarBorderIcon from '@mui/icons-material/StarBorder';
 import { getCreatureImportanceOption, getCreatureRelationOption, type Creature, type CreatureCategory } from '../../types/creature';
 import { SizeControl } from '../map/SizeControl';
+import { isRowSelectClick } from '../../utils/rowSelect';
 
 interface CreaturesTableProps {
   creatures: Creature[];
@@ -25,9 +26,13 @@ interface CreaturesTableProps {
   onEdit: (creature: Creature) => void;
   onDelete: (creature: Creature) => void;
   onUpdateCreature: (creature: Creature) => void;
+  /** Right-panel selection (checklist F3.1): the highlighted row, and a click on the row's
+   * background or plain text - not on its buttons - selects it. */
+  selectedId?: string;
+  onSelect?: (creature: Creature) => void;
 }
 
-export function CreaturesTable({ creatures, category, onView, onEdit, onDelete, onUpdateCreature }: CreaturesTableProps) {
+export function CreaturesTable({ creatures, category, onView, onEdit, onDelete, onUpdateCreature, selectedId, onSelect }: CreaturesTableProps) {
   const isNpc = category === 'npc';
   return (
     <TableContainer component={Paper} elevation={2} sx={{ borderRadius: 1.5, overflow: 'hidden' }}>
@@ -55,7 +60,13 @@ export function CreaturesTable({ creatures, category, onView, onEdit, onDelete, 
             const relation = getCreatureRelationOption(creature.relation);
             const importance = getCreatureImportanceOption(creature.importance);
             return (
-              <TableRow key={creature.id} hover sx={{ '&:last-child td': { borderBottom: 0 } }}>
+              <TableRow
+                key={creature.id}
+                hover
+                selected={!!selectedId && selectedId === creature.id}
+                onClick={onSelect ? (e) => isRowSelectClick(e) && onSelect(creature) : undefined}
+                sx={{ '&:last-child td': { borderBottom: 0 }, cursor: onSelect ? 'pointer' : undefined }}
+              >
                 <TableCell sx={{ width: 56 }}>
                   {creature.tokenImage ? (
                     <Avatar src={creature.tokenImage} alt={creature.name} sx={{ width: 40, height: 40 }} />

@@ -9,68 +9,36 @@ import ForkRightIcon from '@mui/icons-material/ForkRight';
 import BugReportIcon from '@mui/icons-material/BugReport';
 import { WidgetCard } from './WidgetCard';
 import { formatRelativeTime } from '../../utils/formatRelativeTime';
+import { getGithubRepo } from '../../api/resources/external';
+import type { ApiGithubRepo } from '../../api/types';
 
-const REPO_URL = 'https://api.github.com/repos/Nithin-Kamineni/WorldWatcher';
-const LATEST_RELEASE_URL = `${REPO_URL}/releases/latest`;
+const GITHUB_OWNER = 'Nithin-Kamineni';
+const GITHUB_REPO = 'WorldWatcher';
 
-/** Response shapes confirmed by curling both endpoints directly - only the fields this widget
- * uses are declared. `releases/latest` 404s when the repo has no releases yet, which is
- * expected (not an error state) and handled separately from a real fetch failure. */
-interface GithubRepo {
-  stargazers_count: number;
-  forks_count: number;
-  open_issues_count: number;
-  pushed_at: string;
-}
+type RepoState = { status: 'loading' } | { status: 'error' } | { status: 'ok'; data: ApiGithubRepo };
 
-interface GithubRelease {
-  tag_name: string;
-  name: string | null;
-  published_at: string;
-  assets: { download_count: number }[];
-}
-
-type RepoState = { status: 'loading' } | { status: 'error' } | { status: 'ok'; data: GithubRepo };
-type ReleaseState = { status: 'loading' } | { status: 'error' } | { status: 'none' } | { status: 'ok'; data: GithubRelease };
-
+/** Fetched through the server's /external proxy (HM7), which also handles GitHub's 404 on
+ * /releases/latest for a repo with no release yet: it then reports the newest tag instead, so
+ * the footer shows a version rather than nothing. */
 export function GithubStatsWidget() {
   const [repoState, setRepoState] = useState<RepoState>({ status: 'loading' });
-  const [releaseState, setReleaseState] = useState<ReleaseState>({ status: 'loading' });
 
   useEffect(() => {
     let cancelled = false;
-    fetch(REPO_URL)
-      .then((res) => {
-        if (!res.ok) throw new Error(`GitHub responded ${res.status}`);
-        return res.json();
-      })
-      .then((data: GithubRepo) => {
+    getGithubRepo(GITHUB_OWNER, GITHUB_REPO)
+      .then((data) => {
         if (!cancelled) setRepoState({ status: 'ok', data });
       })
       .catch((err) => {
         console.error('Failed to load GitHub repo stats', err);
         if (!cancelled) setRepoState({ status: 'error' });
       });
-
-    fetch(LATEST_RELEASE_URL)
-      .then((res) => {
-        if (res.status === 404) return null; // no releases yet - expected, not an error
-        if (!res.ok) throw new Error(`GitHub responded ${res.status}`);
-        return res.json();
-      })
-      .then((data: GithubRelease | null) => {
-        if (cancelled) return;
-        setReleaseState(data ? { status: 'ok', data } : { status: 'none' });
-      })
-      .catch((err) => {
-        console.error('Failed to load GitHub release stats', err);
-        if (!cancelled) setReleaseState({ status: 'error' });
-      });
-
     return () => {
       cancelled = true;
     };
   }, []);
+
+  const release = repoState.status === 'ok' ? repoState.data.release : null;
 
   return (
     <WidgetCard title="GitHub" icon={<GitHubIcon fontSize="small" />}>
@@ -106,26 +74,29 @@ export function GithubStatsWidget() {
               </Typography>
             </Stack>
           </Stack>
-          <Typography variant="caption" color="text.secondary">
-            last commit {formatRelativeTime(Date.parse(repoState.data.pushed_at))}
-          </Typography>
+          {repoState.data.pushed_at && (
+            <Typography variant="caption" color="text.secondary">
+              last commit {formatRelativeTime(Date.parse(repoState.data.pushed_at))}
+            </Typography>
+          )}
 
           <Box sx={{ pt: 1, borderTop: 1, borderColor: 'divider' }}>
-            {releaseState.status === 'ok' && (
+            {release ? (
               <Typography variant="caption" color="text.secondary">
-                Latest release {releaseState.data.name ?? releaseState.data.tag_name}
-                {releaseState.data.assets.length > 0 &&
-                  ` · ${releaseState.data.assets.reduce((sum, a) => sum + a.download_count, 0)} downloads`}
+                Latest release {release.name || release.tag_name}
+                {release.download_count > 0 && ` · ${release.download_count} downloads`}
               </Typography>
-            )}
-            {releaseState.status === 'none' && (
-              <Typography variant="caption" color="text.disabled">
-                No releases published yet
+            ) : repoState.data.latest_tag ? (
+              <Typography variant="caption" color="text.secondary">
+                Latest tag {repoState.data.latest_tag} · no release published yet
               </Typography>
-            )}
-            {releaseState.status === 'error' && (
+            ) : repoState.data.release_error ? (
               <Typography variant="caption" color="text.disabled">
                 Release info unavailable
+              </Typography>
+            ) : (
+              <Typography variant="caption" color="text.disabled">
+                No releases or tags published yet
               </Typography>
             )}
           </Box>

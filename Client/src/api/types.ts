@@ -1128,3 +1128,36 @@ export interface ApiRetentionPolicy {
   window_hours: number;
   min_rows: number;
 }
+
+// ---- External (Home dashboard widgets, via the server's /external proxy - HM7) ----
+
+export interface ApiDockerHubRepo {
+  namespace: string;
+  repository: string;
+  pull_count: number;
+  star_count: number;
+  last_updated: string | null;
+}
+
+export interface ApiGithubRelease {
+  tag_name: string | null;
+  name: string | null;
+  published_at: string | null;
+  download_count: number;
+}
+
+export interface ApiGithubRepo {
+  full_name: string;
+  html_url: string | null;
+  stargazers_count: number;
+  forks_count: number;
+  open_issues_count: number;
+  pushed_at: string | null;
+  default_branch: string | null;
+  /** null when the repo has published no release - see `latest_tag`. */
+  release: ApiGithubRelease | null;
+  /** The newest tag, filled only when there is no release. */
+  latest_tag: string | null;
+  /** The release lookup itself failed (not just "none yet"). */
+  release_error: boolean;
+}

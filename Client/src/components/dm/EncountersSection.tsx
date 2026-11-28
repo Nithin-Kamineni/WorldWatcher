@@ -34,16 +34,14 @@ import { useEncounterDifficultySettingsStore } from '../../store/useEncounterDif
 import type { Encounter, EncounterPrimaryType } from '../../types/encounter';
 import { PageTitle } from '../shell/PageTitle';
 import { su } from '../../theme/uiScale';
+import { useNewParam } from '../../hooks/useNewParam';
+import { useShellStore } from '../../store/useShellStore';
 
 interface EncountersSectionProps {
   campaignId: string;
   /** Deep link from the Play page's Items window ("open in new tab" on an encounter row) -
    * opens that encounter's edit dialog once, as soon as it has loaded. */
   openEncounterId?: string;
-  /** `?new=1`, which both the top bar's New menu and the command palette's "New encounter"
-   * already send. Nothing read it before this page existed, so both were silently landing the
-   * DM on a list instead of an open form. */
-  openNew?: boolean;
   /** Crossing to the Random Tables page - the other half of what used to be one rail button. */
   onGoToTables?: () => void;
 }
@@ -59,10 +57,13 @@ interface EncountersSectionProps {
  * Browsing encounters by category/tag alongside tables still exists and is still good; it
  * lives on the Random Tables page's kind toggle (Task 11.3), one click away via "Random
  * Tables" in the header. */
-export function EncountersSection({ campaignId, openEncounterId, openNew, onGoToTables }: EncountersSectionProps) {
+export function EncountersSection({ campaignId, openEncounterId, onGoToTables }: EncountersSectionProps) {
   const [dialogOpen, setDialogOpen] = useState(false);
   const [editingEncounter, setEditingEncounter] = useState<Encounter | undefined>(undefined);
   const [viewingEncounter, setViewingEncounter] = useState<Encounter | null>(null);
+  // Row click -> the shell's right-panel detail view (checklist F3.1).
+  const selection = useShellStore((s) => s.selection);
+  const select = useShellStore((s) => s.select);
   const [deleteTarget, setDeleteTarget] = useState<Encounter | null>(null);
   const [allCampaigns, setAllCampaigns] = useState(false);
   const [encounterBuilderOpen, setEncounterBuilderOpen] = useState(false);
@@ -98,15 +99,12 @@ export function EncountersSection({ campaignId, openEncounterId, openNew, onGoTo
     setDialogOpen(true);
   }, [openEncounterId, encounters]);
 
-  // `?new=1` fires once per mount, not once per render - reopening the form every time the
-  // encounter list refetches would trap the DM in a dialog they just closed.
-  const openedNewRef = useRef(false);
-  useEffect(() => {
-    if (!openNew || openedNewRef.current) return;
-    openedNewRef.current = true;
+  // `?new=1` from the top bar's New menu / the palette's "New encounter". The hook drops the
+  // param once the form is open, so a refetch, Back or refresh never reopens it.
+  useNewParam(() => {
     setEditingEncounter(undefined);
     setDialogOpen(true);
-  }, [openNew]);
+  });
 
   const [filterOpen, setFilterOpen] = useState(false);
   const [search, setSearch] = useState('');
@@ -453,7 +451,11 @@ export function EncountersSection({ campaignId, openEncounterId, openNew, onGoTo
             setDialogOpen(true);
           }}
           onDelete={(encounter) => setDeleteTarget(encounter)}
-          onView={setViewingEncounter}
+          onView={(encounter) => {
+            setViewingEncounter(encounter);
+            select({ type: 'encounter', id: encounter.id, campaignId });
+          }}
+          selectedId={selection?.type === 'encounter' ? selection.id : undefined}
         />
       )}
 

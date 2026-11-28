@@ -31,6 +31,9 @@ interface EncountersTableProps {
   encounters: Encounter[]; creatures: Creature[];
   partySize: number; partyLevel: number;
   onEdit: (encounter: Encounter) => void; onDelete: (encounter: Encounter) => void; onView: (encounter: Encounter) => void;
+  /** The right panel's current selection (checklist F3.1) - highlighted. A row click already
+   * goes through onView, which is where the section selects it. */
+  selectedId?: string;
 }
 
 /** Rows rendered per step. The library is ~1,900 encounters; mounting them all at once (each
@@ -45,7 +48,7 @@ function mobTypesFor(encounter: Encounter, creatureTypes: Map<string, string | u
   return Array.from(new Set(types));
 }
 
-export function EncountersTable({ encounters, creatures, partySize, partyLevel, onEdit, onDelete, onView }: EncountersTableProps) {
+export function EncountersTable({ encounters, creatures, partySize, partyLevel, onEdit, onDelete, onView, selectedId }: EncountersTableProps) {
   const [limit, setLimit] = useState(ROW_PAGE);
   // A new filter result starts back at the first page rather than keeping a long scroll.
   const [limitFor, setLimitFor] = useState(encounters);
@@ -74,7 +77,7 @@ export function EncountersTable({ encounters, creatures, partySize, partyLevel, 
         </TableRow></TableHead>
         <TableBody>{rows.map(({ encounter, mobTypes, difficulty }) => {
           const xp = encounter.computedXp ?? encounter.combatBlock?.computedXp;
-          return <TableRow key={encounter.id} hover onClick={() => onView(encounter)} sx={{ cursor: 'pointer', '&:last-child td': { borderBottom: 0 } }}>
+          return <TableRow key={encounter.id} hover selected={!!selectedId && selectedId === encounter.id} onClick={() => onView(encounter)} sx={{ cursor: 'pointer', '&:last-child td': { borderBottom: 0 } }}>
             <TableCell sx={{ width: 56 }}><TokenThumbnail src={getEncounterFallbackImage(encounter)} name={encounter.name} size={40} /></TableCell>
             <TableCell sx={{ minWidth: 240, maxWidth: 360 }}><Typography variant="subtitle2" sx={{ fontWeight: 700 }}>{encounter.name}</Typography>{encounter.description && <Typography variant="body2" color="text.secondary" noWrap>{encounter.description}</Typography>}</TableCell>
             <TableCell>{encounter.primaryType ? <Chip label={humanize(encounter.primaryType)} size="small" color={PRIMARY_TYPE_COLORS[encounter.primaryType]} variant="outlined" /> : '—'}</TableCell>

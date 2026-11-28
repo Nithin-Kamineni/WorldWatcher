@@ -3,9 +3,6 @@ import Box from '@mui/material/Box';
 import Paper from '@mui/material/Paper';
 import Stack from '@mui/material/Stack';
 import Typography from '@mui/material/Typography';
-import IconButton from '@mui/material/IconButton';
-import Tooltip from '@mui/material/Tooltip';
-import EditIcon from '@mui/icons-material/EditOutlined';
 
 interface WidgetCardProps {
   title: string;
@@ -18,17 +15,17 @@ interface WidgetCardProps {
 }
 
 /** Shared shell for the Home page's dashboard widgets (calendar, weather, quest progress,
- * tips, Docker/GitHub stats, app stats): a titled outlined card with a static "edit
- * placement" pencil in the top-right corner. The pencil is purely a visual affordance for a
- * future widget-layout editor - it opens a "coming soon" tooltip and does nothing else, per
- * issue 7g ("not a necessity to make it working"). */
+ * tips, Docker/GitHub stats, app stats): a titled outlined card. Which widgets show is chosen
+ * in Settings > Home dashboard widgets (and the dashboard's Customize link); there is no
+ * drag-to-arrange editor, so the card no longer carries the placeholder "edit layout" pencil
+ * that suggested one (checklist F3.4). */
 export function WidgetCard({ title, icon, children, minHeight, comingSoon }: WidgetCardProps) {
   return (
     <Paper
       variant="outlined"
-      sx={{ p: 2.5, borderRadius: 3, height: '100%', minHeight, display: 'flex', flexDirection: 'column', position: 'relative' }}
+      sx={{ p: 2.5, borderRadius: 3, height: '100%', minHeight, display: 'flex', flexDirection: 'column' }}
     >
-      <Stack direction="row" sx={{ alignItems: 'center', justifyContent: 'space-between', mb: 1.5, pr: 3 }}>
+      <Stack direction="row" sx={{ alignItems: 'center', justifyContent: 'space-between', mb: 1.5 }}>
         <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
           {icon && <Box sx={{ color: 'primary.main', display: 'flex' }}>{icon}</Box>}
           <Typography variant="subtitle1" sx={{ fontWeight: 700 }}>
@@ -41,19 +38,6 @@ export function WidgetCard({ title, icon, children, minHeight, comingSoon }: Wid
           </Typography>
         </Stack>
       </Stack>
-
-      <Tooltip title="Widget layout editing coming soon">
-        <span style={{ position: 'absolute', top: 8, right: 8 }}>
-          <IconButton
-            size="small"
-            disabled
-            aria-label={`Edit the ${title} widget's layout (coming soon)`}
-            sx={{ '&.Mui-disabled': { color: 'text.disabled' } }}
-          >
-            <EditIcon sx={{ fontSize: 15 }} />
-          </IconButton>
-        </span>
-      </Tooltip>
 
       <Box sx={{ flexGrow: 1, minHeight: 0 }}>{children}</Box>
     </Paper>

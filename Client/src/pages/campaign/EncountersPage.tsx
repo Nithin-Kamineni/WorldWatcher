@@ -17,7 +17,6 @@ export function EncountersPage() {
   const navigate = useNavigate();
   const requestedView = searchParams.get('view');
   const openEncounterId = searchParams.get('encounter') ?? undefined;
-  const openNew = searchParams.get('new') === '1';
 
   const worlds = useWorldStore((s) => s.worlds);
   const world = getWorldById(worlds, worldId);
@@ -45,7 +44,6 @@ export function EncountersPage() {
       <EncountersSection
         campaignId={campaignId}
         openEncounterId={openEncounterId}
-        openNew={openNew}
         onGoToTables={() => navigate(`/w/${worldId}/c/${campaignId}/tables`)}
       />
     </SectionLayout>
