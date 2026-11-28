@@ -54,6 +54,7 @@ import {
   type EncounterReward,
 } from '../../types/encounter';
 import type { Creature } from '../../types/creature';
+import { SizeControl } from '../map/SizeControl';
 import type { ApiCondition, ApiMap } from '../../api/types';
 import * as mapsApi from '../../api/resources/maps';
 import * as conditionsApi from '../../api/resources/conditions';
@@ -121,6 +122,65 @@ const SENSES = ['sight', 'sound', 'smell', 'touch'];
 const SKILLS = ['Acrobatics', 'Animal Handling', 'Arcana', 'Athletics', 'Deception', 'History', 'Insight', 'Intimidation', 'Investigation', 'Medicine', 'Nature', 'Perception', 'Performance', 'Persuasion', 'Religion', 'Sleight of Hand', 'Stealth', 'Survival'];
 const DAMAGE_TYPES = ['acid', 'bludgeoning', 'cold', 'fire', 'force', 'lightning', 'necrotic', 'piercing', 'poison', 'psychic', 'radiant', 'slashing', 'thunder'];
 const ABILITIES = ['strength', 'dexterity', 'constitution', 'intelligence', 'wisdom', 'charisma'];
+
+/** The 5e size categories a custom entry can be given, as grid-relative token sizes - the same
+ * scale SIZE_CATEGORY_SCALE maps a library creature's size text to. Small and Medium share a
+ * square. */
+const CUSTOM_SIZE_CATEGORIES: { label: string; value: number }[] = [
+  { label: 'Tiny', value: 0.5 },
+  { label: 'Small / Medium', value: 1 },
+  { label: 'Large', value: 2 },
+  { label: 'Huge', value: 3 },
+  { label: 'Gargantuan', value: 4 },
+];
+
+/** A custom (one-off) creature's size, split the way every other token size is (F1.7): the
+ * size category is the DEFAULT - the reset target - and the number beside it is the CURRENT
+ * size the next placement uses. Changing the category moves both, so "this one is Large"
+ * means it places Large; nudging the number keeps the category to reset back to. */
+function CustomEntrySizeRow({
+  entry,
+  onChange,
+}: {
+  entry: EncounterCreatureEntry;
+  onChange: (changes: Partial<EncounterCreatureEntry>) => void;
+}) {
+  const defaultSize = entry.defaultSize ?? 1;
+  const known = CUSTOM_SIZE_CATEGORIES.some((c) => c.value === defaultSize);
+  return (
+    <Stack direction="row" spacing={1} sx={{ mt: 1, alignItems: 'center' }}>
+      <FormControl size="small" sx={{ minWidth: 170 }}>
+        <InputLabel>Size</InputLabel>
+        <Select
+          label="Size"
+          value={defaultSize}
+          onChange={(e) => {
+            const value = Number(e.target.value);
+            onChange({ defaultSize: value, size: value });
+          }}
+        >
+          {CUSTOM_SIZE_CATEGORIES.map((c) => (
+            <MenuItem key={c.value} value={c.value}>
+              {c.label}
+            </MenuItem>
+          ))}
+          {!known && <MenuItem value={defaultSize}>{defaultSize} squares</MenuItem>}
+        </Select>
+      </FormControl>
+      <Typography variant="caption" color="text.secondary">
+        Places at
+      </Typography>
+      <SizeControl
+        currentSize={entry.size ?? defaultSize}
+        defaultSize={defaultSize}
+        onCurrentChange={(size) => onChange({ size })}
+      />
+      <Typography variant="caption" color="text.secondary">
+        squares
+      </Typography>
+    </Stack>
+  );
+}
 
 function humanize(value: string): string {
   return value.replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
@@ -382,7 +442,8 @@ export function EncounterFormDialog({ open, onClose, onSubmit, initialEncounter,
     if (!trimmed) return;
     set('creatures', [
       ...state.creatures,
-      { id: crypto.randomUUID(), creatureId: null, name: trimmed, imageSrc: '', quantity: 1 },
+      // Medium by default, with a default/current split like any library creature (F1.7).
+      { id: crypto.randomUUID(), creatureId: null, name: trimmed, imageSrc: '', quantity: 1, size: 1, defaultSize: 1 },
     ]);
     setCustomName('');
   };
@@ -1029,6 +1090,12 @@ export function EncounterFormDialog({ open, onClose, onSubmit, initialEncounter,
                           </IconButton>
                         </Tooltip>
                       </Stack>
+                      {entry.creatureId === null && (
+                        <CustomEntrySizeRow
+                          entry={entry}
+                          onChange={(changes) => updateCreatureEntry(entry.id, changes)}
+                        />
+                      )}
                       <Stack direction="row" spacing={1} sx={{ mt: 1 }}>
                         <FormControl size="small" sx={{ minWidth: 170 }}>
                           <InputLabel>Combat role</InputLabel>

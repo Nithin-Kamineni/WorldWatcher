@@ -46,7 +46,8 @@ interface CampaignStoreState {
   setActiveMap: (mapId: string | null) => void;
 }
 
-async function assembleMapData(apiMap: ApiMap): Promise<MapData> {
+/** Exported for the player view (FOG5), which loads ONE map without touching this store. */
+export async function assembleMapData(apiMap: ApiMap): Promise<MapData> {
   const apiFloors = await mapsApi.listMapFloors(apiMap.id);
   const floors: MapFloor[] = [];
   for (const apiFloor of apiFloors) {

@@ -73,7 +73,7 @@ export const SHORTCUT_ACTIONS: ShortcutActionDef[] = [
   { id: 'rollDice', category: 'encounter', label: 'Roll Dice', icon: CasinoIcon, defaultCombo: 'd', defaultToolbar: false, wired: true },
   { id: 'quickAddCombatant', category: 'encounter', label: 'Quick Add Combatant', icon: PersonAddAlt1Icon, defaultCombo: 'alt+q', defaultToolbar: false, wired: false },
   { id: 'restoreAllPcHp', category: 'encounter', label: 'Restore all Player Character HP', icon: HomeIcon, defaultCombo: 'alt+shift+t', defaultToolbar: false, wired: true },
-  { id: 'launchPlayerView', category: 'encounter', label: 'Launch Player View', icon: GroupsIcon, defaultCombo: 'alt+w', defaultToolbar: true, wired: false },
+  { id: 'launchPlayerView', category: 'encounter', label: 'Launch Player View', icon: GroupsIcon, defaultCombo: 'alt+w', defaultToolbar: true, wired: true },
   { id: 'toggleFullScreen', category: 'encounter', label: 'Toggle Full Screen', icon: FullscreenIcon, defaultCombo: 'f11', defaultToolbar: false, wired: true },
   { id: 'nextTurn', category: 'encounter', label: 'Next Turn', icon: SkipNextIcon, defaultCombo: 'n', defaultToolbar: true, wired: true },
   { id: 'previousTurn', category: 'encounter', label: 'Previous Turn', icon: SkipPreviousIcon, defaultCombo: 'alt+n', defaultToolbar: false, wired: true },

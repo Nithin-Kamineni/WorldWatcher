@@ -56,6 +56,7 @@ async function createFloorOnBackend(mapId: string, floor: MapFloor, sortOrder: n
     flipped_vertical: floor.flippedVertical ?? false,
     rotation: floor.rotation ?? 0,
     walls: floor.walls ?? [],
+    doors: floor.doors ?? [],
     raw_data: { initiative: floor.initiative, fog: floor.fog ?? null, authoredStage: floor.authoredStage ?? null },
   });
 }
@@ -135,17 +136,24 @@ function tokenFieldsEqual(a: PlacedToken, b: PlacedToken): boolean {
     a.notes === b.notes &&
     a.encounterEntryId === b.encounterEntryId &&
     a.creatureId === b.creatureId &&
-    a.visionRadius === b.visionRadius
+    a.visionRadius === b.visionRadius &&
+    JSON.stringify(a.resources ?? null) === JSON.stringify(b.resources ?? null)
   );
 }
 
 function tokenExtrasRawData(
   token: PlacedToken,
-): { tempHp: number | null; reactionSpent: boolean; visionRadius: number | null } {
+): {
+  tempHp: number | null;
+  reactionSpent: boolean;
+  visionRadius: number | null;
+  resources: PlacedToken['resources'] | null;
+} {
   return {
     tempHp: token.tempHp ?? null,
     reactionSpent: token.reactionSpent ?? false,
     visionRadius: token.visionRadius ?? null,
+    resources: token.resources ?? null,
   };
 }
 
@@ -256,11 +264,24 @@ export async function syncFloorContentChange(floorId: string, oldFloor: MapFloor
   // rewrites the whole base64 mask, and skipping unchanged ones is what keeps
   // an idle map from PATCHing on every unrelated floor mutation.
   const wallsChanged = JSON.stringify(oldFloor.walls ?? []) !== JSON.stringify(newFloor.walls ?? []);
+  // Doors get their own column too, so toggling one never drags the (large) walls along.
+  const doorsChanged = JSON.stringify(oldFloor.doors ?? []) !== JSON.stringify(newFloor.doors ?? []);
+  const snapshotChanged =
+    JSON.stringify(oldFloor.encounterSnapshot ?? null) !== JSON.stringify(newFloor.encounterSnapshot ?? null);
   const fogChanged = JSON.stringify(oldFloor.fog ?? null) !== JSON.stringify(newFloor.fog ?? null);
   const authoredStageChanged =
     JSON.stringify(oldFloor.authoredStage ?? null) !== JSON.stringify(newFloor.authoredStage ?? null);
 
-  if (metaChanged || initiativeChanged || resolvedRosterChanged || wallsChanged || fogChanged || authoredStageChanged) {
+  if (
+    metaChanged ||
+    initiativeChanged ||
+    resolvedRosterChanged ||
+    wallsChanged ||
+    doorsChanged ||
+    fogChanged ||
+    authoredStageChanged ||
+    snapshotChanged
+  ) {
     // Only the fields that actually changed - the server PATCH is
     // exclude_unset, so anything omitted is left alone. This matters because
     // walls on a map with auto-detected geometry is ~25kB of JSON, and fog
@@ -276,13 +297,17 @@ export async function syncFloorContentChange(floorId: string, oldFloor: MapFloor
     if (wallsChanged) {
       payload.walls = newFloor.walls ?? [];
     }
-    if (initiativeChanged || resolvedRosterChanged || fogChanged || authoredStageChanged) {
+    if (doorsChanged) {
+      payload.doors = newFloor.doors ?? [];
+    }
+    if (initiativeChanged || resolvedRosterChanged || fogChanged || authoredStageChanged || snapshotChanged) {
       // raw_data is rewritten whole, so every field it holds goes together.
       payload.raw_data = {
         initiative: newFloor.initiative,
         resolvedEncounterRoster: newFloor.resolvedEncounterRoster ?? null,
         fog: newFloor.fog ?? null,
         authoredStage: newFloor.authoredStage ?? null,
+        encounterSnapshot: newFloor.encounterSnapshot ?? null,
       };
     }
     await mapsApi.updateMapFloor(floorId, payload);

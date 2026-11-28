@@ -43,7 +43,9 @@ async function syncEncounterEntries(
       await encountersApi.addEncounterCreature(encounterId, { id: entry.id, ...encounterEntryToApiPayload(entry) });
     } else if (
       old.quantity !== entry.quantity || old.creatureId !== entry.creatureId || old.name !== entry.name ||
-      old.role !== entry.role || old.notes !== entry.notes
+      old.role !== entry.role || old.notes !== entry.notes ||
+      // size was never compared, so resizing a custom entry silently never saved (F1.7)
+      old.size !== entry.size || old.defaultSize !== entry.defaultSize
     ) {
       await encountersApi.updateEncounterCreature(entry.id, encounterEntryToApiPayload(entry));
     }

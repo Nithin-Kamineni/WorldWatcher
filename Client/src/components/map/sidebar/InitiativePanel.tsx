@@ -17,6 +17,7 @@ import ListItemText from '@mui/material/ListItemText';
 import CasinoIcon from '@mui/icons-material/Casino';
 import SkipNextIcon from '@mui/icons-material/SkipNext';
 import StopCircleIcon from '@mui/icons-material/StopCircle';
+import UndoIcon from '@mui/icons-material/Undo';
 import PlayArrowIcon from '@mui/icons-material/PlayArrow';
 import ExpandMoreIcon from '@mui/icons-material/ExpandMore';
 import ExpandLessIcon from '@mui/icons-material/ExpandLess';
@@ -32,10 +33,11 @@ import type { InitiativeState } from '../../../types/initiative';
 import type { PlacedToken } from '../../../types/token';
 import { TokenThumbnail } from '../TokenThumbnail';
 import { TokenEffectsEditor } from './TokenEffectsEditor';
+import { TokenResourcesEditor } from './TokenResourcesEditor';
 import { formatCombo } from '../../../types/shortcut';
 import { getEffectiveCombo, type ShortcutOverride } from '../../../store/useShortcutStore';
 
-type TokenCombatChanges = Partial<Pick<PlacedToken, 'hp' | 'concentrating' | 'deathSaves' | 'notes' | 'effects'>>;
+type TokenCombatChanges = Partial<Pick<PlacedToken, 'hp' | 'concentrating' | 'deathSaves' | 'notes' | 'effects' | 'resources'>>;
 
 interface InitiativePanelProps {
   placedTokens: PlacedToken[];
@@ -47,6 +49,8 @@ interface InitiativePanelProps {
   onStartEncounter: () => void;
   onNextTurn: () => void;
   onEndEncounter: () => void;
+  /** Null when there is no pre-encounter snapshot (an encounter rolled before F1.6). */
+  onCancelEncounter: (() => void) | null;
   onUpdateToken: (tokenId: string, changes: TokenCombatChanges) => void;
   selectedTokenIds: string[];
   onTokenSelect: (token: PlacedToken, additive: boolean) => void;
@@ -71,6 +75,7 @@ export function InitiativePanel({
   onStartEncounter,
   onNextTurn,
   onEndEncounter,
+  onCancelEncounter,
   onUpdateToken,
   selectedTokenIds,
   onTokenSelect,
@@ -411,6 +416,12 @@ export function InitiativePanel({
                           />
                         </Box>
 
+                        <TokenResourcesEditor
+                          resources={token.resources}
+                          creatureId={token.creatureId}
+                          onChange={(resources) => onUpdateToken(token.id, { resources })}
+                        />
+
                         <Stack direction="row" spacing={1} sx={{ alignItems: 'flex-start' }}>
                           <NotesIcon fontSize="small" sx={{ mt: 1, color: 'text.secondary' }} />
                           <Tooltip title={`Update Persistent Notes (${comboLabel(shortcutOverrides, 'updatePersistentNotes')})`} placement="top-start">
@@ -500,10 +511,32 @@ export function InitiativePanel({
                     Next Turn
                   </Button>
                 </Tooltip>
-                <Tooltip title={`End Encounter (${comboLabel(shortcutOverrides, 'endEncounter')})`}>
+                <Tooltip title={`End Encounter - keeps every result: damage, conditions, the fallen (${comboLabel(shortcutOverrides, 'endEncounter')})`}>
                   <Button variant="outlined" color="error" startIcon={<StopCircleIcon />} onClick={onEndEncounter}>
                     End Encounter
                   </Button>
+                </Tooltip>
+                {/* Two exits, two jobs (F1.6): End keeps the fight's results, Cancel puts the
+                    floor back as it was when initiative was rolled. Both can be undone. */}
+                <Tooltip
+                  title={
+                    onCancelEncounter
+                      ? 'Cancel Encounter - put every token back as it was when initiative was rolled (HP, conditions, positions, added or removed tokens) as if this fight never happened. Ctrl+Z brings the fight back.'
+                      : 'This encounter was started before cancelling existed, so there is no saved starting point to return to - use End Encounter.'
+                  }
+                >
+                  <span>
+                    <Button
+                      variant="text"
+                      color="inherit"
+                      fullWidth
+                      startIcon={<UndoIcon />}
+                      disabled={!onCancelEncounter}
+                      onClick={() => onCancelEncounter?.()}
+                    >
+                      Cancel Encounter
+                    </Button>
+                  </span>
                 </Tooltip>
               </>
             )}

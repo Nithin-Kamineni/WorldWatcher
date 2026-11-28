@@ -14,7 +14,7 @@ import type { PlacedToken } from '../../types/token';
 import type { AoEShape, AoEShapeType } from '../../types/shape';
 import { CONE_ANGLE_DEGREES, DEFAULT_MARKER_WIDTH, THIN_LINE_WIDTH } from '../../types/shape';
 import type { GridType } from '../../types/map';
-import type { FogState, WallSegment } from '../../types/fog';
+import type { DoorSegment, FogState, WallSegment } from '../../types/fog';
 import type { MapToolMode } from '../../types/tool';
 import { computeBackgroundFit, gridBoundsFor, stagePointToImage, type BackgroundFit } from '../../utils/mapFit';
 import {
@@ -59,6 +59,7 @@ interface MapCanvasProps {
   // --- fog of war ---
   fog: FogState;
   walls: WallSegment[];
+  doors: DoorSegment[];
   /** Line-of-sight polygons, flat [x,y,...] in image space, one per seeing token. */
   visionPolygons: number[][];
   showWalls: boolean;
@@ -69,6 +70,10 @@ interface MapCanvasProps {
   onFogPaint: (imagePoints: StagePoint[], radius: number, reveal: boolean) => void;
   onWallComplete: (imagePoints: number[]) => void;
   onEraseWall: (wallId: string) => void;
+  /** A door segment finished with the door tool, [x1,y1,x2,y2] in image space (FOG6). */
+  onDoorComplete: (imagePoints: number[]) => void;
+  onToggleDoor: (doorId: string) => void;
+  onEraseDoor: (doorId: string) => void;
   /** Reports the background fit upward; MapPage needs it to run line-of-sight and to
    * place auto-detected walls. */
   onFitChange: (fit: BackgroundFit | null) => void;
@@ -79,6 +84,14 @@ interface MapCanvasProps {
   onAuthoredStageResolved: (size: { width: number; height: number }) => void;
   /** Right-click on the map itself (not on a token), in viewport px - opens the map menu. */
   onCanvasContextMenu: (clientX: number, clientY: number) => void;
+  /**
+   * The player view (FOG5): nothing is editable, draggable, droppable or zoomable, walls and
+   * doors are never drawn, tokens lose their DM-only badges, and a floor with no authored size
+   * is never migrated (that write belongs to the DM's page). Everything that decides WHERE
+   * things land - the authored-size fit and the Stage transform - is shared unchanged, which
+   * is the whole reason the player view reuses this component instead of drawing its own.
+   */
+  readOnly?: boolean;
 }
 
 const MIN_DRAFT_SIZE = 6;
@@ -210,6 +223,7 @@ export function MapCanvas({
   fitResetEpoch = 0,
   fog,
   walls,
+  doors,
   visionPolygons,
   showWalls,
   playerPreview,
@@ -217,10 +231,14 @@ export function MapCanvas({
   onFogPaint,
   onWallComplete,
   onEraseWall,
+  onDoorComplete,
+  onToggleDoor,
+  onEraseDoor,
   onFitChange,
   authoredStage,
   onAuthoredStageResolved,
   onCanvasContextMenu,
+  readOnly = false,
 }: MapCanvasProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const { width, height } = useResponsiveStageSize(containerRef);
@@ -233,6 +251,9 @@ export function MapCanvas({
   const isDrawingTool = isAoEDrawTool || isMarkerTool;
   const isFogBrush = activeTool === 'fog-reveal' || activeTool === 'fog-hide';
   const isWallDraw = activeTool === 'wall-draw';
+  const isDoorDraw = activeTool === 'door-draw';
+  /** Wall and door drafting share one drag: press, drag, release a straight segment. */
+  const isSegmentDraw = isWallDraw || isDoorDraw;
 
   const draftStart = useRef<StagePoint | null>(null);
   const [draftShape, setDraftShape] = useState<AoEShape | null>(null);
@@ -262,22 +283,32 @@ export function MapCanvas({
   // viewport-independent: adopt the current canvas, which pins every existing token exactly
   // where it renders right now, and persist it so it never shifts again.
   useEffect(() => {
-    if (!authoredStage && authoredW > 0 && authoredH > 0) {
+    if (!readOnly && !authoredStage && authoredW > 0 && authoredH > 0) {
       onAuthoredStageResolved({ width: authoredW, height: authoredH });
     }
-  }, [authoredStage, authoredW, authoredH, onAuthoredStageResolved]);
+  }, [readOnly, authoredStage, authoredW, authoredH, onAuthoredStageResolved]);
 
   // Memoised because it is a prop on EVERY layer. As a fresh object literal it changed
   // identity on each render, so react-konva re-applied it to all five Groups and Konva
   // marked all five layers dirty - including a full redraw of the scaled background bitmap -
   // every time anything on the page changed, e.g. a token moving.
-  const flipPivot = useMemo(() => ({ x: authoredW / 2, y: authoredH / 2 }), [authoredW, authoredH]);
-  const transform: FloorTransform = { pivot: flipPivot, flippedHorizontal, flippedVertical, rotation };
-
   const fit = useMemo(
     () => (image && hasAuthored ? computeBackgroundFit(authoredW, authoredH, image.width, image.height, rotation) : null),
     [image, hasAuthored, authoredW, authoredH, rotation],
   );
+
+  // Flip and rotate pivot about the BACKGROUND IMAGE's centre (F1.1), read off the fit, so
+  // the map turns about the middle of the map rather than the middle of the canvas. Today
+  // the two coincide - computeBackgroundFit centres the contain-fit on the authored canvas -
+  // which is exactly why this cannot move a token: for every stored floor the pivot is
+  // numerically the same point it always was. Deriving it from the fit just stops that
+  // being a coincidence that a future fit change (an anchored or offset background) would
+  // silently break. Falls back to the canvas centre until the image has loaded.
+  // Depends on the centre's NUMBERS, not on the fit object, so it keeps its identity.
+  const pivotX = fit ? fit.x + (fit.imageWidth * fit.scale) / 2 : authoredW / 2;
+  const pivotY = fit ? fit.y + (fit.imageHeight * fit.scale) / 2 : authoredH / 2;
+  const flipPivot = useMemo(() => ({ x: pivotX, y: pivotY }), [pivotX, pivotY]);
+  const transform: FloorTransform = { pivot: flipPivot, flippedHorizontal, flippedVertical, rotation };
 
   // Memoised for the same reason as flipPivot: it feeds the grid's line memo.
   const gridBounds = useMemo(() => gridBoundsFor(authoredW, authoredH, rotation, fit), [authoredW, authoredH, rotation, fit]);
@@ -306,9 +337,11 @@ export function MapCanvas({
     const frameH = imageFrameH > 0 ? imageFrameH : authoredH;
     const scale = Math.min(width / frameW, height / frameH);
     stage.scale({ x: scale, y: scale });
-    stage.position({ x: width / 2 - (authoredW / 2) * scale, y: height / 2 - (authoredH / 2) * scale });
+    // Centre the image's on-screen box, which is centred on the pivot (flip/rotate map it
+    // onto itself about that point).
+    stage.position({ x: width / 2 - pivotX * scale, y: height / 2 - pivotY * scale });
     stage.batchDraw();
-  }, [stageRef, hasAuthored, authoredW, authoredH, imageFrameW, imageFrameH, width, height, fitResetEpoch]);
+  }, [stageRef, hasAuthored, authoredW, authoredH, imageFrameW, imageFrameH, width, height, fitResetEpoch, pivotX, pivotY]);
 
   const getStagePoint = (): StagePoint | null => {
     const stage = stageRef.current;
@@ -337,7 +370,7 @@ export function MapCanvas({
       return;
     }
 
-    if (isWallDraw) {
+    if (isSegmentDraw) {
       const point = getImagePoint();
       if (!point) return;
       wallStart.current = point;
@@ -403,7 +436,7 @@ export function MapCanvas({
       return;
     }
 
-    if (isWallDraw) {
+    if (isSegmentDraw) {
       if (!wallStart.current) return;
       const point = getImagePoint();
       if (!point) return;
@@ -467,13 +500,14 @@ export function MapCanvas({
       return;
     }
 
-    if (isWallDraw) {
+    if (isSegmentDraw) {
       const start = wallStart.current;
       wallStart.current = null;
       const draft = draftWall;
       setDraftWall(null);
       if (start && draft && Math.hypot(draft[2] - draft[0], draft[3] - draft[1]) > MIN_DRAFT_SIZE) {
-        onWallComplete(draft);
+        if (isDoorDraw) onDoorComplete(draft);
+        else onWallComplete(draft);
       }
       return;
     }
@@ -542,20 +576,20 @@ export function MapCanvas({
     onCanvasContextMenu(e.clientX, e.clientY);
   };
 
-  const cursor = activeTool === 'select' ? 'default' : 'crosshair';
+  const cursor = readOnly || activeTool === 'select' ? 'default' : 'crosshair';
 
   return (
     <Box
       ref={containerRef}
-      onDragOver={handleDragOver}
-      onDrop={handleDrop}
-      onContextMenu={handleContainerContextMenu}
+      onDragOver={readOnly ? undefined : handleDragOver}
+      onDrop={readOnly ? undefined : handleDrop}
+      onContextMenu={readOnly ? (e) => e.preventDefault() : handleContainerContextMenu}
       sx={{
         flexGrow: 1,
         width: '100%',
         minHeight: 0,
-        bgcolor: 'background.paper',
-        borderRadius: 2,
+        bgcolor: readOnly ? 'transparent' : 'background.paper',
+        borderRadius: readOnly ? 0 : 2,
         overflow: 'hidden',
         touchAction: 'none',
         cursor,
@@ -565,16 +599,17 @@ export function MapCanvas({
         ref={stageRef}
         width={width}
         height={height}
-        draggable={activeTool === 'select'}
-        onWheel={onWheel}
-        onTouchMove={onTouchMove}
-        onTouchEnd={onTouchEnd}
-        onMouseDown={handleMouseDown}
-        onMouseMove={handleMouseMove}
-        onMouseUp={handleMouseUp}
-        onMouseLeave={handleMouseUp}
-        onClick={handleStageClick}
-        onTap={handleStageClick}
+        draggable={!readOnly && activeTool === 'select'}
+        listening={!readOnly}
+        onWheel={readOnly ? undefined : onWheel}
+        onTouchMove={readOnly ? undefined : onTouchMove}
+        onTouchEnd={readOnly ? undefined : onTouchEnd}
+        onMouseDown={readOnly ? undefined : handleMouseDown}
+        onMouseMove={readOnly ? undefined : handleMouseMove}
+        onMouseUp={readOnly ? undefined : handleMouseUp}
+        onMouseLeave={readOnly ? undefined : handleMouseUp}
+        onClick={readOnly ? undefined : handleStageClick}
+        onTap={readOnly ? undefined : handleStageClick}
       >
         <MapBackgroundLayer
           src={backgroundImageSrc}
@@ -595,6 +630,7 @@ export function MapCanvas({
           flippedHorizontal={flippedHorizontal}
           flippedVertical={flippedVertical}
           rotation={rotation}
+          readOnly={readOnly}
         />
         {/* The grid is laid out against the AUTHORED canvas, not the live one: it is content,
             and has to line up with the tokens standing on it whatever the window size. Its
@@ -632,14 +668,19 @@ export function MapCanvas({
             rotation={rotation}
           />
         )}
-        {fit && (
+        {fit && !readOnly && (
           <MapWallsLayer
             walls={walls}
+            doors={doors}
             fit={fit}
             visible={showWalls}
             interactive={activeTool === 'wall-erase'}
             onEraseWall={onEraseWall}
-            draftWall={draftWall}
+            onEraseDoor={onEraseDoor}
+            doorsToggleable={isDoorDraw || (activeTool === 'select' && showWalls)}
+            onToggleDoor={onToggleDoor}
+            draftWall={isDoorDraw ? null : draftWall}
+            draftDoor={isDoorDraw ? draftWall : null}
             flipPivot={flipPivot}
             flippedHorizontal={flippedHorizontal}
             flippedVertical={flippedVertical}

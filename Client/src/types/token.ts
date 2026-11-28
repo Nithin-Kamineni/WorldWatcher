@@ -39,6 +39,62 @@ export function sizeCategoryToScale(size: string | null | undefined): number {
   return SIZE_CATEGORY_SCALE[first] ?? DEFAULT_RELATIVE_SIZE;
 }
 
+/** A named, limited-use pool: "Legendary actions 3/3", "Ki 4/5", "Rage 2/3". */
+export interface TokenResourceCounter {
+  id: string;
+  name: string;
+  current: number;
+  max: number;
+}
+
+/** Lightweight per-token resource tracking (F1.5). Deliberately not a rules engine: the DM
+ * sets the maxima, ticks uses off, and refills them - nothing is derived from class levels.
+ * Spell slots are indexed by level - 1 (slot 0 is 1st level), and a level with max 0 is
+ * simply not shown. */
+export interface TokenResources {
+  spellSlots: { current: number; max: number }[];
+  counters: TokenResourceCounter[];
+}
+
+export const SPELL_SLOT_LEVELS = 9;
+export const RESOURCE_MAX = 99;
+
+export function emptyTokenResources(): TokenResources {
+  return { spellSlots: Array.from({ length: SPELL_SLOT_LEVELS }, () => ({ current: 0, max: 0 })), counters: [] };
+}
+
+/** Coerces whatever raw_data held into a well-formed TokenResources, or undefined when there
+ * is nothing worth keeping. A token saved before the feature existed has no key at all; a
+ * malformed record degrades to "nothing tracked" rather than to garbage. */
+export function normalizeTokenResources(raw: unknown): TokenResources | undefined {
+  if (!raw || typeof raw !== 'object') return undefined;
+  const o = raw as { spellSlots?: unknown; counters?: unknown };
+  const clamp = (n: unknown) => (typeof n === 'number' && Number.isFinite(n) ? Math.max(0, Math.min(RESOURCE_MAX, Math.round(n))) : 0);
+  const slots = emptyTokenResources().spellSlots.map((empty, i) => {
+    const entry = Array.isArray(o.spellSlots) ? (o.spellSlots[i] as { current?: unknown; max?: unknown } | undefined) : undefined;
+    if (!entry || typeof entry !== 'object') return empty;
+    const max = clamp(entry.max);
+    return { current: Math.min(max, clamp(entry.current)), max };
+  });
+  const counters: TokenResourceCounter[] = [];
+  if (Array.isArray(o.counters)) {
+    for (const c of o.counters) {
+      if (!c || typeof c !== 'object') continue;
+      const e = c as Partial<TokenResourceCounter>;
+      if (typeof e.name !== 'string' || !e.name.trim()) continue;
+      const max = clamp(e.max);
+      counters.push({
+        id: typeof e.id === 'string' ? e.id : crypto.randomUUID(),
+        name: e.name,
+        current: Math.min(max, clamp(e.current)),
+        max,
+      });
+    }
+  }
+  if (counters.length === 0 && slots.every((s) => s.max === 0)) return undefined;
+  return { spellSlots: slots, counters };
+}
+
 export interface PlacedToken {
   id: string;
   tokenId: string;
@@ -71,6 +127,9 @@ export interface PlacedToken {
    * nothing - the default, so dropping a monster on the map never lights it
    * up for the party. See types/fog.ts and MapPage's visionPolygons. */
   visionRadius?: number;
+  /** Spell slots and named counters tracked in combat (F1.5). Persisted in map_tokens.raw_data
+   * next to tempHp/visionRadius - see TokenResources. */
+  resources?: TokenResources;
   /** Derived at render time only (see MapPage's mapTokens) - never persisted. */
   relationTint?: string;
   /** Derived at render time only (see MapPage's mapTokens) - never persisted. */

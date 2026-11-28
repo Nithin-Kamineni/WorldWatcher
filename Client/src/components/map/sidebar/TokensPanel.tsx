@@ -25,12 +25,13 @@ import {
 import type { EncounterCreatureEntry } from '../../../types/encounter';
 import { SectionHeader } from '../../shell/SectionHeader';
 import { TokenEffectsEditor } from './TokenEffectsEditor';
+import { TokenResourcesEditor } from './TokenResourcesEditor';
 import { EncountersTokenTab } from './EncountersTokenTab';
 import { TokenLibraryPanel } from './TokenLibraryPanel';
 import { TokenThumbnail } from '../TokenThumbnail';
 
 export type TokenChanges = Partial<
-  Pick<PlacedToken, 'name' | 'size' | 'outlineColor' | 'effects' | 'hp' | 'concentrating' | 'deathSaves'>
+  Pick<PlacedToken, 'name' | 'size' | 'outlineColor' | 'effects' | 'hp' | 'concentrating' | 'deathSaves' | 'resources'>
 >;
 
 /** Tick marks at the 5e size categories (SIZE_CATEGORY_SCALE): Tiny, Small/Medium, Large, Huge, Gargantuan. */
@@ -147,6 +148,13 @@ function TokenRow({
         effects={token.effects}
         onChange={(effects) => onUpdateToken(token.id, { effects })}
       />
+      <Box sx={{ mt: 1 }}>
+        <TokenResourcesEditor
+          resources={token.resources}
+          creatureId={token.creatureId}
+          onChange={(resources) => onUpdateToken(token.id, { resources })}
+        />
+      </Box>
 
       {encounterActive && (
         <Box sx={{ mt: 1, pt: 1, borderTop: 1, borderColor: 'divider' }}>

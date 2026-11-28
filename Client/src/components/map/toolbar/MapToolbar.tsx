@@ -40,6 +40,8 @@ import FormatColorResetIcon from '@mui/icons-material/FormatColorReset';
 import TimelineIcon from '@mui/icons-material/Timeline';
 import AutoAwesomeIcon from '@mui/icons-material/AutoAwesome';
 import DeleteSweepIcon from '@mui/icons-material/DeleteSweep';
+import SensorDoorIcon from '@mui/icons-material/SensorDoor';
+import CastIcon from '@mui/icons-material/Cast';
 import type { MapToolMode } from '../../../types/tool';
 import { AOE_COLOR_PRESETS, MAX_MARKER_WIDTH, MIN_MARKER_WIDTH } from '../../../types/shape';
 import type { WallDetectMode } from '../../../types/fog';
@@ -86,9 +88,13 @@ interface MapToolbarProps {
   showWalls: boolean;
   onToggleShowWalls: () => void;
   wallCount: number;
+  /** Doors on this floor (FOG6) - shown beside the wall count. */
+  doorCount: number;
   onClearWalls: () => void;
   onDetectWalls: (mode: WallDetectMode, sensitivity: number) => void;
   detectingWalls: boolean;
+  /** Opens the read-only player view (FOG5) in a new window. */
+  onOpenPlayerView: () => void;
 }
 
 const SHAPE_TOOLS: { tool: MapToolMode; label: string; icon: ReactNode }[] = [
@@ -157,9 +163,11 @@ export function MapToolbar({
   showWalls,
   onToggleShowWalls,
   wallCount,
+  doorCount,
   onClearWalls,
   onDetectWalls,
   detectingWalls,
+  onOpenPlayerView,
 }: MapToolbarProps) {
   const [colorAnchor, setColorAnchor] = useState<HTMLElement | null>(null);
   const [shapesAnchor, setShapesAnchor] = useState<HTMLElement | null>(null);
@@ -184,7 +192,8 @@ export function MapToolbar({
     activeTool === 'fog-reveal' ||
     activeTool === 'fog-hide' ||
     activeTool === 'wall-draw' ||
-    activeTool === 'wall-erase';
+    activeTool === 'wall-erase' ||
+    activeTool === 'door-draw';
 
   if (collapsed) {
     return (
@@ -420,6 +429,20 @@ export function MapToolbar({
           <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mb: 1 }}>
             Your own view keeps the fog translucent so you can still read the map underneath.
           </Typography>
+          <Button
+            size="small"
+            fullWidth
+            variant="outlined"
+            startIcon={<CastIcon fontSize="small" />}
+            onClick={onOpenPlayerView}
+            sx={{ mb: 0.5 }}
+          >
+            Open player view
+          </Button>
+          <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mb: 1 }}>
+            A second window for the table's screen: opaque fog, tokens and grid only, following
+            this map live.
+          </Typography>
 
           <Divider sx={{ my: 1 }} />
 
@@ -510,7 +533,7 @@ export function MapToolbar({
 
           <Stack direction="row" sx={{ alignItems: 'center', justifyContent: 'space-between' }}>
             <Typography variant="caption" color="text.secondary">
-              Walls ({wallCount})
+              Walls ({wallCount}) · Doors ({doorCount})
             </Typography>
             <FormControlLabel
               control={<Switch size="small" checked={showWalls} onChange={onToggleShowWalls} />}
@@ -538,7 +561,21 @@ export function MapToolbar({
             >
               Erase
             </Button>
+            <Button
+              size="small"
+              fullWidth
+              startIcon={<SensorDoorIcon fontSize="small" />}
+              variant={activeTool === 'door-draw' ? 'contained' : 'outlined'}
+              onClick={() => onSelectTool(activeTool === 'door-draw' ? 'select' : 'door-draw')}
+            >
+              Door
+            </Button>
           </Stack>
+          <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 0.5 }}>
+            Door: drag across a doorway to add one, click a door to open or close it. Closed
+            doors block sight like walls. With walls shown, doors also toggle from Select; Erase
+            removes them.
+          </Typography>
 
           <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 1.5 }}>
             Detect walls from the image
@@ -589,11 +626,11 @@ export function MapToolbar({
             fullWidth
             color="error"
             startIcon={<DeleteSweepIcon fontSize="small" />}
-            disabled={wallCount === 0}
+            disabled={wallCount === 0 && doorCount === 0}
             onClick={onClearWalls}
             sx={{ mt: 0.5 }}
           >
-            Clear all walls
+            Clear all walls & doors
           </Button>
         </Box>
       </Popover>

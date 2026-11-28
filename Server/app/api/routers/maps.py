@@ -70,6 +70,14 @@ async def update_map(map_id: uuid.UUID, payload: MapUpdate, db: AsyncSession = D
         setattr(obj, key, value)
     await db.commit()
     await db.refresh(obj)
+    # Grid settings live on the map, but live viewers subscribe per FLOOR - the player view
+    # (FOG5) in particular - so fan the change out to every floor room of this map. Clients
+    # that do not care (the DM's own page, which already applied it) ignore the type.
+    result = MapRead.model_validate(obj)
+    floor_ids = (await db.execute(select(MapFloor.id).where(MapFloor.map_id == map_id))).scalars().all()
+    message = {"type": "map:updated", "data": result.model_dump(mode="json")}
+    for floor_id in floor_ids:
+        await manager.broadcast(f"floor-{floor_id}", message)
     return obj
 
 

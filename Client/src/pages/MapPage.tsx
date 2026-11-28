@@ -35,7 +35,7 @@ import { apiMapShapeToAoEShape, apiMapTokenToPlacedToken, applyApiFloorMetaPatch
 import * as mapsApi from '../api/resources/maps';
 import { connectRoom, floorRoom } from '../api/ws';
 import type { ApiMapFloor, ApiMapShape, ApiMapToken } from '../api/types';
-import { getPrimaryFloor, type GridType, type MapFloor } from '../types/map';
+import { getPrimaryFloor, type GridType, type MapData, type MapFloor } from '../types/map';
 import {
   DEFAULT_TOKEN_HP,
   DEFAULT_TOKEN_OUTLINE_COLOR,
@@ -47,7 +47,7 @@ import { DEFAULT_INITIATIVE_STATE, type InitiativeEntry } from '../types/initiat
 import { abilityModifier, getCreatureRelationOption, type Creature } from '../types/creature';
 import type { Encounter, EncounterCreatureEntry } from '../types/encounter';
 import type { MapToolMode } from '../types/tool';
-import type { WallDetectMode, WallSegment } from '../types/fog';
+import type { DoorSegment, WallDetectMode, WallSegment } from '../types/fog';
 import { DEFAULT_VISION_SQUARES, FOG_BRUSH_RADIUS, FOG_PERSIST_DEBOUNCE_MS, createFogState } from '../types/fog';
 import type { StagePoint } from '../utils/tokenDrag';
 import { snapTokenToGrid } from '../utils/gridSnap';
@@ -55,8 +55,9 @@ import { computeBestFitRotation, stagePointToImage, type BackgroundFit, type Map
 import type { FogGrid } from '../utils/fogMask';
 import { cloneFogGrid, decodeFogGrid, encodeFogGrid, markCircle, markPolygon, setAllCells } from '../utils/fogMask';
 import type { VisibilitySegment } from '../utils/visibility';
-import { computeVisibilityPolygon, wallsToSegments } from '../utils/visibility';
+import { computeVisibilityPolygon, sightBlockingSegments } from '../utils/visibility';
 import { SHORTCUT_ACTIONS, comboFromKeyboardEvent, formatCombo } from '../types/shortcut';
+import { openPlayerViewChannel, playerViewPath, type PlayerViewMessage } from '../utils/playerViewChannel';
 
 const ZOOM_STEP = 1.2;
 const MIN_SCALE = 0.2;
@@ -67,6 +68,41 @@ type QuickInputPopoverState =
   | { kind: 'tag'; targetIds: string[] }
   | { kind: 'rename' | 'notes'; targetId: string; initialValue: string }
   | null;
+
+/** The map-level settings an undo step can rewind. They live on the MAP, not a floor - every
+ * floor shares one grid - which is why history entries carry them separately. */
+type GridSnapshot = Pick<MapData, 'gridEnabled' | 'gridSize' | 'gridColor' | 'gridThickness' | 'gridType'>;
+
+/**
+ * One undo step: the state of every floor it touched, plus the grid if it changed that.
+ *
+ * Entries used to be a bare MapFloor snapshot of whichever floor was active, which could only
+ * describe a single-floor edit - so a grid-size change (which rescales tokens on EVERY floor)
+ * could not be undone at all (MP8), and undoing after switching floors wrote one floor's
+ * snapshot over another. Undo now restores exactly the floors the entry names, by id.
+ *
+ * `coalesceKey` merges a burst of the same edit into one step: a colour picker or a thickness
+ * slider fires a change per pointer move, and each must not become its own entry.
+ */
+interface HistoryEntry {
+  floors: MapFloor[];
+  grid?: GridSnapshot;
+  coalesceKey?: string;
+  at: number;
+}
+
+/** A run of same-key edits closer together than this collapses into one undo step. */
+const HISTORY_COALESCE_MS = 1500;
+
+function gridSnapshotOf(map: MapData): GridSnapshot {
+  return {
+    gridEnabled: map.gridEnabled,
+    gridSize: map.gridSize,
+    gridColor: map.gridColor,
+    gridThickness: map.gridThickness,
+    gridType: map.gridType,
+  };
+}
 
 /** Fixed, viewport-relative anchor for the hotkey-triggered quick-action popovers - there's no
  * meaningful click point to anchor to when a popover is opened from a keyboard shortcut. */
@@ -124,8 +160,8 @@ export function MapPage() {
   const [noStatsWarning, setNoStatsWarning] = useState(false);
   /** Bumped to pull the sidebar open on a section - see MapSidebar's SidebarOpenRequest. */
   const [sidebarOpenRequest, setSidebarOpenRequest] = useState<SidebarOpenRequest | null>(null);
-  const [undoStack, setUndoStack] = useState<MapFloor[]>([]);
-  const [redoStack, setRedoStack] = useState<MapFloor[]>([]);
+  const [undoStack, setUndoStack] = useState<HistoryEntry[]>([]);
+  const [redoStack, setRedoStack] = useState<HistoryEntry[]>([]);
   const [selectedTokenIds, setSelectedTokenIds] = useState<string[]>([]);
   const [shortcutsDialogOpen, setShortcutsDialogOpen] = useState(false);
   const [savedToast, setSavedToast] = useState(false);
@@ -141,6 +177,8 @@ export function MapPage() {
   const [fogToast, setFogToast] = useState<string | null>(null);
   /** Grid size when the current grid-slider drag began - see handleGridSizeCommit. */
   const gridDragBase = useRef<number | null>(null);
+  /** The whole grid as it stood when that drag began - the undo step's restore point. */
+  const gridDragStartSnapshot = useRef<GridSnapshot | null>(null);
   /** Where the map's own right-click menu is open, in viewport px - see MapContextMenu. */
   const [mapMenuAt, setMapMenuAt] = useState<{ top: number; left: number } | null>(null);
 
@@ -163,12 +201,18 @@ export function MapPage() {
    * Invalidated wholesale when the wall set changes - see the visionPolygons memo. */
   const visionCache = useRef<{
     walls: WallSegment[] | undefined;
+    doors: DoorSegment[] | undefined;
     segments: VisibilitySegment[];
     byToken: Map<string, { key: string; polygon: number[] }>;
-  }>({ walls: undefined, segments: [], byToken: new Map() });
-  const keyHandlersRef = useRef<{ undo: () => void; redo: () => void; blocked: boolean; shortcuts: Record<string, () => void> }>(
-    { undo: () => {}, redo: () => {}, blocked: false, shortcuts: {} },
-  );
+  }>({ walls: undefined, doors: undefined, segments: [], byToken: new Map() });
+  const keyHandlersRef = useRef<{
+    undo: () => void;
+    redo: () => void;
+    blocked: boolean;
+    shortcuts: Record<string, () => void>;
+    fullscreenCombo: string;
+    toggleFullscreen: () => void;
+  }>({ undo: () => {}, redo: () => {}, blocked: false, shortcuts: {}, fullscreenCombo: 'f11', toggleFullscreen: () => {} });
 
   const campaign = getCampaignById(campaigns, campaignId);
   const maps = getMapsForCampaign(mapsByCampaignId, campaignId);
@@ -240,6 +284,24 @@ export function MapPage() {
 
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
+      // Fullscreen on a function key (F11 by default) runs before every block below (MP10).
+      // Otherwise an open dialog or a focused text field let the keypress fall through to the
+      // browser's own F11, which hides the browser chrome but not the app shell and never
+      // fires fullscreenchange - so the map was left half-fullscreen with the shell showing.
+      // Only function keys get this bypass: a fullscreen combo rebound to a letter must still
+      // type that letter into a text field. A handler that already claimed the key (the
+      // shortcut-recording field in Settings calls preventDefault) keeps it.
+      const fullscreenCombo = comboFromKeyboardEvent(e);
+      if (
+        !e.defaultPrevented &&
+        /(^|\+)f\d{1,2}$/.test(fullscreenCombo) &&
+        fullscreenCombo === keyHandlersRef.current.fullscreenCombo
+      ) {
+        e.preventDefault();
+        keyHandlersRef.current.toggleFullscreen();
+        return;
+      }
+
       // While a dialog/popover with its own text field is open (rename/tag/notes/bulk-apply
       // popovers, the shortcuts settings dialog), none of MapPage's own keyboard handling
       // should fire in the background - not just the new hotkeys, but also Escape/undo/redo,
@@ -374,6 +436,7 @@ export function MapPage() {
 
   const floorTokens = activeFloor?.placedTokens;
   const floorWalls = activeFloor?.walls;
+  const floorDoors = activeFloor?.doors;
   const fogEnabled = !!activeFloor?.fog.enabled;
   const defaultVisionRadius = visionSquares * (map?.gridSize ?? 0);
 
@@ -391,9 +454,12 @@ export function MapPage() {
     if (!fit || !fogEnabled || !floorTokens) return [];
 
     const cache = visionCache.current;
-    if (cache.walls !== floorWalls) {
+    // Closed doors block sight exactly like walls; open ones are simply left out. Keyed on both
+    // references, which applyApiFloorMetaPatch keeps stable across WS echoes.
+    if (cache.walls !== floorWalls || cache.doors !== floorDoors) {
       cache.walls = floorWalls;
-      cache.segments = wallsToSegments(floorWalls ?? []);
+      cache.doors = floorDoors;
+      cache.segments = sightBlockingSegments(floorWalls ?? [], floorDoors ?? []);
       cache.byToken.clear();
     }
 
@@ -421,7 +487,7 @@ export function MapPage() {
       if (!live.has(id)) cache.byToken.delete(id);
     }
     return polygons;
-  }, [fit, fogEnabled, floorTokens, floorWalls, defaultVisionRadius]);
+  }, [fit, fogEnabled, floorTokens, floorWalls, floorDoors, defaultVisionRadius]);
 
   /** Whose eyes the live line-of-sight tier shows. During an active encounter (with the
    * option on) it is the current combatant's alone, so on each turn the DM sees exactly what
@@ -500,6 +566,33 @@ export function MapPage() {
     if (fogAccum.current.timer !== null) window.clearTimeout(fogAccum.current.timer);
   }, []);
 
+  // Player view (FOG5): tell any player window open on this map which floor the DM is on and
+  // what sight range is set - neither is persisted, so the WS room cannot carry them. Answers a
+  // newly opened window's hello, and re-announces whenever either changes.
+  const playerViewChannel = useRef<BroadcastChannel | null>(null);
+  const playerViewState = useRef<PlayerViewMessage | null>(null);
+  useEffect(() => {
+    const channel = openPlayerViewChannel();
+    playerViewChannel.current = channel;
+    if (!channel) return;
+    channel.onmessage = (event: MessageEvent<PlayerViewMessage>) => {
+      const msg = event.data;
+      if (msg?.type === 'hello' && playerViewState.current && msg.mapId === playerViewState.current.mapId) {
+        channel.postMessage(playerViewState.current);
+      }
+    };
+    return () => {
+      channel.close();
+      playerViewChannel.current = null;
+    };
+  }, []);
+  useEffect(() => {
+    if (!map?.id || !activeFloor?.id) return;
+    const state: PlayerViewMessage = { type: 'state', mapId: map.id, floorId: activeFloor.id, visionSquares };
+    playerViewState.current = state;
+    playerViewChannel.current?.postMessage(state);
+  }, [map?.id, activeFloor?.id, visionSquares]);
+
   if (!worldId || !campaignId) {
     return <Navigate to="/dashboard" replace />;
   }
@@ -525,32 +618,82 @@ export function MapPage() {
 
   const HISTORY_LIMIT = 50;
 
+  /**
+   * Records an undo step. What is (and is not) recorded is the boundary of F1.4:
+   *
+   *   IN  - every floor edit (tokens, shapes, walls, doors, fog brushes, flip/rotate);
+   *         grid on/off, size, colour, thickness and type (size also restores the token
+   *         rescale it caused on every floor - MP8); rolling / re-rolling initiative, Start,
+   *         End and Cancel Encounter, Cancel Roll, locking or unlocking an encounter and its
+   *         rolled roster. Those are the one-click actions that throw state away, i.e. the
+   *         ones a DM actually wants back.
+   *   OUT - Next/Previous Turn (each is already the other's undo, and recording them would
+   *         bury every real edit under a stack of turn changes), typing an initiative number
+   *         and the row lock toggle (keystroke-level, and their own inverse), line-of-sight
+   *         fog reveals (would flood the stack as the party walks - see the fog effect).
+   *
+   * A burst of edits sharing a `coalesceKey` within HISTORY_COALESCE_MS becomes one step, which
+   * is what keeps a colour-picker drag from pushing fifty entries.
+   */
+  const pushHistory = (entry: Omit<HistoryEntry, 'at'>) => {
+    const at = Date.now();
+    setUndoStack((stack) => {
+      const last = stack[stack.length - 1];
+      if (entry.coalesceKey && last?.coalesceKey === entry.coalesceKey && at - last.at < HISTORY_COALESCE_MS) {
+        // Keep the OLDER snapshot (the state before the burst began), refresh the timestamp
+        // so a continuous drag keeps merging.
+        return [...stack.slice(0, -1), { ...last, at }];
+      }
+      return [...stack.slice(-HISTORY_LIMIT + 1), { ...entry, at }];
+    });
+    setRedoStack([]);
+  };
+
   /** Same as mutateActiveFloor, but records an undo step first (used only for edits the DM would plausibly want to undo). */
   const mutateActiveFloorWithHistory = (updater: (floor: typeof activeFloor) => typeof activeFloor) => {
     if (!activeFloor) return;
-    setUndoStack((stack) => [...stack.slice(-HISTORY_LIMIT + 1), activeFloor]);
-    setRedoStack([]);
+    pushHistory({ floors: [activeFloor] });
     updateFloorInMap(campaignId, map.id, activeFloor.id, updater as never);
+  };
+
+  /** Puts back what `entry` recorded and returns the entry that would put back what was there
+   * instead - the opposite stack's step. Reads the map fresh from the store rather than this
+   * render's `map`: updateMapInCampaign replaces the whole map object, so writing the grid from
+   * a stale copy would also revert floors. Grid first, then floors, for the same reason. */
+  const applyHistoryEntry = (entry: HistoryEntry): HistoryEntry => {
+    const fresh = useCampaignStore.getState().mapsByCampaignId[campaignId]?.find((m) => m.id === map.id) ?? map;
+    const inverse: HistoryEntry = { floors: [], at: Date.now() };
+    if (entry.grid) {
+      inverse.grid = gridSnapshotOf(fresh);
+      updateMapInCampaign(campaignId, { ...fresh, ...entry.grid });
+    }
+    for (const snapshot of entry.floors) {
+      const current = fresh.floors.find((f) => f.id === snapshot.id);
+      if (!current) continue; // the floor was deleted since - nothing to restore onto
+      inverse.floors.push(current);
+      updateFloorInMap(campaignId, map.id, snapshot.id, () => snapshot);
+    }
+    return inverse;
   };
 
   const handleUndo = () => {
     // An undo restores an older fog mask; a queued reveal landing after it would undo the undo.
     resetFogAccumulator();
-    if (!activeFloor || undoStack.length === 0) return;
+    if (undoStack.length === 0) return;
     const previous = undoStack[undoStack.length - 1];
     setUndoStack((stack) => stack.slice(0, -1));
-    setRedoStack((stack) => [...stack.slice(-HISTORY_LIMIT + 1), activeFloor]);
-    updateFloorInMap(campaignId, map.id, activeFloor.id, () => previous);
+    const inverse = applyHistoryEntry(previous);
+    setRedoStack((stack) => [...stack.slice(-HISTORY_LIMIT + 1), inverse]);
   };
 
   const handleRedo = () => {
     // An undo restores an older fog mask; a queued reveal landing after it would undo the undo.
     resetFogAccumulator();
-    if (!activeFloor || redoStack.length === 0) return;
+    if (redoStack.length === 0) return;
     const next = redoStack[redoStack.length - 1];
     setRedoStack((stack) => stack.slice(0, -1));
-    setUndoStack((stack) => [...stack.slice(-HISTORY_LIMIT + 1), activeFloor]);
-    updateFloorInMap(campaignId, map.id, activeFloor.id, () => next);
+    const inverse = applyHistoryEntry(next);
+    setUndoStack((stack) => [...stack.slice(-HISTORY_LIMIT + 1), inverse]);
   };
 
   // A token's size is grid-relative (1 = one square, the 5e Medium footprint), so it is
@@ -638,7 +781,7 @@ export function MapPage() {
     const linkedCreature = entry.creatureId
       ? getCreaturesForCampaign(creaturesByCampaignId, campaignId).find((c) => c.id === entry.creatureId)
       : undefined;
-    const relativeSize = linkedCreature?.currentSize ?? entry.size ?? 1;
+    const relativeSize = linkedCreature?.currentSize ?? entry.size ?? entry.defaultSize ?? 1;
     const maxHp = linkedCreature?.hp ?? DEFAULT_TOKEN_HP;
     const placed: PlacedToken = {
       id: crypto.randomUUID(),
@@ -684,14 +827,16 @@ export function MapPage() {
     mutateActiveFloorWithHistory((floor) => addTokenAndMaybeRollInitiative(floor!, placed));
   };
 
+  // Locking an encounter, and its rolled roster, are undoable: unlocking throws away a
+  // random-table roll the DM may have liked. See pushHistory for the whole boundary.
   const handleLockEncounter = (encounterId: string | null) => {
     // Clear any previously-rolled roster whenever the locked encounter changes (including
     // unlocking) - a fresh lock always starts a fresh roll for a random-table encounter.
-    mutateActiveFloor((floor) => ({ ...floor!, lockedEncounterId: encounterId, resolvedEncounterRoster: null }));
+    mutateActiveFloorWithHistory((floor) => ({ ...floor!, lockedEncounterId: encounterId, resolvedEncounterRoster: null }));
   };
 
   const handleSetResolvedEncounterRoster = (roster: EncounterCreatureEntry[] | null) => {
-    mutateActiveFloor((floor) => ({ ...floor!, resolvedEncounterRoster: roster }));
+    mutateActiveFloorWithHistory((floor) => ({ ...floor!, resolvedEncounterRoster: roster }));
   };
 
   const handleRollInitiative = () => {
@@ -700,14 +845,46 @@ export function MapPage() {
     const entries: InitiativeEntry[] = (activeFloor?.placedTokens ?? []).map((token) =>
       rollEntryForToken(token, creatures, encounters, false),
     );
-    mutateActiveFloor((floor) => ({
+    mutateActiveFloorWithHistory((floor) => ({
       ...floor!,
       initiative: { status: 'rolling', entries, currentEntryId: null, round: 1 },
+      // Rolling from idle is where an encounter begins, so that is the state Cancel Encounter
+      // returns to. A re-roll mid-fight keeps the snapshot it already has.
+      encounterSnapshot:
+        floor!.initiative.status === 'idle' || !floor!.encounterSnapshot
+          ? { tokens: floor!.placedTokens }
+          : floor!.encounterSnapshot,
     }));
   };
 
   const handleCancelRoll = () => {
-    mutateActiveFloor((floor) => ({ ...floor!, initiative: { ...DEFAULT_INITIATIVE_STATE, entries: [] } }));
+    mutateActiveFloorWithHistory((floor) => ({
+      ...floor!,
+      initiative: { ...DEFAULT_INITIATIVE_STATE, entries: [] },
+      encounterSnapshot: null,
+    }));
+  };
+
+  /** Cancel Encounter (F1.6): the "it never happened" exit, distinct from End Encounter, which
+   * keeps every result (damage, conditions, the dead) and only stops the turn order. This puts
+   * the floor's tokens back exactly as they stood when initiative was rolled - HP, temp HP,
+   * conditions, positions, and any token added or removed since - and drops initiative to idle.
+   * Undoable, like End. Unavailable when there is no snapshot (an encounter rolled before this
+   * existed), which the panel explains rather than silently doing an End. */
+  const handleCancelEncounter = () => {
+    const snapshotTokens = activeFloor?.encounterSnapshot?.tokens;
+    if (!snapshotTokens) return;
+    mutateActiveFloorWithHistory((floor) => {
+      const snapshot = floor!.encounterSnapshot;
+      if (!snapshot) return floor!;
+      return {
+        ...floor!,
+        placedTokens: snapshot.tokens,
+        initiative: { ...DEFAULT_INITIATIVE_STATE, entries: [] },
+        encounterSnapshot: null,
+      };
+    });
+    setSelectedTokenIds((prev) => prev.filter((id) => snapshotTokens.some((t) => t.id === id)));
   };
 
   const handleUpdateBaseRoll = (entryId: string, baseRoll: number) => {
@@ -735,7 +912,7 @@ export function MapPage() {
   };
 
   const handleStartEncounter = () => {
-    mutateActiveFloor((floor) => {
+    mutateActiveFloorWithHistory((floor) => {
       const sorted = [...floor!.initiative.entries].sort((a, b) => (b.roll ?? 0) - (a.roll ?? 0));
       return {
         ...floor!,
@@ -771,7 +948,11 @@ export function MapPage() {
   };
 
   const handleEndEncounter = () => {
-    mutateActiveFloor((floor) => ({ ...floor!, initiative: { ...DEFAULT_INITIATIVE_STATE, entries: [] } }));
+    mutateActiveFloorWithHistory((floor) => ({
+      ...floor!,
+      initiative: { ...DEFAULT_INITIATIVE_STATE, entries: [] },
+      encounterSnapshot: null,
+    }));
   };
 
   const handlePreviousTurn = () => {
@@ -799,6 +980,7 @@ export function MapPage() {
       ...floor!,
       placedTokens: [],
       initiative: { ...DEFAULT_INITIATIVE_STATE, entries: [] },
+      encounterSnapshot: null,
     }));
     setSelectedTokenIds([]);
   };
@@ -841,6 +1023,7 @@ export function MapPage() {
         | 'reactionSpent'
         | 'deathSaves'
         | 'notes'
+        | 'resources'
       >
     >,
   ) => {
@@ -967,7 +1150,29 @@ export function MapPage() {
   };
 
   const handleClearWalls = () => {
-    mutateActiveFloorWithHistory((floor) => ({ ...floor!, walls: [] }));
+    mutateActiveFloorWithHistory((floor) => ({ ...floor!, walls: [], doors: [] }));
+  };
+
+  // --- doors (FOG6) - wall segments that open. Same image space as walls, own column. ---
+
+  const handleDoorComplete = (points: number[]) => {
+    mutateActiveFloorWithHistory((floor) => ({
+      ...floor!,
+      doors: [...floor!.doors, { id: crypto.randomUUID(), points: points.slice(0, 4), open: false }],
+    }));
+  };
+
+  /** Opening/closing a door is undoable like any other floor edit: it changes what the party
+   * can see, and the explored mask may grow from it. */
+  const handleToggleDoor = (doorId: string) => {
+    mutateActiveFloorWithHistory((floor) => ({
+      ...floor!,
+      doors: floor!.doors.map((d) => (d.id === doorId ? { ...d, open: !d.open } : d)),
+    }));
+  };
+
+  const handleEraseDoor = (doorId: string) => {
+    mutateActiveFloorWithHistory((floor) => ({ ...floor!, doors: floor!.doors.filter((d) => d.id !== doorId) }));
   };
 
   /** Asks the backend to trace sight-blocking geometry out of the background image. The
@@ -995,12 +1200,28 @@ export function MapPage() {
     }
   };
 
+  /** Grid edits are undoable (F1.4). The map's grid is shared by every floor, so the entry
+   * carries a grid snapshot and no floors - except for size, below. */
+  /** Opens the read-only player view (FOG5) in its own window, named per map so a second
+   * click focuses the existing window instead of stacking another one. */
+  const handleOpenPlayerView = () => {
+    window.open(
+      playerViewPath(campaign.worldId, campaignId, map.id, activeFloor?.id),
+      `worldwatcher-player-${map.id}`,
+      'popup,width=1280,height=800',
+    );
+  };
+
   const handleToggleGrid = () => {
+    pushHistory({ floors: [], grid: gridSnapshotOf(map) });
     updateMapInCampaign(campaignId, { ...map, gridEnabled: !map.gridEnabled });
   };
 
   const handleGridSizeChange = (size: number) => {
-    if (gridDragBase.current === null) gridDragBase.current = map.gridSize;
+    if (gridDragBase.current === null) {
+      gridDragBase.current = map.gridSize;
+      gridDragStartSnapshot.current = gridSnapshotOf(map);
+    }
     updateMapInCampaign(campaignId, { ...map, gridSize: size });
   };
 
@@ -1011,8 +1232,16 @@ export function MapPage() {
    * moved the grid) don't compound. Every floor shares the map's grid, so every floor follows. */
   const handleGridSizeCommit = (size: number) => {
     const base = gridDragBase.current ?? map.gridSize;
+    const startGrid = gridDragStartSnapshot.current ?? { ...gridSnapshotOf(map), gridSize: base };
     gridDragBase.current = null;
+    gridDragStartSnapshot.current = null;
     if (!(base > 0) || !(size > 0) || base === size) return;
+    // ONE undo step for the whole drag (MP8): the grid as it was before the drag began, plus
+    // every floor whose tokens the rescale below is about to touch. History used to be per
+    // floor, so this cross-floor change could not be an entry at all; restoring all of the
+    // floors (not just the active one) is what keeps an off-screen floor's tokens from being
+    // left at the new scale under the old grid.
+    pushHistory({ floors: map.floors.filter((f) => f.placedTokens.length > 0), grid: startGrid });
     const ratio = size / base;
     for (const floor of map.floors) {
       if (floor.placedTokens.length === 0) continue;
@@ -1023,15 +1252,23 @@ export function MapPage() {
     }
   };
 
+  // The colour picker and the thickness slider fire per pointer move; coalescing keeps each
+  // drag to a single undo step.
   const handleGridColorChange = (color: string) => {
+    if (color === map.gridColor) return;
+    pushHistory({ floors: [], grid: gridSnapshotOf(map), coalesceKey: 'grid-color' });
     updateMapInCampaign(campaignId, { ...map, gridColor: color });
   };
 
   const handleGridThicknessChange = (thickness: number) => {
+    if (thickness === map.gridThickness) return;
+    pushHistory({ floors: [], grid: gridSnapshotOf(map), coalesceKey: 'grid-thickness' });
     updateMapInCampaign(campaignId, { ...map, gridThickness: thickness });
   };
 
   const handleGridTypeChange = (type: GridType) => {
+    if (type === map.gridType) return;
+    pushHistory({ floors: [], grid: gridSnapshotOf(map) });
     updateMapInCampaign(campaignId, { ...map, gridType: type });
   };
 
@@ -1269,6 +1506,7 @@ export function MapPage() {
     cleanEncounter: handleCleanEncounter,
     restoreAllPcHp: handleRestoreAllPcHp,
     toggleFullScreen: toggleFullscreen,
+    launchPlayerView: handleOpenPlayerView,
     rollDice: () => setSidebarOpenRequest({ section: 'dice', nonce: Date.now() }),
     nextTurn: handleNextTurn,
     previousTurn: handlePreviousTurn,
@@ -1335,6 +1573,8 @@ export function MapPage() {
     redo: handleRedo,
     blocked: shortcutsDialogOpen || !!quickInputPopover,
     shortcuts: shortcutComboMap,
+    fullscreenCombo: getEffectiveCombo(shortcutOverrides, 'toggleFullScreen'),
+    toggleFullscreen,
   };
 
   /* No page title above the canvas: the breadcrumb trail already ends in the map's name, and
@@ -1387,13 +1627,17 @@ export function MapPage() {
               fitResetEpoch={fitResetEpoch}
               fog={activeFloor.fog}
               walls={activeFloor.walls}
+              doors={activeFloor.doors}
               visionPolygons={displayedVisionPolygons}
-              showWalls={showWalls || activeTool === 'wall-draw' || activeTool === 'wall-erase'}
+              showWalls={showWalls || activeTool === 'wall-draw' || activeTool === 'wall-erase' || activeTool === 'door-draw'}
               playerPreview={playerPreview}
               fogBrushRadius={fogBrushRadius}
               onFogPaint={handleFogPaint}
               onWallComplete={handleWallComplete}
               onEraseWall={handleEraseWall}
+              onDoorComplete={handleDoorComplete}
+              onToggleDoor={handleToggleDoor}
+              onEraseDoor={handleEraseDoor}
               onFitChange={handleFitChange}
               authoredStage={activeFloor.authoredStage}
               onAuthoredStageResolved={handleAuthoredStageResolved}
@@ -1478,9 +1722,11 @@ export function MapPage() {
               showWalls={showWalls}
               onToggleShowWalls={() => setShowWalls((s) => !s)}
               wallCount={activeFloor?.walls.length ?? 0}
+              doorCount={activeFloor?.doors.length ?? 0}
               onClearWalls={handleClearWalls}
               onDetectWalls={handleDetectWalls}
               detectingWalls={detectingWalls}
+              onOpenPlayerView={handleOpenPlayerView}
             />
           </Box>
         </Stack>
@@ -1500,6 +1746,7 @@ export function MapPage() {
           onStartEncounter={handleStartEncounter}
           onNextTurn={handleNextTurn}
           onEndEncounter={handleEndEncounter}
+          onCancelEncounter={activeFloor?.encounterSnapshot ? handleCancelEncounter : null}
           onUpdateToken={handleUpdateFloorToken}
           onDeleteToken={handleDeleteFloorToken}
           lockedEncounterId={activeFloor?.lockedEncounterId}

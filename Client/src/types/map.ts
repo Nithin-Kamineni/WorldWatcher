@@ -3,7 +3,7 @@ import type { AoEShape } from './shape';
 import type { InitiativeState } from './initiative';
 import { DEFAULT_INITIATIVE_STATE } from './initiative';
 import type { EncounterCreatureEntry } from './encounter';
-import type { FogState, WallSegment } from './fog';
+import type { DoorSegment, FogState, WallSegment } from './fog';
 import { DEFAULT_FOG_STATE } from './fog';
 
 export type MapKind = 'battle' | 'city' | 'region' | 'continent' | 'world';
@@ -65,7 +65,19 @@ export interface MapFloor {
   initiative: InitiativeState;
   /** Sight-blocking geometry, in IMAGE-pixel space - see types/fog.ts. */
   walls: WallSegment[];
+  /** Openable wall segments, same IMAGE-pixel space as walls (FOG6). A closed door blocks
+   * line of sight exactly like a wall; an open one blocks nothing. Persisted to the
+   * map_floors.doors JSONB column, which existed long before the feature did. */
+  doors: DoorSegment[];
   fog: FogState;
+  /**
+   * The floor's tokens as they stood when initiative was rolled (F1.6), so "Cancel encounter"
+   * can put everything back - HP, conditions, positions, tokens added or removed mid-fight -
+   * as if the combat never happened. End Encounter keeps the results and discards this
+   * instead. Null/undefined outside an encounter, and for an encounter rolled before this
+   * existed. Persisted in raw_data beside initiative so it survives a reload mid-combat.
+   */
+  encounterSnapshot?: { tokens: PlacedToken[] } | null;
   /**
    * The canvas size this floor's contents were authored against.
    *
@@ -128,6 +140,7 @@ export function createEmptyFloor(id: string, name: string, imageSrc: string): Ma
     shapes: [],
     initiative: { ...DEFAULT_INITIATIVE_STATE, entries: [] },
     walls: [],
+    doors: [],
     fog: { ...DEFAULT_FOG_STATE },
   };
 }

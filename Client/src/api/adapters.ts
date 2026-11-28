@@ -86,7 +86,7 @@ import type { Faction, FactionInfluence } from '../types/faction';
 import type { FactionRelation, FactionRelationImportance, FactionRelationType } from '../types/factionRelation';
 import type { MagicItem, MagicItemRarity } from '../types/magicItem';
 import type { MapFloor } from '../types/map';
-import type { FogState, WallSegment } from '../types/fog';
+import type { DoorSegment, FogState, WallSegment } from '../types/fog';
 import { DEFAULT_FOG_STATE } from '../types/fog';
 import type { Quest, QuestObjective, QuestStatus } from '../types/quest';
 import type {
@@ -113,6 +113,7 @@ import { DEFAULT_INITIATIVE_STATE } from '../types/initiative';
 import type { AoEShape, AoEShapeType } from '../types/shape';
 import type { Spell } from '../types/spell';
 import type { PlacedToken, TokenDefinition } from '../types/token';
+import { normalizeTokenResources } from '../types/token';
 
 // ---------------------------------------------------------------------
 // Shared helpers
@@ -642,6 +643,7 @@ function tokenExtrasFromRawData(rawData: unknown): {
   tempHp?: number;
   reactionSpent?: boolean;
   visionRadius?: number;
+  resources?: PlacedToken['resources'];
 } {
   if (!rawData || typeof rawData !== 'object') return {};
   const o = rawData as Record<string, unknown>;
@@ -649,6 +651,7 @@ function tokenExtrasFromRawData(rawData: unknown): {
     tempHp: typeof o.tempHp === 'number' ? o.tempHp : undefined,
     reactionSpent: typeof o.reactionSpent === 'boolean' ? o.reactionSpent : undefined,
     visionRadius: typeof o.visionRadius === 'number' ? o.visionRadius : undefined,
+    resources: normalizeTokenResources(o.resources),
   };
 }
 
@@ -799,6 +802,42 @@ function wallsFromApi(walls: unknown): WallSegment[] {
   return result;
 }
 
+/** map_floors.doors - unused until FOG6, so null on every older floor. Anything that is not
+ * a well-formed straight segment is dropped rather than half-trusted. */
+function doorsFromApi(doors: unknown): DoorSegment[] {
+  if (!Array.isArray(doors)) return [];
+  const result: DoorSegment[] = [];
+  for (const entry of doors) {
+    if (!entry || typeof entry !== 'object') continue;
+    const o = entry as Partial<DoorSegment>;
+    if (!Array.isArray(o.points) || o.points.length !== 4) continue;
+    if (o.points.some((n) => typeof n !== 'number' || !Number.isFinite(n))) continue;
+    result.push({ id: typeof o.id === 'string' ? o.id : crypto.randomUUID(), points: o.points, open: o.open === true });
+  }
+  return result;
+}
+
+/** The pre-encounter token snapshot Cancel Encounter restores (F1.6). Each entry goes back
+ * through the same raw-token shape check as a live token would, so a malformed record yields
+ * "no snapshot" (Cancel disabled) instead of a floor full of broken tokens. */
+function encounterSnapshotFromRawData(rawData: unknown): MapFloor['encounterSnapshot'] {
+  if (!rawData || typeof rawData !== 'object') return null;
+  const stored = (rawData as Record<string, unknown>).encounterSnapshot;
+  if (!stored || typeof stored !== 'object') return null;
+  const tokens = (stored as { tokens?: unknown }).tokens;
+  if (!Array.isArray(tokens)) return null;
+  const valid = tokens.filter(
+    (t): t is PlacedToken =>
+      !!t &&
+      typeof t === 'object' &&
+      typeof (t as PlacedToken).id === 'string' &&
+      typeof (t as PlacedToken).x === 'number' &&
+      typeof (t as PlacedToken).y === 'number' &&
+      typeof (t as PlacedToken).size === 'number',
+  );
+  return valid.length === tokens.length ? { tokens: valid } : null;
+}
+
 function resolvedRosterFromRawData(rawData: unknown): EncounterCreatureEntry[] | null {
   if (rawData && typeof rawData === 'object' && 'resolvedEncounterRoster' in (rawData as Record<string, unknown>)) {
     const stored = (rawData as Record<string, unknown>).resolvedEncounterRoster;
@@ -821,8 +860,10 @@ export function assembleMapFloor(floor: ApiMapFloor, tokens: ApiMapToken[], shap
     resolvedEncounterRoster: resolvedRosterFromRawData(floor.raw_data),
     initiative: initiativeFromRawData(floor.raw_data),
     walls: wallsFromApi(floor.walls),
+    doors: doorsFromApi(floor.doors),
     fog: fogFromRawData(floor.raw_data),
     authoredStage: authoredStageFromRawData(floor.raw_data),
+    encounterSnapshot: encounterSnapshotFromRawData(floor.raw_data),
   };
 }
 
@@ -839,7 +880,10 @@ export function applyApiFloorMetaPatch(floor: MapFloor, data: ApiMapFloor): MapF
   // is most of what made dragging a token stutter.
   const nextWalls = wallsFromApi(data.walls);
   const nextFog = fogFromRawData(data.raw_data);
+  const nextDoors = doorsFromApi(data.doors);
   const wallsUnchanged = JSON.stringify(nextWalls) === JSON.stringify(floor.walls);
+  // Doors feed the same line-of-sight memo as walls, so the same reference rule applies.
+  const doorsUnchanged = JSON.stringify(nextDoors) === JSON.stringify(floor.doors);
   const fogUnchanged = JSON.stringify(nextFog) === JSON.stringify(floor.fog);
 
   return {
@@ -851,14 +895,23 @@ export function applyApiFloorMetaPatch(floor: MapFloor, data: ApiMapFloor): MapF
     resolvedEncounterRoster: resolvedRosterFromRawData(data.raw_data),
     initiative: initiativeFromRawData(data.raw_data),
     walls: wallsUnchanged ? floor.walls : nextWalls,
+    doors: doorsUnchanged ? floor.doors : nextDoors,
     fog: fogUnchanged ? floor.fog : nextFog,
     authoredStage: authoredStageFromRawData(data.raw_data) ?? floor.authoredStage,
+    encounterSnapshot: encounterSnapshotFromRawData(data.raw_data),
   };
 }
 
 // ---------------------------------------------------------------------
 // Encounter
 // ---------------------------------------------------------------------
+
+/** A custom encounter entry's default size (F1.7) - see EncounterCreatureEntry.defaultSize. */
+function defaultSizeFromRawData(rawData: unknown): number | undefined {
+  if (!rawData || typeof rawData !== 'object') return undefined;
+  const value = (rawData as Record<string, unknown>).default_size;
+  return typeof value === 'number' && Number.isFinite(value) && value > 0 ? value : undefined;
+}
 
 function apiEncounterCreatureToEntry(e: ApiEncounterCreature): EncounterCreatureEntry {
   return {
@@ -869,6 +922,7 @@ function apiEncounterCreatureToEntry(e: ApiEncounterCreature): EncounterCreature
     quantity: e.quantity,
     quantityFormula: e.quantity_formula ?? null,
     size: e.size_override ?? undefined,
+    defaultSize: defaultSizeFromRawData(e.raw_data),
     role: (e.role as CombatRole | null) ?? null,
     notes: e.notes,
     cr: e.creature_cr ?? null,
@@ -1093,7 +1147,13 @@ export function encounterEntryToApiPayload(entry: EncounterCreatureEntry): Recor
     creature_id: entry.creatureId,
     custom_name: entry.creatureId ? null : entry.name,
     quantity: entry.quantity,
-    raw_data: entry.quantityFormula ? { quantity_formula: entry.quantityFormula } : null,
+    raw_data:
+      entry.quantityFormula || (!entry.creatureId && entry.defaultSize !== undefined)
+        ? {
+            ...(entry.quantityFormula ? { quantity_formula: entry.quantityFormula } : {}),
+            ...(!entry.creatureId && entry.defaultSize !== undefined ? { default_size: entry.defaultSize } : {}),
+          }
+        : null,
     size_override: entry.size ?? null,
     role: entry.role ?? null,
     notes: entry.notes ?? null,

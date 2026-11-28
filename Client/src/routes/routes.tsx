@@ -32,6 +32,7 @@ const TablesPage = lazy(() => import('../pages/campaign/TablesPage').then((m) =>
 const MapsPage = lazy(() => import('../pages/campaign/MapsPage').then((m) => ({ default: m.MapsPage })));
 const CampaignSettingsPage = lazy(() => import('../pages/campaign/CampaignSettingsPage').then((m) => ({ default: m.CampaignSettingsPage })));
 const MapPage = lazy(() => import('../pages/MapPage').then((m) => ({ default: m.MapPage })));
+const PlayerViewPage = lazy(() => import('../pages/PlayerViewPage').then((m) => ({ default: m.PlayerViewPage })));
 
 /** Shown while a route's chunk is in flight. A top-edge progress bar rather than a centred
  * spinner: the wait is normally a few hundred milliseconds on a cold route and nothing at all
@@ -82,6 +83,8 @@ export function AppRoutes() {
         <Route path="/w/:worldId/c/:campaignId/encounters" element={<EncountersPage />} />
         <Route path="/w/:worldId/c/:campaignId/maps" element={<MapsPage />} />
         <Route path="/w/:worldId/c/:campaignId/maps/:mapId" element={<MapPage />} />
+        {/* The table's second screen (FOG5) - no shell, read-only, follows the map live. */}
+        <Route path="/w/:worldId/c/:campaignId/maps/:mapId/player" element={<PlayerViewPage />} />
         <Route path="/w/:worldId/c/:campaignId/settings" element={<CampaignSettingsPage />} />
 
         {/* Old rail destinations, relocated - redirect so bookmarks/palette history don't 404.
