@@ -37,6 +37,13 @@ const MapsPage = lazy(() => import('../pages/campaign/MapsPage').then((m) => ({ 
 const CampaignSettingsPage = lazy(() => import('../pages/campaign/CampaignSettingsPage').then((m) => ({ default: m.CampaignSettingsPage })));
 const MapPage = lazy(() => import('../pages/MapPage').then((m) => ({ default: m.MapPage })));
 const PlayerViewPage = lazy(() => import('../pages/PlayerViewPage').then((m) => ({ default: m.PlayerViewPage })));
+/** Phase 0 engine spike (checklist ED0): dev builds, or a build made with VITE_EDITOR_SPIKE=1
+ * (the e2e perf harness measures it on the production build). Both are compile-time constants,
+ * so an ordinary `npm run build` drops the route and its chunk entirely. */
+const EDITOR_SPIKE_ENABLED = import.meta.env.DEV || import.meta.env.VITE_EDITOR_SPIKE === '1';
+const EditorSpikePage = EDITOR_SPIKE_ENABLED
+  ? lazy(() => import('../pages/EditorSpikePage').then((m) => ({ default: m.EditorSpikePage })))
+  : null;
 
 export function AppRoutes() {
   const { pathname } = useLocation();
@@ -50,6 +57,7 @@ export function AppRoutes() {
       <Routes>
         <Route path="/" element={<Navigate to="/dashboard" replace />} />
         <Route path="/dashboard" element={<DashboardPage />} />
+        {EditorSpikePage && <Route path="/editor-spike" element={<EditorSpikePage />} />}
 
         {/* Every /w/... URL spells its entities as slugs (/w/eboron/c/the-last-war/maps/
             abandoned-church) - or, for links from before R8, as UUIDs. RouteIdsGate resolves

@@ -16,6 +16,12 @@ import { BASE_URL, OWN_SERVERS, TEST_API_PORT, TEST_APP_PORT } from './env';
  * Agents: run `npm run smoke` here instead of clicking routes one MCP call at a time. */
 const repo = '..';
 
+function perfUse(discreteGpu: boolean) {
+  const args = ['--enable-gpu', '--ignore-gpu-blocklist', '--enable-unsafe-webgpu'];
+  if (discreteGpu) args.push('--force_high_performance_gpu');
+  return { ...devices['Desktop Chrome'], channel: 'chromium', viewport: { width: 1600, height: 900 }, launchOptions: { args } };
+}
+
 export default defineConfig({
   testDir: './tests',
   globalSetup: './global-setup.ts',
@@ -54,6 +60,8 @@ export default defineConfig({
           env: {
             VITE_API_BASE_URL: `http://localhost:${TEST_API_PORT}/api`,
             VITE_WS_BASE_URL: `ws://localhost:${TEST_API_PORT}/ws`,
+            // Routes /editor-spike in this production build, for the perf projects (ED0).
+            VITE_EDITOR_SPIKE: '1',
           },
           reuseExistingServer: false,
           timeout: 120_000,
@@ -64,5 +72,12 @@ export default defineConfig({
     { name: 'smoke', testMatch: /smoke\.spec\.ts/, use: { ...devices['Desktop Chrome'], viewport: { width: 1600, height: 900 } } },
     // Flows drive whole map/Play sessions; under 8 workers one takes ~20 s, so give headroom.
     { name: 'flows', testMatch: /flows\/.*\.spec\.ts/, timeout: 60_000, use: { ...devices['Desktop Chrome'], viewport: { width: 1600, height: 900 } } },
+    // Perf gates (charter S8): frame times + memory on the production build, one worker so
+    // runs don't share the GPU. The default headless shell renders on SwiftShader (the CPU),
+    // which measures nothing, so these use Chromium's new headless mode on the real GPU.
+    // `perf` forces the discrete GPU on a hybrid laptop; `perf-igpu` takes Chrome's default
+    // (the integrated one) - what a browser tab gets unless Windows is told otherwise.
+    { name: 'perf', testMatch: /perf\/.*\.spec\.ts/, fullyParallel: false, timeout: 120_000, use: perfUse(true) },
+    { name: 'perf-igpu', testMatch: /perf\/.*\.spec\.ts/, fullyParallel: false, timeout: 120_000, use: perfUse(false) },
   ],
 });

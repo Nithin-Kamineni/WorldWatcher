@@ -49,6 +49,9 @@ function worldRoute(name: string, suffix: string): RouteCase {
 
 const ROUTES: RouteCase[] = [
   { name: 'dashboard', path: () => '/dashboard' },
+  // Dev-only Phase 0 spike; routed here because the e2e build sets VITE_EDITOR_SPIKE=1.
+  // Fresh storage, so this loads the first-run hardware consent dialog over it.
+  { name: 'editor spike', path: () => '/editor-spike?sprites=1000' },
   worldRoute('world root', ''),
   worldRoute('world home', '/home'),
   worldRoute('world manager', '/manager'),

@@ -18,6 +18,7 @@ import { Breadcrumbs } from '../../components/layout/Breadcrumbs';
 import { ShortcutsSettingsDialog } from '../../components/settings/ShortcutsSettingsDialog';
 import { RailLabelsSettingItem } from '../../components/settings/RailLabelsSettingItem';
 import { UiScaleSettingItem } from '../../components/settings/UiScaleSettingItem';
+import { PerformanceSettingItem } from '../../components/settings/PerformanceSettingItem';
 import { DiceRollSettingItem } from '../../components/settings/DiceRollSettingItem';
 import { HomeWidgetsSettingItem } from '../../components/settings/HomeWidgetsSettingItem';
 import { useWorldStore, getWorldById } from '../../store/useWorldStore';
@@ -52,6 +53,7 @@ export function WorldSettingsPage() {
             </Stack>
           </ListItemButton>
           <UiScaleSettingItem />
+          <PerformanceSettingItem />
           <RailLabelsSettingItem />
           <DiceRollSettingItem />
           <HomeWidgetsSettingItem defaultOpen={searchParams.get('section') === 'widgets'} />

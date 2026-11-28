@@ -15,6 +15,7 @@ import { Breadcrumbs } from '../../components/layout/Breadcrumbs';
 import { ShortcutsSettingsDialog } from '../../components/settings/ShortcutsSettingsDialog';
 import { RailLabelsSettingItem } from '../../components/settings/RailLabelsSettingItem';
 import { UiScaleSettingItem } from '../../components/settings/UiScaleSettingItem';
+import { PerformanceSettingItem } from '../../components/settings/PerformanceSettingItem';
 import { DiceRollSettingItem } from '../../components/settings/DiceRollSettingItem';
 import { useWorldStore, getWorldById } from '../../store/useWorldStore';
 import { useCampaignStore, getCampaignById } from '../../store/useCampaignStore';
@@ -41,6 +42,7 @@ export function CampaignSettingsPage() {
       <Paper variant="outlined" sx={{ borderRadius: 3, maxWidth: su(480), overflow: 'hidden' }}>
         <List disablePadding>
           <UiScaleSettingItem />
+          <PerformanceSettingItem />
           <RailLabelsSettingItem />
           <DiceRollSettingItem />
           <ListItemButton onClick={() => setShortcutsOpen(true)}>

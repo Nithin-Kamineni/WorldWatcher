@@ -7,7 +7,9 @@
     "smoke": "playwright test --project=smoke",
     "test": "playwright test",
     "flows": "playwright test --project=flows",
-    "report": "playwright show-report"
+    "report": "playwright show-report",
+    "perf": "playwright test --project=perf --workers=1",
+    "perf:igpu": "playwright test --project=perf-igpu --workers=1"
   },
   "devDependencies": {
     "@playwright/test": "1.62.1"

@@ -140,8 +140,30 @@ MAP
 ED   ❌ Map editor (Wonderdraft + Inkarnate features, atlas AND battlemap
         modes, PixiJS v8, 8K). Planned 2026-11-28 - full plan, feature
         spec and 32 reference screenshots in Plan/ (README.md first).
-        Phases ED0-ED9 in Plan/07-roadmap.md; open questions Q1-Q6 in
-        Plan/08-risks-and-open-questions.md. Nothing built yet.
+        Build order: ED0 -> ED1 -> EDP (play map Konva -> Pixi, 8K tile
+        pyramids) -> ED1b (Electron shell + AI automation bridge) -> atlas
+        track ED2-ED6, ED8 (pins visible to players, .wonderdraft_map
+        import) -> battlemap ED7 -> ED9; ED0A (Wonderdraft asset
+        extraction) in parallel. Top priority: smooth, no crashes
+        (Plan/04 s6). All questions answered.
+ED0  ✅ DONE 2026-11-28 (awaiting go/no-go): engine spike /editor-spike
+        (dev or VITE_EDITOR_SPIKE=1 builds), engine/ (hardware, benchmark,
+        Camera, maskTiles, distanceField + worker, MemoryGovernor, PixiHost,
+        frameStats, coast shader), consent dialog, Settings > Performance,
+        useEditorUiStore, e2e perf harness (`npm run perf` / `perf:igpu`,
+        numbers in e2e/perf-results/). All Plan/04 s4.3 Phase 0 budgets met
+        on RTX 4070 and Iris Xe, WebGPU and WebGL2.
+ED0a ❌ Follow-ups found by the spike: distance field is CPU (450-610 ms in
+        a worker; coast rings lag a stroke by ~0.5 s) until Phase 2's GPU
+        JFA; benchmark saturates (Iris Xe 5.2k vs RTX 6.9k sprites/ms, both
+        "High") - make it fill-rate bound; one 35-50 ms hitch per run (WebGL
+        first all-sprites frame, WebGPU worker-result frame); Chrome picks
+        the Intel iGPU by default on this laptop (Windows graphics setting /
+        Phase 1b shell fixes it).
+ED0A ⚠️ Wonderdraft extraction steps 1-8 done 2026-11-28: 2,404/2,404
+        accounted for, 1,838 images decoded, 0 quarantined, contact sheets
+        + report in Database/Maintainance/assets/editor/wonderdraft/.
+        Waiting on the user's sign-off before atlas packing + seeding.
 MP20 ✅ DONE 2026-11-28: MapCanvas swallowNextStageClick ref, set when a
         template is committed on mouse-up, cleared on every pointer-down.
      A freshly drawn AoE template is deselected straight away when the

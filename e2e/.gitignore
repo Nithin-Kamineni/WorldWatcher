@@ -3,3 +3,4 @@ report/
 results/
 tests/fixtures.json
 .app-build/
+perf-results/
