@@ -22,7 +22,7 @@ LEGEND
 
 --- MAP + COMBAT -----------------------------------------------------
 
-❌  MAP3-9 Token effect icons are MUI glyphs, not spell artwork.
+✅  MAP3-9 Token effect icons are MUI glyphs, not spell artwork.
           Now unblocked: 258 of 565 spells have spells.image_asset_id,
           and 21 of the 22 curated spell effects in SPELL_STATUS_EFFECTS
           (types/effect.ts) have art - only Fly is missing. Concentration,
@@ -31,10 +31,26 @@ LEGEND
           badges are tiny, so wide illustrations may be unreadable there -
           art in the effect picker / tooltip with the glyph kept on the
           badge is the likely answer. Glyphs live in map/effectIcons.tsx.
+          DONE 2026-11-27: curated spell markers are linked to their spell
+          rows (useEffectCatalogStore resolves by name; Enlarge/Reduce
+          aliased). Every effect hovers into one card (EffectVisuals.tsx):
+          art, name, level / school / duration, start of the rules text;
+          conditions get their glyph + rules text. Most spell art is a 64 or
+          150px icon, so it shows as a square tile beside the name, never
+          upscaled; a large landscape illustration gets a banner. Picker
+          rows and chips lead with a round thumbnail; initiative badges stay
+          glyphs. Browser-verified (DOM): 7 spells' tiles at <= natural size,
+          Poisoned shows its glyph. Fly and Enlarge/Reduce have no art.
 
-⚠️  F1.4b Undo does not cover next/prev turn, typed initiative, or line-of-
+✅  F1.4b Undo does not cover next/prev turn, typed initiative, or line-of-
           sight fog reveals. Deliberately left out when undo was widened;
           add if they turn out to be missed in play.
+          DONE 2026-11-27: Next/Previous Turn are one undo step each, typed
+          initiative folds into one step per row (coalesceKey), the row lock
+          toggle records too. LOS fog reveals stay OUT on purpose: they are
+          not a DM action and would flood the stack (pushHistory comment).
+          Browser-verified: N, N, Ctrl+Z, Ctrl+Z, Ctrl+Y, Ctrl+Z on
+          Riverside lands back on the starting combatant.
 
 ✅  WK6b  Massive damage is not flagged. HP now floors at 0, which discards
           the 5e instant-death case (leftover damage >= max HP). Flagging
@@ -75,26 +91,38 @@ LEGEND
 
 --- UI SCALE + ACCESSIBILITY ------------------------------------------
 
-⚠️  S3  Hardcoded px values do not follow the UI scale. Measured
-        2026-11-27: ~540 literal sizes (width/height/fontSize/gap...) in
-        `sx` across ~135 files; `su()` is used in only 13 files. Worst:
-        EncounterFormDialog.tsx (33), NotesFolderExplorer.tsx (23),
-        RandomTableEditor.tsx (19). Fix per screen when one looks uneven:
-        route the number through `su` (theme/uiScale.ts). Map and
-        note-canvas geometry (grid, token size, stage coordinates) is
-        deliberately EXCLUDED - scaling it would move tokens off the grid.
+⚠️  S3  Hardcoded px values do not follow the UI scale. 2026-11-27:
+        ~224 values in 23 files now go through `su()` (the 12 worst files
+        plus 11 more; checked in the browser at scale 0.6 and 1). LEFT: the
+        long tail, ~300 literals in ~110 files with < 12 each; size props on
+        JSX outside `sx` (e.g. `CircularProgress size={n}`); `top`/`left`
+        offsets. Leave alone: values <= 2 (sx reads them as %), theme
+        spacing numbers, borderRadius, and map / tree / graph / whiteboard
+        canvas geometry.
 
-⚠️  U6b   Accessibility beyond naming and contrast was never audited:
-          focus order, focus-visible rings, dialog focus traps, and the
-          Konva map canvas (a bitmap to a screen reader; would need a
-          parallel DOM view).
+⚠️  U6b   Accessibility beyond naming and contrast. DONE 2026-11-27: one
+          theme-level :focus-visible ring (5.2-8.5:1 contrast, not on mouse
+          click), dialog focus trap / Escape audit (MUI defaults intact),
+          Escape skips the tutorial, shell tab order checked, 3 unlabelled
+          shell icon buttons named, and a visually-hidden token list on the
+          DM map page ("Tokens on <floor>": name, turn, HP, effects).
+          LEFT: keyboard / screen-reader control of the map itself (select,
+          move, target), rich-text editors, Play pane drag and split, the
+          whiteboard / tree canvases; unlabelled icon buttons outside the
+          shell (e.g. the map toolbar's Next Turn button has its name only
+          on the tooltip wrapper); no real screen-reader test yet.
 
 
 --- TESTING + PLATFORMS ----------------------------------------------
 
-❌  F6.2  No automated test suite anywhere. Cheapest useful start: Vitest
+✅  F6.2  No automated test suite anywhere. Cheapest useful start: Vitest
           over the pure, risky utils - utils/fogMask.ts, utils/visibility.ts,
           utils/mapFit.ts, tableSearch.ts.
+          DONE 2026-11-27: Vitest 5.1.0, `npm test`, 110 tests in 6 files
+          (mapFit, fogMask, visibility, playLayoutTrees, tableSearch, the
+          raw_data carry-through in adapters), ~0.3s, node-only. Each was
+          checked to fail when its module is broken. npm 10 crashes adding
+          vitest - use npm 11 (`npx npm@11 ci`).
 
 ❌  F6.3  Phone / touch use has never been tried on a real device. This is
           the original "works well on both phone and PC" product goal.
@@ -108,15 +136,31 @@ LEGEND
 
 --- CONTENT + DATA ---------------------------------------------------
 
-❌  HM9   Bundled world covers are low resolution - Meridian.jpg 663x439,
+✅  HM9   Bundled world covers are low resolution - Meridian.jpg 663x439,
           eboron.png 800x450 (Client/src/assets/worlds/) - soft on a wide
           screen. Needs larger art (upload with Change cover, or replace
           the bundled files).
+          DONE 2026-11-27: 2400x1200 public-domain covers - Bierstadt,
+          "Sunrise, Yosemite Valley" (Meridian); Cole, "The Course of
+          Empire: Destruction" (Eboron); CREDITS.md. Live covers switched
+          (old asset ids e7606b04... / a94752ef... kept). Found on the way:
+          Change cover always 409'd - the DB check lacked world_image and
+          article_body_image; fixed by alembic f3b8c2e6a1d4 (the server half
+          needs a backend restart to load).
 
 ⚠️  WK3b  268 of 2,086 sourced random tables are still Unsorted - nothing
           in their names was recognised by
           scripts/categorize_sourced_tables.py. Extend its rules or file
           them by hand.
+          MOSTLY DONE 2026-11-27: second-pass rules moved 263; 5 left on
+          purpose (a broken import, 4 one-off adventure grids). New node
+          Hazards, Traps & Afflictions > Puzzles & Tricks. Revert log in
+          Database/Maintainance/logs/. LEFT: first-pass mis-sorts, e.g.
+          "Manipulating Fate; Coins" (in Coins, belongs in Omens), "Keeping
+          them Guessing; Martial Tricks" (in Buildings), "Focusing with
+          Flair; Unusual Arcane Focuses" (in Monster Flavor), "Damage
+          Vulnerabilities...; Effective Hit Points" (in NPC Generation),
+          "Combat Encounter Difficulty; XP Thresholds" (in Encounters).
 
 ⚠️  F5.1b The Docker restore dump (Database/WorldWatcher_DB_Backup_v1.sql)
           still has the old, smaller randomizer banks (36/5/5 rather than

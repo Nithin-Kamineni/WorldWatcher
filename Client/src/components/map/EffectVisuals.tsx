@@ -1,4 +1,4 @@
-import { useEffect, type ReactElement } from 'react';
+import { useEffect, useState, type ReactElement } from 'react';
 import Box from '@mui/material/Box';
 import Stack from '@mui/material/Stack';
 import Tooltip from '@mui/material/Tooltip';
@@ -20,6 +20,8 @@ import { EffectGlyph } from './effectIcons';
 
 const CARD_WIDTH = 288;
 const BANNER_HEIGHT = 136;
+/** The square art tile beside the name - 72 at full scale, never above the art's own size. */
+const TILE_SIZE = 72;
 
 /** "Concentration, up to 1 minute" already says concentration; don't say it twice. */
 function spellSubtitle(entry: EffectCatalogEntry): string {
@@ -47,20 +49,48 @@ export function EffectInfoCard({ name }: { name: string }) {
   const entry = useCatalogEntry(name);
   const image = entry?.spell?.imageUrl;
   const description = entry?.description?.trim();
+  // The compendium's spell art comes in two kinds: mostly small square icons (64 or 150px),
+  // and a few large book illustrations. Stretching an icon into a banner just shows a blurry
+  // crop, so the layout follows the art: a big landscape picture gets the banner, anything
+  // else sits as a square tile beside the name at no more than its natural size.
+  const [natural, setNatural] = useState<{ w: number; h: number } | null>(null);
+  const banner = !!natural && natural.w >= su(CARD_WIDTH) * 1.5 && natural.w >= natural.h * 1.2;
+  const tileSize = Math.min(su(TILE_SIZE), natural ? Math.min(natural.w, natural.h) : su(TILE_SIZE));
   return (
     <Box sx={{ width: su(CARD_WIDTH), overflow: 'hidden' }}>
-      {image && (
+      {image && banner && (
         <Box
           component="img"
           src={image}
           alt=""
-          loading="lazy"
           sx={{ display: 'block', width: '100%', height: su(BANNER_HEIGHT), objectFit: 'cover', bgcolor: 'action.hover' }}
         />
       )}
       <Box sx={{ p: 1.25 }}>
-        <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
-          <EffectGlyph name={name} size={su(26)} />
+        <Stack direction="row" spacing={1.25} sx={{ alignItems: 'center' }}>
+          {image && !banner ? (
+            <Box
+              component="img"
+              src={image}
+              alt=""
+              onLoad={(e) => {
+                const img = e.currentTarget as HTMLImageElement;
+                setNatural({ w: img.naturalWidth, h: img.naturalHeight });
+              }}
+              sx={{
+                width: tileSize,
+                height: tileSize,
+                flexShrink: 0,
+                objectFit: 'cover',
+                borderRadius: 1.5,
+                border: '1px solid',
+                borderColor: 'divider',
+                bgcolor: 'action.hover',
+              }}
+            />
+          ) : (
+            <EffectGlyph name={name} size={su(26)} />
+          )}
           <Box sx={{ minWidth: 0 }}>
             <Typography variant="subtitle2" noWrap sx={{ fontWeight: 700, lineHeight: 1.2 }}>
               {name}
