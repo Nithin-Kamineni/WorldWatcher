@@ -5,30 +5,23 @@ import CircularProgress from '@mui/material/CircularProgress';
 import CloudDownloadIcon from '@mui/icons-material/CloudDownload';
 import { WidgetCard } from './WidgetCard';
 import { formatRelativeTime } from '../../utils/formatRelativeTime';
+import { getDockerHubRepo } from '../../api/resources/external';
+import type { ApiDockerHubRepo } from '../../api/types';
 
-const DOCKER_HUB_URL = 'https://hub.docker.com/v2/repositories/nihtin/worldwatcher/';
+const DOCKER_NAMESPACE = 'nihtin';
+const DOCKER_REPOSITORY = 'worldwatcher';
 
-/** Response shape confirmed by curling the endpoint directly (public, unauthenticated) - only
- * the fields this widget uses are declared. */
-interface DockerHubRepo {
-  pull_count: number;
-  star_count: number;
-  last_updated: string;
-}
+type LoadState = { status: 'loading' } | { status: 'error' } | { status: 'ok'; data: ApiDockerHubRepo };
 
-type LoadState = { status: 'loading' } | { status: 'error' } | { status: 'ok'; data: DockerHubRepo };
-
+/** Fetched through the server's /external proxy (HM7): hub.docker.com sends no CORS header, so
+ * a direct browser fetch could never succeed. */
 export function DockerStatsWidget() {
   const [state, setState] = useState<LoadState>({ status: 'loading' });
 
   useEffect(() => {
     let cancelled = false;
-    fetch(DOCKER_HUB_URL)
-      .then((res) => {
-        if (!res.ok) throw new Error(`Docker Hub responded ${res.status}`);
-        return res.json();
-      })
-      .then((data: DockerHubRepo) => {
+    getDockerHubRepo(DOCKER_NAMESPACE, DOCKER_REPOSITORY)
+      .then((data) => {
         if (!cancelled) setState({ status: 'ok', data });
       })
       .catch((err) => {
@@ -63,7 +56,8 @@ export function DockerStatsWidget() {
             </Typography>
           </Stack>
           <Typography variant="caption" color="text.secondary">
-            nihtin/worldwatcher · updated {formatRelativeTime(Date.parse(state.data.last_updated))}
+            {DOCKER_NAMESPACE}/{DOCKER_REPOSITORY}
+            {state.data.last_updated && ` · updated ${formatRelativeTime(Date.parse(state.data.last_updated))}`}
           </Typography>
         </Stack>
       )}

@@ -22,6 +22,17 @@ interface RightPanelUtilityStripProps {
   worldId?: string;
 }
 
+/** TODO / Quick notes live in this browser's localStorage only (useQuickToolsStore) - they are
+ * per-world scratch space, not synced to the server or other devices. Said in the popover so the
+ * DM does not trust them like a saved note (checklist F3.5). */
+function LocalOnlyHint() {
+  return (
+    <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 1 }}>
+      Saved in this browser only - not synced to other devices.
+    </Typography>
+  );
+}
+
 function TodoPopoverContent({ worldId }: { worldId: string }) {
   const todos = useQuickToolsStore((s) => s.todosByWorldId[worldId] ?? []);
   const addTodo = useQuickToolsStore((s) => s.addTodo);
@@ -75,6 +86,7 @@ function TodoPopoverContent({ worldId }: { worldId: string }) {
           <AddIcon fontSize="small" />
         </IconButton>
       </Stack>
+      <LocalOnlyHint />
     </Box>
   );
 }
@@ -97,6 +109,7 @@ function NotesPopoverContent({ worldId }: { worldId: string }) {
         value={notes}
         onChange={(e) => setNotes(worldId, e.target.value)}
       />
+      <LocalOnlyHint />
     </Box>
   );
 }

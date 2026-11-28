@@ -17,6 +17,8 @@ import { FilterChipGroup } from './FilterChipGroup';
 import { useQuestStore, getQuestsForCampaign } from '../../store/useQuestStore';
 import { useFactionStore, getFactionsForCampaign } from '../../store/useFactionStore';
 import { QUEST_STATUS_OPTIONS, type Quest } from '../../types/quest';
+import { useNewParam } from '../../hooks/useNewParam';
+import { useShellStore } from '../../store/useShellStore';
 
 interface QuestsSectionProps {
   campaignId: string;
@@ -30,6 +32,15 @@ export function QuestsSection({ campaignId, worldId }: QuestsSectionProps) {
   const [dialogOpen, setDialogOpen] = useState(false);
   const [editingQuest, setEditingQuest] = useState<Quest | undefined>(undefined);
   const [deleteTarget, setDeleteTarget] = useState<Quest | null>(null);
+  // Row click -> the shell's right-panel detail view (checklist F3.1).
+  const selection = useShellStore((s) => s.selection);
+  const select = useShellStore((s) => s.select);
+
+  // Top bar "+New > New quest" / palette "New quest" arrive as ?tab=quests&new=1.
+  useNewParam(() => {
+    setEditingQuest(undefined);
+    setDialogOpen(true);
+  });
 
   const questsByCampaignId = useQuestStore((s) => s.questsByCampaignId);
   const addQuestToCampaign = useQuestStore((s) => s.addQuestToCampaign);
@@ -124,6 +135,8 @@ export function QuestsSection({ campaignId, worldId }: QuestsSectionProps) {
           }}
           onDelete={(quest) => setDeleteTarget(quest)}
           onUpdateQuest={(quest) => updateQuestInCampaign(campaignId, quest)}
+          selectedId={selection?.type === 'quest' ? selection.id : undefined}
+          onSelect={(quest) => select({ type: 'quest', id: quest.id, campaignId })}
         />
       )}
 

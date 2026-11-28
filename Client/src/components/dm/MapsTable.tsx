@@ -21,15 +21,20 @@ import { getMapKindOption, getPrimaryFloor, type MapData } from '../../types/map
 import { formatRelativeTime } from '../../utils/formatRelativeTime';
 import { MapPreviewPopper } from './MapPreviewPopper';
 import { MapDetailsDialog } from './MapDetailsDialog';
+import { isRowSelectClick } from '../../utils/rowSelect';
 
 interface MapsTableProps {
   maps: MapData[];
   onOpen: (map: MapData) => void;
   onEdit: (map: MapData) => void;
   onDelete: (map: MapData) => void;
+  /** Right-panel selection (checklist F3.1): the highlighted row, and a click on the row's
+   * background or plain text - not on its buttons - selects it. */
+  selectedId?: string;
+  onSelect?: (map: MapData) => void;
 }
 
-export function MapsTable({ maps, onOpen, onEdit, onDelete }: MapsTableProps) {
+export function MapsTable({ maps, onOpen, onEdit, onDelete, selectedId, onSelect }: MapsTableProps) {
   const [hoveredMap, setHoveredMap] = useState<MapData | null>(null);
   const [anchorEl, setAnchorEl] = useState<HTMLElement | null>(null);
   const [detailsMap, setDetailsMap] = useState<MapData | null>(null);
@@ -65,7 +70,9 @@ export function MapsTable({ maps, onOpen, onEdit, onDelete }: MapsTableProps) {
               <TableRow
                 key={map.id}
                 hover
-                sx={{ '&:last-child td': { borderBottom: 0 } }}
+                selected={!!selectedId && selectedId === map.id}
+                onClick={onSelect ? (e) => isRowSelectClick(e) && onSelect(map) : undefined}
+                sx={{ '&:last-child td': { borderBottom: 0 }, cursor: onSelect ? 'pointer' : undefined }}
               >
                 <TableCell sx={{ maxWidth: 360 }}>
                   <Stack direction="row" spacing={2} sx={{ alignItems: 'center' }}>

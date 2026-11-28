@@ -256,7 +256,8 @@ export function CommandPalette({ worldId, campaignId }: CommandPaletteProps) {
       list.push({ id: 'new-bastion', group: 'Actions', label: 'New bastion', onSelect: () => go(`/w/${worldId}/manager?folder=places-bastions&new=1`) });
     }
     if (worldId) {
-      list.push({ id: 'new-npc-faction', group: 'Actions', label: 'New NPC / faction', onSelect: () => go(`/w/${worldId}/manager?new=1`) });
+      list.push({ id: 'new-npc', group: 'Actions', label: 'New NPC', onSelect: () => go(`/w/${worldId}/manager?folder=npcs&new=1`) });
+      list.push({ id: 'new-faction', group: 'Actions', label: 'New faction', onSelect: () => go(`/w/${worldId}/manager?folder=factions&new=1`) });
     }
 
     return list;

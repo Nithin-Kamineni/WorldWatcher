@@ -14,6 +14,7 @@ from app.api.routers import (
     effects,
     encounters,
     entity_revisions,
+    external,
     factions,
     generators,
     items,
@@ -82,3 +83,4 @@ api_router.include_router(generators.router)
 api_router.include_router(assets.router)
 api_router.include_router(raw_entities.router)
 api_router.include_router(search.router)
+api_router.include_router(external.router)

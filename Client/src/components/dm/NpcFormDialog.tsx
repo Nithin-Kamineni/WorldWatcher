@@ -53,6 +53,35 @@ import {
 } from '../../types/creature';
 import { DEFAULT_RELATIVE_SIZE, MAX_RELATIVE_SIZE, MIN_RELATIVE_SIZE, sizeCategoryToScale } from '../../types/token';
 
+/** Relative odds for the Importance dice (checklist F5.2). It used to pick uniformly among
+ * every value but 'monster', so a rolled shopkeeper came out a Boss or a Summon one time in
+ * four. Most NPCs a DM rolls up are background people, so the weights favour them:
+ *   common     npc 30, side-character 25, recurring 20   (75%)
+ *   occasional important 8, quest-giver 8               (16%)
+ *   rare       boss 3, minion 3, summon 3              (9%)
+ * 'monster' stays out entirely - it is a compendium creature, not an NPC role. */
+const IMPORTANCE_ROLL_WEIGHTS: Partial<Record<CreatureImportance, number>> = {
+  npc: 30,
+  'side-character': 25,
+  recurring: 20,
+  important: 8,
+  'quest-giver': 8,
+  boss: 3,
+  minion: 3,
+  summon: 3,
+};
+
+function rollWeightedImportance(): CreatureImportance {
+  const entries = Object.entries(IMPORTANCE_ROLL_WEIGHTS) as [CreatureImportance, number][];
+  const total = entries.reduce((sum, [, weight]) => sum + weight, 0);
+  let roll = Math.random() * total;
+  for (const [value, weight] of entries) {
+    roll -= weight;
+    if (roll < 0) return value;
+  }
+  return 'npc';
+}
+
 type RandomizableField =
   | 'name'
   | 'relation'
@@ -378,8 +407,7 @@ export function NpcFormDialog({
   };
   const randomizeImportance = () => {
     if (locked.has('importance')) return;
-    const options = CREATURE_IMPORTANCE_OPTIONS.filter((o) => o.value !== 'monster');
-    set('importance', options[Math.floor(Math.random() * options.length)].value);
+    set('importance', rollWeightedImportance());
   };
   const randomizeProfession = () => {
     if (locked.has('profession')) return;

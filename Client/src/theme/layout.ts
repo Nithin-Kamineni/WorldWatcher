@@ -58,6 +58,9 @@ export const COLLAPSED_SIDEBAR_WIDTH = su(36);
  * header - reserves HANDLE_WIDTH of padding so its buttons stay clickable. */
 export const RIGHT_PANEL_WIDTH = su(300);
 export const RIGHT_PANEL_ICON_ONLY_WIDTH = su(56);
+/** Wider width used while the panel shows a selected list row's detail (checklist F3.1) - a
+ * stat block and a map preview need more room than the article side panel. */
+export const RIGHT_PANEL_DETAIL_WIDTH = su(400);
 export const RIGHT_PANEL_HANDLE_WIDTH = su(20);
 
 /** Map page's own right-hand rail and its two panel widths. */

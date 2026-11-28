@@ -170,11 +170,13 @@ export function TopBar({ worldId, campaignId }: TopBarProps) {
             </Box>
           </ButtonBase>
 
-          {/* Play-page only, right of the search box. Every other page's top bar is about
-              getting somewhere; the Play page's is the one you sit on while actually running
-              a session, which is the only time a die is what you want from a toolbar. */}
-          {onPlayPage && <D20RollButton />}
-          {onPlayPage && <DiceMenuButton />}
+          {/* Right of the search box on every world/campaign page (checklist D7). It started
+              Play-page only, but a DM reaches for a die from the map, the notes and the
+              encounter builder too, and DiceRollOverlay is mounted app-wide (App.tsx), so the
+              throw works from anywhere. The dashboard has no world in scope and keeps a
+              plain bar. */}
+          {worldId && <D20RollButton />}
+          {worldId && <DiceMenuButton />}
 
           <Box sx={{ flexGrow: 1 }} />
 
@@ -303,7 +305,10 @@ export function TopBar({ worldId, campaignId }: TopBarProps) {
         {worldId && (
           <MenuItem onClick={() => goCreate(`/w/${worldId}/manager?folder=places-bastions`)}>New bastion</MenuItem>
         )}
-        {worldId && <MenuItem onClick={() => goCreate(`/w/${worldId}/manager`)}>New NPC / faction</MenuItem>}
+        {/* Split from one "New NPC / faction" item, which landed on the World manager's
+            Overview where there is no single form ?new=1 could mean (checklist F3.3). */}
+        {worldId && <MenuItem onClick={() => goCreate(`/w/${worldId}/manager?folder=npcs`)}>New NPC</MenuItem>}
+        {worldId && <MenuItem onClick={() => goCreate(`/w/${worldId}/manager?folder=factions`)}>New faction</MenuItem>}
       </Menu>
 
       <Menu anchorEl={runMenuAnchor} open={!!runMenuAnchor} onClose={() => setRunMenuAnchor(null)}>

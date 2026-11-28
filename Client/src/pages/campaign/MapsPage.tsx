@@ -22,6 +22,7 @@ import { MapSearchField } from '../../components/dm/MapSearchField';
 import { ConfirmDeleteDialog } from '../../components/dm/ConfirmDeleteDialog';
 import { FilterChipGroup } from '../../components/dm/FilterChipGroup';
 import { useWorldStore, getWorldById } from '../../store/useWorldStore';
+import { useShellStore } from '../../store/useShellStore';
 import { useCampaignStore, getCampaignById, getMapsForCampaign } from '../../store/useCampaignStore';
 import { MAP_KIND_OPTIONS, MAP_SETTING_OPTIONS, type MapData, type MapKind, type MapSetting } from '../../types/map';
 import {
@@ -70,6 +71,9 @@ export function MapsPage() {
   const [search, setSearch] = useState('');
   const [sort, setSort] = useState<MapSortKey>('relevance');
   const [filters, setFilters] = useState<MapFilters>(EMPTY_MAP_FILTERS);
+  // Row click -> the shell's right-panel detail view (checklist F3.1).
+  const selection = useShellStore((s) => s.selection);
+  const select = useShellStore((s) => s.select);
 
   useEffect(() => {
     if (campaignId) fetchMapsForCampaign(campaignId);
@@ -307,7 +311,14 @@ export function MapsPage() {
           </Button>
         </Box>
       ) : (
-        <MapsTable maps={visibleMaps} onOpen={(map) => openMap(map.id)} onEdit={handleEditClick} onDelete={(map) => setDeleteTarget(map)} />
+        <MapsTable
+          maps={visibleMaps}
+          onOpen={(map) => openMap(map.id)}
+          onEdit={handleEditClick}
+          onDelete={(map) => setDeleteTarget(map)}
+          selectedId={selection?.type === 'map' ? selection.id : undefined}
+          onSelect={(map) => select({ type: 'map', id: map.id, campaignId })}
+        />
       )}
 
       <MapFormDialog open={dialogOpen} onClose={() => setDialogOpen(false)} onSubmit={handleDialogSubmit} initialMap={editingMap} />
