@@ -249,6 +249,26 @@ export function ContentTreeEditor({ canvas, onPersist }: CanvasEditorProps) {
         return;
       }
       if (!selection) return;
+      // Arrow keys walk the visible tree: up to the parent, down to the first child, left and
+      // right through the siblings. Focus follows, so a screen reader reads the new node.
+      if (selection.type === 'node' && !mod && !e.altKey && e.key.startsWith('Arrow')) {
+        const visible = layout.nodes.map((l) => l.node);
+        const current = visible.find((n) => n.id === selection.id);
+        if (!current) return;
+        const siblings = visible.filter((n) => n.parentId === current.parentId);
+        const at = siblings.indexOf(current);
+        const target =
+          e.key === 'ArrowUp' ? visible.find((n) => n.id === current.parentId)
+          : e.key === 'ArrowDown' ? visible.find((n) => n.parentId === current.id)
+          : e.key === 'ArrowLeft' ? siblings[at - 1]
+          : e.key === 'ArrowRight' ? siblings[at + 1]
+          : undefined;
+        if (!target) return;
+        e.preventDefault();
+        setSelection({ type: 'node', id: target.id });
+        document.querySelector<HTMLElement>(`[data-tree-node="${target.id}"]`)?.focus();
+        return;
+      }
       if (e.key === 'Delete' || e.key === 'Backspace') {
         e.preventDefault();
         if (selection.type === 'node') deleteNode(selection.id);
@@ -541,6 +561,23 @@ export function ContentTreeEditor({ canvas, onPersist }: CanvasEditorProps) {
                     '&:hover .tree-node-add': { opacity: 1 },
                   }}
                   style={{ left: laid.x, top: laid.y, width: TREE_NODE_SIZE.width, height: TREE_NODE_SIZE.height }}
+                  // Keyboard reach (checklist U6b): Tab focuses a node, which selects it; Enter
+                  // renames it; the arrow keys walk the tree (see the board's key handler).
+                  // Only keyboard focus selects - a click also focuses the node.
+                  tabIndex={0}
+                  data-tree-node={node.id}
+                  aria-label={`${node.title || 'Untitled'}${node.subtitle ? `, ${node.subtitle}` : ''}`}
+                  onFocus={(e) => {
+                    if (e.target === e.currentTarget && e.currentTarget.matches(':focus-visible') && !isSelected) {
+                      setSelection({ type: 'node', id: node.id });
+                    }
+                  }}
+                  onKeyDown={(e) => {
+                    if (e.target !== e.currentTarget || e.key !== 'Enter' || isEditing) return;
+                    e.preventDefault();
+                    setSelection({ type: 'node', id: node.id });
+                    setEditingId(node.id);
+                  }}
                   onPointerDown={(e) => handleNodePointerDown(e, laid)}
                   onDoubleClick={(e) => {
                     e.stopPropagation();

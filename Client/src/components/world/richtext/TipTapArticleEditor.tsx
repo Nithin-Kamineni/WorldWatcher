@@ -198,6 +198,11 @@ export function TipTapArticleEditor({ value, onChange, editable = true, placehol
     extensions,
     content: value,
     onUpdate: ({ editor }) => onChangeRef.current?.(editor.getHTML()),
+    // The contenteditable is otherwise an unnamed region to a screen reader (checklist U6b);
+    // the placeholder is only painted by CSS, so it has to be stated as the label too.
+    editorProps: {
+      attributes: editable ? { role: 'textbox', 'aria-multiline': 'true', 'aria-label': placeholder ?? 'Document body' } : {},
+    },
   });
 
   const { MentionPickerElement } = useTipTapMentions({

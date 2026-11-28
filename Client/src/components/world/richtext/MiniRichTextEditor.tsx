@@ -30,6 +30,8 @@ export function MiniRichTextEditor({ value, onChange, editable = true }: MiniRic
     ],
     content: value,
     onUpdate: ({ editor }) => onChange?.(editor.getHTML()),
+    // Named for screen readers - see TipTapArticleEditor (checklist U6b).
+    editorProps: { attributes: editable ? { role: 'textbox', 'aria-multiline': 'true', 'aria-label': 'Popup text' } : {} },
   });
 
   useEffect(() => {

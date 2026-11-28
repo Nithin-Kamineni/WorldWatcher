@@ -118,7 +118,13 @@ export function ChatComposer({
     [placeholder],
   );
 
-  const editor = useEditor({ extensions, content: initialHtml, immediatelyRender: false });
+  const editor = useEditor({
+    extensions,
+    content: initialHtml,
+    immediatelyRender: false,
+    // Named for screen readers - see TipTapArticleEditor (checklist U6b).
+    editorProps: { attributes: { role: 'textbox', 'aria-multiline': 'true', 'aria-label': placeholder } },
+  });
   editorRef.current = editor;
 
   const { MentionPickerElement } = useTipTapMentions({ editor, worldId, campaignId });

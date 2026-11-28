@@ -76,6 +76,12 @@ const KEYBOARD_HELP = [
   'ctrl+Z undo · ctrl+shift+Z redo',
 ].join('\n');
 
+/** Arrow-key nudging (checklist U6b): screen direction per key, step in board units, and
+ * the gap that ends a burst - presses closer together than this are one undo step. */
+const NUDGE_KEYS: Record<string, [number, number]> = { ArrowUp: [0, -1], ArrowDown: [0, 1], ArrowLeft: [-1, 0], ArrowRight: [1, 0] };
+const NUDGE_STEP = 10;
+const NUDGE_BURST_MS = 600;
+
 /** True while the keystroke belongs to something the user is typing in, so the board's own
  * shortcuts (Delete, ctrl+D) don't fire while a sticky's text or the note title has focus. */
 function isTypingTarget(target: EventTarget | null): boolean {
@@ -118,6 +124,7 @@ export function WhiteboardEditor({ canvas, onPersist }: CanvasEditorProps) {
 
   const viewport = useCanvasViewport(doc.view, (view) => update((d) => ({ ...d, view })));
   const editingRef = useRef<string | null>(null);
+  const lastNudgeAt = useRef(0);
   editingRef.current = editingId;
 
   const ordered = useMemo(() => [...doc.items].sort((a, b) => a.z - b.z), [doc.items]);
@@ -445,6 +452,23 @@ export function WhiteboardEditor({ canvas, onPersist }: CanvasEditorProps) {
       if (mod && e.key.toLowerCase() === 'd' && selection.type === 'items' && selection.ids.length > 0) {
         e.preventDefault();
         duplicateItems(selection.ids);
+        return;
+      }
+      // Arrow keys move the selection (Shift = 5x). A burst is one undo step, like a drag:
+      // the first press commits, the rest update in place.
+      const arrow = NUDGE_KEYS[e.key];
+      if (arrow && !mod && !e.altKey && selection.type === 'items' && selection.ids.length > 0) {
+        e.preventDefault();
+        const step = e.shiftKey ? NUDGE_STEP * 5 : NUDGE_STEP;
+        const ids = new Set(selection.ids);
+        const move = (d: WhiteboardCanvas): WhiteboardCanvas => ({
+          ...d,
+          items: d.items.map((i) => (ids.has(i.id) ? { ...i, x: i.x + arrow[0] * step, y: i.y + arrow[1] * step } : i)),
+        });
+        const now = Date.now();
+        if (now - lastNudgeAt.current > NUDGE_BURST_MS) commit(move);
+        else update(move);
+        lastNudgeAt.current = now;
       }
     };
     window.addEventListener('keydown', onKeyDown);
@@ -811,6 +835,20 @@ export function WhiteboardEditor({ canvas, onPersist }: CanvasEditorProps) {
                   height: item.height,
                   zIndex: item.z + 1000,
                   transform: item.rotation ? `rotate(${item.rotation}deg)` : undefined,
+                }}
+                // Keyboard reach (checklist U6b): Tab focuses an item, which selects it; Enter
+                // edits it; the board's arrow keys move it. Only keyboard focus selects - a click
+                // also focuses, and must not undo a shift-click multi-selection.
+                tabIndex={0}
+                aria-label={`${item.kind}${item.text ? `: ${item.text}` : ''}`}
+                onFocus={(e) => {
+                  if (e.target === e.currentTarget && e.currentTarget.matches(':focus-visible') && !isSelected) selectOne(item.id);
+                }}
+                onKeyDown={(e) => {
+                  if (e.target !== e.currentTarget || e.key !== 'Enter' || isEditing) return;
+                  e.preventDefault();
+                  selectOne(item.id);
+                  setEditingId(item.id);
                 }}
                 onPointerDown={(e) => {
                   // Space / middle button pans from anywhere, items included.
