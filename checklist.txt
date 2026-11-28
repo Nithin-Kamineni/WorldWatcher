@@ -22,7 +22,11 @@ LEGEND
 
 --- NOTES, ARTICLES, WORLD MANAGER ------------------------------------
 
-⚠️  F2.1  Notes' "Plots" toggle is a bare ComingSoon placeholder
+✅  F2.1  DONE 2026-11-28: the Plots tab lists plot outlines - tree notes
+          tagged `plot`, seeded story > Act 1 > Chapter 1 > Scene 1 with the
+          Goal / Hook / Stakes / Beats prompts (PlotOutlinesSection.tsx).
+          The PC-roster idea was dropped: a speculative new feature, not a gap.
+          Notes' "Plots" toggle is a bare ComingSoon placeholder
           (pages/campaign/NotesPage.tsx) - the planned Acts > Chapters >
           Scenes outline was never built. Separately, a per-party PC
           roster (level / class / HP + links into each character sheet)
@@ -44,7 +48,14 @@ LEGEND
         spacing numbers, borderRadius, and map / tree / graph / whiteboard
         canvas geometry. The 23 worst files were done 2026-11-27.
 
-⚠️  U6b   Accessibility still to do (focus ring, dialog focus, shell tab
+✅  U6b   DONE 2026-11-28: every IconButton named (60 fixed); arrow keys move
+          selected map tokens (one cell, screen direction, one undo step) and
+          the SR token list announces the selection; TipTap editors are named
+          textboxes; whiteboard items / tree nodes are focusable (Enter edits,
+          arrows move items / walk the tree). Play pane split + swap already
+          had a keyboard menu. A real screen-reader run was dropped - it needs
+          a person with NVDA/VoiceOver, not code.
+          Accessibility still to do (focus ring, dialog focus, shell tab
           order and a screen-reader token list were done 2026-11-27):
           keyboard / screen-reader control of the map itself (select,
           move, target tokens), rich-text editors, Play pane drag and
@@ -55,7 +66,17 @@ LEGEND
 
 --- TESTING + PLATFORMS ----------------------------------------------
 
-❌  F6.3  Phone / touch use has never been tried on a real device. This is
+✅  F6.3  DONE 2026-11-28 under Chrome device emulation (390x844, DPR 3,
+          touch - a new Playwright context, which DOES lay out at 390px):
+          touch devices start at UI scale 1 (0.6 left targets 16-19px); the
+          map sidebar overlays the canvas below `sm` instead of squeezing it
+          to 0px; the top bar fits; tap-to-place for library tokens,
+          creatures and encounter entries (HTML5 drag never fires from
+          touch). Checked: no overflow on 18 screens, dice tap, whiteboard
+          touch-drag. A real-device run was dropped - not something code
+          can do. Note the MCP browser divides synthetic input by the DPR:
+          multiply tap coordinates by 3 in that context.
+          Phone / touch use has never been tried on a real device. This is
           the original "works well on both phone and PC" product goal.
           The map's drawing tools take touch since FOG7 (pointer events,
           checked with simulated touch), but drag-and-drop, the dice

@@ -440,7 +440,8 @@ cd Server; .venv/Scripts/python.exe -m alembic upgrade head
   with `ItemListField` on the client. Reuse that pattern rather than inventing
   a new one.
 - **One UI scale, applied through the design system.** `theme/uiScale.ts`
-  holds `UI_SCALE` (default 0.6, persisted, changed in Settings) and `su(px)`;
+  holds `UI_SCALE` (default 0.6 - 1 on a touch device, `pointer: coarse` - persisted,
+  changed in Settings) and `su(px)`;
   `theme/layout.ts` holds every chrome measurement that scales. A new fixed
   size that is part of the *chrome* goes through `su`. **Do not reach for CSS
   `zoom` or `transform: scale`** - MUI v9 positions overlays through
