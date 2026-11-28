@@ -46,6 +46,7 @@ import WhatshotIcon from '@mui/icons-material/Whatshot';
 import DirectionsRunIcon from '@mui/icons-material/DirectionsRun';
 import CoronavirusIcon from '@mui/icons-material/Coronavirus';
 import DiamondIcon from '@mui/icons-material/Diamond';
+import DangerousIcon from '@mui/icons-material/Dangerous';
 
 /**
  * A glanceable icon per token effect, so the initiative bar can say "poisoned, prone,
@@ -83,6 +84,7 @@ const EFFECT_ICONS: Record<string, EffectIcon> = {
   surprised: { icon: PriorityHighIcon, color: '#fdd835' },
   dying: { icon: HeartBrokenIcon, color: '#e53935' },
   stable: { icon: MonitorHeartIcon, color: '#43a047' },
+  dead: { icon: DangerousIcon, color: '#b71c1c' },
   // spells & effects (types/effect.ts SPELL_STATUS_EFFECTS)
   bless: { icon: WbSunnyIcon, color: '#ffca28' },
   bane: { icon: DoNotDisturbOnIcon, color: '#8e24aa' },

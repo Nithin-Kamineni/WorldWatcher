@@ -47,6 +47,7 @@ import { DEFAULT_MARKER_WIDTH, DEFAULT_SHAPE_COLOR, type AoEShape } from '../typ
 import { DEFAULT_INITIATIVE_STATE, type InitiativeEntry } from '../types/initiative';
 import { abilityModifier, getCreatureRelationOption, type Creature } from '../types/creature';
 import type { Encounter, EncounterCreatureEntry } from '../types/encounter';
+import { MASSIVE_DAMAGE_EFFECT } from '../types/effect';
 import type { MapToolMode } from '../types/tool';
 import type { DoorSegment, WallDetectMode, WallSegment } from '../types/fog';
 import { DEFAULT_VISION_SQUARES, FOG_BRUSH_RADIUS, FOG_PERSIST_DEBOUNCE_MS, createFogState } from '../types/fog';
@@ -1381,7 +1382,18 @@ export function MapPage() {
         // Floored at 0: 5e hit points never go negative - damage past 0 is a death save, or
         // instant death if what is left over reaches the creature's max HP. Unfloored, a 6 HP
         // token hit for 12 sat at "-6/6" (WK6).
-        return { ...t, tempHp: Math.max(0, temp - amount), hp: { current: Math.max(0, hp.current - remaining), max: hp.max } };
+        const current = Math.max(0, hp.current - remaining);
+        // The floor would throw away the overflow that decides instant death, so flag it here,
+        // where the damage amount is still known (WK6b). At 0 HP already, the whole hit is the
+        // overflow - which is also the rule (any damage at 0 >= max HP is instant death).
+        const overflow = remaining - hp.current;
+        const massive = hp.max > 0 && overflow >= hp.max && !t.effects.includes(MASSIVE_DAMAGE_EFFECT);
+        return {
+          ...t,
+          tempHp: Math.max(0, temp - amount),
+          hp: { current, max: hp.max },
+          ...(massive ? { effects: [...t.effects, MASSIVE_DAMAGE_EFFECT] } : {}),
+        };
       }),
     }));
   };

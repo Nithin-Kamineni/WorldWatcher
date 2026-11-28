@@ -36,9 +36,16 @@ LEGEND
           sight fog reveals. Deliberately left out when undo was widened;
           add if they turn out to be missed in play.
 
-❌  WK6b  Massive damage is not flagged. HP now floors at 0, which discards
+✅  WK6b  Massive damage is not flagged. HP now floors at 0, which discards
           the 5e instant-death case (leftover damage >= max HP). Flagging
           it would need its own marker on the token / initiative row.
+          DONE 2026-11-27: the Damage action adds the effect "Dead (massive
+          damage)" (types/effect.ts MASSIVE_DAMAGE_EFFECT, red badge) when
+          the overflow past 0 - or the whole hit, at 0 already - reaches max
+          HP; same undo step as the damage. "Dead" is also in the effect
+          picker. Typed HP edits carry no damage amount, so they never
+          flag. Browser-verified: 52/52 hit for 104 flagged, 40/52 hit for
+          60 not; undo removed both.
 
 
 --- NOTES, ARTICLES, WORLD MANAGER ------------------------------------
