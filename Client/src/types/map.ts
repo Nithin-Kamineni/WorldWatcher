@@ -78,6 +78,11 @@ export interface MapFloor {
    * existed. Persisted in raw_data beside initiative so it survives a reload mid-combat.
    */
   encounterSnapshot?: { tokens: PlacedToken[] } | null;
+  /** Every OTHER key of map_floors.raw_data, carried through untouched - the floor twin of
+   * PlacedToken.rawDataExtra (F1.9). The sync rewrites raw_data whole from the fields it
+   * models, so without this a fog or initiative save dropped e.g. MP9's `pre_mp7` stash,
+   * which its alembic downgrade reads. Opaque: never read anything out of it. */
+  rawDataExtra?: Record<string, unknown>;
   /**
    * The canvas size this floor's contents were authored against.
    *
@@ -92,8 +97,16 @@ export interface MapFloor {
    * is actually open is then a single transform on the Konva Stage, which moves the
    * background and the tokens together. Written once, on the first load of a floor that
    * does not have it yet - see MapPage's migration effect.
+   *
+   * `fitScale` (F1.8) pins the background's image-px -> stage-px scale as well. The fit is
+   * otherwise the contain-fit of the UNROTATED image into this canvas - rotation never
+   * changes it, because tokens rotate with the image in the same Group, so any
+   * rotation-dependent rescale of the image alone slid them off their spots. Only floors
+   * that were saved at 90/270 while the fit still depended on rotation carry it (alembic
+   * d2a7f4c9e1b3): their contents were placed against that older scale, and pinning it
+   * keeps every token where the DM put it at any rotation.
    */
-  authoredStage?: { width: number; height: number };
+  authoredStage?: { width: number; height: number; fitScale?: number };
 }
 
 /** Stage px per 5-ft square. Was 70, which with the map fitted to the screen made even the

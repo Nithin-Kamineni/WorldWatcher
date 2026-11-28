@@ -57,7 +57,12 @@ async function createFloorOnBackend(mapId: string, floor: MapFloor, sortOrder: n
     rotation: floor.rotation ?? 0,
     walls: floor.walls ?? [],
     doors: floor.doors ?? [],
-    raw_data: { initiative: floor.initiative, fog: floor.fog ?? null, authoredStage: floor.authoredStage ?? null },
+    raw_data: {
+      ...floor.rawDataExtra,
+      initiative: floor.initiative,
+      fog: floor.fog ?? null,
+      authoredStage: floor.authoredStage ?? null,
+    },
   });
 }
 
@@ -299,7 +304,9 @@ export async function syncFloorContentChange(floorId: string, oldFloor: MapFloor
     }
     if (initiativeChanged || resolvedRosterChanged || fogChanged || authoredStageChanged || snapshotChanged) {
       // raw_data is rewritten whole, so every field it holds goes together.
+      // ...plus every key this client does not model, or the rewrite would drop it (F1.9).
       payload.raw_data = {
+        ...newFloor.rawDataExtra,
         initiative: newFloor.initiative,
         resolvedEncounterRoster: newFloor.resolvedEncounterRoster ?? null,
         fog: newFloor.fog ?? null,

@@ -818,13 +818,15 @@ function fogFromRawData(rawData: unknown): FogState {
 /** The canvas size this floor's contents were authored against - see MapFloor.authoredStage.
  * Absent on every floor saved before token positions were made viewport-independent; those
  * get one migrated in on first load. */
-function authoredStageFromRawData(rawData: unknown): { width: number; height: number } | undefined {
+function authoredStageFromRawData(rawData: unknown): MapFloor['authoredStage'] {
   if (rawData && typeof rawData === 'object' && 'authoredStage' in (rawData as Record<string, unknown>)) {
     const stored = (rawData as Record<string, unknown>).authoredStage;
     if (stored && typeof stored === 'object') {
-      const o = stored as Partial<{ width: number; height: number }>;
+      const o = stored as Partial<{ width: number; height: number; fitScale: number }>;
       if (typeof o.width === 'number' && o.width > 0 && typeof o.height === 'number' && o.height > 0) {
-        return { width: o.width, height: o.height };
+        // fitScale rides inside authoredStage so every raw_data write carries it (F1.8).
+        const pinned = typeof o.fitScale === 'number' && Number.isFinite(o.fitScale) && o.fitScale > 0;
+        return pinned ? { width: o.width, height: o.height, fitScale: o.fitScale } : { width: o.width, height: o.height };
       }
     }
   }
@@ -865,6 +867,16 @@ function doorsFromApi(doors: unknown): DoorSegment[] {
 /** The pre-encounter token snapshot Cancel Encounter restores (F1.6). Each entry goes back
  * through the same raw-token shape check as a live token would, so a malformed record yields
  * "no snapshot" (Cancel disabled) instead of a floor full of broken tokens. */
+/** The floor raw_data keys MapFloor models; everything else rides in rawDataExtra. Keep in
+ * step with the raw_data payloads in store/sync/mapSync.ts. */
+const MODELLED_FLOOR_RAW_KEYS = new Set(['initiative', 'resolvedEncounterRoster', 'fog', 'authoredStage', 'encounterSnapshot']);
+
+function floorRawDataExtra(rawData: unknown): Record<string, unknown> | undefined {
+  if (!rawData || typeof rawData !== 'object' || Array.isArray(rawData)) return undefined;
+  const rest = Object.fromEntries(Object.entries(rawData as Record<string, unknown>).filter(([k]) => !MODELLED_FLOOR_RAW_KEYS.has(k)));
+  return Object.keys(rest).length > 0 ? rest : undefined;
+}
+
 function encounterSnapshotFromRawData(rawData: unknown): MapFloor['encounterSnapshot'] {
   if (!rawData || typeof rawData !== 'object') return null;
   const stored = (rawData as Record<string, unknown>).encounterSnapshot;
@@ -909,6 +921,7 @@ export function assembleMapFloor(floor: ApiMapFloor, tokens: ApiMapToken[], shap
     fog: fogFromRawData(floor.raw_data),
     authoredStage: authoredStageFromRawData(floor.raw_data),
     encounterSnapshot: encounterSnapshotFromRawData(floor.raw_data),
+    rawDataExtra: floorRawDataExtra(floor.raw_data),
   };
 }
 
@@ -944,6 +957,7 @@ export function applyApiFloorMetaPatch(floor: MapFloor, data: ApiMapFloor): MapF
     fog: fogUnchanged ? floor.fog : nextFog,
     authoredStage: authoredStageFromRawData(data.raw_data) ?? floor.authoredStage,
     encounterSnapshot: encounterSnapshotFromRawData(data.raw_data),
+    rawDataExtra: floorRawDataExtra(data.raw_data),
   };
 }
 

@@ -19,15 +19,6 @@ LEGEND
 
 --- MAP + COMBAT -----------------------------------------------------
 
-❌  F1.8  Rotating a floor 90/270 moves tokens off their spot on the map.
-          computeBackgroundFit(..., rotation) re-fits the rotated image
-          smaller (Riverside: 568x379 -> 379x252 node units) but tokens
-          keep their stored stage pixels, so they land outside the image.
-          Flips and 180 are fine. Repro: Riverside > Grid, flip & rotate
-          > Rotate 90. Read CLAUDE.md's "Map coordinates" section first;
-          the fix is probably a rotation-independent image scale rather
-          than rescaling tokens.
-
 ❌  MAP3-9 Token effect icons are MUI glyphs, not spell artwork.
           Now unblocked: 258 of 565 spells have spells.image_asset_id,
           and 21 of the 22 curated spell effects in SPELL_STATUS_EFFECTS
