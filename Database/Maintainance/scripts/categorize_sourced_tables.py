@@ -24,7 +24,8 @@ Idempotent and reversible:
     python scripts/categorize_sourced_tables.py --revert logs/categorize_sourced_tables-<stamp>.json
 
 Connection settings come from the same WW_DB_* env vars as the other seed
-scripts.
+scripts. It needs asyncpg, which the importer's own .venv does NOT have - run it
+with Server/.venv/Scripts/python.exe (and the WW_DB_* values from Server/.env).
 """
 from __future__ import annotations
 
@@ -50,6 +51,13 @@ REFERENCE_BRANCH = ("reference", "Reference", [
     ("reference-character-options", "Character Options", []),
     ("reference-religion", "Gods & Religion", []),
 ])
+
+# Single nodes added under an existing parent: (parent slug, slug, name). Also listed in
+# CATEGORY_TREE, so these only matter for a database seeded before they existed.
+EXTRA_NODES = [
+    # WK3b: DMG dungeon tricks and the TCE puzzle answer keys had nowhere to go.
+    ("hazards-traps-afflictions", "puzzles-tricks", "Puzzles & Tricks"),
+]
 
 # Ordered: the first match wins, so specific rules sit above the broad ones they would
 # otherwise lose to ("Adventuring Gear" must not read as an adventure hook).
@@ -149,6 +157,72 @@ RULES: list[tuple[str, str]] = [
     (r"(dreams?|visions?|omens?|prophec|portents?)", "dreams-visions-omens"),
     (r"(overheard|conversations?)", "overheard-conversations"),
     (r"(events?\b|vignettes?|scenes?)", "scene-prompts"),
+
+    # --- Second pass (WK3b): the 268 tables the rules above left unsorted, read one by one.
+    # Appended LAST on purpose: a name only reaches these if nothing above matched, so they
+    # cannot re-sort anything the first pass placed. Many are book-specific names, which is
+    # fine - they are still rules, so a re-import sorts the same way.
+    (r"(\bsolution\b|potential passwords|word find|creature paintings|\btricks?\b|trick objects)", "puzzles-tricks"),
+    # Rules charts, gear and price lists.
+    (r"(hit points|hit point dice|\bxp\b|character advancement|proficiency dice|saving throws|"
+     r"damage types|damage (by level|severity)|audible distance|visibility|size categories|"
+     r"food and water|mob attacks|lingering injuries|critical hits|massive damage|alien technology|"
+     r"quick matchups|starting distance|portcullises|inspiration cards|lifestyle expenses|hirelings|"
+     r"^(tables; )?actions$|describing actions|ammunition$|(arcane|druidic) focus|holy symbols?|"
+     r"^shields$|tack and harness|trade goods|mechanical wonders|spells for sale|spellcasting fees)", "reference-rules"),
+    (r"(class overview|^classes$|spell preparation|magic themes|spirit tales|draconic (gift|marks)|"
+     r"dragonscarred|^the (cartographer|decisionist|documancer|loremonger|obviator|occultant|secretarian)$)",
+     "reference-character-options"),
+    (r"(coinage|exchange rates|trade bars)", "coins-currency"),
+    # Character backstory and personalisation (cf. "favorite foods" above).
+    (r"(birthplace|where you first|reasons for adventuring|leaving the|tall tales|character ties|"
+     r"clientele|famous story|scholarly standing|state status|investigative expertise|"
+     r"journalistic focus|\bdebts\b|one party|favou?rite|victory celebration|barbarian style|"
+     r"signature equipment)", "life-events-backgrounds"),
+    # People: patrons and NPC casts before the factions they belong to ("Franchise ... Majordomos").
+    (r"(reliable connections|academy type|ancient being|sovereign types|lethal leverage)", "adventure-allies-patrons"),
+    (r"(majordomos|personas|personalities|managers|ranch$|mysterious passengers|deceptions|"
+     r"group leader|tatyana's (incarnation|reincarnation)|connection to strahd|(avoiding|hunting) strahd|"
+     r"archfey's presentation|archfey obsession|signature magic|lines$)", "npc-generation"),
+    (r"\brivals?\b", "adventure-villains"),
+    # Darklord design sits with the existing "Darklord's Shadows" etc. in Monster Flavor.
+    (r"(dark catalyst|wicked ambitions|^past life$|monstrous (transformations|mutations)|ghost's history|"
+     r"romantic elements|tragic elements|behaviors$|giant's bag|giant life|status symbols|"
+     r"adaptations$|death throes|dragon echo)", "monster-flavor"),
+    (r"(creature descriptions|lorinda's daughter|urban beast)", "monster-lists"),
+    (r"(^exploring the|^finding (braelin|gaunt)$|gathering runestones|hollow path|cold court|"
+     r"telflamm is burning|^stage \d+$|drone patrols|track of the monster|pyramid heights|"
+     r"galleries of suffering|animated coffin)", "encounters-wandering"),
+    # Plot, before downtime and items ("Religious Relics; Required Religious Service" is a quest).
+    (r"(required religious service|heist|against the giants|^bands$|clash of titans|^recluses$|"
+     r"delve into the past|cross.purposes|dread in darkon|doom in lychgate|lost tatyana|serving dr|"
+     r"hauntings|objectives$|hunt for the|story (kickoff|opening)|personal impact|\baffairs\b|"
+     r"heads of state)", "adventure-hooks"),
+    (r"(calamities|cataclysmic|extinction|discover(y|ies)|leader types|darkon's destruction|"
+     r"genres of horror)", "adventure-premises"),
+    (r"(climax|finale|salvation|means to save|aftermath|reborn)", "adventure-climaxes"),
+    (r"quandar", "adventure-complications"),
+    (r"(franchise|\bclans?\b|membership and independence|salaries|strixhaven|founder dragons)", "faction-events"),
+    (r"(gambling|pit fighting|^religious service$|\bwages\b|item creation)", "downtime-activity-outcomes"),
+    (r"(breaking a (greater |lesser )?contract|marks? of the donjon)", "curses"),
+    (r"residual magic", "wild-magic-mishaps"),
+    (r"falling in", "environmental-hazards"),
+    (r"who created it", "item-quirks"),
+    (r"(magic tattoo|harper fences|rilsa rael|trade center|religious relics from|arms of the betrayers)", "magic-items"),
+    (r"(\bfinds$|alien relics|whisper jar|ancient tomes)", "trinkets-curios"),
+    (r"magical gifts", "non-item-rewards"),
+    (r"(fortunes?\b|manipulating fate|high deck|apocalyptic warnings|suppressed memories|nightmares|"
+     r"signs of the|shadows of sithicus)", "dreams-visions-omens"),
+    (r"(dread details|aberrant evidence|dead explorers)", "sensory-dressing"),
+    (r"(something happens|everyday impact|tithe competitions|^surprise$)", "scene-prompts"),
+    # Planar lore sits with the existing "Layers of ..." tables.
+    (r"(ether(eal)? (curtains|cyclones?)|ether cyclones|fey crossings|unearthly road|manifestations$|"
+     r"nine hells|planeswalkers)", "planar-effects"),
+    (r"(wandering the mists|shipboard tasks)", "travel-events"),
+    (r"(^stairs$|starting area|state of ruin|iceberg tunnels)", "dungeons"),
+    (r"fey abodes", "buildings"),
+    (r"(urban sanctuaries|points of interest|bazaar|shows in)", "settlements"),
+    (r"(^all is well$|^guest$)", "bastion-events"),
 ]
 _COMPILED = [(re.compile(pattern, re.I), slug) for pattern, slug in RULES]
 
@@ -197,6 +271,22 @@ async def ensure_reference_branch(conn: asyncpg.Connection) -> None:
         )
 
 
+async def ensure_extra_nodes(conn: asyncpg.Connection) -> None:
+    for parent_slug, slug, name in EXTRA_NODES:
+        parent_id = await conn.fetchval("SELECT id FROM category WHERE slug = $1", parent_slug)
+        if parent_id is None:
+            raise SystemExit(f"Parent category '{parent_slug}' missing (run seed_random_tables_taxonomy.py)")
+        # Last among its siblings, which is where CATEGORY_TREE puts it on a fresh seed.
+        order = await conn.fetchval(
+            "SELECT coalesce(max(sort_order) + 1, 0) FROM category WHERE parent_id = $1", parent_id
+        )
+        await conn.execute(
+            "INSERT INTO category (id, slug, name, parent_id, is_system, sort_order) VALUES ($1, $2, $3, $4, true, $5) "
+            "ON CONFLICT (slug) DO NOTHING",
+            uuid.uuid4(), slug, name, parent_id, order,
+        )
+
+
 async def run(dry_run: bool) -> None:
     conn = await _connect()
     try:
@@ -220,6 +310,7 @@ async def run(dry_run: bool) -> None:
 
         async with conn.transaction():
             await ensure_reference_branch(conn)
+            await ensure_extra_nodes(conn)
             slugs = {slug for _, _, slug in planned if slug}
             ids = dict(await conn.fetch("SELECT slug, id FROM category WHERE slug = ANY($1::text[])", list(slugs)))
             missing = slugs - ids.keys()
@@ -248,7 +339,7 @@ async def revert(log_path: str) -> None:
             "UPDATE random_tables SET category_id = $1 WHERE id = ANY($2::uuid[])",
             uuid.UUID(data["from"]), [uuid.UUID(t) for t in data["moved"]],
         )
-        print(f"Reverted: {result}. The Reference category branch is left in place.")
+        print(f"Reverted: {result}. The Reference branch and EXTRA_NODES categories are left in place.")
     finally:
         await conn.close()
 
