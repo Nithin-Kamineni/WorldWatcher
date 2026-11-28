@@ -1451,23 +1451,22 @@ against the running stack (Playwright, native dev on :8006/:5173).
         renders the live WhiteboardEditor / ContentTreeEditor in the pane
         (it saves itself, so Quick edit is hidden for canvases).
 
-⚠️  N11 The whiteboard has no multi-select. Everything is one item at a
-        time: no marquee drag, no shift-click, so moving a cluster of
-        stickies means moving each one. The content tree does not need
-        it (dragging a node already carries its branch).
+✅  N11 Whiteboard multi-select. DONE 2026-11-27: drag on empty board = selection
+        box, shift/ctrl-click toggles, ctrl+A; group move/delete/duplicate/
+        recolour, each one undo step. CHANGE: plain drag no longer pans -
+        pan is space+drag, middle-drag or wheel (handleCanvasPointerDown
+        if that should flip to shift+drag). Browser-verified: box-select then drag moved
+        both picked stickies, the third stayed.
 
-❌  N12 World Articles still have only the text type. The three file
-        types live in campaign Notes; the world wiki (ArticleForm /
-        ArticleDetailPage) is a separate editor and was left alone. If
-        articles should get boards and trees too, the canvas pieces are
-        already reusable - it is a doc_type column on `articles` plus
-        the same workspace frame.
+✅  N12 World articles can be whiteboards / trees. DONE 2026-11-27, no migration:
+        doc type + canvas live in reserved field_values keys __docType /
+        __canvas (adapters lift them out). Whiteboard/ContentTreeEditor take
+        {canvas, onPersist} so notes and articles share one editor; Content
+        toggle in ArticleForm. revisions.py folds canvas-only saves within
+        10 min into one revision (a canvas autosaves every ~600ms). Type-check/build only, not clicked through.
 
-⚠️  N13 TagListField exists three times. NoteTagsField (shared by the
-        text and canvas note editors) is the fourth copy's replacement,
-        but ArticleForm.tsx and FactionFormDialog.tsx still each carry
-        their own. Folding those two in is a small, safe cleanup that
-        was deliberately left out of the N8 change.
+✅  N13 One tag field. DONE 2026-11-27: components/dm/TagListField.tsx, used by
+        ArticleForm, FactionFormDialog, NoteDetailPage, CanvasNoteWorkspace.
 
 --- I-R. ICON RAIL ROUND (2026-09-22) -------------------------------
 
@@ -1772,10 +1771,8 @@ physical roll rather than a random number with an animation over it.
         imports, now also the single source the MUI palette in theme.ts
         builds from. Entry chunk back to 200.63 kB.
 
-⚠️  D7  The button is on the Play page only, which is where it was
-        asked for. The overlay is mounted app-wide (App.tsx) and works
-        from anywhere, so showing it on other pages is a one-line
-        change to the `onPlayPage` guard in TopBar.tsx if wanted.
+✅  D7  Dice on every page. DONE 2026-11-27: TopBar shows the d20 + More dice
+        whenever a world is in context. Browser-verified.
 
 ✅  D8  Mostly stale: MP5 (2026-09-25) already wired d4-d20 + count +
         modifier into the map's Dice panel and deleted the 2D popover.
@@ -1802,32 +1799,34 @@ acting on any of them.
 
 --- F1. MAP + COMBAT -------------------------------------------------
 
-❌  F1.1  Map flip/rotate pivots around the stage center, not the exact
-          background-image center. Visually identical whenever the image
-          is centered in the stage, which is the normal case.
+✅  F1.1  Flip/rotate pivot = image centre (from the fit). Same point as before
+          on every existing floor, so nothing moves. DONE 2026-11-27. Type-check/build only, not clicked through.
 ✅  F1.2  Optional token snapping. DONE 2026-11-27: "Snap tokens to grid" in the
           map's grid menu (per browser, off by default, needs the grid on).
           Square grids follow 5e footprints (odd squares centre in a cell,
           even ones on an intersection); hex snaps to the nearest centre.
           Applies to drags and to every drop onto the map. Shapes do not snap.
-❌  F1.3  Hobgoblin, Merfolk and Pixie have no real token art; a fallback
-          initial-letter avatar shows on the map, in the initiative bar
-          and in every list.
-          VERIFIED 2026-09-03: still open. Client/src/assets/tokens/
-          holds only goblin.png, player.png and zombie-token.png.
-❌  F1.4  Undo/redo covers floor-level edits only (tokens, shapes, flip,
-          rotate). Grid settings, initiative/roll state and
-          encounter-lock changes are deliberately excluded - not typical
-          "oops" targets, and they would flood the history stack.
-❌  F1.5  Combat tracking is deliberately lightweight (HP, concentration,
-          death saves, freeform notes) - no structured spell-slot or
-          resource system, per the user's "don't bother too much, I will
-          improve it later".
-❌  F1.6  "Cancel" exists only in the pre-start "rolling" initiative
-          state; once active, "End Encounter" is the one-click way out.
-❌  F1.7  Custom one-off encounter creature entries carry a flat size
-          rather than the default/current size split, since a one-off
-          entry has no reusable definition to reset back to.
+✅  F1.3  Compendium Hobgoblin/Merfolk/Pixie already had art; two campaign-owned
+          Hobgoblin copies (6126a64b..., 701db0a7...) were pointed at the
+          compendium Hobgoblin's assets by direct UPDATE 2026-11-27. Undo: set
+          token_asset_id/portrait_asset_id back to NULL on those two.
+✅  F1.4  Undo widened. DONE 2026-11-27: history entries hold several floors (+grid),
+          restored by id (also fixed undo writing one floor's snapshot over
+          another after a floor switch). Undoable: grid settings (drags
+          coalesced), roll/start/end/cancel encounter, cancel roll, lock/
+          unlock. Not: next/prev turn, typed initiative, LOS fog. Type-check/build only, not clicked through.
+✅  F1.5  Per-token resources. DONE 2026-11-27: spell slots 1-9 + named counters as
+          click-to-spend pips (map_tokens.raw_data.resources), editor in the
+          Initiative and Tokens rows, "From stat block" seeds legendary
+          actions/resistances and 2014-style slots. UI present (Browser-verified); pips not
+          clicked through.
+✅  F1.6  Cancel Encounter. DONE 2026-11-27: rolling from idle snapshots the floor's
+          tokens (floor raw_data.encounterSnapshot); Cancel restores HP,
+          conditions, positions, added/removed tokens; undoable. Disabled for
+          encounters started before this (Riverside's current one - Browser-verified).
+✅  F1.7  Custom encounter entries get defaultSize (raw_data.default_size) +
+          current size with reset. Also fixed: syncEncounterEntries never
+          compared size, so size edits never saved. DONE 2026-11-27. Type-check/build only, not clicked through.
 
 --- F2. NOTES, ARTICLES, WORLD MANAGER -------------------------------
 
@@ -1851,84 +1850,51 @@ acting on any of them.
           "checklist" is a styled list of prompts to fill in, not
           tickable boxes. StarterKit ships taskList/taskItem - it is an
           extension + toolbar button, not new machinery.
-❌  F2.3  The article folder tree supports one level of add / rename /
-          delete but not drag-to-reorder or re-parent. There is no manual
-          "move to folder" either; folder is only settable from the
-          article form's Folder dropdown.
-❌  F2.4  Article "Linked" (backlinks) is a placeholder - there is no
-          [[mention]] / backlink engine yet, per the design doc's future
-          Entry-link table.
-❌  F2.5  Only 10 of the ~20 World Anvil-style article categories from the
-          reference image have templates. Adding more is a new entry in
-          ARTICLE_TEMPLATES, not new code.
-❌  F2.6  Linked articles use a loose linked_entity_type /
-          linked_entity_id reference with no FK and no cascade-delete.
-          Deleting the real NPC/Creature/Spell/Item an article points at
-          neither deletes nor unlinks the article - it just becomes a
-          dangling reference. Worth deciding on cleanup behaviour if it
-          starts to hurt.
-❌  F2.7  The World Manager sidebar's group names have drifted from the
-          ArticleGroup taxonomy the templates themselves declare.
-          types/article.ts says every category belongs to one of People /
-          Places / **Powers & Things** / **Story**, and two places
-          already consume that: ArticleTypePicker groups its create-new
-          cards by it, and Play's PlacesSubWindow derives PLACE_CATEGORIES
-          from getArticleTemplatesByGroup('Places'). The sidebar instead
-          uses People / Places / Factions / **Codex**, where Codex merges
-          Powers & Things' item+spell with Story's plot+event. Net effect:
-          you create a "Powers & Things > Item" and then find it under
-          "Codex > Items". Reachability is fine (fixed 2026-09-21, see
-          below) - this is purely that the two vocabularies disagree.
-          Either rename the sidebar groups to the declared four, or move
-          ArticleGroup to match the sidebar, but pick one source of truth.
-          Cheap while item/spell/plot/event all still have zero articles.
+✅  F2.3  Article folders. DONE 2026-11-27: "Article folders" view with a nestable
+          tree; drag articles/folders to file/nest, "Move to folder" menu and
+          a Folder picker on the article page; server rejects cycles (400).
+          View loads (Browser-verified); drag-and-drop not clicked through.
+✅  F2.4  Backlinks. DONE 2026-11-27: GET /articles/{id}/backlinks (services/
+          backlinks.py) scans article bodies/fields, note bodies/canvases and
+          chat messages for mentions, direct or via the linked entity. Browser-verified:
+          Mira the Blacksmith lists a session chat and a note, in the details
+          panel (right panel - starts closed).
+✅  F2.5  22 article categories now (10 added: species, material, technology,
+          vehicle, language, tradition, profession, myth, document, conflict).
+          Categories are free text server-side. DONE 2026-11-27. Type-check/build only, not clicked through. NOTE: about 24
+          places index ARTICLE_TEMPLATES[category] with no fallback.
+✅  F2.6  Dead links. DONE 2026-11-27: services/article_links.unlink_articles runs in
+          the delete endpoints of creatures, spells, items, factions, quests,
+          bastions (each unlink recorded as a revision). Article page shows a
+          "Documents" row, "Deleted" + Unlink for a dead one. Bulk deletes
+          (e.g. a campaign) do NOT go through it. Existing dead link: faction
+          article "Frost Gaints" (listed under Needs attention).
+✅  F2.7  ArticleGroup now matches the sidebar: People / Places / Factions /
+          Codex, and WorldManagerPage derives its headings from it. Codex's
+          heading now lists every Codex-type article. DONE 2026-11-27. Type-check/build only, not clicked through.
 
 --- F3. SHELL, RIGHT PANEL, NAVIGATION -------------------------------
 
-❌  F3.1  The right panel is built but nothing populates it - no page
-          wires a row click to a selection + detail view (Faction /
-          Quest / NPC / Encounter / Map / Bastion), so it permanently
-          shows the empty "select an item" state.
-          NOTE 2026-09-21: Faction detail itself is no longer missing -
-          FactionCardDialog gives factions the same popout card NPCs get
-          from CreatureStatBlockDialog, opened from a table row (name or
-          eye) and from the diplomacy graph's detail panel. That is a
-          dialog, not the right panel, so this item stands as written;
-          but decide whether the right panel is still wanted for these
-          six now that the dialog pattern covers two of them.
-❌  F3.2  Context sidebars are real navigation, but only Encounters'
-          actually drives the wrapped section's internal state (its menu
-          view, via a lifted prop). Quests' status-group counts and Maps'
-          quick-jump list are informational only, not wired as live
-          filters into QuestsSection / MapsTable.
-❌  F3.3  TopBar's "+New" menu and the command palette's "New quest /
-          encounter / map / bastion" actions navigate to the right page
-          with a ?new=1 query param but do not auto-open that page's
-          create dialog. Each section component would need a small
-          autoOpenCreate prop.
-❌  F3.4  Widget layout editing is deliberately non-functional - the edit
-          pencil is a static placeholder, per the original request's own
-          "not a necessity to make it working".
-❌  F3.5  The right-panel utility strip's TODO / Notes are per-world
-          localStorage scratch state (useQuickToolsStore), not synced to
-          any backend or shared across devices. Same reasoning as the
-          other prototype-tier features in this codebase.
-❌  F3.6  The Docker Hub / GitHub widgets fetch those public APIs directly
-          from the browser with no backend proxy. Both degrade to a small
-          "unavailable" state on failure, but neither has been tested
-          against real CORS / rate-limiting conditions in a deployed
-          environment - only local dev.
+✅  F3.1  Right panel. DONE 2026-11-27: a row click in NPCs/Factions/Quests/Encounters/
+          Maps/Bastions shows a compact detail view (RightPanelSelection.tsx),
+          opening the panel; cleared on navigation. Browser-verified (NPC row).
+🈶  F3.2  Obsolete: the Maps context sidebar was removed in M1 and Notes/Quests
+          has none, so there is nothing left to make live. Closed 2026-11-27.
+✅  F3.3  ?new=1 opens the create form, then clears the param (hooks/
+          useNewParam.ts) on Quests, Bastions, NPCs, Factions, Encounters.
+          "New NPC / faction" split into two items. DONE 2026-11-27. Browser-verified (Encounters).
+✅  F3.4  Fake widget-layout pencil removed (WidgetCard.tsx). DONE 2026-11-27.
+✅  F3.5  TODO / Quick notes say "Saved in this browser only". DONE 2026-11-27.
+✅  F3.6  See HM7 - both widgets now go through the server proxy. DONE 2026-11-27.
 
 --- F5. RANDOMIZER CONTENT QUALITY -----------------------------------
 
-❌  F5.1  random_professions / random_motivations / random_pitfalls are a
-          hand-authored first draft (36 / 5 / 5 entries) seeded once from
-          the importer script and never reviewed for tone or setting fit.
-          Worth a look before relying on the randomizer in real sessions.
-❌  F5.2  The NPC importance randomizer picks among every existing
-          importance value except 'monster' (boss / npc / side-character
-          / recurring / important / quest-giver / minion / summon), with
-          no further narrowing. Flag if that is not the intent.
+✅  F5.1  Randomizer banks 36/5/5 -> 50/30/30 (professions/motivations/
+          pitfalls), applied to the live DB and to import_5etools_names.py
+          (now additive, --banks-only). Docker restore dump still has the old
+          lists. DONE 2026-11-27.
+✅  F5.2  Importance roll weighted: npc 30, side-character 25, recurring 20,
+          important 8, quest-giver 8, boss/minion/summon 3 each. DONE 2026-11-27.
 
 --- F6. VERIFICATION DEBT (the recurring theme) ----------------------
 
@@ -2018,19 +1984,17 @@ layers, each usable without the one after it.
           map has none. It is 0.005 now. Verified by rendering the traced
           walls back over the map and looking at them.
 
-⚠️  FOG5  No player-facing view exists anywhere in the app, so fog is a
-          DM-side tool: the fog layer renders translucent (0.72) so the
-          DM can still read the map they are running, with a "preview as
-          players see it" toggle for the opaque version. A real second-
-          screen/player route is the obvious follow-up and is what would
-          make fog fully worth it.
+✅  FOG5  Player view. DONE 2026-11-27: /w/:w/c/:c/maps/:mapId/player (no shell),
+          MapCanvas readOnly, opaque fog, live over the floor WS room + new
+          map:updated; "Open player view" in the fog popover / Alt+W.
+          Sight = the PARTY only (tokens linked to a 'player' creature, or
+          granted sight) - and the explored mask now accumulates from party
+          sight too, so a monster's view never reaches the players. Browser-verified:
+          renders tokens, nothing draggable, only a fullscreen button.
 
-⚠️  FOG6  Fog reveals from party tokens (linked creature relation
-          'player') at the toolbar's sight range, or from any token given
-          an explicit radius via Grant sight / Blind. Doors are NOT
-          implemented - map_floors.doors is still unused. A door is just
-          a wall segment you can toggle; it was left out to keep this
-          round shippable.
+✅  FOG6  Doors. DONE 2026-11-27: map_floors.doors (no migration), Door tool (drag
+          across a doorway; click to open/close), closed doors block sight,
+          echo-stable like walls, undoable. Tool present (Browser-verified); not drawn.
 
 ⚠️  FOG7  Touch input for the fog/wall tools is untested, same gap as
           F6.3 - they hang off onMouseDown/Move/Up like every other
@@ -2330,11 +2294,9 @@ weather). components/world/WorldOverview.tsx, folder=overview.
           counts are the server's totals) and a per-group New menu, plus
           a Recent activity column linking to the full history.
 
-❌  OVW5  "Needs attention": stub articles (empty body), NPCs with no
-          faction / location, articles nothing links to. Check which of
-          those relations actually exist as fields before promising any -
-          Character's affiliation/location are free-text fieldValues
-          today, which is itself a "reference, never duplicate" smell.
+✅  OVW5  Needs attention card. DONE 2026-11-27: Dead links / Empty pages / Nothing
+          links here (GET /articles/needs-attention). "NPCs with no faction/
+          location" left out - NPCs have no such fields. Browser-verified.
 ✅  OVW6  NPC hits open the NPC. DONE 2026-11-27: NpcsSection takes initialOpenId
           (?folder=npcs&open=<id>, fetched by id so any page works); the
           Overview, saved views, history rows and the command palette all
@@ -2371,16 +2333,15 @@ point of this section.
          resized to its creature's 5e size, else its old relative size
          (stored/20). 10 tokens on 5 maps; Riverside now reads 1 square.
          Old sizes stashed in raw_data.pre_mp7; downgrade round-tripped.
-⚠️  MP8  Grid size changes now rescale placed tokens on every floor, once
-         on slider release (MapPage.handleGridSizeCommit - MAP3-1). Still
-         not an undo step: the rescale spans floors, history is per floor.
+✅  MP8  Grid-size change is one undo step restoring every rescaled floor
+         plus the old grid. DONE 2026-11-27. Type-check/build only, not clicked through.
 ✅  MP9  Sunken Grotto stage. DONE 2026-11-27, same migration: the floor is
          scaled uniformly by 14/80 (stage 4693x2912 -> 821x510, grid
          80 -> 14, token x/y/size), so nothing moves relative to the image
          and fixed-size labels/strokes render normally again.
-❌  MP10 Pressing F11 while a map dialog is open (shortcuts blocked) falls
-         through to the browser's native F11, which hides browser chrome
-         but not the app shell and fires no fullscreenchange.
+✅  MP10 F11 drives the map's fullscreen even with a dialog open (checked
+         before the dialog/text-field guards; function-key combos only).
+         DONE 2026-11-27. Type-check/build only, not clicked through.
 
 #####################################################################
 PART I-MAP3 - MAP ROUND 3: SIZING, RIGHT-CLICK, TURN FOG (2026-09-25)
@@ -2449,9 +2410,10 @@ PART I-HOME - WORLD MANAGER TRIM + HOME DASHBOARD (2026-09-25)
 ✅  HM5  Tips 20 -> 62, stale "Manage Tokens" tips rewritten.
 ✅  HM6  Backend port 8006 -> 8007 (ghost reloader on 8006 served old code).
 
-❌  HM7  Docker Hub widget can never load in a browser - hub.docker.com
-         sends no CORS header. Needs a small backend proxy endpoint. GitHub
-         widget 404s on /releases/latest until a release exists.
+✅  HM7  Server proxy GET /api/external/dockerhub|github/... (stdlib urllib,
+         6s timeout, cached 10 min / 60 s on error, only those two hosts).
+         GitHub falls back to latest tag, else "No releases or tags published
+         yet". DONE 2026-11-27. Browser-verified: Docker Hub 390 pulls.
 ✅  HM8  Reversed by request 2026-11-27: Characters and Deities are created
          normally. People > Players and Deities are ordinary article-backed
          folders again (categories character / deity, with Create), and

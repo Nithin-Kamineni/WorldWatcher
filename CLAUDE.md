@@ -137,14 +137,22 @@ See `I-FOG` in `checklist.txt`.
 - `MapFogLayer` gets its own Konva layer so `destination-out` erases *fog* and
   nothing else. Explored areas are punched partially (dim), live line-of-sight
   fully (clear); order matters.
-- Fog defaults OFF; every token is a sight source at the map default range
-  (an explicit `visionRadius` wins, including an explicit 0 = Blind). Vision
-  polygons are memoised PER TOKEN so moving one does not re-sweep the rest.
-- **There is no player-facing view in this app**, so fog renders translucent
-  for the DM, with a "preview as players see it" toggle. Don't assume a player
-  route exists.
-- Walls persist to `map_floors.walls` — a JSONB column that predated the
-  feature by a long way. `doors` and `terrain` are still unused.
+- Fog defaults OFF. On the DM page every token is a sight source at the map
+  default range (an explicit `visionRadius` wins, including an explicit 0 =
+  Blind). Vision polygons are memoised PER TOKEN so moving one does not
+  re-sweep the rest.
+- **Two kinds of sight.** The DM's live view shows everyone's sight; the
+  **explored mask and the player view use the party's only** —
+  `isPartySightSource` in `hooks/useVisionPolygons.ts`: a token linked to a
+  `relation === 'player'` creature, or one granted an explicit radius. A
+  monster's line of sight must never become what the players can see.
+- **Player view** (`pages/PlayerViewPage.tsx`, `/w/:w/c/:c/maps/:mapId/player`):
+  a shell-less, read-only `MapCanvas` (`readOnly`) with opaque fog for a second
+  screen, live over the same floor WS room. The DM page still renders fog
+  translucent for itself, with its "preview as players see it" toggle.
+- Walls persist to `map_floors.walls`, doors to `map_floors.doors` (JSONB,
+  image pixels; closed doors block sight via `sightBlockingSegments`).
+  `terrain` is still unused.
 - `Server/app/services/wall_detect.py` — OpenCV, server-side because the asset
   file is already on the server's disk. It **appends** candidates for the DM to
   correct, never overwrites. Control output volume by dropping short contours,
@@ -202,6 +210,14 @@ of an article, NPC, homebrew creature or faction.
   content, and are not recorded. Notes, maps, encounters and random tables are
   not tracked yet - adding one is a two-line router change plus an entry in
   `_TRACKED` and the router's `MODELS` map.
+- **Whiteboard / tree articles** keep their doc type and canvas in reserved
+  `field_values` keys `__docType` / `__canvas` (no column; `adapters.ts` lifts
+  them into `Article.docType` / `Article.canvas`). A canvas autosaves every
+  ~600 ms, so `revisions.py` folds canvas-only saves within 10 minutes into the
+  previous canvas-only revision instead of flooding the 500-row retention.
+- Deleting a creature/spell/item/faction/quest/bastion unlinks the articles
+  that document it (`services/article_links.py`). Bulk deletes (a whole
+  campaign) do not go through that path.
 
 ### The Play page
 
