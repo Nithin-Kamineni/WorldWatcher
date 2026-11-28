@@ -98,4 +98,12 @@ export const SPELL_STATUS_EFFECTS: string[] = [
   'Dodge',
   'Dying',
   'Stable',
+  'Dead',
 ];
+
+/** What the Damage action puts on a token that took MASSIVE damage (checklist WK6b): 5e's
+ * instant death, where damage that drops a creature to 0 HP - or hits it while at 0 - leaves
+ * at least its hit point maximum over. HP floors at 0, so without this the overflow that
+ * decides it was simply discarded and the creature looked like any other one rolling death
+ * saves. Starts with "Dead " so it shares Dead's badge (effectIcons' prefix match). */
+export const MASSIVE_DAMAGE_EFFECT = 'Dead (massive damage)';
