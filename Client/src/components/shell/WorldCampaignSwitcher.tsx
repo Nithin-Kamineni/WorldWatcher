@@ -78,7 +78,8 @@ export function WorldBrand({ worldId }: WorldBrandProps) {
               textAlign: 'left',
               lineHeight: 1.15,
               maxWidth: su(160),
-              display: '-webkit-box',
+              // The logo alone at phone width - the tooltip still names the world (checklist F6.3).
+              display: { xs: 'none', sm: '-webkit-box' },
               WebkitLineClamp: 2,
               WebkitBoxOrient: 'vertical',
               overflow: 'hidden',

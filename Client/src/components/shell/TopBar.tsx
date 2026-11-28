@@ -106,7 +106,9 @@ export function TopBar({ worldId, campaignId }: TopBarProps) {
             lines on the Play page, which is the widest this bar ever gets. */}
         <Toolbar
           variant="dense"
-          sx={{ height: TOP_BAR_HEIGHT, minHeight: `${TOP_BAR_HEIGHT}px !important`, gap: 1.5, overflow: 'hidden' }}
+          // Tighter gaps at phone width (checklist F6.3): nine 12px gaps alone pushed the last two
+          // controls past a 390px screen, where `overflow: hidden` clipped them out of reach.
+          sx={{ height: TOP_BAR_HEIGHT, minHeight: `${TOP_BAR_HEIGHT}px !important`, gap: { xs: 0.75, sm: 1.5 }, overflow: 'hidden' }}
         >
           <Box data-tour="navbar-brand">
             {worldId ? (
@@ -159,6 +161,8 @@ export function TopBar({ worldId, campaignId }: TopBarProps) {
                 fontSize: su(11),
                 flexShrink: 0,
                 whiteSpace: 'nowrap',
+                // A keyboard hint; a phone has no Ctrl.
+                display: { xs: 'none', sm: 'block' },
                 border: 1,
                 borderColor: 'divider',
                 borderRadius: 0.75,
@@ -232,7 +236,7 @@ export function TopBar({ worldId, campaignId }: TopBarProps) {
                     }}
                   >
                     <AddIcon fontSize="small" />
-                    <ArrowDropDownIcon fontSize="small" sx={{ color: 'text.secondary' }} />
+                    <ArrowDropDownIcon fontSize="small" sx={{ color: 'text.secondary', display: { xs: 'none', sm: 'inline-block' } }} />
                   </ButtonBase>
                 </Tooltip>
               )}
@@ -258,7 +262,7 @@ export function TopBar({ worldId, campaignId }: TopBarProps) {
                     }}
                   >
                     <PlayArrowIcon fontSize="small" />
-                    <ArrowDropDownIcon fontSize="small" sx={{ color: 'text.secondary' }} />
+                    <ArrowDropDownIcon fontSize="small" sx={{ color: 'text.secondary', display: { xs: 'none', sm: 'inline-block' } }} />
                   </ButtonBase>
                 </span>
               </Tooltip>

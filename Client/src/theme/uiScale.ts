@@ -41,20 +41,34 @@ const NAV_MEMORY_KEY = 'worldwatcher-nav-memory';
 export const UI_SCALE_OPTIONS = [0.5, 0.55, 0.6, 0.67, 0.75, 0.85, 1] as const;
 export const DEFAULT_UI_SCALE = 0.6;
 
+/** A phone or tablet (primary pointer is a finger) starts at full size instead (checklist
+ * F6.3): 0.6 was tuned for a 1536px desktop, and on a 390px phone it left the median control
+ * 16-19px tall, under the 24px minimum touch target (WCAG 2.2 2.5.8). Only the starting point -
+ * a scale the DM picks in Settings is persisted and wins on any device. */
+export const TOUCH_DEFAULT_UI_SCALE = 1;
+
+function deviceDefaultScale(): number {
+  try {
+    return window.matchMedia?.('(pointer: coarse)').matches ? TOUCH_DEFAULT_UI_SCALE : DEFAULT_UI_SCALE;
+  } catch {
+    return DEFAULT_UI_SCALE;
+  }
+}
+
 function readPersistedScale(): number {
   if (typeof window === 'undefined') return DEFAULT_UI_SCALE;
   try {
     const raw = window.localStorage.getItem(NAV_MEMORY_KEY);
-    if (!raw) return DEFAULT_UI_SCALE;
+    if (!raw) return deviceDefaultScale();
     const value = JSON.parse(raw)?.state?.uiScale;
     // Anything unrecognised (a record from before this existed, a hand-edited value, a NaN)
     // falls back rather than laying the whole app out at some absurd size.
     if (typeof value !== 'number' || !Number.isFinite(value) || value < 0.5 || value > 1.5) {
-      return DEFAULT_UI_SCALE;
+      return deviceDefaultScale();
     }
     return value;
   } catch {
-    return DEFAULT_UI_SCALE;
+    return deviceDefaultScale();
   }
 }
 

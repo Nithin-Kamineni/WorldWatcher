@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type RefObject } from 'react';
+import { useEffect, useMemo, useRef, useState, type MutableRefObject, type RefObject } from 'react';
 import { Stage } from 'react-konva';
 import type Konva from 'konva';
 import Box from '@mui/material/Box';
@@ -28,6 +28,9 @@ import {
 
 interface MapCanvasProps {
   stageRef: RefObject<Konva.Stage | null>;
+  /** Filled with a getter for the stored-space point at the centre of the current view - the
+   * tap-to-place path (checklist F6.3), since HTML5 drag-and-drop never fires from touch. */
+  viewCenterRef?: MutableRefObject<(() => StagePoint | null) | null>;
   backgroundImageSrc: string;
   tokens: PlacedToken[];
   onTokenMove: (id: string, x: number, y: number) => void;
@@ -178,6 +181,7 @@ function toStoredShape(shape: AoEShape, t: FloorTransform): AoEShape {
 
 export function MapCanvas({
   stageRef,
+  viewCenterRef,
   backgroundImageSrc,
   tokens,
   onTokenMove,
@@ -295,6 +299,15 @@ export function MapCanvas({
   const pivotY = fit ? fit.y + (fit.imageHeight * fit.scale) / 2 : authoredH / 2;
   const flipPivot = useMemo(() => ({ x: pivotX, y: pivotY }), [pivotX, pivotY]);
   const transform: FloorTransform = { pivot: flipPivot, flippedHorizontal, flippedVertical, rotation };
+  if (viewCenterRef) {
+    // Same visual-stage maths as getStagePoint, for the middle of the stage instead of the pointer.
+    viewCenterRef.current = () => {
+      const stage = stageRef.current;
+      if (!stage) return null;
+      const scale = stage.scaleX() || 1;
+      return toLocalPoint({ x: (stage.width() / 2 - stage.x()) / scale, y: (stage.height() / 2 - stage.y()) / scale }, transform);
+    };
+  }
 
   // Memoised for the same reason as flipPivot: it feeds the grid's line memo.
   const gridBounds = useMemo(() => gridBoundsFor(authoredW, authoredH, rotation, fit), [authoredW, authoredH, rotation, fit]);

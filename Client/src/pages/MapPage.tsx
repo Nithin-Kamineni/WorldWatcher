@@ -52,7 +52,7 @@ import { MASSIVE_DAMAGE_EFFECT } from '../types/effect';
 import type { MapToolMode } from '../types/tool';
 import type { DoorSegment, WallDetectMode, WallSegment } from '../types/fog';
 import { DEFAULT_VISION_SQUARES, FOG_BRUSH_RADIUS, FOG_PERSIST_DEBOUNCE_MS, createFogState } from '../types/fog';
-import type { StagePoint } from '../utils/tokenDrag';
+import type { PlaceAtViewCenter, StagePoint } from '../utils/tokenDrag';
 import { snapTokenToGrid } from '../utils/gridSnap';
 import { screenNudgeToLocal } from '../utils/floorTransform';
 import { computeBestFitRotation, stagePointToImage, type BackgroundFit, type MapRotation } from '../utils/mapFit';
@@ -195,6 +195,7 @@ export function MapPage() {
   const setSnapTokensToGrid = useMapUiStore((state) => state.setSnapTokensToGrid);
 
   const stageRef = useRef<Konva.Stage>(null);
+  const viewCenterRef = useRef<(() => StagePoint | null) | null>(null);
   /** Accumulated line-of-sight reveals awaiting a debounced store write - see the effect
    * that fills it, and FOG_PERSIST_DEBOUNCE_MS for why it is debounced at all. */
   const fogAccum = useRef<{ floorId: string | null; grid: FogGrid | null; timer: number | null }>({
@@ -850,6 +851,15 @@ export function MapPage() {
    * bookkeeping. The sidebar's Tokens panel now lists the full own-or-global creature catalog
    * (not just this campaign's own creatures), so a dropped creature may only be resolvable via
    * the paginated `creatureBrowse` results it was rendered from, not `creaturesByCampaignId`. */
+  /** Tap-to-place: the same placement as a drop, at the centre of what is on screen. */
+  const handlePlaceAtViewCenter: PlaceAtViewCenter = (kind, id) => {
+    const point = viewCenterRef.current?.();
+    if (!point) return;
+    if (kind === 'token') handleDropToken(id, point);
+    else if (kind === 'creature') handleDropFavoriteCreature(id, point);
+    else handleDropEncounterCreature(id, point);
+  };
+
   const handleDropFavoriteCreature = (creatureId: string, point: StagePoint) => {
     const creature =
       getCreaturesForCampaign(creaturesByCampaignId, campaignId).find((c) => c.id === creatureId) ??
@@ -1696,6 +1706,7 @@ export function MapPage() {
               onShapeComplete={handleShapeComplete}
               onEraseShape={handleEraseShape}
               onDropToken={handleDropToken}
+              viewCenterRef={viewCenterRef}
               onDropEncounterCreature={handleDropEncounterCreature}
               onDropFavoriteCreature={handleDropFavoriteCreature}
               flippedHorizontal={activeFloor.flippedHorizontal}
@@ -1837,6 +1848,7 @@ export function MapPage() {
           onTokenStatsRequest={handleTokenStatsRequest}
           shortcutOverrides={shortcutOverrides}
           openRequest={sidebarOpenRequest}
+          onPlaceAtViewCenter={handlePlaceAtViewCenter}
         />
       </Stack>
 

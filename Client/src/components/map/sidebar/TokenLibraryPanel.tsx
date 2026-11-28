@@ -23,7 +23,8 @@ import { SizeControl } from '../SizeControl';
 import { TokenThumbnail } from '../TokenThumbnail';
 import type { Creature } from '../../../types/creature';
 import type { TokenDefinition } from '../../../types/token';
-import { TOKEN_DRAG_MIME, FAVORITE_CREATURE_DRAG_MIME } from '../../../utils/tokenDrag';
+import { TOKEN_DRAG_MIME, FAVORITE_CREATURE_DRAG_MIME, type PlaceAtViewCenter } from '../../../utils/tokenDrag';
+import AddLocationAltOutlinedIcon from '@mui/icons-material/AddLocationAltOutlined';
 import { su } from '../../../theme/uiScale';
 
 /** Server caps `limit` at 500 (see Server/app/api/utils.py's PaginationDep) - a library of
@@ -32,9 +33,10 @@ const PAGE_SIZE = 100;
 
 interface TokenLibraryPanelProps {
   campaignId: string;
+  onPlaceAtViewCenter?: PlaceAtViewCenter;
 }
 
-export function TokenLibraryPanel({ campaignId }: TokenLibraryPanelProps) {
+export function TokenLibraryPanel({ campaignId, onPlaceAtViewCenter }: TokenLibraryPanelProps) {
   const tokens = useTokenLibraryStore((state) => state.tokens);
   const addToken = useTokenLibraryStore((state) => state.addToken);
   const updateToken = useTokenLibraryStore((state) => state.updateToken);
@@ -187,6 +189,13 @@ export function TokenLibraryPanel({ campaignId }: TokenLibraryPanelProps) {
               <Typography variant="body2" sx={{ flexGrow: 1, minWidth: 0 }} noWrap>
                 {creature.name}
               </Typography>
+              {onPlaceAtViewCenter && (
+                <Tooltip title="Place on map">
+                  <IconButton size="small" onClick={() => onPlaceAtViewCenter('creature', creature.id)}>
+                    <AddLocationAltOutlinedIcon fontSize="small" />
+                  </IconButton>
+                </Tooltip>
+              )}
               <Tooltip title={creature.isFavorite ? 'Unfavorite' : 'Favorite'}>
                 <IconButton
                   size="small"
@@ -255,6 +264,13 @@ export function TokenLibraryPanel({ campaignId }: TokenLibraryPanelProps) {
               <Typography variant="body2" sx={{ flexGrow: 1, minWidth: 0 }} noWrap>
                 {token.name}
               </Typography>
+              {onPlaceAtViewCenter && (
+                <Tooltip title="Place on map">
+                  <IconButton size="small" onClick={() => onPlaceAtViewCenter('token', token.id)}>
+                    <AddLocationAltOutlinedIcon fontSize="small" />
+                  </IconButton>
+                </Tooltip>
+              )}
               <Tooltip title={token.isFavorite ? 'Unfavorite' : 'Favorite'}>
                 <IconButton size="small" onClick={() => toggleFavorite(token.id)}>
                   {token.isFavorite ? <StarIcon fontSize="small" color="primary" /> : <StarBorderIcon fontSize="small" />}

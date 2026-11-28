@@ -33,7 +33,8 @@ import {
   type EncounterTableCreature,
 } from '../../../types/encounter';
 import type { PlacedToken } from '../../../types/token';
-import { ENCOUNTER_ENTRY_DRAG_MIME } from '../../../utils/tokenDrag';
+import { ENCOUNTER_ENTRY_DRAG_MIME, type PlaceAtViewCenter } from '../../../utils/tokenDrag';
+import AddLocationAltOutlinedIcon from '@mui/icons-material/AddLocationAltOutlined';
 import { rollExpression } from '../../../utils/dice';
 import { TokenThumbnail } from '../TokenThumbnail';
 import { SizeControl } from '../SizeControl';
@@ -46,6 +47,7 @@ interface EncountersTokenTabProps {
   onLockEncounter: (encounterId: string | null) => void;
   resolvedRoster: EncounterCreatureEntry[] | null;
   onSetResolvedRoster: (roster: EncounterCreatureEntry[] | null) => void;
+  onPlaceAtViewCenter?: PlaceAtViewCenter;
 }
 
 function mobTypesFor(encounter: Encounter, creatures: ReturnType<typeof getCreaturesForCampaign>): string[] {
@@ -482,6 +484,7 @@ export function EncountersTokenTab({
   onLockEncounter,
   resolvedRoster,
   onSetResolvedRoster,
+  onPlaceAtViewCenter,
 }: EncountersTokenTabProps) {
   const encountersByCampaignId = useEncounterStore((s) => s.encountersByCampaignId);
   const updateEncounterInCampaign = useEncounterStore((s) => s.updateEncounterInCampaign);
@@ -796,12 +799,26 @@ export function EncountersTokenTab({
                 </Box>
               )}
               <Chip label={`left: ${remaining}`} size="small" color={remaining > 0 ? 'default' : 'default'} variant="outlined" />
+              {onPlaceAtViewCenter && (
+                <Tooltip title="Place on map">
+                  <span>
+                    <IconButton
+                      size="small"
+                      aria-label={`Place ${entry.name} on map`}
+                      disabled={remaining <= 0}
+                      onClick={() => onPlaceAtViewCenter('encounter', entry.id)}
+                    >
+                      <AddLocationAltOutlinedIcon fontSize="small" />
+                    </IconButton>
+                  </span>
+                </Tooltip>
+              )}
             </Stack>
           );
         })}
       </Stack>
       <Typography variant="caption" color="text.secondary" sx={{ textAlign: 'center', pt: 1 }}>
-        Drag a creature onto the map to place it.
+        Drag a creature onto the map, or tap its pin to place it in the middle of the view.
       </Typography>
     </Stack>
   );

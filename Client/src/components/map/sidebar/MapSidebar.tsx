@@ -4,6 +4,8 @@ import Stack from '@mui/material/Stack';
 import IconButton from '@mui/material/IconButton';
 import Tooltip from '@mui/material/Tooltip';
 import Paper from '@mui/material/Paper';
+import useMediaQuery from '@mui/material/useMediaQuery';
+import type { Theme } from '@mui/material/styles';
 import PeopleAltIcon from '@mui/icons-material/PeopleAlt';
 import LayersIcon from '@mui/icons-material/Layers';
 import FormatListNumberedIcon from '@mui/icons-material/FormatListNumbered';
@@ -22,11 +24,12 @@ import type { PlacedToken } from '../../../types/token';
 import type { ShortcutOverride } from '../../../store/useShortcutStore';
 import { useTokenManagerUiStore, type TokenManagerTab } from '../../../store/useTokenManagerUiStore';
 import type { EncounterCreatureEntry } from '../../../types/encounter';
-import { MAP_RAIL_WIDTH, MAP_PANEL_WIDTH, MAP_WIDE_PANEL_WIDTH } from '../../../theme/layout';
+import { ICON_RAIL_WIDTH, MAP_RAIL_WIDTH, MAP_PANEL_WIDTH, MAP_WIDE_PANEL_WIDTH } from '../../../theme/layout';
 import { useMapUiStore, MAP_SIDEBAR_MAX_WIDTH, MAP_SIDEBAR_MIN_WIDTH } from '../../../store/useMapUiStore';
 import { getEffectiveCombo } from '../../../store/useShortcutStore';
 import { formatCombo } from '../../../types/shortcut';
 import { su } from '../../../theme/uiScale';
+import type { PlaceAtViewCenter } from '../../../utils/tokenDrag';
 
 export type SidebarSection = 'tokens' | 'floors' | 'initiative' | 'dice' | 'reference';
 
@@ -73,6 +76,8 @@ interface MapSidebarProps {
   shortcutOverrides: Record<string, ShortcutOverride>;
   /** Set by the page to pull a section open - see SidebarOpenRequest. */
   openRequest?: SidebarOpenRequest | null;
+  /** Tap-to-place for the token library and encounter roster - see PlaceAtViewCenter. */
+  onPlaceAtViewCenter?: PlaceAtViewCenter;
 }
 
 const RAIL_WIDTH = MAP_RAIL_WIDTH;
@@ -108,6 +113,7 @@ export function MapSidebar({
   onTokenStatsRequest,
   shortcutOverrides,
   openRequest,
+  onPlaceAtViewCenter,
 }: MapSidebarProps) {
   const collapsed = useMapUiStore((state) => state.sidebarCollapsed);
   const setCollapsed = useMapUiStore((state) => state.setSidebarCollapsed);
@@ -126,6 +132,11 @@ export function MapSidebar({
   const dragStart = useRef<{ x: number; width: number } | null>(null);
   const defaultWidth = section === 'reference' || section === 'tokens' ? WIDE_PANEL_WIDTH : PANEL_WIDTH;
   const panelWidth = dragWidth ?? storedWidth ?? defaultWidth;
+  /** Phone width (checklist F6.3): the panel was 419px beside a 390px screen, pushing past the
+   * edge and squeezing the canvas to 0px - and a floor with no authoredStage would then adopt a
+   * 0px canvas as its size. Here the panel overlays the canvas like a drawer instead, capped
+   * to the room left of the rail, and is not drag-resizable. */
+  const narrow = useMediaQuery((theme: Theme) => theme.breakpoints.down('sm'));
 
   // The panel sits to the RIGHT of the canvas with its handle on its left edge, so dragging
   // left widens it. Pointer capture keeps the drag alive when the cursor outruns the handle.
@@ -175,8 +186,8 @@ export function MapSidebar({
   };
 
   return (
-    <Stack direction="row" sx={{ height: '100%', flexShrink: 0 }}>
-      {!collapsed && (
+    <Stack direction="row" sx={{ height: '100%', flexShrink: 0, position: 'relative' }}>
+      {!collapsed && !narrow && (
         <Box sx={{ position: 'relative', display: 'flex', flexShrink: 0 }}>
         <Tooltip title={`Collapse sidebar (${toggleCombo})`} placement="left">
           <IconButton
@@ -234,6 +245,15 @@ export function MapSidebar({
             borderColor: 'divider',
             borderRadius: 0,
             overflow: 'hidden',
+            ...(narrow && {
+              position: 'absolute',
+              top: 0,
+              bottom: 0,
+              right: '100%',
+              zIndex: (theme: Theme) => theme.zIndex.appBar - 1,
+              boxShadow: 8,
+              width: `min(${panelWidth}px, calc(100vw - ${ICON_RAIL_WIDTH + MAP_RAIL_WIDTH + su(16)}px))`,
+            }),
           }}
         >
           {section === 'tokens' && (
@@ -251,6 +271,7 @@ export function MapSidebar({
               onSetResolvedEncounterRoster={onSetResolvedEncounterRoster}
               encounterActive={initiative.status === 'active'}
               gridSize={gridSize}
+              onPlaceAtViewCenter={onPlaceAtViewCenter}
             />
           )}
           {section === 'dice' && <DicePanel />}

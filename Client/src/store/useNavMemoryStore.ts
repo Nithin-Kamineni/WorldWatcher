@@ -1,6 +1,6 @@
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
-import { DEFAULT_UI_SCALE } from '../theme/uiScale';
+import { UI_SCALE } from '../theme/uiScale';
 
 export interface LastVisitedMap {
   worldId: string;
@@ -85,7 +85,9 @@ export const useNavMemoryStore = create<NavMemoryState>()(
       railLabelsVisible: false,
       setRailLabelsVisible: (visible) => set({ railLabelsVisible: visible }),
 
-      uiScale: DEFAULT_UI_SCALE,
+      // The scale in effect, not the desktop constant: persisting 0.6 here on the store's first
+      // write would undo a touch device's larger starting scale on the next load.
+      uiScale: UI_SCALE,
       setUiScale: (scale) => set({ uiScale: scale }),
     }),
     { name: 'worldwatcher-nav-memory' },

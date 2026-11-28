@@ -27,3 +27,8 @@ export function clientPointToStagePoint(
     y: (pointerY - stage.y()) / scale,
   };
 }
+
+/** The tap path beside each drag source (checklist F6.3): HTML5 drag-and-drop never fires from
+ * touch, so a library token, a favourite creature or an encounter entry can also be placed at
+ * the centre of the current view with a button. */
+export type PlaceAtViewCenter = (kind: 'token' | 'creature' | 'encounter', id: string) => void;

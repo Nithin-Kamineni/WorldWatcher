@@ -30,6 +30,7 @@ import { EncountersTokenTab } from './EncountersTokenTab';
 import { TokenLibraryPanel } from './TokenLibraryPanel';
 import { TokenThumbnail } from '../TokenThumbnail';
 import { su } from '../../../theme/uiScale';
+import type { PlaceAtViewCenter } from '../../../utils/tokenDrag';
 
 export type TokenChanges = Partial<
   Pick<PlacedToken, 'name' | 'size' | 'outlineColor' | 'effects' | 'hp' | 'concentrating' | 'deathSaves' | 'resources'>
@@ -270,6 +271,7 @@ export function TokensPanel({
   onSetResolvedEncounterRoster,
   encounterActive,
   gridSize,
+  onPlaceAtViewCenter,
 }: {
   campaignId: string;
   placedTokens: PlacedToken[];
@@ -285,6 +287,7 @@ export function TokensPanel({
   onSetResolvedEncounterRoster: (roster: EncounterCreatureEntry[] | null) => void;
   encounterActive: boolean;
   gridSize: number;
+  onPlaceAtViewCenter?: PlaceAtViewCenter;
 }) {
   const setLastTab = useTokenManagerUiStore((state) => state.setLastTab);
   const focusRef = useRef<HTMLDivElement>(null);
@@ -336,7 +339,7 @@ export function TokensPanel({
 
       {tab === 'library' && (
         <Box sx={{ flexGrow: 1, minHeight: 0 }}>
-          <TokenLibraryPanel campaignId={campaignId} />
+          <TokenLibraryPanel campaignId={campaignId} onPlaceAtViewCenter={onPlaceAtViewCenter} />
         </Box>
       )}
 
@@ -349,6 +352,7 @@ export function TokensPanel({
             onLockEncounter={onLockEncounter}
             resolvedRoster={resolvedEncounterRoster}
             onSetResolvedRoster={onSetResolvedEncounterRoster}
+            onPlaceAtViewCenter={onPlaceAtViewCenter}
           />
         </Box>
       )}
