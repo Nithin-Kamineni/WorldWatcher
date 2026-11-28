@@ -87,7 +87,8 @@ export function MapWallsLayer({
 
   // A door claims its own press, so the stage underneath does not start a drag or a draft
   // (the door tool would otherwise begin drawing a new door on top of the one clicked).
-  const handleDoorDown = (e: KonvaEventObject<MouseEvent | TouchEvent>) => {
+  // All three: the stage's drafts start on pointerdown (FOG7), its drag on mouse/touchstart.
+  const handleDoorDown = (e: KonvaEventObject<MouseEvent | TouchEvent | PointerEvent>) => {
     e.cancelBubble = true;
   };
 
@@ -138,6 +139,7 @@ export function MapWallsLayer({
               lineCap="round"
               opacity={0.95}
               listening={doorsListening}
+              onPointerDown={handleDoorDown}
               onMouseDown={handleDoorDown}
               onTouchStart={handleDoorDown}
               onClick={handleDoorClick(door.id)}

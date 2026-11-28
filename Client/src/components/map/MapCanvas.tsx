@@ -361,6 +361,39 @@ export function MapCanvas({
     return stagePointToImage(local.x, local.y, fit);
   };
 
+  // The drawing tools listen to POINTER events (FOG7), not mouse ones. Konva emits pointer
+  // events for mouse, pen and touch alike, whereas it never turns a touch into a mousedown -
+  // so on the old onMouseDown wiring a finger could tap and drag tokens but not paint fog,
+  // draw a wall, an AoE, a marker or a ruler. Only the PRIMARY pointer draws: a second
+  // finger arriving means a pinch-zoom (useStagePanZoom, still on touch events), so it
+  // abandons whatever the first finger had started rather than committing half a stroke.
+  const cancelDraft = () => {
+    fogStroke.current = null;
+    setFogPreview(null);
+    wallStart.current = null;
+    setDraftWall(null);
+    rulerStart.current = null;
+    setRulerLine(null);
+    draftStart.current = null;
+    setDraftShape(null);
+  };
+
+  const handlePointerDown = (e: Konva.KonvaEventObject<PointerEvent>) => {
+    if (!e.evt.isPrimary) {
+      cancelDraft();
+      return;
+    }
+    handleMouseDown();
+  };
+
+  const handlePointerMove = (e: Konva.KonvaEventObject<PointerEvent>) => {
+    if (e.evt.isPrimary) handleMouseMove();
+  };
+
+  const handlePointerUp = (e: Konva.KonvaEventObject<PointerEvent>) => {
+    if (e.evt.isPrimary) handleMouseUp();
+  };
+
   const handleMouseDown = () => {
     if (isFogBrush) {
       const point = getImagePoint();
@@ -604,10 +637,11 @@ export function MapCanvas({
         onWheel={readOnly ? undefined : onWheel}
         onTouchMove={readOnly ? undefined : onTouchMove}
         onTouchEnd={readOnly ? undefined : onTouchEnd}
-        onMouseDown={readOnly ? undefined : handleMouseDown}
-        onMouseMove={readOnly ? undefined : handleMouseMove}
-        onMouseUp={readOnly ? undefined : handleMouseUp}
-        onMouseLeave={readOnly ? undefined : handleMouseUp}
+        onPointerDown={readOnly ? undefined : handlePointerDown}
+        onPointerMove={readOnly ? undefined : handlePointerMove}
+        onPointerUp={readOnly ? undefined : handlePointerUp}
+        onPointerLeave={readOnly ? undefined : handlePointerUp}
+        onPointerCancel={readOnly ? undefined : cancelDraft}
         onClick={readOnly ? undefined : handleStageClick}
         onTap={readOnly ? undefined : handleStageClick}
       >
