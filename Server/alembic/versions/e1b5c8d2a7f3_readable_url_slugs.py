@@ -39,9 +39,14 @@ _INDEXES = [
 ]
 
 
+#: The tables this revision slugged, frozen: SLUG_TABLES grows as later migrations add
+#: sluggable tables (map_projects, b5e2c7a9d4f1), which do not exist yet at this revision.
+_TABLES = {t: SLUG_TABLES[t] for t in ("worlds", "campaigns", "maps", "notes", "session_chats", "articles")}
+
+
 def upgrade() -> None:
     bind = op.get_bind()
-    for table, (scope_col, fallback) in SLUG_TABLES.items():
+    for table, (scope_col, fallback) in _TABLES.items():
         op.execute(f"ALTER TABLE {table} ADD COLUMN IF NOT EXISTS slug TEXT NULL")
         scope_sql = scope_col or "NULL"
         rows = bind.execute(
@@ -62,5 +67,5 @@ def upgrade() -> None:
 def downgrade() -> None:
     for name, _table, _cols, _where in _INDEXES:
         op.execute(f"DROP INDEX IF EXISTS {name}")
-    for table in SLUG_TABLES:
+    for table in _TABLES:
         op.execute(f"ALTER TABLE {table} DROP COLUMN IF EXISTS slug")

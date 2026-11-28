@@ -32,6 +32,14 @@ interface EditorUiState {
   bench: BenchmarkResult | null;
   recommended: ProfileId | null;
   recommendedReasons: string[];
+  /** Remembered per-tool options (Plan/06 U5): brush size, hardness, strength by tool id. */
+  toolOptions: Record<string, { size: number; hardness: number; strength: number }>;
+  lastToolId: string | null;
+  /** Tab hides the side panels (Plan/06 §1). */
+  panelsHidden: boolean;
+  setToolOptions: (toolId: string, values: { size: number; hardness: number; strength: number }) => void;
+  setLastToolId: (id: string) => void;
+  setPanelsHidden: (hidden: boolean) => void;
   setConsent: (consent: HardwareConsent, remember: boolean) => void;
   resetConsent: () => void;
   setProfileOverride: (id: ProfileId | null) => void;
@@ -52,6 +60,12 @@ export const useEditorUiStore = create<EditorUiState>()(
       bench: null,
       recommended: null,
       recommendedReasons: [],
+      toolOptions: {},
+      lastToolId: null,
+      panelsHidden: false,
+      setToolOptions: (toolId, values) => set((s) => ({ toolOptions: { ...s.toolOptions, [toolId]: values } })),
+      setLastToolId: (id) => set({ lastToolId: id }),
+      setPanelsHidden: (hidden) => set({ panelsHidden: hidden }),
       setConsent: (consent, remember) => set({ sessionConsent: consent, rememberedConsent: remember ? consent : null }),
       resetConsent: () => set({ sessionConsent: null, rememberedConsent: null }),
       setProfileOverride: (id) => set({ profileOverride: id }),
@@ -71,6 +85,9 @@ export const useEditorUiStore = create<EditorUiState>()(
         bench: s.bench,
         recommended: s.recommended,
         recommendedReasons: s.recommendedReasons,
+        toolOptions: s.toolOptions,
+        lastToolId: s.lastToolId,
+        panelsHidden: s.panelsHidden,
       }),
       // Tolerate records from before a field existed (CLAUDE.md "Both Play stores must
       // tolerate older persisted records" - same rule here): fill defaults, drop junk.
@@ -88,11 +105,31 @@ export const useEditorUiStore = create<EditorUiState>()(
           bench: p.bench && typeof p.bench === 'object' ? p.bench : null,
           recommended: isProfile(p.recommended) ? p.recommended : null,
           recommendedReasons: Array.isArray(p.recommendedReasons) ? p.recommendedReasons.filter((r) => typeof r === 'string') : [],
+          toolOptions: sanitizeToolOptions(p.toolOptions),
+          lastToolId: typeof p.lastToolId === 'string' ? p.lastToolId : null,
+          panelsHidden: p.panelsHidden === true,
         };
       },
     },
   ),
 );
+
+/** Keep only well-formed option records; a junk or partial entry falls back to tool defaults. */
+export function sanitizeToolOptions(raw: unknown): Record<string, { size: number; hardness: number; strength: number }> {
+  const out: Record<string, { size: number; hardness: number; strength: number }> = {};
+  if (!raw || typeof raw !== 'object') return out;
+  for (const [k, v] of Object.entries(raw as Record<string, unknown>)) {
+    const o = v as Record<string, unknown> | null;
+    if (!o || typeof o !== 'object') continue;
+    const n = (x: unknown, lo: number, hi: number) => (typeof x === 'number' && Number.isFinite(x) ? Math.min(hi, Math.max(lo, x)) : null);
+    const size = n(o.size, 1, 4096);
+    const hardness = n(o.hardness, 0, 1);
+    const strength = n(o.strength, 0, 1);
+    if (size === null || hardness === null || strength === null) continue;
+    out[k] = { size, hardness, strength };
+  }
+  return out;
+}
 
 export interface EffectiveHardware {
   consent: HardwareConsent | null;

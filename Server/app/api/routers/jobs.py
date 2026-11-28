@@ -1,0 +1,108 @@
+"""Long-running local-backend jobs. Phase 1 has one kind: `export` (services/export_jobs.py).
+
+The registry is in memory - see that module for why that is enough for a single-process
+backend, and what a restart costs.
+"""
+
+import zlib
+
+from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi.responses import JSONResponse, Response
+from sqlalchemy.ext.asyncio import AsyncSession
+from starlette.concurrency import run_in_threadpool
+
+from app.api.utils import get_or_404
+from app.core.database import get_db
+from app.models.map_projects import MapProject
+from app.schemas.map_projects import ExportJobCreate, JobCreated, JobRead
+from app.services import export_jobs
+from app.services.export_jobs import JobError
+
+router = APIRouter(prefix="/jobs", tags=["jobs"])
+
+
+def _job_or_404(job_id: str) -> export_jobs.ExportJob:
+    job = export_jobs.get_job(job_id)
+    if job is None:
+        raise HTTPException(status_code=404, detail=f"Job '{job_id}' not found")
+    return job
+
+
+def _error(exc: JobError) -> JSONResponse:
+    return JSONResponse(status_code=exc.status, content={"detail": exc.detail, **exc.extra})
+
+
+@router.post("/export", response_model=JobCreated, status_code=201)
+async def create_export_job(payload: ExportJobCreate, db: AsyncSession = Depends(get_db)):
+    await get_or_404(db, MapProject, payload.project_id)
+    job = await run_in_threadpool(
+        export_jobs.create_job, payload.project_id, payload.width, payload.height, payload.chunk_size
+    )
+    return JobCreated(job_id=job.id)
+
+
+def _inflate_exact(data: bytes, expected: int) -> bytes:
+    """zlib-inflate, refusing anything that expands past the chunk size (a zip bomb would
+    otherwise be inflated in full before the length check)."""
+    d = zlib.decompressobj()
+    try:
+        out = d.decompress(data, expected + 1)
+    except zlib.error as exc:
+        raise ValueError(f"not valid zlib data ({exc})") from exc
+    if len(out) > expected or d.unconsumed_tail:
+        raise ValueError(f"inflates past {expected} bytes")
+    return out
+
+
+@router.put("/{job_id}/chunks/{cx}/{cy}", status_code=204)
+async def put_chunk(job_id: str, cx: int, cy: int, request: Request):
+    job = _job_or_404(job_id)
+    dims = export_jobs.chunk_dims(job, cx, cy)
+    if dims is None:
+        raise HTTPException(status_code=400, detail=f"Chunk ({cx}, {cy}) is outside a {job.cols}x{job.rows} chunk grid")
+    expected = dims[0] * dims[1] * 4
+    wrong_size = HTTPException(
+        status_code=400, detail=f"Chunk ({cx}, {cy}) must be {dims[0]}x{dims[1]} RGBA8 = {expected} bytes"
+    )
+    # The editor zlib-compresses chunks (`Content-Encoding: deflate`): a rendered map is mostly
+    # smooth colour, and raw 16 MB chunks through one uvicorn process ran at ~23 MB/s, which
+    # alone blew the 20 s 8K export budget. Uncompressed bodies are still accepted.
+    compressed = request.headers.get("content-encoding", "").strip().lower() == "deflate"
+    declared = request.headers.get("content-length")
+    if not compressed and declared and declared.isdigit() and int(declared) != expected:
+        raise wrong_size
+    body = await request.body()
+    if compressed:
+        try:
+            body = await run_in_threadpool(_inflate_exact, body, expected)
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=f"Chunk ({cx}, {cy}): {exc}") from exc
+    if len(body) != expected:
+        raise wrong_size
+    try:
+        await run_in_threadpool(export_jobs.write_chunk, job, cx, cy, body)
+    except JobError as exc:
+        return _error(exc)
+    return Response(status_code=204)
+
+
+@router.post("/{job_id}/finish", response_model=JobRead, status_code=202)
+async def finish_job(job_id: str):
+    job = _job_or_404(job_id)
+    try:
+        export_jobs.finish(job)
+    except JobError as exc:
+        return _error(exc)
+    return JobRead(**job.as_dict())
+
+
+@router.get("/{job_id}", response_model=JobRead)
+async def get_job(job_id: str):
+    return JobRead(**_job_or_404(job_id).as_dict())
+
+
+@router.delete("/{job_id}", status_code=204)
+async def cancel_job(job_id: str):
+    job = _job_or_404(job_id)
+    await run_in_threadpool(export_jobs.cancel, job)
+    return Response(status_code=204)

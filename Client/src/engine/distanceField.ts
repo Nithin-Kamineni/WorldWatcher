@@ -99,13 +99,15 @@ export function decodeFieldByte(byte: number): number {
  * tiles are sea. */
 export function landGridFromTiles(
   tiles: Map<number, Uint8Array> | ReadonlyMap<number, Uint8Array>,
-  tilesPerSide: number,
+  tilesX: number,
+  tilesY: number,
   tileSize: number,
   factor: number,
   out?: Uint8Array,
-): { grid: Uint8Array; size: number } {
-  const size = (tilesPerSide * tileSize) / factor;
-  const grid = out ?? new Uint8Array(size * size);
+): { grid: Uint8Array; width: number; height: number } {
+  const width = (tilesX * tileSize) / factor;
+  const height = (tilesY * tileSize) / factor;
+  const grid = out && out.length === width * height ? out : new Uint8Array(width * height);
   grid.fill(0);
   const per = tileSize / factor;
   const threshold = 128 * factor * factor;
@@ -119,9 +121,9 @@ export function landGridFromTiles(
           const row = (gy * factor + by) * tileSize + gx * factor;
           for (let bx = 0; bx < factor; bx++) sum += tile[row + bx];
         }
-        if (sum >= threshold) grid[(ty * per + gy) * size + tx * per + gx] = 1;
+        if (sum >= threshold) grid[(ty * per + gy) * width + tx * per + gx] = 1;
       }
     }
   }
-  return { grid, size };
+  return { grid, width, height };
 }

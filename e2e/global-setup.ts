@@ -63,6 +63,8 @@ export default async function globalSetup() {
     note: await first(`${API_URL}/notes?campaign_id=${campaign.id}`),
     chat: await first(`${API_URL}/session-chats?campaign_id=${campaign.id}`),
     article: await first(`${API_URL}/articles?world_id=${world.id}&limit=1`),
+    // A map editor project in this world, if one exists (ED1); the smoke route skips without one.
+    project: await first(`${API_URL}/map-projects?world_id=${world.id}&limit=1`),
   };
   writeFileSync(path.join(here, 'tests', 'fixtures.json'), JSON.stringify(fixtures, null, 2));
 

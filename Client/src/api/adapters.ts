@@ -6,6 +6,7 @@
 import { assetFileUrl } from './client';
 import { uploadAsset } from './resources/assets';
 import type {
+  ApiMapProjectSummary,
   ApiArticleStockItem,
   ApiArticle,
   ApiCondition,
@@ -74,6 +75,7 @@ import type { SessionChat } from '../types/sessionChat';
 import type { Bastion, BastionFacility, BastionFacilityInstance, BastionFacilityInstanceStatus } from '../types/bastion';
 import type { Campaign } from '../types/campaign';
 import type { World } from '../types/world';
+import type { MapProjectSummary } from '../types/mapProject';
 import type { Condition } from '../types/condition';
 import type { AbilityScores, Creature, CreatureCategory } from '../types/creature';
 import type {
@@ -1688,4 +1690,26 @@ export function apiRetentionPolicyToPolicy(p: ApiRetentionPolicy): RevisionReten
 
 export function apiConditionToCondition(c: ApiCondition): Condition {
   return { id: c.id, name: c.name, conditionType: c.condition_type, description: c.description ?? '' };
+}
+
+// ---- Map editor projects ----
+
+export function apiMapProjectToSummary(p: ApiMapProjectSummary): MapProjectSummary {
+  return {
+    id: p.id,
+    worldId: p.world_id,
+    campaignId: p.campaign_id,
+    parentProjectId: p.parent_project_id,
+    mode: p.mode,
+    name: p.name,
+    slug: p.slug,
+    width: p.width,
+    height: p.height,
+    thumbnailAssetId: p.thumbnail_asset_id,
+    renderedAssetId: p.rendered_asset_id,
+    linkedMapId: p.linked_map_id,
+    revision: p.revision,
+    createdAt: p.created_at,
+    updatedAt: p.updated_at,
+  };
 }

@@ -33,6 +33,12 @@ class Settings(BaseSettings):
     ww_assets_dir: str = "../Database/Maintainance/assets"
     ww_asset_upload_max_mb: int = 25
 
+    # Map editor (Plan/phase1-api-contract.md). A tile row that no document or snapshot
+    # references is only garbage-collected once it is older than this grace, so a tile
+    # uploaded just before the PATCH that will reference it is never swept mid-save.
+    ww_editor_tile_gc_grace_s: int = 600
+    ww_editor_tile_max_mb: int = 8
+
     # Vite falls back to 5174, 5175, ... when 5173 is already taken (a second `npm run dev`,
     # or a stale one holding the port). Allowing only 5173 made that fallback look exactly
     # like a dead backend: the page loads, every request fails CORS, the app sits spinning.

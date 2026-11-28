@@ -5,6 +5,7 @@ import { useCampaignStore } from '../store/useCampaignStore';
 import { useNoteStore } from '../store/useNoteStore';
 import { useArticleStore } from '../store/useArticleStore';
 import { useSessionChatStore } from '../store/useSessionChatStore';
+import { useMapProjectStore } from '../store/useMapProjectStore';
 import { slugIdKey, slugScopeKey, useSlugStore } from '../store/useSlugStore';
 import { resolveSlugs, type SlugQuery } from '../api/resources/slugs';
 import { ApiError } from '../api/client';
@@ -80,6 +81,9 @@ export function RouteIdsGate() {
       ? s.articles.find((a) => a.worldId === worldId && a.slug === raw.article)?.id
       : undefined,
   );
+  const projectHit = useMapProjectStore((s) =>
+    raw.project && !isUuid(raw.project) ? s.projects.find((p) => p.worldId === worldId && p.slug === raw.project)?.id : undefined,
+  );
   const resolved: Partial<Record<SlugKind, string>> = {
     world: worldId,
     campaign: campaignId,
@@ -87,6 +91,7 @@ export function RouteIdsGate() {
     note: pick('note', raw.note, noteHit, campaignId),
     chat: pick('chat', raw.chat, chatHit, campaignId),
     article: pick('article', raw.article, articleHit, worldId),
+    project: pick('project', raw.project, projectHit, worldId),
   };
 
   // ---- id -> slug, for the canonical URL
@@ -103,6 +108,7 @@ export function RouteIdsGate() {
   const articleSlug = useArticleStore((s) =>
     resolved.article ? s.articles.find((a) => a.id === resolved.article)?.slug : undefined,
   );
+  const projectSlug = useMapProjectStore((s) => (resolved.project ? s.projects.find((p) => p.id === resolved.project)?.slug : undefined));
   const known: Partial<Record<SlugKind, string>> = {
     world: worldSlug ?? cachedSlug('world'),
     campaign: campaignSlug ?? cachedSlug('campaign'),
@@ -110,6 +116,7 @@ export function RouteIdsGate() {
     note: noteSlug ?? cachedSlug('note'),
     chat: chatSlug ?? cachedSlug('chat'),
     article: articleSlug ?? cachedSlug('article'),
+    project: projectSlug ?? cachedSlug('project'),
   };
 
   // ---- ask the server about anything the stores could not answer
@@ -137,6 +144,7 @@ export function RouteIdsGate() {
         add('note', res.note, c);
         add('chat', res.chat, c);
         add('article', res.article, w);
+        add('project', res.project ?? null, w);
         remember(entries);
       })
       // An older backend without /slugs/resolve, or a network blip: fall through to the page
@@ -169,9 +177,10 @@ export function RouteIdsGate() {
       noteId: resolved.note ?? raw.note,
       chatId: resolved.chat ?? raw.chat,
       entryId: resolved.article ?? raw.article,
+      projectId: resolved.project ?? raw.project,
     }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [resolved.world, resolved.campaign, resolved.map, resolved.note, resolved.chat, resolved.article, raw],
+    [resolved.world, resolved.campaign, resolved.map, resolved.note, resolved.chat, resolved.article, resolved.project, raw],
   );
 
   // ---- legacy UUID (or pre-rename slug) -> canonical slug URL, in place

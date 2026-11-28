@@ -1,0 +1,148 @@
+/** The map project document (Plan/05 §1.1): everything about a map except its raster bytes.
+ *
+ * Stored as `map_projects.document` (jsonb) and journaled/undone through the command bus. The
+ * raster lives in sparse 512² tiles referenced from `raster.tiles` by content hash.
+ *
+ * Phase 1 defines the full shape so later phases only fill in arrays; collections whose item
+ * types belong to a later phase (paths, regions, labels...) are typed as `unknown[]` until that
+ * phase gives them a real type - `migrate()` keeps whatever is in them. */
+import type { DoorSegment, WallSegment } from '../../../types/fog';
+
+/** Bump when the shape changes, and teach `migrate()` the step (tested against fixtures). */
+export const SCHEMA_VERSION = 1;
+
+export type MapMode = 'atlas' | 'battlemap';
+export type UnitName = 'mi' | 'km' | 'ft' | 'm';
+
+export interface GridSpec {
+  kind: 'none' | 'square' | 'hex';
+  /** Image px per grid cell. */
+  pxPerSquare: number;
+  feetPerSquare: number;
+  visible: boolean;
+  colour: string;
+  opacity: number;
+}
+
+export interface CanvasSpec {
+  /** Image px. 8192 is the default long side (R3); 16384 is experimental. */
+  width: number;
+  height: number;
+  units: { name: UnitName; perPixel: number };
+  grid: GridSpec;
+}
+
+export type LayerGroupId = 'water' | 'terrain' | 'paths' | 'objects' | 'regions' | 'effects' | 'labels' | 'overlay';
+
+/** Layer kinds. `land` is the atlas landmass (one per document, not deletable); the rest are
+ * Plan/05's typed user layers. Phase 1 draws land and the two paint kinds; the others exist so
+ * documents made by later phases load here unchanged. */
+export type LayerKind =
+  | 'land'
+  | 'texturePaint'
+  | 'colourPaint'
+  | 'stamps'
+  | 'paths'
+  | 'regions'
+  | 'labels'
+  | 'filter'
+  | 'lights'
+  | 'grid'
+  | 'frame'
+  | 'trace';
+
+export type BlendMode = 'normal' | 'multiply' | 'screen' | 'overlay';
+
+export interface Layer {
+  id: string;
+  kind: LayerKind;
+  name: string;
+  visible: boolean;
+  locked: boolean;
+  /** 0..1 */
+  opacity: number;
+  blend: BlendMode;
+  /** Hidden from players (atlas pins/regions, Plan Q4). */
+  gmOnly: boolean;
+  /** Kind-specific settings (a paint layer's colour, ...). Kept whole by migrate(). */
+  params: Record<string, unknown>;
+}
+
+export interface LayerGroup {
+  id: LayerGroupId;
+  /** Groups are fixed (Wonderdraft-style); their order is the draw order, bottom first. */
+  layers: Layer[];
+  collapsed: boolean;
+}
+
+/** Raster kinds whose content is sparse mask tiles. */
+export const RASTER_KINDS: ReadonlySet<LayerKind> = new Set<LayerKind>(['land', 'texturePaint', 'colourPaint']);
+
+/** One stored tile: which layer, which tile (engine/maskTiles `tileKey`), and the sha256 of its
+ * deflated bytes (the server's content address). */
+export interface TileRef {
+  layer: string;
+  key: number;
+  hash: string;
+}
+
+export interface RasterSpec {
+  tileSize: 512;
+  /** Mask px per image px (0.5 = 1:2, Plan/04 §4.1). */
+  scale: number;
+  tiles: TileRef[];
+}
+
+export interface MapProjectDoc {
+  schemaVersion: number;
+  mode: MapMode;
+  canvas: CanvasSpec;
+  themeId: string;
+  themeOverrides: Record<string, unknown>;
+  /** Atlas: the sea. Battlemap: the bare floor under every layer. */
+  background: { colour: string };
+  groups: LayerGroup[];
+  /** Stamps per layer id (Phase 4). */
+  objects: Record<string, unknown[]>;
+  paths: unknown[];
+  regions: unknown[];
+  labels: unknown[];
+  shapes: unknown[];
+  pins: unknown[];
+  /** Same shape and image-px space as the play map's walls (types/fog.ts), so "send to map"
+   * is a copy (Plan/05 §5.1). */
+  walls: WallSegment[];
+  doors: DoorSegment[];
+  lights: unknown[];
+  raster: RasterSpec;
+  parent?: { projectId: string; rect: { x: number; y: number; width: number; height: number } };
+}
+
+export const GROUP_ORDER: LayerGroupId[] = ['water', 'terrain', 'paths', 'objects', 'regions', 'effects', 'labels', 'overlay'];
+
+export const GROUP_LABELS: Record<LayerGroupId, string> = {
+  water: 'Water',
+  terrain: 'Terrain',
+  paths: 'Paths',
+  objects: 'Objects',
+  regions: 'Regions',
+  effects: 'Effects',
+  labels: 'Labels',
+  overlay: 'Overlay',
+};
+
+/** Which group a new layer of each kind goes into. */
+export const KIND_GROUP: Record<LayerKind, LayerGroupId> = {
+  land: 'terrain',
+  texturePaint: 'terrain',
+  colourPaint: 'terrain',
+  stamps: 'objects',
+  paths: 'paths',
+  regions: 'regions',
+  labels: 'labels',
+  filter: 'effects',
+  lights: 'effects',
+  grid: 'overlay',
+  frame: 'overlay',
+  trace: 'overlay',
+};

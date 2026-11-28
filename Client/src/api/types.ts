@@ -1262,4 +1262,39 @@ export interface ApiSlugResolution {
   note: ApiSlugRef | null;
   chat: ApiSlugRef | null;
   article: ApiSlugRef | null;
+  project?: ApiSlugRef | null;
+}
+
+// ---- Map editor projects (Plan/phase1-api-contract.md) ----
+
+export interface ApiMapProjectSummary {
+  id: string;
+  world_id: string;
+  campaign_id: string | null;
+  parent_project_id: string | null;
+  mode: 'atlas' | 'battlemap';
+  name: string;
+  slug: string | null;
+  width: number;
+  height: number;
+  thumbnail_asset_id: string | null;
+  rendered_asset_id: string | null;
+  linked_map_id: string | null;
+  revision: number;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface ApiMapProject extends ApiMapProjectSummary {
+  document: unknown;
+  tile_hashes: string[];
+}
+
+export interface ApiExportJob {
+  id: string;
+  kind: string;
+  status: 'receiving' | 'encoding' | 'pyramid' | 'done' | 'failed' | 'cancelled';
+  progress: number;
+  message: string | null;
+  result: { asset_id: string; width: number; height: number; pyramid_levels: number } | null;
 }

@@ -67,3 +67,9 @@ export const RIGHT_PANEL_HANDLE_WIDTH = su(20);
 export const MAP_RAIL_WIDTH = su(56);
 export const MAP_PANEL_WIDTH = su(300);
 export const MAP_WIDE_PANEL_WIDTH = su(420);
+
+// ---- Map editor chrome (Plan/06 §1). The canvas itself is never UI-scaled. ----
+export const EDITOR_TOPBAR_HEIGHT = su(48);
+export const EDITOR_RAIL_WIDTH = su(52);
+export const EDITOR_PANEL_WIDTH = su(300);
+export const EDITOR_STATUS_HEIGHT = su(28);

@@ -13,8 +13,11 @@
  * Pure: no DOM, no Pixi. `maskTiles.test.ts` covers it. */
 
 export interface MaskTilesOptions {
-  /** Side of the square world in px. */
-  worldSize: number;
+  /** Side of a square world in px (shorthand for width = height = worldSize). */
+  worldSize?: number;
+  /** World size in px, for maps that are not square (an 8192x4096 atlas is the default). */
+  width?: number;
+  height?: number;
   /** Mask px per world px (0.5 = 1:2). */
   scale: number;
   /** Side of one tile in mask px. */
@@ -41,30 +44,60 @@ export interface Dab {
 export const tileKey = (tx: number, ty: number): number => ty * 65536 + tx;
 export const tileCoords = (key: number): [number, number] => [key % 65536, Math.floor(key / 65536)];
 
+/** Built-in dirty channels: the renderer, the distance-field worker, and autosave. Each drains
+ * at its own pace, so one consumer never steals another's notifications. */
+export type DirtyChannel = 'render' | 'field' | 'save';
+const CHANNELS: DirtyChannel[] = ['render', 'field', 'save'];
+
 export class SparseMaskTiles {
+  /** The longer side, in world px. */
   readonly worldSize: number;
+  readonly width: number;
+  readonly height: number;
   readonly scale: number;
   readonly tileSize: number;
-  /** Tiles along one side. */
+  /** Tiles across and down. */
+  readonly tilesX: number;
+  readonly tilesY: number;
+  /** max(tilesX, tilesY) - kept for square-world callers (the Phase 0 spike). */
   readonly tilesPerSide: number;
   /** World px covered by one tile. */
   readonly tileWorldSize: number;
   private readonly tiles = new Map<number, Uint8Array>();
-  /** Tiles changed since the renderer last drained them. */
-  private readonly dirty = new Set<number>();
-  /** Tiles changed since the distance-field worker last drained them. A second set, so the two
-   * consumers drain at their own pace. */
-  private readonly dirtyForField = new Set<number>();
+  private readonly dirty: Record<DirtyChannel, Set<number>> = { render: new Set(), field: new Set(), save: new Set() };
   /** Bumped on every change. */
   version = 0;
+  /** Called once per dab per tile, BEFORE the dab writes to it, with the tile as it is (or
+   * undefined when it does not exist yet). A raster command hooks this to snapshot "before"
+   * bytes on first touch (Plan/04 §3.3) without the tile store knowing about undo. */
+  beforeWrite: ((key: number, existing: Uint8Array | undefined) => void) | null = null;
 
   constructor(opts: MaskTilesOptions = DEFAULT_MASK_OPTIONS) {
-    this.worldSize = opts.worldSize;
+    this.width = opts.width ?? opts.worldSize ?? 8192;
+    this.height = opts.height ?? opts.worldSize ?? 8192;
+    this.worldSize = Math.max(this.width, this.height);
     this.scale = opts.scale;
     this.tileSize = opts.tileSize;
-    const maskSize = Math.ceil(opts.worldSize * opts.scale);
-    this.tilesPerSide = Math.ceil(maskSize / opts.tileSize);
+    this.tilesX = Math.ceil(Math.ceil(this.width * opts.scale) / opts.tileSize);
+    this.tilesY = Math.ceil(Math.ceil(this.height * opts.scale) / opts.tileSize);
+    this.tilesPerSide = Math.max(this.tilesX, this.tilesY);
     this.tileWorldSize = opts.tileSize / opts.scale;
+  }
+
+  /** Every tile, for serialisation. */
+  entries(): IterableIterator<[number, Uint8Array]> {
+    return this.tiles.entries();
+  }
+
+  /** Remove a tile (undo back to "nothing painted here"). */
+  deleteTile(key: number): void {
+    if (this.tiles.delete(key)) this.markDirty(key);
+  }
+
+  /** Install a tile by key, or remove it with null. */
+  putTile(key: number, data: Uint8Array | null): void {
+    if (data === null) this.deleteTile(key);
+    else this.setTile(...tileCoords(key), data);
   }
 
   get tileCount(): number {
@@ -96,26 +129,38 @@ export class SparseMaskTiles {
   }
 
   private markDirty(key: number): void {
-    this.dirty.add(key);
-    this.dirtyForField.add(key);
+    for (const c of CHANNELS) this.dirty[c].add(key);
     this.version++;
   }
 
-  drainDirty(): number[] {
-    const keys = [...this.dirty];
-    this.dirty.clear();
+  /** Keys changed since this channel last drained (deleted tiles included). */
+  drain(channel: DirtyChannel): number[] {
+    const set = this.dirty[channel];
+    const keys = [...set];
+    set.clear();
     return keys;
+  }
+
+  /** Put keys back on a channel - a save that failed must retry them. */
+  requeue(channel: DirtyChannel, keys: Iterable<number>): void {
+    for (const k of keys) this.dirty[channel].add(k);
+  }
+
+  hasDirty(channel: DirtyChannel): boolean {
+    return this.dirty[channel].size > 0;
+  }
+
+  drainDirty(): number[] {
+    return this.drain('render');
   }
 
   drainDirtyForField(): number[] {
-    const keys = [...this.dirtyForField];
-    this.dirtyForField.clear();
-    return keys;
+    return this.drain('field');
   }
 
-  /** Mark every existing tile dirty - after a context loss, the GPU has nothing. */
+  /** Mark every existing tile dirty for the renderer - after a context loss, the GPU has nothing. */
   markAllDirty(): void {
-    for (const key of this.tiles.keys()) this.dirty.add(key);
+    for (const key of this.tiles.keys()) this.dirty.render.add(key);
     this.version++;
   }
 
@@ -125,11 +170,10 @@ export class SparseMaskTiles {
     const cx = dab.x * s;
     const cy = dab.y * s;
     const r = Math.max(0.5, dab.radius * s);
-    const maskSize = this.tilesPerSide * this.tileSize;
     const x0 = Math.max(0, Math.floor(cx - r));
     const y0 = Math.max(0, Math.floor(cy - r));
-    const x1 = Math.min(maskSize - 1, Math.ceil(cx + r));
-    const y1 = Math.min(maskSize - 1, Math.ceil(cy + r));
+    const x1 = Math.min(Math.ceil(this.width * s) - 1, Math.ceil(cx + r));
+    const y1 = Math.min(Math.ceil(this.height * s) - 1, Math.ceil(cy + r));
     if (x1 < x0 || y1 < y0) return [];
 
     const ts = this.tileSize;
@@ -143,8 +187,10 @@ export class SparseMaskTiles {
       for (let tx = Math.floor(x0 / ts); tx <= Math.floor(x1 / ts); tx++) {
         const key = tileKey(tx, ty);
         let tile = this.tiles.get(key);
+        if (!tile && dab.mode === 'erase') continue;
+        this.beforeWrite?.(key, tile);
+        const created = !tile;
         if (!tile) {
-          if (dab.mode === 'erase') continue;
           tile = new Uint8Array(ts * ts);
           this.tiles.set(key, tile);
         }
@@ -176,6 +222,8 @@ export class SparseMaskTiles {
         if (touched) {
           this.markDirty(key);
           changed.push(key);
+        } else if (created) {
+          this.tiles.delete(key); // a dab that wrote nothing must not leave an empty tile behind
         }
       }
     }

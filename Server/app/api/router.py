@@ -29,6 +29,8 @@ from app.api.routers import (
     raw_entities,
     search,
     item_usage,
+    jobs,
+    map_projects,
     session_chats,
     slugs,
     sources,
@@ -74,6 +76,8 @@ api_router.include_router(map_tokens.tokens_router)
 api_router.include_router(map_tokens.floor_shapes_router)
 api_router.include_router(map_tokens.shapes_router)
 api_router.include_router(token_library.router)
+api_router.include_router(map_projects.router)
+api_router.include_router(jobs.router)
 
 api_router.include_router(encounters.router)
 api_router.include_router(combats.router)

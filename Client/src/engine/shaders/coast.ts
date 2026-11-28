@@ -60,10 +60,18 @@ void main() {
   float p = texture(uPaint, vUV).r;
   float sd = (texture(uField, vWorld / uWorldSize).r * 255.0 - 128.0) * (256.0 / 127.0);
   float n = vnoise(vWorld / 48.0) * 0.6 + vnoise(vWorld / 13.0) * 0.4;
-  float nearEdge = smoothstep(0.02, 0.4, m) * (1.0 - smoothstep(0.6, 0.98, m));
-  float e = m + (n - 0.5) * 0.35 * nearEdge;
-  float aa = max(fwidth(e), 0.0001);
-  float land = smoothstep(0.5 - aa, 0.5 + aa, e);
+  // The coast as a SIGNED DISTANCE IN WORLD PX (+ = land): the mask's offset from its 0.5
+  // threshold divided by its gradient per world px (central difference over neighbouring texels,
+  // 1 texel = 2 world px), plus noise of +-28 world px. Working in world px is what keeps the
+  // edge crisp and the wobble the same size for a soft 1400 px brush and a hard 64 px one, with
+  // no noise at all in flat interiors. Anti-aliasing and the outline are sized in screen px.
+  float tx = 1.0 / 512.0;
+  float gx = texture(uLand, vUV + vec2(tx, 0.0)).r - texture(uLand, vUV - vec2(tx, 0.0)).r;
+  float gy = texture(uLand, vUV + vec2(0.0, tx)).r - texture(uLand, vUV - vec2(0.0, tx)).r;
+  float g = max(length(vec2(gx, gy)) * 0.25, 0.0001);
+  float dWorld = (m - 0.5) / g + (n - 0.5) * 56.0;
+  float pxWorld = max(fwidth(vWorld.x), 0.0001);
+  float land = smoothstep(-0.7 * pxWorld, 0.7 * pxWorld, dWorld);
 
   float sea = max(sd, 0.0);
   vec3 water = mix(vec3(0.62, 0.76, 0.80), vec3(0.45, 0.60, 0.69), smoothstep(0.0, 220.0, sea));
@@ -76,7 +84,8 @@ void main() {
 
   vec3 ground = mix(vec3(0.87, 0.81, 0.67), vec3(0.80, 0.74, 0.58), n);
   ground = mix(ground, vec3(0.47, 0.60, 0.37), smoothstep(0.35, 0.65, p + (n - 0.5) * 0.2));
-  float edgeBand = 1.0 - smoothstep(0.0, aa * 3.0 + 0.04, abs(e - 0.5));
+  float halfW = max(2.5, pxWorld * 0.75);
+  float edgeBand = 1.0 - smoothstep(halfW, halfW + pxWorld, abs(dWorld));
   vec3 col = mix(water, ground, land);
   col = mix(col, vec3(0.20, 0.18, 0.15), edgeBand * 0.85);
   finalColor = vec4(col, 1.0);
@@ -145,10 +154,13 @@ fn mainFrag(@location(0) vUV: vec2<f32>, @location(1) vWorld: vec2<f32>) -> @loc
   let p = textureSample(uPaint, uPaintSampler, vUV).r;
   let sd = (textureSample(uField, uFieldSampler, vWorld / coastUniforms.uWorldSize).r * 255.0 - 128.0) * (256.0 / 127.0);
   let n = vnoise(vWorld / 48.0) * 0.6 + vnoise(vWorld / 13.0) * 0.4;
-  let nearEdge = smoothstep(0.02, 0.4, m) * (1.0 - smoothstep(0.6, 0.98, m));
-  let e = m + (n - 0.5) * 0.35 * nearEdge;
-  let aa = max(fwidth(e), 0.0001);
-  let land = smoothstep(0.5 - aa, 0.5 + aa, e);
+  let tx = 1.0 / 512.0;
+  let gx = textureSample(uLand, uLandSampler, vUV + vec2<f32>(tx, 0.0)).r - textureSample(uLand, uLandSampler, vUV - vec2<f32>(tx, 0.0)).r;
+  let gy = textureSample(uLand, uLandSampler, vUV + vec2<f32>(0.0, tx)).r - textureSample(uLand, uLandSampler, vUV - vec2<f32>(0.0, tx)).r;
+  let g = max(length(vec2<f32>(gx, gy)) * 0.25, 0.0001);
+  let dWorld = (m - 0.5) / g + (n - 0.5) * 56.0;
+  let pxWorld = max(fwidth(vWorld.x), 0.0001);
+  let land = smoothstep(-0.7 * pxWorld, 0.7 * pxWorld, dWorld);
 
   let sea = max(sd, 0.0);
   var water = mix(vec3<f32>(0.62, 0.76, 0.80), vec3<f32>(0.45, 0.60, 0.69), smoothstep(0.0, 220.0, sea));
@@ -161,7 +173,8 @@ fn mainFrag(@location(0) vUV: vec2<f32>, @location(1) vWorld: vec2<f32>) -> @loc
 
   var ground = mix(vec3<f32>(0.87, 0.81, 0.67), vec3<f32>(0.80, 0.74, 0.58), n);
   ground = mix(ground, vec3<f32>(0.47, 0.60, 0.37), smoothstep(0.35, 0.65, p + (n - 0.5) * 0.2));
-  let edgeBand = 1.0 - smoothstep(0.0, aa * 3.0 + 0.04, abs(e - 0.5));
+  let halfW = max(2.5, pxWorld * 0.75);
+  let edgeBand = 1.0 - smoothstep(halfW, halfW + pxWorld, abs(dWorld));
   var col = mix(water, ground, land);
   col = mix(col, vec3<f32>(0.20, 0.18, 0.15), edgeBand * 0.85);
   return vec4<f32>(col, 1.0);

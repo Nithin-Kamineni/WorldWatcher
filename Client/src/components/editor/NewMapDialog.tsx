@@ -1,0 +1,175 @@
+import { useState } from 'react';
+import { useNavigate } from 'react-router-dom';
+import Alert from '@mui/material/Alert';
+import Button from '@mui/material/Button';
+import Dialog from '@mui/material/Dialog';
+import DialogActions from '@mui/material/DialogActions';
+import DialogContent from '@mui/material/DialogContent';
+import DialogTitle from '@mui/material/DialogTitle';
+import MenuItem from '@mui/material/MenuItem';
+import Stack from '@mui/material/Stack';
+import TextField from '@mui/material/TextField';
+import ToggleButton from '@mui/material/ToggleButton';
+import ToggleButtonGroup from '@mui/material/ToggleButtonGroup';
+import Typography from '@mui/material/Typography';
+import {
+  DEFAULT_ATLAS_SIZE,
+  DEFAULT_BATTLEMAP_SQUARES,
+  DEFAULT_PX_PER_SQUARE,
+  MAX_CANVAS,
+  MIN_CANVAS,
+} from '../../editor/core/document/createDocument';
+import type { MapMode, UnitName } from '../../editor/core/document/types';
+import { editorPath } from '../../routes/paths';
+import { useEffectiveHardware } from '../../store/useEditorUiStore';
+import { useMapProjectStore } from '../../store/useMapProjectStore';
+
+const ATLAS_PRESETS = [
+  { label: '8K (8192 × 4096)', width: 8192, height: 4096 },
+  { label: '8K square (8192 × 8192)', width: 8192, height: 8192 },
+  { label: '4K (4096 × 2048)', width: 4096, height: 2048 },
+  { label: '2K (2048 × 1024)', width: 2048, height: 1024 },
+  { label: 'A3 at 300 dpi (4961 × 3508)', width: 4961, height: 3508 },
+];
+
+/** New map (Plan/06 §5): both modes, 8K by default (R3; 4K on the Low profile), units and grid.
+ * Creates the project on the server and opens the editor. */
+export function NewMapDialog({
+  open,
+  onClose,
+  worldId,
+  campaignId = null,
+  defaultMode = 'atlas',
+}: {
+  open: boolean;
+  onClose: () => void;
+  worldId: string;
+  campaignId?: string | null;
+  defaultMode?: MapMode;
+}) {
+  const navigate = useNavigate();
+  const create = useMapProjectStore((s) => s.create);
+  const { profile } = useEffectiveHardware();
+  const low = profile.defaultMapSize === 4096;
+  const [mode, setMode] = useState<MapMode>(defaultMode);
+  const [name, setName] = useState('');
+  const [width, setWidth] = useState(low ? 4096 : DEFAULT_ATLAS_SIZE.width);
+  const [height, setHeight] = useState(low ? 2048 : DEFAULT_ATLAS_SIZE.height);
+  const [unitName, setUnitName] = useState<UnitName>('mi');
+  const [perPixel, setPerPixel] = useState(0.5);
+  const [squaresX, setSquaresX] = useState(low ? 29 : DEFAULT_BATTLEMAP_SQUARES);
+  const [squaresY, setSquaresY] = useState(low ? 29 : DEFAULT_BATTLEMAP_SQUARES);
+  const [pxPerSquare, setPxPerSquare] = useState(DEFAULT_PX_PER_SQUARE);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const bw = squaresX * pxPerSquare;
+  const bh = squaresY * pxPerSquare;
+  const finalW = mode === 'atlas' ? width : bw;
+  const finalH = mode === 'atlas' ? height : bh;
+  const tooBig = finalW > MAX_CANVAS || finalH > MAX_CANVAS;
+  const tooSmall = finalW < MIN_CANVAS || finalH < MIN_CANVAS;
+  const experimental = !tooBig && Math.max(finalW, finalH) > 8192;
+
+  const submit = async () => {
+    setBusy(true);
+    setError(null);
+    try {
+      const row = await create({
+        worldId,
+        campaignId,
+        name,
+        mode,
+        width: finalW,
+        height: finalH,
+        ...(mode === 'atlas' ? { units: { name: unitName, perPixel } } : { pxPerSquare, feetPerSquare: 5 }),
+      });
+      onClose();
+      navigate(editorPath(worldId, row.id));
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const num = (v: string) => Math.max(0, Math.round(Number(v) || 0));
+  return (
+    <Dialog open={open} onClose={busy ? undefined : onClose} maxWidth="sm" fullWidth data-testid="new-map-dialog">
+      <DialogTitle>New map</DialogTitle>
+      <DialogContent>
+        <Stack spacing={2} sx={{ pt: 1 }}>
+          <ToggleButtonGroup exclusive size="small" value={mode} onChange={(_, v: MapMode | null) => v && setMode(v)} aria-label="Map mode">
+            <ToggleButton value="atlas">Atlas map</ToggleButton>
+            <ToggleButton value="battlemap">Battlemap</ToggleButton>
+          </ToggleButtonGroup>
+          <TextField size="small" label="Name" value={name} onChange={(e) => setName(e.target.value)} autoFocus placeholder={mode === 'atlas' ? 'The Northern Reaches' : 'The Sunken Crypt'} slotProps={{ htmlInput: { 'data-testid': 'new-map-name' } }} />
+          {mode === 'atlas' ? (
+            <>
+              <TextField
+                select
+                size="small"
+                label="Size preset"
+                value={ATLAS_PRESETS.find((p) => p.width === width && p.height === height)?.label ?? ''}
+                onChange={(e) => {
+                  const p = ATLAS_PRESETS.find((x) => x.label === e.target.value);
+                  if (p) {
+                    setWidth(p.width);
+                    setHeight(p.height);
+                  }
+                }}
+              >
+                {ATLAS_PRESETS.map((p) => (
+                  <MenuItem key={p.label} value={p.label}>
+                    {p.label}
+                  </MenuItem>
+                ))}
+              </TextField>
+              <Stack direction="row" spacing={1}>
+                <TextField size="small" type="number" label="Width (px)" value={width} onChange={(e) => setWidth(num(e.target.value))} />
+                <TextField size="small" type="number" label="Height (px)" value={height} onChange={(e) => setHeight(num(e.target.value))} />
+              </Stack>
+              <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
+                <Typography variant="body2">1 px =</Typography>
+                <TextField size="small" type="number" value={perPixel} onChange={(e) => setPerPixel(Math.max(0.0001, Number(e.target.value) || 0.5))} sx={{ width: '8em' }} slotProps={{ htmlInput: { step: 0.1, 'aria-label': 'Distance per pixel' } }} />
+                <TextField select size="small" value={unitName} onChange={(e) => setUnitName(e.target.value as UnitName)} sx={{ width: '6em' }} slotProps={{ htmlInput: { 'aria-label': 'Unit' } }}>
+                  {(['mi', 'km', 'ft', 'm'] as UnitName[]).map((u) => (
+                    <MenuItem key={u} value={u}>
+                      {u}
+                    </MenuItem>
+                  ))}
+                </TextField>
+                <Typography variant="caption" color="text.secondary">
+                  ≈ {Math.round(width * perPixel).toLocaleString()} {unitName} across
+                </Typography>
+              </Stack>
+            </>
+          ) : (
+            <>
+              <Stack direction="row" spacing={1}>
+                <TextField size="small" type="number" label="Squares across" value={squaresX} onChange={(e) => setSquaresX(num(e.target.value))} />
+                <TextField size="small" type="number" label="Squares down" value={squaresY} onChange={(e) => setSquaresY(num(e.target.value))} />
+                <TextField size="small" type="number" label="px per square" value={pxPerSquare} onChange={(e) => setPxPerSquare(num(e.target.value))} helperText="140 is the VTT norm" />
+              </Stack>
+              <Typography variant="body2" color="text.secondary">
+                {bw} × {bh} px · 5 ft per square
+              </Typography>
+            </>
+          )}
+          {tooBig && <Alert severity="error">The largest map is {MAX_CANVAS.toLocaleString()} px on a side.</Alert>}
+          {tooSmall && <Alert severity="error">The smallest map is {MIN_CANVAS} px on a side.</Alert>}
+          {experimental && <Alert severity="info">Over 8K is experimental (Plan R3): it works, with tighter memory headroom.</Alert>}
+          {error && <Alert severity="error">{error}</Alert>}
+        </Stack>
+      </DialogContent>
+      <DialogActions>
+        <Button onClick={onClose} disabled={busy}>
+          Cancel
+        </Button>
+        <Button variant="contained" onClick={() => void submit()} disabled={busy || tooBig || tooSmall} data-testid="new-map-create">
+          {busy ? 'Creating…' : 'Create'}
+        </Button>
+      </DialogActions>
+    </Dialog>
+  );
+}

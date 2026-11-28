@@ -1,0 +1,122 @@
+import { describe, expect, it } from 'vitest';
+import { History, MemorySpillStore, type Command, type SpillStore } from './History';
+
+/** A counter command with a fake payload of `size` bytes that can spill. */
+class Bump implements Command<{ n: number }> {
+  readonly label: string;
+  private payload: Uint8Array | null;
+  readonly size: number;
+  constructor(label: string, size: number) {
+    this.label = label;
+    this.size = size;
+    this.payload = new Uint8Array(size).fill(7);
+  }
+  ramBytes() {
+    return this.payload ? this.payload.length : 0;
+  }
+  undo(ctx: { n: number }) {
+    if (!this.payload) throw new Error('undo while spilled');
+    ctx.n--;
+  }
+  redo(ctx: { n: number }) {
+    if (!this.payload) throw new Error('redo while spilled');
+    ctx.n++;
+  }
+  async spill(store: SpillStore, key: string) {
+    await store.put(key, this.payload!);
+    const n = this.payload!.length;
+    this.payload = null;
+    return n;
+  }
+  async unspill(store: SpillStore, key: string) {
+    this.payload = await store.get(key);
+    await store.delete(key);
+  }
+  async dispose(store: SpillStore, key: string) {
+    await store.delete(key);
+  }
+}
+
+function setup(ramCap = 1000, diskCap = 10_000) {
+  const store = new MemorySpillStore();
+  const dropped: number[] = [];
+  const h = new History<{ n: number }>({ ramCapBytes: ramCap, diskCapBytes: diskCap, spill: store, onDropped: (n) => dropped.push(n) });
+  return { h, store, dropped, ctx: { n: 0 } };
+}
+
+async function apply(h: History<{ n: number }>, ctx: { n: number }, cmd: Bump) {
+  cmd.redo(ctx);
+  await h.push(cmd);
+}
+
+describe('History', () => {
+  it('undo and redo move the cursor and the state', async () => {
+    const { h, ctx } = setup();
+    await apply(h, ctx, new Bump('a', 10));
+    await apply(h, ctx, new Bump('b', 10));
+    expect(ctx.n).toBe(2);
+    expect(await h.undo(ctx)).toBe(true);
+    expect(ctx.n).toBe(1);
+    expect(h.canRedo).toBe(true);
+    expect(await h.redo(ctx)).toBe(true);
+    expect(ctx.n).toBe(2);
+    expect(await h.redo(ctx)).toBe(false);
+    expect(h.snapshot()).toMatchObject({ labels: ['a', 'b'], cursor: 2 });
+  });
+
+  it('a new command discards the redo branch', async () => {
+    const { h, ctx } = setup();
+    await apply(h, ctx, new Bump('a', 10));
+    await apply(h, ctx, new Bump('b', 10));
+    await h.undo(ctx);
+    await apply(h, ctx, new Bump('c', 10));
+    expect(h.snapshot().labels).toEqual(['a', 'c']);
+    expect(h.canRedo).toBe(false);
+  });
+
+  it('past the RAM cap the OLDEST entries spill to disk, and come back for undo (S6)', async () => {
+    const { h, ctx, store } = setup(1000);
+    for (const l of ['a', 'b', 'c', 'd']) await apply(h, ctx, new Bump(l, 400));
+    const snap = h.snapshot();
+    expect(snap.ramBytes).toBeLessThanOrEqual(1000);
+    expect(snap.spilled).toBe(2); // a and b
+    expect(store.data.size).toBe(2);
+    // Undo all the way back: every spilled entry is read back first.
+    for (let i = 0; i < 4; i++) expect(await h.undo(ctx)).toBe(true);
+    expect(ctx.n).toBe(0);
+    // And redo all the way forward again.
+    for (let i = 0; i < 4; i++) expect(await h.redo(ctx)).toBe(true);
+    expect(ctx.n).toBe(4);
+  });
+
+  it('only past the disk cap are the oldest steps dropped - and it says so', async () => {
+    const { h, ctx, dropped } = setup(100, 900);
+    for (let i = 0; i < 6; i++) await apply(h, ctx, new Bump(`s${i}`, 400));
+    expect(dropped.reduce((a, b) => a + b, 0)).toBeGreaterThan(0);
+    const snap = h.snapshot();
+    expect(snap.diskBytes).toBeLessThanOrEqual(900);
+    expect(snap.labels[snap.labels.length - 1]).toBe('s5');
+    expect(snap.cursor).toBe(snap.labels.length);
+  });
+
+  it('undo presses queue and run in order, never concurrently', async () => {
+    const { h, ctx } = setup();
+    for (let i = 0; i < 5; i++) await apply(h, ctx, new Bump(`s${i}`, 10));
+    await Promise.all([h.undo(ctx), h.undo(ctx), h.undo(ctx)]);
+    expect(ctx.n).toBe(2);
+    await h.goTo(ctx, 5);
+    expect(ctx.n).toBe(5);
+    await h.goTo(ctx, 0);
+    expect(ctx.n).toBe(0);
+  });
+
+  it('discarding a redo branch deletes its spilled data', async () => {
+    const { h, ctx, store } = setup(100);
+    for (let i = 0; i < 3; i++) await apply(h, ctx, new Bump(`s${i}`, 400));
+    await h.goTo(ctx, 0);
+    const before = store.data.size;
+    await apply(h, ctx, new Bump('new', 10));
+    expect(store.data.size).toBeLessThanOrEqual(before);
+    expect(h.snapshot().labels).toEqual(['new']);
+  });
+});

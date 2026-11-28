@@ -20,6 +20,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.database import get_db
 from app.models.article import Article
 from app.models.campaign import Campaign
+from app.models.map_projects import MapProject
 from app.models.maps import Map
 from app.models.note import Note
 from app.models.session_chat import SessionChat
@@ -41,6 +42,7 @@ class SlugResolution(BaseModel):
     note: Optional[SlugRef] = None
     chat: Optional[SlugRef] = None
     article: Optional[SlugRef] = None
+    project: Optional[SlugRef] = None
 
 
 async def _find(db: AsyncSession, model: Any, value: Optional[str], scope_col: Optional[str], scope_id: Any) -> Optional[SlugRef]:
@@ -67,6 +69,7 @@ async def resolve_slugs(
     note: Optional[str] = None,
     chat: Optional[str] = None,
     article: Optional[str] = None,
+    project: Optional[str] = None,
     db: AsyncSession = Depends(get_db),
 ):
     w = await _find(db, World, world, None, None)
@@ -80,4 +83,5 @@ async def resolve_slugs(
         note=await _find(db, Note, note, "campaign_id", campaign_id),
         chat=await _find(db, SessionChat, chat, "campaign_id", campaign_id),
         article=await _find(db, Article, article, "world_id", world_id),
+        project=await _find(db, MapProject, project, "world_id", world_id),
     )

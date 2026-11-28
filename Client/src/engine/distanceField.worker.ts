@@ -22,40 +22,44 @@ const api = {
    * `[firstRow, endRow)`, `field` holds just those rows, transferred), so the main thread copies
    * and uploads a strip instead of the whole 4 MB texture. `rows` is null when nothing changed. */
   compute(
-    tilesPerSide: number,
+    tilesX: number,
+    tilesY: number,
     tileSize: number,
     factor: number,
     worldPerTexel: number,
-  ): { field: Uint8Array; rows: [number, number] | null; size: number; ms: number } {
+  ): { field: Uint8Array; rows: [number, number] | null; width: number; height: number; ms: number } {
     const t0 = performance.now();
-    const land = landGridFromTiles(tiles, tilesPerSide, tileSize, factor, grid);
+    const land = landGridFromTiles(tiles, tilesX, tilesY, tileSize, factor, grid);
     grid = land.grid;
-    const size = land.size;
-    const full = encodeSignedField(land.grid, size, size, worldPerTexel);
+    const { width, height } = land;
+    const full = encodeSignedField(land.grid, width, height, worldPerTexel);
+    const rowDiffers = (y: number) => {
+      const row = y * width;
+      for (let x = 0; x < width; x++) if (full[row + x] !== previous![row + x]) return true;
+      return false;
+    };
     let first = 0;
-    let end = size;
+    let end = height;
     if (previous && previous.length === full.length) {
       first = -1;
-      for (let y = 0; y < size && first < 0; y++) {
-        const row = y * size;
-        for (let x = 0; x < size; x++) if (full[row + x] !== previous[row + x]) { first = y; break; }
-      }
+      for (let y = 0; y < height; y++) if (rowDiffers(y)) { first = y; break; }
       if (first < 0) {
         previous = full;
-        return { field: new Uint8Array(0), rows: null, size, ms: performance.now() - t0 };
+        return { field: new Uint8Array(0), rows: null, width, height, ms: performance.now() - t0 };
       }
       end = first + 1;
-      for (let y = size - 1; y > first; y--) {
-        const row = y * size;
-        let changed = false;
-        for (let x = 0; x < size; x++) if (full[row + x] !== previous[row + x]) { changed = true; break; }
-        if (changed) { end = y + 1; break; }
-      }
+      for (let y = height - 1; y > first; y--) if (rowDiffers(y)) { end = y + 1; break; }
     }
     previous = full;
-    const field = full.slice(first * size, end * size);
+    const field = full.slice(first * width, end * width);
     const ms = performance.now() - t0;
-    return transfer({ field, rows: [first, end] as [number, number], size, ms }, [field.buffer]);
+    return transfer({ field, rows: [first, end] as [number, number], width, height, ms }, [field.buffer]);
+  },
+  /** Forget everything (a different document is being opened in the same worker). */
+  reset(): void {
+    tiles.clear();
+    grid = undefined;
+    previous = undefined;
   },
 };
 

@@ -67,8 +67,9 @@ describe('landGridFromTiles', () => {
     m.stampDab({ x: 5000, y: 3000, radius: 200, hardness: 1, mode: 'add', strength: 1 });
     const tiles = new Map<number, Uint8Array>();
     for (const k of m.keys()) tiles.set(k, m.getTileByKey(k)!);
-    const { grid, size } = landGridFromTiles(tiles, m.tilesPerSide, m.tileSize, 2);
+    const { grid, width: size, height } = landGridFromTiles(tiles, m.tilesX, m.tilesY, m.tileSize, 2);
     expect(size).toBe(2048); // 1:4 of 8192
+    expect(height).toBe(2048);
     expect(grid[Math.floor(3000 / 4) * size + Math.floor(5000 / 4)]).toBe(1);
     expect(grid[Math.floor(3000 / 4) * size + Math.floor(5300 / 4)]).toBe(0);
     expect(grid[0]).toBe(0);

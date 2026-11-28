@@ -14,7 +14,7 @@ import { test, expect } from './base';
 type Row = { id: string; slug?: string | null } | null;
 const here = path.dirname(fileURLToPath(import.meta.url));
 const fx = JSON.parse(readFileSync(path.join(here, 'fixtures.json'), 'utf8')) as Record<
-  'world' | 'campaign' | 'map' | 'note' | 'chat' | 'article',
+  'world' | 'campaign' | 'map' | 'note' | 'chat' | 'article' | 'project',
   Row
 >;
 
@@ -27,7 +27,7 @@ const IGNORED_CONSOLE = [
 ];
 
 /** Routes whose page draws on a canvas and has no text by design. */
-const CANVAS_ONLY = new Set(['map player view']);
+const CANVAS_ONLY = new Set(['map player view', 'map editor']);
 
 type RouteCase = { name: string; path: (key: 'slug' | 'id') => string | null };
 
@@ -56,6 +56,8 @@ const ROUTES: RouteCase[] = [
   worldRoute('world home', '/home'),
   worldRoute('world manager', '/manager'),
   worldRoute('new article', '/manager/entry/new'),
+  // The map editor (ED1). Draws on a canvas, so it is checked like the player view.
+  { name: 'map editor', path: (k) => (fx.world && fx.project ? `/w/${seg(fx.world, k)}/editor/${seg(fx.project, k)}` : null) },
   { name: 'article', path: (k) => (fx.world && fx.article ? `/w/${seg(fx.world, k)}/manager/entry/${seg(fx.article, k)}` : null) },
   worldRoute('atlas', '/atlas'),
   worldRoute('timeline', '/timeline'),

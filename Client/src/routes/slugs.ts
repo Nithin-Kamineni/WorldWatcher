@@ -5,9 +5,9 @@
  * before slugs existed, its UUID. Everything inside the app keeps using ids; slugs only
  * exist in the address bar. */
 
-export type SlugKind = 'world' | 'campaign' | 'map' | 'note' | 'chat' | 'article';
+export type SlugKind = 'world' | 'campaign' | 'map' | 'note' | 'chat' | 'article' | 'project';
 
-export const SLUG_KINDS: readonly SlugKind[] = ['world', 'campaign', 'map', 'note', 'chat', 'article'];
+export const SLUG_KINDS: readonly SlugKind[] = ['world', 'campaign', 'map', 'note', 'chat', 'article', 'project'];
 
 export type RouteSegments = Partial<Record<SlugKind, string>>;
 
@@ -48,6 +48,9 @@ function walk(pathname: string, visit: (index: number, kind: SlugKind) => void):
     }
   } else if (parts[i] === 'manager' && parts[i + 1] === 'entry' && parts[i + 2] && parts[i + 2] !== 'new') {
     visit(i + 2, 'article');
+  } else if (parts[i] === 'editor' && parts[i + 1]) {
+    // /w/:world/editor/:project - a map editor project, slugged per world (ED1).
+    visit(i + 1, 'project');
   }
   return parts;
 }
@@ -97,6 +100,7 @@ export interface SlugLookup {
   note(noteId: string): string | undefined;
   chat(chatId: string): string | undefined;
   article(articleId: string): string | undefined;
+  project(projectId: string): string | undefined;
 }
 
 /** Ids arrive as `string | undefined` straight from route params and stores; a missing one
@@ -125,6 +129,7 @@ export function makePathBuilders(lookup: SlugLookup) {
       campaignPath(worldId, campaignId, `/chats/${look(chatId, lookup.chat)}${rest}`),
     articlePath: (worldId: Id, articleId: Id, rest = '') =>
       worldPath(worldId, `/manager/entry/${look(articleId, lookup.article)}${rest}`),
+    editorPath: (worldId: Id, projectId: Id, rest = '') => worldPath(worldId, `/editor/${look(projectId, lookup.project)}${rest}`),
   };
 }
 

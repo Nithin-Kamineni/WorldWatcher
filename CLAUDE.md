@@ -286,6 +286,42 @@ instead of three UUIDs. **Code keeps using ids everywhere; slugs exist only in t
 - A rename changes the slug, and the old slug is not kept: a bookmark to it falls through
   to "not found". Slug history is not built.
 
+### Map editor (ED, Plan/)
+
+Phases 0, 0A and 1 built 2026-11-28; the plan is `Plan/` (README first), the server/client
+contract `Plan/phase1-api-contract.md`. **Smooth beats features** - Plan/04 s6's charter is the
+definition of done, measured by `cd e2e; npm run perf` (discrete GPU) / `npm run perf:igpu`.
+
+- **Three layers, one direction.** `engine/` (PixiJS v8 host with context-loss *rebuild*,
+  Camera, sparse mask tiles, distance field worker, Memory Governor, shaders) never imports
+  React; `editor/core/` (document, commands, History, journal, tools, `Editor.ts`) imports
+  neither React nor Pixi and is unit-tested in node; React (`components/editor/`,
+  `pages/EditorPage.tsx`) only renders chrome and re-renders at most once per frame.
+- **Every state change goes through `Editor.writeDoc` / `writeRaster`**, which apply, journal
+  (OPFS, crash recovery) and mark dirty. Commands never mutate state another way - that funnel
+  is what makes journal replay exact. Brush strokes write tiles live and record one
+  `RasterCommand` at pointer-up.
+- **The CPU copy is the truth.** Mask tiles are rasterised on the CPU and uploaded dirty-only;
+  after a lost WebGL context / WebGPU device, `PixiHost` makes a fresh Application and the scene
+  rebuilds from the editor. Never keep anything only on the GPU.
+- **GLSL must start with `#version 300 es`** or Pixi compiles it as ES 1.0, `fwidth` fails and
+  the shader silently draws nothing (WebGL only - WebGPU looked fine). The perf suite's
+  "terrain actually draws" test exists because every frame budget passed while it was broken.
+- **Coast edges are distances in world px** (`engine/shaders/coast.ts`): mask offset / mask
+  gradient + noise. Scaling noise in mask units speckled soft brushes into islands.
+- Projects are `map_projects` (world-scoped, slug per world) + content-addressed tiles on disk
+  (`assets/_editor_tiles/<project>/<sha256>`). PATCH needs `If-Match: <revision>` (409 = the
+  conflict dialog). Not in `entity_revisions`; they get snapshots instead.
+- Export renders 2048² chunks to a backend job (`/jobs/export`) that stitches, writes the PNG
+  and a 512² WebP pyramid (`/assets/{id}/pyramid/...`, Phase P streams it). The browser never
+  holds the whole 8K bitmap.
+- `/editor-spike` is the Phase 0 spike, routed only in dev or `VITE_EDITOR_SPIKE=1` builds
+  (the e2e build sets it). Wonderdraft art: `Database/Maintainance/importer/wonderdraft/`,
+  atlases in `assets/editor/atlases/`, rows via `scripts/seed_editor_assets.py`.
+- Headless Playwright renders on SwiftShader (CPU). The perf projects and the editor flows use
+  Chromium's new headless mode with the real GPU; on this laptop `--force_high_performance_gpu`
+  is what reaches the RTX - by default Chrome uses the Intel iGPU.
+
 ### The Play page
 
 The most important screen in the app, and the most machinery per pixel. Worth
@@ -460,6 +496,7 @@ cd Server; .venv/Scripts/python.exe -m pytest -q   # backend, throwaway DB
 cd e2e; npm run flows          # browser flow tests on scratch data
 ./scripts/backup.ps1           # before a session; restore.ps1 -List
 cd e2e; npm run smoke          # browser   — every route loads, ~25 s
+cd e2e; npm run perf           # frame-time/memory budgets, real GPU (perf:igpu = iGPU)
 ```
 
 **`e2e/` is the browser gate, and it's how to test UI.** It's a Playwright suite in

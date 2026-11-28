@@ -1,0 +1,182 @@
+/** Upgrade any stored document to the current schema (Plan/05 §1.2) - and survive junk.
+ *
+ * The same lesson as the Play stores (CLAUDE.md "Both Play stores must tolerate older
+ * persisted records"): a document saved by an older build, or a hand-edited one, must open.
+ * Every field is checked and defaulted; unknown keys inside `params` and later-phase arrays are
+ * kept, so nothing a newer phase wrote is lost when an older path re-saves it. A document from
+ * a NEWER schema than this build understands is refused rather than silently down-converted.
+ *
+ * Pure; `migrate.test.ts` runs it against stored fixtures. */
+import { createDocument, defaultGrid } from './createDocument';
+import {
+  GROUP_ORDER,
+  KIND_GROUP,
+  SCHEMA_VERSION,
+  type BlendMode,
+  type GridSpec,
+  type Layer,
+  type LayerGroup,
+  type LayerGroupId,
+  type LayerKind,
+  type MapMode,
+  type MapProjectDoc,
+  type TileRef,
+  type UnitName,
+} from './types';
+
+export class DocumentVersionError extends Error {
+  readonly found: number;
+  constructor(found: number) {
+    super(`This map was saved by a newer version of the editor (schema ${found}; this build reads up to ${SCHEMA_VERSION}).`);
+    this.found = found;
+  }
+}
+
+type Obj = Record<string, unknown>;
+const isObj = (v: unknown): v is Obj => !!v && typeof v === 'object' && !Array.isArray(v);
+const num = (v: unknown, d: number, min = -Infinity, max = Infinity) =>
+  typeof v === 'number' && Number.isFinite(v) ? Math.min(max, Math.max(min, v)) : d;
+const str = (v: unknown, d: string) => (typeof v === 'string' ? v : d);
+const bool = (v: unknown, d: boolean) => (typeof v === 'boolean' ? v : d);
+const arr = (v: unknown): unknown[] => (Array.isArray(v) ? v : []);
+const oneOf = <T extends string>(v: unknown, allowed: readonly T[], d: T): T => (allowed.includes(v as T) ? (v as T) : d);
+
+const KINDS: LayerKind[] = ['land', 'texturePaint', 'colourPaint', 'stamps', 'paths', 'regions', 'labels', 'filter', 'lights', 'grid', 'frame', 'trace'];
+const BLENDS: BlendMode[] = ['normal', 'multiply', 'screen', 'overlay'];
+const UNITS: UnitName[] = ['mi', 'km', 'ft', 'm'];
+
+function migrateLayer(raw: unknown, seen: Set<string>): Layer | null {
+  if (!isObj(raw)) return null;
+  const kind = oneOf(raw.kind, KINDS, 'colourPaint');
+  if (!KINDS.includes(raw.kind as LayerKind)) return null; // an unknown kind can't be drawn or edited
+  let id = str(raw.id, '');
+  if (kind === 'land') id = 'land';
+  if (!id || seen.has(id)) return null;
+  seen.add(id);
+  return {
+    id,
+    kind,
+    name: str(raw.name, kind === 'land' ? 'Land' : 'Layer'),
+    visible: bool(raw.visible, true),
+    locked: bool(raw.locked, false),
+    opacity: num(raw.opacity, 1, 0, 1),
+    blend: oneOf(raw.blend, BLENDS, 'normal'),
+    gmOnly: bool(raw.gmOnly, false),
+    params: isObj(raw.params) ? raw.params : {},
+  };
+}
+
+function migrateGroups(raw: unknown, mode: MapMode): LayerGroup[] {
+  const seen = new Set<string>();
+  const byId = new Map<LayerGroupId, LayerGroup>(GROUP_ORDER.map((id) => [id, { id, layers: [], collapsed: false }]));
+  for (const g of arr(raw)) {
+    if (!isObj(g)) continue;
+    const id = g.id as LayerGroupId;
+    const group = byId.get(id);
+    if (!group) continue;
+    group.collapsed = bool(g.collapsed, false);
+    for (const l of arr(g.layers)) {
+      const layer = migrateLayer(l, seen);
+      // A layer filed under the wrong group goes back where its kind belongs.
+      if (layer) byId.get(KIND_GROUP[layer.kind] === id ? id : KIND_GROUP[layer.kind])!.layers.push(layer);
+    }
+  }
+  // An atlas always has its landmass.
+  if (mode === 'atlas' && !seen.has('land')) {
+    byId.get('terrain')!.layers.unshift({ id: 'land', kind: 'land', name: 'Land', visible: true, locked: false, opacity: 1, blend: 'normal', gmOnly: false, params: {} });
+  }
+  return GROUP_ORDER.map((id) => byId.get(id)!);
+}
+
+function migrateGrid(raw: unknown, mode: MapMode): GridSpec {
+  const d = defaultGrid(mode);
+  if (!isObj(raw)) return d;
+  return {
+    kind: oneOf(raw.kind, ['none', 'square', 'hex'] as const, d.kind),
+    pxPerSquare: num(raw.pxPerSquare, d.pxPerSquare, 8, 2048),
+    feetPerSquare: num(raw.feetPerSquare, d.feetPerSquare, 0.1, 1000),
+    visible: bool(raw.visible, d.visible),
+    colour: str(raw.colour, d.colour),
+    opacity: num(raw.opacity, d.opacity, 0, 1),
+  };
+}
+
+function migrateTiles(raw: unknown, layerIds: Set<string>): TileRef[] {
+  const out: TileRef[] = [];
+  const seen = new Set<string>();
+  for (const t of arr(raw)) {
+    if (!isObj(t)) continue;
+    const layer = str(t.layer, '');
+    const key = t.key;
+    const hash = str(t.hash, '');
+    if (!layerIds.has(layer) || typeof key !== 'number' || !Number.isInteger(key) || key < 0 || !/^[0-9a-f]{64}$/.test(hash)) continue;
+    const k = `${layer}:${key}`;
+    if (seen.has(k)) continue;
+    seen.add(k);
+    out.push({ layer, key, hash });
+  }
+  return out;
+}
+
+/** Returns a current-schema document. Throws DocumentVersionError for a newer schema. */
+export function migrate(raw: unknown): MapProjectDoc {
+  const src: Obj = isObj(raw) ? raw : {};
+  const version = num(src.schemaVersion, 0);
+  if (version > SCHEMA_VERSION) throw new DocumentVersionError(version);
+
+  const mode: MapMode = src.mode === 'battlemap' ? 'battlemap' : 'atlas';
+  const canvasRaw = isObj(src.canvas) ? src.canvas : {};
+  const base = createDocument({ mode, width: num(canvasRaw.width, 8192), height: num(canvasRaw.height, mode === 'atlas' ? 4096 : 8192) });
+  const unitsRaw = isObj(canvasRaw.units) ? canvasRaw.units : {};
+
+  // v0 -> v1: pre-release documents kept a flat `layers` array instead of groups.
+  const groupsRaw = Array.isArray(src.groups)
+    ? src.groups
+    : Array.isArray(src.layers)
+      ? GROUP_ORDER.map((id) => ({ id, layers: (src.layers as unknown[]).filter((l) => isObj(l) && KIND_GROUP[l.kind as LayerKind] === id) }))
+      : base.groups;
+  const groups = migrateGroups(groupsRaw, mode);
+  const layerIds = new Set(groups.flatMap((g) => g.layers.map((l) => l.id)));
+  const rasterRaw = isObj(src.raster) ? src.raster : {};
+
+  const objects: Record<string, unknown[]> = {};
+  if (isObj(src.objects)) for (const [k, v] of Object.entries(src.objects)) if (Array.isArray(v)) objects[k] = v;
+
+  return {
+    ...base,
+    schemaVersion: SCHEMA_VERSION,
+    canvas: {
+      width: base.canvas.width,
+      height: base.canvas.height,
+      units: { name: oneOf(unitsRaw.name, UNITS, base.canvas.units.name), perPixel: num(unitsRaw.perPixel, base.canvas.units.perPixel, 1e-6, 1e6) },
+      grid: migrateGrid(canvasRaw.grid, mode),
+    },
+    themeId: str(src.themeId, base.themeId),
+    themeOverrides: isObj(src.themeOverrides) ? src.themeOverrides : {},
+    background: { colour: str(isObj(src.background) ? src.background.colour : undefined, base.background.colour) },
+    groups,
+    objects,
+    paths: arr(src.paths),
+    regions: arr(src.regions),
+    labels: arr(src.labels),
+    shapes: arr(src.shapes),
+    pins: arr(src.pins),
+    walls: arr(src.walls) as MapProjectDoc['walls'],
+    doors: arr(src.doors) as MapProjectDoc['doors'],
+    lights: arr(src.lights),
+    raster: { tileSize: 512, scale: num(rasterRaw.scale, 0.5, 0.125, 1), tiles: migrateTiles(rasterRaw.tiles, layerIds) },
+    ...(isObj(src.parent) && typeof src.parent.projectId === 'string' && isObj(src.parent.rect)
+      ? {
+          parent: {
+            projectId: src.parent.projectId,
+            rect: {
+              x: num(src.parent.rect.x, 0),
+              y: num(src.parent.rect.y, 0),
+              width: num(src.parent.rect.width, 0),
+              height: num(src.parent.rect.height, 0),
+            },
+          },
+        }
+      : {}),
+  };
+}

@@ -11,6 +11,8 @@ export interface RouteIds {
   noteId?: string;
   chatId?: string;
   entryId?: string;
+  /** Map editor project (ED1). */
+  projectId?: string;
 }
 
 export const RouteIdsContext = createContext<RouteIds | null>(null);

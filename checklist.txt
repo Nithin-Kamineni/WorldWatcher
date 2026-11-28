@@ -146,7 +146,7 @@ ED   ❌ Map editor (Wonderdraft + Inkarnate features, atlas AND battlemap
         import) -> battlemap ED7 -> ED9; ED0A (Wonderdraft asset
         extraction) in parallel. Top priority: smooth, no crashes
         (Plan/04 s6). All questions answered.
-ED0  ✅ DONE 2026-11-28 (awaiting go/no-go): engine spike /editor-spike
+ED0  ✅ DONE 2026-11-28 (go given): engine spike /editor-spike
         (dev or VITE_EDITOR_SPIKE=1 builds), engine/ (hardware, benchmark,
         Camera, maskTiles, distanceField + worker, MemoryGovernor, PixiHost,
         frameStats, coast shader), consent dialog, Settings > Performance,
@@ -160,10 +160,36 @@ ED0a ❌ Follow-ups found by the spike: distance field is CPU (450-610 ms in
         first all-sprites frame, WebGPU worker-result frame); Chrome picks
         the Intel iGPU by default on this laptop (Windows graphics setting /
         Phase 1b shell fixes it).
-ED0A ⚠️ Wonderdraft extraction steps 1-8 done 2026-11-28: 2,404/2,404
+ED0A ✅ DONE 2026-11-28 (signed off). Wonderdraft extraction 2,404/2,404
         accounted for, 1,838 images decoded, 0 quarantined, contact sheets
         + report in Database/Maintainance/assets/editor/wonderdraft/.
-        Waiting on the user's sign-off before atlas packing + seeding.
+        Signed off. Step 9 (atlases) done 2026-11-28: 1,390 stamps -> 90
+        sets / 90 pages (one each, max 3320 px), 87.7% fill, pixel round
+        trip clean; assets/editor/atlases/ (index.json, report.md);
+        scripts/pack_wonderdraft_atlases.py. Step 10:
+        scripts/seed_editor_assets.py seeded the dev DB: 1,447 editor_assets
+        rows, 1,424 assets rows; a second run inserts 0. Phase 0A complete.
+        textures/trees/* are byte-identical to the sprites (Wonderdraft
+        tints in a shader), so there are no colour masks to pair.
+ED1  ✅ DONE 2026-11-28 (awaiting checkpoint): editor core shell.
+        /w/:world/editor/:project (slug kind 'project', editorPath()),
+        entry points on Atlas + Maps pages, New-map dialog (8K default).
+        editor/core: document + schemaVersion + migrate, command bus +
+        History (OPFS undo spill), OPFS crash journal + recovery, autosave
+        (hash-diffed tiles), 409 dialog + "keep mine as copy", tools
+        (pan/zoom/brush/eraser), layers (add/rename/reorder/hide/lock/
+        opacity/colour/delete, all undoable). Backend: alembic b5e2c7a9d4f1,
+        /map-projects (+tiles, snapshots), /jobs/export, /assets/{id}/pyramid.
+        Export v1: 2048² GPU chunks, zlib'd, backend stitch + PNG + pyramid.
+        Budgets met on RTX 4070 + Iris Xe, WebGPU + WebGL2 (e2e/perf-results):
+        brush work p95 <= 0.7 ms, pan 239 fps, open 8K 0.9-1.2 s, export 8K
+        4.5-5.8 s. Contract: Plan/phase1-api-contract.md.
+ED1a ❌ Phase 1 follow-ups: snapshots API exists but has no UI; rename a
+        project from the editor (title is read-only); tile GC only after a
+        document PATCH; texture-paint layers draw flat colour until Phase 3;
+        coast ripple rings stair-step from the 1:4 CPU field (Phase 2 JFA);
+        localhost requests take ~200 ms on this PC (IPv6-first resolution?
+        try 127.0.0.1 in Client/.env).
 MP20 ✅ DONE 2026-11-28: MapCanvas swallowNextStageClick ref, set when a
         template is committed on mouse-up, cleared on every pointer-down.
      A freshly drawn AoE template is deselected straight away when the

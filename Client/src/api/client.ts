@@ -97,6 +97,36 @@ export async function apiUpload<T>(path: string, file: File, fields: QueryParams
   return data as T;
 }
 
+/** A request that needs what `request` doesn't do: custom headers (`If-Match`), a binary body,
+ * or a binary response. Non-2xx throws ApiError exactly like the JSON helpers; the caller reads
+ * the Response body itself. Used by the map editor (resources/mapProjects.ts, exportJobs.ts). */
+export async function apiRaw(
+  method: string,
+  path: string,
+  options: { params?: QueryParams; headers?: Record<string, string>; json?: unknown; body?: BodyInit; signal?: AbortSignal } = {},
+): Promise<Response> {
+  const headers: Record<string, string> = { ...options.headers };
+  let body = options.body;
+  if (options.json !== undefined) {
+    headers['Content-Type'] = 'application/json';
+    body = JSON.stringify(options.json);
+  }
+  const res = await fetch(buildUrl(path, options.params), { method, headers, body, signal: options.signal });
+  if (!res.ok) {
+    const text = await res.text().catch(() => '');
+    let data: unknown;
+    try {
+      data = text ? JSON.parse(text) : undefined;
+    } catch {
+      data = text;
+    }
+    const record = data as { detail?: unknown } | undefined;
+    const raw = record?.detail ?? res.statusText;
+    throw new ApiError(res.status, typeof raw === 'string' ? raw : JSON.stringify(raw), data);
+  }
+  return res;
+}
+
 export interface PageMeta {
   total: number;
   limit: number;

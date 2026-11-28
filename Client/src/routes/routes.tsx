@@ -37,6 +37,7 @@ const MapsPage = lazy(() => import('../pages/campaign/MapsPage').then((m) => ({ 
 const CampaignSettingsPage = lazy(() => import('../pages/campaign/CampaignSettingsPage').then((m) => ({ default: m.CampaignSettingsPage })));
 const MapPage = lazy(() => import('../pages/MapPage').then((m) => ({ default: m.MapPage })));
 const PlayerViewPage = lazy(() => import('../pages/PlayerViewPage').then((m) => ({ default: m.PlayerViewPage })));
+const EditorPage = lazy(() => import('../pages/EditorPage').then((m) => ({ default: m.EditorPage })));
 /** Phase 0 engine spike (checklist ED0): dev builds, or a build made with VITE_EDITOR_SPIKE=1
  * (the e2e perf harness measures it on the production build). Both are compile-time constants,
  * so an ordinary `npm run build` drops the route and its chunk entirely. */
@@ -73,6 +74,8 @@ export function AppRoutes() {
         <Route path="/w/:worldId/compendium" element={<CompendiumPage />} />
         <Route path="/w/:worldId/tools" element={<ToolsPage />} />
         <Route path="/w/:worldId/settings" element={<WorldSettingsPage />} />
+        {/* Map editor (ED1): shell-less, world-scoped project, slugged per world. */}
+        <Route path="/w/:worldId/editor/:projectId" element={<EditorPage />} />
 
         {/* Campaign Home was retired as a hub page (Plots/Quests/Encounters/Maps/Party moved to
             World Home's Resume card + the icon rail's campaign group) - both the bare campaign

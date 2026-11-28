@@ -63,7 +63,8 @@ CREATE TABLE IF NOT EXISTS assets (
     CHECK (asset_type IN ('creature_portrait','creature_token','item_image','map','npc_portrait',
                            'faction_image','location_image','spell_image','character_portrait',
                            'character_token','bastion_facility_image','article_cover_image',
-                           'world_image','article_body_image','other')),
+                           'world_image','article_body_image','map_export','editor_asset',
+                           'other')),
   mime_type      TEXT          NULL,
   width          INTEGER       NULL,
   height         INTEGER       NULL,
@@ -1580,6 +1581,93 @@ CREATE INDEX IF NOT EXISTS entity_revisions_world_created_idx
   ON entity_revisions (world_id, created_at DESC);
 CREATE INDEX IF NOT EXISTS entity_revisions_entity_idx
   ON entity_revisions (entity_type, entity_id);
+
+-- Map editor, Phase 1 (alembic b5e2c7a9d4f1; Plan/05 section 2, Plan/phase1-api-contract.md).
+-- A map project is an editable JSON document plus sparse content-addressed raster tiles,
+-- stored as FILES under assets/_editor_tiles/<project>/<hash> (rows here only index them).
+-- Snapshots copy the document and share the tiles. Exports become assets rows of type
+-- map_export with a 512px WebP pyramid (asset_tile_pyramids) for the play map to stream.
+-- The assets CHECK above is re-applied here so re-running this file upgrades an old DB.
+ALTER TABLE assets DROP CONSTRAINT IF EXISTS assets_asset_type_check;
+ALTER TABLE assets ADD CONSTRAINT assets_asset_type_check
+  CHECK (asset_type IN ('creature_portrait','creature_token','item_image','map','npc_portrait',
+                        'faction_image','location_image','spell_image','character_portrait',
+                        'character_token','bastion_facility_image','article_cover_image',
+                        'world_image','article_body_image','map_export','editor_asset','other'));
+
+CREATE TABLE IF NOT EXISTS map_projects (
+  id                 UUID        NOT NULL DEFAULT gen_random_uuid() PRIMARY KEY,
+  world_id           UUID        NOT NULL REFERENCES worlds (id) ON DELETE CASCADE,
+  campaign_id        UUID        NULL REFERENCES campaigns (id) ON DELETE SET NULL,
+  parent_project_id  UUID        NULL REFERENCES map_projects (id) ON DELETE SET NULL,
+  mode               TEXT        NOT NULL CHECK (mode IN ('atlas','battlemap')),
+  name               TEXT        NOT NULL,
+  slug               TEXT        NULL,
+  width              INTEGER     NOT NULL,
+  height             INTEGER     NOT NULL,
+  document           JSONB       NOT NULL,
+  thumbnail_asset_id UUID        NULL REFERENCES assets (id),
+  rendered_asset_id  UUID        NULL REFERENCES assets (id),
+  linked_map_id      UUID        NULL REFERENCES maps (id) ON DELETE SET NULL,
+  revision           INTEGER     NOT NULL DEFAULT 1,
+  created_at         TIMESTAMPTZ NOT NULL DEFAULT now(),
+  updated_at         TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS map_projects_world_id_idx ON map_projects (world_id, updated_at DESC);
+CREATE INDEX IF NOT EXISTS map_projects_campaign_id_idx ON map_projects (campaign_id);
+CREATE UNIQUE INDEX IF NOT EXISTS map_projects_world_slug_uidx ON map_projects (world_id, slug);
+
+CREATE TABLE IF NOT EXISTS map_project_tiles (
+  project_id UUID        NOT NULL REFERENCES map_projects (id) ON DELETE CASCADE,
+  hash       TEXT        NOT NULL,
+  path       TEXT        NOT NULL,
+  size_bytes INTEGER     NOT NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  PRIMARY KEY (project_id, hash)
+);
+
+CREATE TABLE IF NOT EXISTS map_project_snapshots (
+  id         UUID        NOT NULL DEFAULT gen_random_uuid() PRIMARY KEY,
+  project_id UUID        NOT NULL REFERENCES map_projects (id) ON DELETE CASCADE,
+  name       TEXT        NOT NULL,
+  document   JSONB       NOT NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS map_project_snapshots_project_idx ON map_project_snapshots (project_id, created_at DESC);
+
+-- The stamp / texture catalogue (table only in Phase 1; endpoints in Phase 4).
+CREATE TABLE IF NOT EXISTS editor_assets (
+  id                   UUID    NOT NULL DEFAULT gen_random_uuid() PRIMARY KEY,
+  source               TEXT    NOT NULL,
+  kind                 TEXT    NOT NULL,
+  pack                 TEXT    NULL,
+  set_name             TEXT    NULL,
+  category             TEXT    NULL,
+  name                 TEXT    NOT NULL,
+  tags                 TEXT[]  NOT NULL DEFAULT '{}',
+  asset_id             UUID    NOT NULL REFERENCES assets (id),
+  colour_mask_asset_id UUID    NULL REFERENCES assets (id),
+  width                INTEGER NULL,
+  height               INTEGER NULL,
+  anchor_x             REAL    NULL DEFAULT 0.5,
+  anchor_y             REAL    NULL DEFAULT 1.0,
+  default_scale        REAL    NULL DEFAULT 1,
+  paintable            BOOLEAN NULL DEFAULT false,
+  custom_colours       INTEGER NULL DEFAULT 0,
+  campaign_id          UUID    NULL,
+  is_favorite          BOOLEAN NULL DEFAULT false,
+  raw_data             JSONB   NULL
+);
+CREATE INDEX IF NOT EXISTS editor_assets_kind_pack_idx ON editor_assets (kind, pack, set_name);
+
+CREATE TABLE IF NOT EXISTS asset_tile_pyramids (
+  asset_id  UUID    NOT NULL PRIMARY KEY REFERENCES assets (id) ON DELETE CASCADE,
+  levels    INTEGER NOT NULL,
+  tile_size INTEGER NOT NULL DEFAULT 512,
+  width     INTEGER NOT NULL,
+  height    INTEGER NOT NULL,
+  dir       TEXT    NOT NULL
+);
 
 -- ============================================================
 -- Deferred FKs (mutual references resolved after all tables exist)

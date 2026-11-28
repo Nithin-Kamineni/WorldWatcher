@@ -17,6 +17,7 @@ import { useCampaignStore } from '../store/useCampaignStore';
 import { useNoteStore } from '../store/useNoteStore';
 import { useArticleStore } from '../store/useArticleStore';
 import { useSessionChatStore } from '../store/useSessionChatStore';
+import { useMapProjectStore } from '../store/useMapProjectStore';
 import { slugIdKey, useSlugStore } from '../store/useSlugStore';
 import { makePathBuilders, type SlugKind, type SlugLookup } from './slugs';
 
@@ -38,7 +39,8 @@ export const storeSlugLookup: SlugLookup = {
   note: (id) => useNoteStore.getState().notes.find((n) => n.id === id)?.slug ?? cached('note', id),
   chat: (id) => useSessionChatStore.getState().chats.find((c) => c.id === id)?.slug ?? cached('chat', id),
   article: (id) => useArticleStore.getState().articles.find((a) => a.id === id)?.slug ?? cached('article', id),
+  project: (id) => useMapProjectStore.getState().projects.find((p) => p.id === id)?.slug ?? cached('project', id),
 };
 
-export const { worldPath, campaignPath, mapPath, playerViewPath, notePath, chatPath, articlePath } =
+export const { worldPath, campaignPath, mapPath, playerViewPath, notePath, chatPath, articlePath, editorPath } =
   makePathBuilders(storeSlugLookup);

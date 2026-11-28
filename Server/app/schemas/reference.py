@@ -13,7 +13,7 @@ AssetType = Literal[
     "creature_portrait", "creature_token", "item_image", "map", "npc_portrait",
     "faction_image", "location_image", "spell_image", "character_portrait",
     "character_token", "bastion_facility_image", "article_cover_image",
-    "world_image", "article_body_image", "other",
+    "world_image", "article_body_image", "map_export", "editor_asset", "other",
 ]
 ConditionType = Literal["condition", "disease", "status"]
 EffectType = Literal[

@@ -14,7 +14,9 @@ from app.api.utils import PaginationDep, apply_search, apply_sort, get_or_404, p
 from app.core.config import settings
 from app.core.database import get_db
 from app.models import Asset
+from app.models.map_projects import AssetTilePyramid
 from app.schemas.common import Page, PageMeta
+from app.schemas.map_projects import PyramidRead
 from app.schemas.reference import AssetRead, AssetType, AssetUpdate
 
 router = APIRouter(prefix="/assets", tags=["assets"])
@@ -231,3 +233,30 @@ async def delete_asset(asset_id: uuid.UUID, db: AsyncSession = Depends(get_db)):
     obj = await get_or_404(db, Asset, asset_id)
     await db.delete(obj)
     await db.commit()
+
+
+# ---- Tile pyramids (Plan/04 §5, phase1-api-contract): 512² WebP mips the play map streams
+# instead of decoding a whole 8K/16K background. Built by services/pyramid.py - export jobs
+# build one for every map_export; build_pyramid(asset_id) does any existing image.
+
+
+@router.get("/{asset_id}/pyramid", response_model=PyramidRead)
+async def get_asset_pyramid(asset_id: uuid.UUID, db: AsyncSession = Depends(get_db)):
+    row = await db.get(AssetTilePyramid, asset_id)
+    if row is None:
+        raise HTTPException(status_code=404, detail=f"Asset '{asset_id}' has no tile pyramid")
+    return row
+
+
+@router.get("/{asset_id}/pyramid/{level:int}/{x:int}_{y:int}")
+async def get_asset_pyramid_tile(asset_id: uuid.UUID, level: int, x: int, y: int, db: AsyncSession = Depends(get_db)):
+    row = await db.get(AssetTilePyramid, asset_id)
+    if row is None or not (0 <= level < row.levels):
+        raise HTTPException(status_code=404, detail="No such pyramid level")
+    full = _safe_path(f"{row.dir}/{level}/{x}_{y}.webp")
+    if not os.path.isfile(full):
+        raise HTTPException(status_code=404, detail="No such pyramid tile")
+    # Immutable: a pyramid belongs to one asset, and an asset's bytes never change (sha256).
+    return FileResponse(
+        full, media_type="image/webp", headers={"Cache-Control": "public, max-age=31536000, immutable"}
+    )

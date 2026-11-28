@@ -20,6 +20,8 @@ declare global {
     /** Set by Client/src/pages/EditorSpikePage.tsx (scene, PixiHost). Typed loosely here: the
      * e2e project does not compile against the client's sources. */
     __wwSpike?: { ready: boolean; renderer: string; scene: any; host: any };
+    /** Set by Client/src/components/editor/EditorCanvas.tsx. */
+    __wwEditor?: { ready: boolean; editor: any; scene: any; host: any };
   }
 }
 

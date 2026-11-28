@@ -17,6 +17,9 @@ import SortIcon from '@mui/icons-material/Sort';
 import MapIcon from '@mui/icons-material/Map';
 import CollectionsIcon from '@mui/icons-material/Collections';
 import { SectionLayout } from '../../components/shell/SectionLayout';
+import { MapProjectList } from '../../components/editor/MapProjectList';
+import { NewMapDialog } from '../../components/editor/NewMapDialog';
+import BrushIcon from '@mui/icons-material/Brush';
 import { Breadcrumbs } from '../../components/layout/Breadcrumbs';
 import { MapsTable } from '../../components/dm/MapsTable';
 import { MapFormDialog } from '../../components/dm/MapFormDialog';
@@ -71,6 +74,7 @@ export function MapsPage() {
   const deleteMapFromCampaign = useCampaignStore((s) => s.deleteMapFromCampaign);
   const adoptServerMap = useCampaignStore((s) => s.adoptServerMap);
   const [libraryOpen, setLibraryOpen] = useState(false);
+  const [newProjectOpen, setNewProjectOpen] = useState(false);
 
   const [dialogOpen, setDialogOpen] = useState(false);
   const [editingMap, setEditingMap] = useState<MapData | undefined>(undefined);
@@ -206,6 +210,9 @@ export function MapsPage() {
         <Button variant="outlined" startIcon={<CollectionsIcon />} onClick={() => setLibraryOpen(true)}>
           Map library
         </Button>
+        <Button variant="outlined" startIcon={<BrushIcon />} onClick={() => setNewProjectOpen(true)} data-testid="draw-battlemap">
+          Draw a battlemap
+        </Button>
         <Button variant="contained" startIcon={<AddIcon />} onClick={handleAddClick}>
           Add Map
         </Button>
@@ -336,6 +343,16 @@ export function MapsPage() {
           onSelect={(map) => select({ type: 'map', id: map.id, campaignId })}
         />
       )}
+
+      {/* Battlemaps being drawn in the map editor (ED1). "Send to campaign map" (Phase 7) turns
+          one into a map row above; until then they live here. */}
+      <Box sx={{ mt: 4 }}>
+        <Typography variant="overline" color="text.secondary">
+          Drawn in the map editor
+        </Typography>
+        <MapProjectList worldId={worldId} campaignId={campaignId} mode="battlemap" emptyText="No battlemaps drawn here yet. “Draw a battlemap” starts one at 8K on a 5 ft grid." />
+      </Box>
+      <NewMapDialog open={newProjectOpen} onClose={() => setNewProjectOpen(false)} worldId={worldId} campaignId={campaignId} defaultMode="battlemap" />
 
       <MapLibraryDialog
         open={libraryOpen}

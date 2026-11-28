@@ -101,6 +101,7 @@ describe('makePathBuilders', () => {
     note: () => undefined,
     chat: (id) => (id === 'chat1' ? 'chat-aug-30' : undefined),
     article: (id) => (id === 'a1' ? 'silver-hand' : undefined),
+    project: (id) => (id === 'p1' ? 'sword-coast' : undefined),
   };
   const p = makePathBuilders(lookup);
 
@@ -113,6 +114,11 @@ describe('makePathBuilders', () => {
     expect(p.chatPath(W, C, 'chat1')).toBe('/w/eboron/c/the-last-war/chats/chat-aug-30');
     expect(p.articlePath(W, 'a1', '?from=npcs')).toBe('/w/eboron/manager/entry/silver-hand?from=npcs');
     expect(p.worldPath(W, '/manager/entry/new')).toBe('/w/eboron/manager/entry/new');
+    expect(p.editorPath(W, 'p1')).toBe('/w/eboron/editor/sword-coast');
+  });
+
+  it('reads the editor project segment as a project, scoped under the world', () => {
+    expect(parseRouteSegments('/w/eboron/editor/sword-coast')).toEqual({ world: 'eboron', project: 'sword-coast' });
   });
 
   it('falls back to the id for anything whose slug is not known yet', () => {

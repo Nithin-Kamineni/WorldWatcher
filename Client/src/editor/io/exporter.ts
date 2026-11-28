@@ -1,0 +1,123 @@
+/** Export v1 (Plan/04 §4.4): render the map in 2048² chunks on the GPU, stream each chunk to a
+ * backend job, let the backend stitch + encode the PNG + build the play-map pyramid.
+ *
+ * The browser never holds the whole 8K bitmap - at most one 16 MB chunk at a time - which is
+ * what keeps a big export from crashing the tab. Between chunks it yields a frame so the page
+ * stays interactive (U8), and an AbortSignal cancels both halves. */
+import { zlib } from 'fflate';
+import { cancelExportJob, createExportJob, finishExportJob, getExportJob, putExportChunk } from '../../api/resources/exportJobs';
+import type { EditorScene } from '../render/EditorScene';
+
+export const EXPORT_CHUNK = 2048;
+
+export interface ExportProgress {
+  phase: 'rendering' | 'encoding' | 'pyramid' | 'done';
+  /** 0..1 over the whole export. */
+  progress: number;
+  message: string;
+}
+
+export interface ExportResult {
+  assetId: string;
+  width: number;
+  height: number;
+  pyramidLevels: number;
+  ms: number;
+  /** Where the time went (perf harness): GPU render + readback, chunk uploads, backend encode. */
+  timings: { prepareMs: number; renderMs: number; uploadWaitMs: number; serverMs: number };
+}
+
+const nextFrame = () => new Promise<void>((r) => requestAnimationFrame(() => r()));
+
+/** zlib level 1 in fflate's own worker (off the main thread, S2). A rendered map is mostly smooth
+ * colour, so a 16 MB chunk shrinks several-fold - raw chunks through the single-process backend
+ * were the slowest part of an 8K export (measured 11 s of 22 s). The input is consumed. */
+function compressChunk(raw: Uint8Array): Promise<Uint8Array> {
+  return new Promise((resolve, reject) => zlib(raw, { level: 1, consume: true }, (err, out) => (err ? reject(err) : resolve(out))));
+}
+
+/** Uploads in flight while the next chunk renders. Two keeps the network busy; more would only
+ * hold more 16 MB chunks in memory (S3). */
+const IN_FLIGHT = 2;
+
+export async function exportMap(
+  scene: EditorScene,
+  projectId: string,
+  size: { width: number; height: number },
+  onProgress: (p: ExportProgress) => void,
+  signal: AbortSignal,
+): Promise<ExportResult> {
+  const t0 = performance.now();
+  const { width, height } = size;
+  const cols = Math.ceil(width / EXPORT_CHUNK);
+  const rows = Math.ceil(height / EXPORT_CHUNK);
+  const total = cols * rows;
+  // Rendering is ~60% of the work, encoding/pyramid the rest.
+  const report = (phase: ExportProgress['phase'], progress: number, message: string) => onProgress({ phase, progress, message });
+
+  report('rendering', 0, 'Preparing…');
+  await scene.fieldSettled();
+  const tPrep = performance.now();
+  let renderMs = 0;
+  let uploadWaitMs = 0;
+  const { job_id: jobId } = await createExportJob({ project_id: projectId, width, height, chunk_size: EXPORT_CHUNK });
+  const abort = () => void cancelExportJob(jobId).catch(() => undefined);
+  signal.addEventListener('abort', abort, { once: true });
+  try {
+    const inFlight = new Set<Promise<void>>();
+    let done = 0;
+    for (let cy = 0; cy < rows; cy++) {
+      for (let cx = 0; cx < cols; cx++) {
+        if (signal.aborted) throw new DOMException('Export cancelled', 'AbortError');
+        const x = cx * EXPORT_CHUNK;
+        const y = cy * EXPORT_CHUNK;
+        const w = Math.min(EXPORT_CHUNK, width - x);
+        const h = Math.min(EXPORT_CHUNK, height - y);
+        const r0 = performance.now();
+        const pixels = scene.renderRegion(x, y, w, h);
+        const r1 = performance.now();
+        renderMs += r1 - r0;
+        while (inFlight.size >= IN_FLIGHT) await Promise.race(inFlight);
+        uploadWaitMs += performance.now() - r1;
+        const job: Promise<void> = compressChunk(pixels)
+          .then((body) => putExportChunk(jobId, cx, cy, body, signal, true))
+          .then(() => {
+            done++;
+            report('rendering', (done / total) * 0.6, `Rendering ${done} / ${total}`);
+          })
+          .finally(() => inFlight.delete(job));
+        inFlight.add(job);
+        await nextFrame();
+      }
+    }
+    const u0 = performance.now();
+    await Promise.all(inFlight);
+    uploadWaitMs += performance.now() - u0;
+    const s0 = performance.now();
+    await finishExportJob(jobId);
+    for (;;) {
+      if (signal.aborted) throw new DOMException('Export cancelled', 'AbortError');
+      const job = await getExportJob(jobId);
+      if (job.status === 'done' && job.result) {
+        report('done', 1, 'Exported');
+        return {
+          assetId: job.result.asset_id,
+          width: job.result.width,
+          height: job.result.height,
+          pyramidLevels: job.result.pyramid_levels,
+          ms: performance.now() - t0,
+          timings: { prepareMs: tPrep - t0, renderMs, uploadWaitMs, serverMs: performance.now() - s0 },
+        };
+      }
+      if (job.status === 'failed' || job.status === 'cancelled') throw new Error(job.message || `Export ${job.status}`);
+      const phase = job.status === 'pyramid' ? 'pyramid' : 'encoding';
+      report(phase, 0.6 + job.progress * 0.4, job.message || (phase === 'pyramid' ? 'Building play-map tiles…' : 'Encoding PNG…'));
+      await new Promise((r) => setTimeout(r, 100));
+    }
+  } catch (e) {
+    abort();
+    throw e;
+  } finally {
+    signal.removeEventListener('abort', abort);
+  }
+}

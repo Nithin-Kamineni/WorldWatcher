@@ -421,14 +421,14 @@ export class SpikeScene {
     const entries: Array<[number, Uint8Array | null]> = land.drainDirtyForField().map((k) => [k, land.getTileByKey(k)?.slice() ?? null]);
     try {
       if (entries.length) await api.putTiles(transfer(entries, entries.flatMap(([, d]) => (d ? [d.buffer as ArrayBuffer] : []))));
-      const result = await api.compute(land.tilesPerSide, land.tileSize, FIELD_FACTOR, 4);
+      const result = await api.compute(land.tilesX, land.tilesY, land.tileSize, FIELD_FACTOR, 4);
       this.fieldMs = result.ms;
       if (result.rows) {
         // Only the strip of rows that changed: a copy and an upload of kB, not the whole 4 MB.
         const [first, end] = result.rows;
-        this.doc.field.set(result.field, first * result.size);
+        this.doc.field.set(result.field, first * result.width);
         this.doc.fieldVersion++;
-        this.fieldSource?.update(first * result.size, end * result.size);
+        this.fieldSource?.update(first * result.width, end * result.width);
       }
     } catch {
       /* worker gone (page leaving) */

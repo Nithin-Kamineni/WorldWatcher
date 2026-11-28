@@ -126,6 +126,11 @@ async def client(test_database):
         yield http
     app.dependency_overrides.clear()
     await engine.dispose()
+    # Background work that outlives a request (export jobs) opens its own sessions on the
+    # app's pooled engine, not through get_db; close those connections on this loop too.
+    from app.core.database import engine as app_engine
+
+    await app_engine.dispose()
 
 
 # ---- Small factories shared by the tests -----------------------------------------------

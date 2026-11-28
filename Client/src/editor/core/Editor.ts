@@ -1,0 +1,638 @@
+/** The editor core (Plan/04 §3.1): document + raster tiles + command bus + history + journal +
+ * autosave + tools + camera. Plain TypeScript - no React, no Pixi - so all of it is testable in
+ * node and React never sits in a hot path.
+ *
+ * Who talks to it:
+ *   - the canvas input layer feeds pointer samples to the active tool (no React involved, S1);
+ *   - the renderer reads `doc` (compared by identity each frame) and drains the tiles' 'render'
+ *     dirty channel;
+ *   - React subscribes and re-renders at most once per animation frame (`schedule`).
+ *
+ * Every state change goes through `writeDoc` / `writeRaster` (commands.ts EditorWrites), which
+ * apply it, journal it (S5) and mark the project dirty for autosave. */
+import { Camera } from '../../engine/Camera';
+import { SparseMaskTiles, type Dab } from '../../engine/maskTiles';
+import { CompositeCommand, DocPatchCommand, RasterCommand, setIn, type DocWrite, type EditorWrites, type Path, type TileWrite } from './commands/commands';
+import { History, type Command, type SpillStore } from './commands/History';
+import { allLayers, findLayer, makeLayer } from './document/createDocument';
+import { migrate } from './document/migrate';
+import { RASTER_KINDS, KIND_GROUP, type Layer, type LayerKind, type MapProjectDoc, type TileRef } from './document/types';
+import { Journal, readRecoverable, type JournalStore, type Recoverable } from './io/journal';
+import type { TileCodec } from './raster/codec';
+import type { PointerSample, Tool, ToolOptionValues } from './tools/types';
+
+// ------------------------------------------------------------------------------ persistence API
+
+export class ConflictError extends Error {
+  readonly currentRevision: number | null;
+  constructor(currentRevision: number | null) {
+    super('This map changed in another tab.');
+    this.currentRevision = currentRevision;
+  }
+}
+
+/** What the editor needs from the server (api/resources/mapProjects.ts implements it). */
+export interface ProjectApi {
+  /** PATCH with If-Match. Throws ConflictError on 409. */
+  saveDocument(projectId: string, revision: number, document: MapProjectDoc): Promise<{ revision: number }>;
+  missingTiles(projectId: string, hashes: string[]): Promise<string[]>;
+  putTile(projectId: string, hash: string, bytes: Uint8Array): Promise<void>;
+  fetchTiles(projectId: string, hashes: string[]): Promise<Map<string, Uint8Array>>;
+}
+
+export interface OpenProject {
+  id: string;
+  name: string;
+  revision: number;
+  document: unknown;
+}
+
+export interface EditorDeps {
+  api: ProjectApi;
+  codec: TileCodec;
+  journalStore: JournalStore;
+  spill: SpillStore;
+  ramCapBytes: number;
+  diskCapBytes: number;
+  /** How React notifications are batched. Browser: requestAnimationFrame. Tests: synchronous. */
+  schedule?: (fn: () => void) => void;
+  /** Idle time before an autosave (Plan/04 §3.3: 5 s), and the longest a save may wait while
+   * edits keep coming. 0 disables autosave (tests drive save() themselves). */
+  autosaveMs?: number;
+  autosaveMaxWaitMs?: number;
+  onDropped?: (count: number) => void;
+}
+
+export type SaveStatus = 'saved' | 'dirty' | 'saving' | 'error' | 'conflict';
+
+export interface EditorNotice {
+  id: number;
+  message: string;
+  severity: 'info' | 'warning' | 'error' | 'success';
+}
+
+const DEFAULT_OPTIONS: ToolOptionValues = { size: 256, hardness: 0.5, strength: 1 };
+
+export class Editor implements EditorWrites {
+  readonly projectId: string;
+  name: string;
+  revision: number;
+  doc: MapProjectDoc;
+  readonly camera = new Camera();
+  readonly history: History<EditorWrites>;
+  readonly journal: Journal;
+  readonly raster = new Map<string, SparseMaskTiles>();
+  readonly tools = new Map<string, Tool>();
+  activeToolId = 'brush';
+  activeLayerId: string | null = null;
+  /** Per-tool option values; the UI keeps them in useEditorUiStore and writes them here. */
+  options: Record<string, ToolOptionValues> = {};
+  status: SaveStatus = 'saved';
+  lastSavedAt: number | null = null;
+  lastError: string | null = null;
+  notice: EditorNotice | null = null;
+  /** Journal records waiting for the user's "Recover unsaved changes?" answer. */
+  recoverable: Recoverable | null = null;
+  /** Bumped on every notification; what useSyncExternalStore reads. */
+  version = 0;
+  /** Bumped on every write (doc or raster). */
+  writeSeq = 0;
+
+  private readonly deps: EditorDeps;
+  private readonly listeners = new Set<() => void>();
+  private emitScheduled = false;
+  private stroke: { cmd: RasterCommand; store: SparseMaskTiles } | null = null;
+  private commits: Promise<void> = Promise.resolve();
+  private saving: Promise<boolean> | null = null;
+  private saveAgain = false;
+  private autosaveTimer: ReturnType<typeof setTimeout> | null = null;
+  private firstDirtyAt: number | null = null;
+  private retryMs = 2000;
+  private noticeSeq = 0;
+  private disposed = false;
+
+  constructor(project: { id: string; name: string; revision: number }, doc: MapProjectDoc, deps: EditorDeps) {
+    this.projectId = project.id;
+    this.name = project.name;
+    this.revision = project.revision;
+    this.doc = doc;
+    this.deps = deps;
+    this.journal = new Journal(deps.journalStore);
+    this.history = new History<EditorWrites>({
+      ramCapBytes: deps.ramCapBytes,
+      diskCapBytes: deps.diskCapBytes,
+      spill: deps.spill,
+      onDropped: (n) => {
+        this.notify(`Undo history is full: the oldest ${n} step${n === 1 ? '' : 's'} can no longer be undone.`, 'warning');
+        deps.onDropped?.(n);
+      },
+    });
+    this.history.subscribe(() => this.emit());
+    for (const l of allLayers(doc)) if (RASTER_KINDS.has(l.kind)) this.rasterFor(l.id);
+    this.activeLayerId = allLayers(doc).find((l) => RASTER_KINDS.has(l.kind))?.id ?? null;
+  }
+
+  /** Load a project: migrate the document, download and inflate its tiles, look for a journal
+   * left by a crash. `onProgress(done, total)` reports tile loading (U8). */
+  static async open(project: OpenProject, deps: EditorDeps, onProgress?: (done: number, total: number) => void): Promise<Editor> {
+    const doc = migrate(project.document);
+    const editor = new Editor(project, doc, deps);
+    await editor.loadTiles(onProgress);
+    const rec = await readRecoverable(deps.journalStore, project.id);
+    if (rec) editor.recoverable = rec;
+    else await editor.journal.reset(project.id, project.revision);
+    return editor;
+  }
+
+  private async loadTiles(onProgress?: (done: number, total: number) => void): Promise<void> {
+    const refs = this.doc.raster.tiles;
+    const total = refs.length;
+    onProgress?.(0, total);
+    const BATCH = 128;
+    for (let i = 0; i < refs.length; i += BATCH) {
+      const part = refs.slice(i, i + BATCH);
+      const bytes = await this.deps.api.fetchTiles(this.projectId, [...new Set(part.map((r) => r.hash))]);
+      const raws = await this.deps.codec.inflate(part.map((r) => bytes.get(r.hash) ?? null));
+      part.forEach((r, j) => {
+        const raw = raws[j];
+        if (raw) this.rasterFor(r.layer).putTile(r.key, raw);
+      });
+      onProgress?.(Math.min(total, i + BATCH), total);
+    }
+    // Loaded tiles are already on the server: nothing for autosave to do.
+    for (const store of this.raster.values()) store.drain('save');
+  }
+
+  // ---------------------------------------------------------------------------- notify
+
+  subscribe(listener: () => void): () => void {
+    this.listeners.add(listener);
+    return () => this.listeners.delete(listener);
+  }
+
+  getVersion = (): number => this.version;
+
+  /** Batched: React hears about changes at most once per scheduled tick. */
+  emit(): void {
+    if (this.emitScheduled || this.disposed) return;
+    this.emitScheduled = true;
+    const run = () => {
+      this.emitScheduled = false;
+      this.version++;
+      for (const l of this.listeners) l();
+    };
+    if (this.deps.schedule) this.deps.schedule(run);
+    else run();
+  }
+
+  notify(message: string, severity: EditorNotice['severity'] = 'info'): void {
+    this.notice = { id: ++this.noticeSeq, message, severity };
+    this.emit();
+  }
+
+  // ---------------------------------------------------------------------------- writes
+
+  rasterFor(layerId: string): SparseMaskTiles {
+    let store = this.raster.get(layerId);
+    if (!store) {
+      store = new SparseMaskTiles({ width: this.doc.canvas.width, height: this.doc.canvas.height, scale: this.doc.raster.scale, tileSize: this.doc.raster.tileSize });
+      this.raster.set(layerId, store);
+    }
+    return store;
+  }
+
+  writeDoc(writes: DocWrite[]): void {
+    let doc = this.doc;
+    for (const w of writes) doc = setIn(doc, w.path, w.value);
+    this.doc = doc;
+    for (const l of allLayers(doc)) if (RASTER_KINDS.has(l.kind)) this.rasterFor(l.id);
+    if (this.activeLayerId && !findLayer(doc, this.activeLayerId)) this.activeLayerId = allLayers(doc).find((l) => RASTER_KINDS.has(l.kind))?.id ?? null;
+    void this.journal.append({ t: 'doc', writes });
+    this.touched();
+  }
+
+  writeRaster(layerId: string, tiles: TileWrite[]): void {
+    const store = this.rasterFor(layerId);
+    for (const t of tiles) store.putTile(t.key, t.raw);
+    void this.journal.append({ t: 'raster', layer: layerId, tiles: tiles.map((t) => ({ key: t.key, bytes: t.deflated })) });
+    this.touched();
+  }
+
+  inflate(tiles: Array<Uint8Array | null>): Promise<Array<Uint8Array | null>> {
+    return this.deps.codec.inflate(tiles);
+  }
+
+  private touched(): void {
+    this.writeSeq++;
+    this.status = this.status === 'conflict' ? 'conflict' : 'dirty';
+    this.scheduleAutosave();
+    this.emit();
+  }
+
+  /** Apply a command now and record it as one undo step. */
+  run(cmd: Command<EditorWrites>): Promise<void> {
+    const applied = cmd.redo(this);
+    const push = Promise.resolve(applied).then(() => this.history.push(cmd));
+    this.commits = this.commits.then(() => push).catch(() => undefined);
+    return push;
+  }
+
+  /** Document edit as one undo step: `changes` are path -> new value. */
+  patch(label: string, changes: Array<{ path: Path; value: unknown }>): Promise<void> {
+    return this.run(DocPatchCommand.fromDoc(label, this.doc, changes));
+  }
+
+  async undo(): Promise<void> {
+    if (this.stroke) return;
+    await this.commits;
+    await this.history.undo(this);
+  }
+
+  async redo(): Promise<void> {
+    if (this.stroke) return;
+    await this.commits;
+    await this.history.redo(this);
+  }
+
+  /** Every pending commit, journal append and history operation has landed. */
+  async idle(): Promise<void> {
+    await this.commits;
+    await this.history.idle();
+    await this.journal.idle();
+  }
+
+  // ---------------------------------------------------------------------------- strokes
+
+  /** Start a raster edit on a layer. Returns false (with a notice) when it can't be edited. */
+  beginStroke(layerId: string, label: string): boolean {
+    if (this.stroke) this.endStroke();
+    const layer = findLayer(this.doc, layerId);
+    if (!layer || !RASTER_KINDS.has(layer.kind)) {
+      this.notify('Pick a land or paint layer to draw on.', 'warning');
+      return false;
+    }
+    if (layer.locked) {
+      this.notify(`"${layer.name}" is locked.`, 'warning');
+      return false;
+    }
+    if (!layer.visible) {
+      this.notify(`"${layer.name}" is hidden - show it to draw on it.`, 'warning');
+      return false;
+    }
+    const store = this.rasterFor(layerId);
+    const cmd = new RasterCommand(label, layerId);
+    store.beforeWrite = (key, existing) => cmd.captureBefore(key, existing);
+    this.stroke = { cmd, store };
+    return true;
+  }
+
+  get stroking(): boolean {
+    return !!this.stroke;
+  }
+
+  strokeDab(dab: Dab): void {
+    this.stroke?.store.stampDab(dab);
+  }
+
+  /** Pointer up: seal the stroke, compress it off-thread, journal it, push it to history. */
+  endStroke(): Promise<void> {
+    const s = this.stroke;
+    if (!s) return Promise.resolve();
+    this.stroke = null;
+    s.store.beforeWrite = null;
+    if (!s.cmd.seal((k) => s.store.getTileByKey(k))) return Promise.resolve();
+    // The tiles changed live during the stroke; this is where it becomes a recorded write.
+    this.writeSeq++;
+    const work = s.cmd.compress((raws) => this.deps.codec.deflate(raws)).then(async (writes) => {
+      void this.journal.append({ t: 'raster', layer: s.cmd.layerId, tiles: writes.map((w) => ({ key: w.key, bytes: w.deflated })) });
+      await this.history.push(s.cmd);
+    });
+    this.commits = this.commits.then(() => work).catch((e: unknown) => this.notify(`Could not record that stroke: ${String(e)}`, 'error'));
+    this.touched();
+    return work;
+  }
+
+  // ---------------------------------------------------------------------------- layers
+
+  private locate(id: string): { gi: number; li: number; layer: Layer } | null {
+    for (let gi = 0; gi < this.doc.groups.length; gi++) {
+      const li = this.doc.groups[gi].layers.findIndex((l) => l.id === id);
+      if (li >= 0) return { gi, li, layer: this.doc.groups[gi].layers[li] };
+    }
+    return null;
+  }
+
+  addLayer(kind: LayerKind, name?: string, params: Record<string, unknown> = {}): Promise<string> {
+    if (kind === 'land') return Promise.reject(new Error('A map has exactly one land layer'));
+    const gi = this.doc.groups.findIndex((g) => g.id === KIND_GROUP[kind]);
+    const layer = makeLayer(kind, name ?? defaultLayerName(kind, this.doc), params);
+    const layers = [...this.doc.groups[gi].layers, layer];
+    this.activeLayerId = layer.id;
+    return this.patch(`Add layer "${layer.name}"`, [{ path: ['groups', gi, 'layers'], value: layers }]).then(() => layer.id);
+  }
+
+  setLayer(id: string, changes: Partial<Omit<Layer, 'id' | 'kind'>>, label?: string): Promise<void> {
+    const at = this.locate(id);
+    if (!at) return Promise.resolve();
+    const keys = Object.keys(changes) as Array<keyof typeof changes>;
+    const ops = keys.filter((k) => at.layer[k] !== changes[k]).map((k) => ({ path: ['groups', at.gi, 'layers', at.li, k] as Path, value: changes[k] }));
+    if (!ops.length) return Promise.resolve();
+    return this.patch(label ?? describeLayerChange(at.layer, changes), ops);
+  }
+
+  /** Reorder within the layer's group (groups are fixed). */
+  moveLayer(id: string, toIndex: number): Promise<void> {
+    const at = this.locate(id);
+    if (!at) return Promise.resolve();
+    const layers = [...this.doc.groups[at.gi].layers];
+    const to = Math.max(0, Math.min(layers.length - 1, toIndex));
+    if (to === at.li) return Promise.resolve();
+    layers.splice(at.li, 1);
+    layers.splice(to, 0, at.layer);
+    return this.patch(`Move layer "${at.layer.name}"`, [{ path: ['groups', at.gi, 'layers'], value: layers }]);
+  }
+
+  async deleteLayer(id: string): Promise<void> {
+    const at = this.locate(id);
+    if (!at) return;
+    if (at.layer.kind === 'land') {
+      this.notify('The land layer cannot be deleted - erase it instead.', 'warning');
+      return;
+    }
+    await this.commits;
+    const parts: Command<EditorWrites>[] = [];
+    const store = this.raster.get(id);
+    if (store && store.tileCount) {
+      // Its tiles go with it, as part of the same undo step.
+      const cmd = new RasterCommand('tiles', id);
+      for (const [key, tile] of [...store.entries()]) cmd.captureBefore(key, tile);
+      for (const key of cmd.keys) store.deleteTile(key);
+      cmd.seal(() => undefined);
+      const writes = await cmd.compress((raws) => this.deps.codec.deflate(raws));
+      void this.journal.append({ t: 'raster', layer: id, tiles: writes.map((w) => ({ key: w.key, bytes: null })) });
+      parts.push(cmd);
+    }
+    const layers = this.doc.groups[at.gi].layers.filter((l) => l.id !== id);
+    const docCmd = DocPatchCommand.fromDoc('layer', this.doc, [{ path: ['groups', at.gi, 'layers'], value: layers }]);
+    docCmd.redo(this);
+    parts.push(docCmd);
+    await this.history.push(new CompositeCommand(`Delete layer "${at.layer.name}"`, parts));
+  }
+
+  setActiveLayer(id: string | null): void {
+    if (this.activeLayerId === id) return;
+    this.activeLayerId = id;
+    this.emit();
+  }
+
+  get activeLayer(): Layer | undefined {
+    return this.activeLayerId ? findLayer(this.doc, this.activeLayerId) : undefined;
+  }
+
+  // ---------------------------------------------------------------------------- tools
+
+  registerTool(tool: Tool): void {
+    this.tools.set(tool.id, tool);
+    if (tool.options && !this.options[tool.id]) {
+      this.options[tool.id] = {
+        size: tool.options.size?.default ?? DEFAULT_OPTIONS.size,
+        hardness: tool.options.hardness?.default ?? DEFAULT_OPTIONS.hardness,
+        strength: tool.options.strength?.default ?? DEFAULT_OPTIONS.strength,
+      };
+    }
+  }
+
+  get activeTool(): Tool | undefined {
+    return this.tools.get(this.activeToolId);
+  }
+
+  toolOptions(id = this.activeToolId): ToolOptionValues {
+    return this.options[id] ?? DEFAULT_OPTIONS;
+  }
+
+  setToolOptions(id: string, values: Partial<ToolOptionValues>): void {
+    this.options = { ...this.options, [id]: { ...this.toolOptions(id), ...values } };
+    this.emit();
+  }
+
+  /** Switch tool. A tool that edits a kind of layer selects one if the active layer doesn't fit. */
+  setTool(id: string): void {
+    const tool = this.tools.get(id);
+    if (!tool || id === this.activeToolId) return;
+    this.activeTool?.onCancel?.(this);
+    this.activeToolId = id;
+    if (tool.layerKinds) {
+      const active = this.activeLayer;
+      if (!active || !tool.layerKinds.includes(active.kind)) {
+        const fit = allLayers(this.doc).find((l) => tool.layerKinds!.includes(l.kind));
+        if (fit) this.activeLayerId = fit.id;
+      }
+    }
+    this.emit();
+  }
+
+  pointerDown(s: PointerSample): void {
+    this.activeTool?.onDown?.(this, s);
+  }
+  pointerMove(s: PointerSample): void {
+    this.activeTool?.onMove?.(this, s);
+  }
+  pointerUp(s: PointerSample): void {
+    this.activeTool?.onUp?.(this, s);
+  }
+
+  // ---------------------------------------------------------------------------- recovery
+
+  /** Replay the crash journal onto the loaded revision. */
+  async recover(): Promise<number> {
+    const rec = this.recoverable;
+    this.recoverable = null;
+    await this.journal.reset(this.projectId, this.revision);
+    if (!rec) return 0;
+    for (const r of rec.records) {
+      if (r.t === 'doc') this.writeDoc(r.writes);
+      else {
+        const raws = await this.deps.codec.inflate(r.tiles.map((t) => t.bytes));
+        this.writeRaster(r.layer, r.tiles.map((t, i) => ({ key: t.key, raw: raws[i], deflated: t.bytes })));
+      }
+    }
+    this.emit();
+    return rec.records.length;
+  }
+
+  async discardRecovery(): Promise<void> {
+    this.recoverable = null;
+    await this.journal.reset(this.projectId, this.revision);
+    this.emit();
+  }
+
+  // ---------------------------------------------------------------------------- save
+
+  get dirty(): boolean {
+    return this.status === 'dirty' || this.status === 'error' || this.status === 'conflict' || this.saveAgain;
+  }
+
+  private scheduleAutosave(): void {
+    const ms = this.deps.autosaveMs ?? 5000;
+    if (!ms || this.status === 'conflict' || this.disposed) return;
+    const now = Date.now();
+    if (this.firstDirtyAt === null) this.firstDirtyAt = now;
+    const maxWait = this.deps.autosaveMaxWaitMs ?? 30000;
+    const wait = Math.max(0, Math.min(ms, this.firstDirtyAt + maxWait - now));
+    if (this.autosaveTimer) clearTimeout(this.autosaveTimer);
+    this.autosaveTimer = setTimeout(() => {
+      this.autosaveTimer = null;
+      if (this.stroke) return this.scheduleAutosave(); // never save half a stroke
+      void this.save();
+    }, wait);
+  }
+
+  /** Upload changed tiles, then PATCH the document. Resolves true when saved. */
+  save(): Promise<boolean> {
+    if (this.saving) {
+      this.saveAgain = true;
+      return this.saving;
+    }
+    this.saving = this.doSave().finally(() => {
+      this.saving = null;
+      if (this.saveAgain && this.status !== 'conflict') {
+        this.saveAgain = false;
+        void this.save();
+      }
+    });
+    return this.saving;
+  }
+
+  private async doSave(): Promise<boolean> {
+    if (this.status === 'conflict') return false;
+    await this.commits;
+    const seqAtStart = this.writeSeq;
+    const docAtStart = this.doc;
+    this.status = 'saving';
+    this.firstDirtyAt = null;
+    this.emit();
+    const drained: Array<[string, number[]]> = [];
+    for (const [id, store] of this.raster) {
+      const keys = store.drain('save');
+      if (keys.length) drained.push([id, keys]);
+    }
+    try {
+      const meta: Array<{ layer: string; key: number }> = [];
+      const raws: Array<Uint8Array | null> = [];
+      for (const [layer, keys] of drained) {
+        const store = this.raster.get(layer)!;
+        for (const key of keys) {
+          meta.push({ layer, key });
+          raws.push(store.getTileByKey(key) ?? null);
+        }
+      }
+      const encoded = await this.deps.codec.encode(raws);
+      const refs = new Map<string, TileRef>(docAtStart.raster.tiles.map((t) => [`${t.layer}:${t.key}`, t]));
+      const uploads = new Map<string, Uint8Array>();
+      encoded.forEach((e, i) => {
+        const m = meta[i];
+        const k = `${m.layer}:${m.key}`;
+        if (e.hash && e.bytes) {
+          refs.set(k, { layer: m.layer, key: m.key, hash: e.hash });
+          uploads.set(e.hash, e.bytes);
+        } else refs.delete(k);
+      });
+      const live = new Set(allLayers(docAtStart).map((l) => l.id));
+      const tiles = [...refs.values()].filter((t) => live.has(t.layer)).sort((a, b) => (a.layer === b.layer ? a.key - b.key : a.layer < b.layer ? -1 : 1));
+      if (uploads.size) {
+        const missing = await this.deps.api.missingTiles(this.projectId, [...uploads.keys()]);
+        await runPool(missing, 4, (h) => this.deps.api.putTile(this.projectId, h, uploads.get(h)!));
+      }
+      const document: MapProjectDoc = { ...docAtStart, raster: { ...docAtStart.raster, tiles } };
+      const res = await this.deps.api.saveDocument(this.projectId, this.revision, document);
+      this.revision = res.revision;
+      // What the server now stores; not a user edit, so neither journaled nor undoable.
+      this.doc = setIn(this.doc, ['raster', 'tiles'], tiles);
+      this.lastSavedAt = Date.now();
+      this.lastError = null;
+      this.retryMs = 2000;
+      if (this.writeSeq === seqAtStart && !this.stroke) {
+        this.status = 'saved';
+        await this.journal.reset(this.projectId, this.revision);
+      } else {
+        this.status = 'dirty';
+        this.scheduleAutosave();
+      }
+      this.emit();
+      return true;
+    } catch (e) {
+      for (const [layer, keys] of drained) this.raster.get(layer)?.requeue('save', keys);
+      if (e instanceof ConflictError) {
+        this.status = 'conflict';
+        this.lastError = e.message;
+      } else {
+        this.status = 'error';
+        this.lastError = e instanceof Error ? e.message : String(e);
+        // Retry with backoff; the journal keeps the work safe meanwhile.
+        if (!this.disposed && (this.deps.autosaveMs ?? 5000) > 0) {
+          const wait = this.retryMs;
+          this.retryMs = Math.min(60000, this.retryMs * 2);
+          setTimeout(() => {
+            if (this.status === 'error') void this.save();
+          }, wait);
+        }
+      }
+      this.emit();
+      return false;
+    }
+  }
+
+  /** Everything needed to recreate this map elsewhere ("Keep mine as a copy" after a 409). */
+  async snapshotForCopy(): Promise<{ document: MapProjectDoc; tiles: Map<string, Uint8Array> }> {
+    await this.commits;
+    const meta: Array<{ layer: string; key: number }> = [];
+    const raws: Array<Uint8Array | null> = [];
+    const live = new Set(allLayers(this.doc).map((l) => l.id));
+    for (const [layer, store] of this.raster) {
+      if (!live.has(layer)) continue;
+      for (const [key, tile] of store.entries()) {
+        meta.push({ layer, key });
+        raws.push(tile);
+      }
+    }
+    const encoded = await this.deps.codec.encode(raws);
+    const tiles = new Map<string, Uint8Array>();
+    const refs: TileRef[] = [];
+    encoded.forEach((e, i) => {
+      if (!e.hash || !e.bytes) return;
+      tiles.set(e.hash, e.bytes);
+      refs.push({ ...meta[i], hash: e.hash });
+    });
+    return { document: { ...this.doc, raster: { ...this.doc.raster, tiles: refs } }, tiles };
+  }
+
+  dispose(): void {
+    this.disposed = true;
+    if (this.autosaveTimer) clearTimeout(this.autosaveTimer);
+    this.listeners.clear();
+  }
+}
+
+// ------------------------------------------------------------------------------ helpers
+
+function defaultLayerName(kind: LayerKind, doc: MapProjectDoc): string {
+  const base = kind === 'colourPaint' ? 'Colour' : kind === 'texturePaint' ? 'Texture' : kind[0].toUpperCase() + kind.slice(1);
+  const names = new Set(allLayers(doc).map((l) => l.name));
+  for (let i = 1; ; i++) if (!names.has(`${base} ${i}`)) return `${base} ${i}`;
+}
+
+function describeLayerChange(layer: Layer, changes: Partial<Layer>): string {
+  if ('visible' in changes) return `${changes.visible ? 'Show' : 'Hide'} "${layer.name}"`;
+  if ('locked' in changes) return `${changes.locked ? 'Lock' : 'Unlock'} "${layer.name}"`;
+  if ('name' in changes) return `Rename "${layer.name}" to "${changes.name}"`;
+  if ('opacity' in changes) return `Opacity of "${layer.name}"`;
+  return `Change "${layer.name}"`;
+}
+
+async function runPool<T>(items: T[], size: number, fn: (item: T) => Promise<void>): Promise<void> {
+  let i = 0;
+  const workers = Array.from({ length: Math.min(size, items.length) }, async () => {
+    while (i < items.length) await fn(items[i++]);
+  });
+  await Promise.all(workers);
+}

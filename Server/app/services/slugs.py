@@ -16,6 +16,7 @@ UNIQUENESS SCOPES - a slug only has to be unique where the URL needs it to be:
     notes           within campaign_id          /w/.../c/<campaign>/notes/<note>
     session_chats   within campaign_id          /w/.../c/<campaign>/chats/<chat>
     articles        within world_id             /w/<world>/manager/entry/<article>
+    map_projects    within world_id             the map editor's project route
 
 enforced by unique indexes (alembic e1b5c8d2a7f3; partial ones on `maps`). The column is
 NULLable so rows inserted by raw SQL (the seed scripts, an older backend) still insert; a
@@ -136,6 +137,8 @@ SLUG_TABLES: dict[str, tuple[Optional[str], str]] = {
     "notes": ("campaign_id", "note"),
     "session_chats": ("campaign_id", "chat"),
     "articles": ("world_id", "article"),
+    # Map editor projects (b5e2c7a9d4f1), named in the editor's route under its world.
+    "map_projects": ("world_id", "map"),
 }
 
 
