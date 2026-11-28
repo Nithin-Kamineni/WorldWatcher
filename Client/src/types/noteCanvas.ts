@@ -213,6 +213,35 @@ export function seedTree(rootTitle: string): TreeCanvas {
   };
 }
 
+/** Tag that marks a tree note as a plot outline - what the Notes page's Plots tab lists
+ * (checklist F2.1). A plot outline is an ordinary tree note, so it also shows in Folders. */
+export const PLOT_OUTLINE_TAG = 'plot';
+
+/** The prompts every new scene starts with - the scene template the Plots tab promised. */
+export const SCENE_BODY_TEMPLATE = ['Goal:', 'Hook:', 'Stakes:', 'Beats:'].join('\n');
+
+/** A new plot outline: the story at the root, then Act 1 > Chapter 1 > Scene 1, each a
+ * different colour so the three levels read apart at a glance. Grow it from there - the tree
+ * editor adds children and siblings, and drags or auto-arranges the layout. */
+export function seedPlotOutline(title: string): TreeCanvas {
+  const node = (parentId: string | null, nodeTitle: string, subtitle: string, color: string, body = ''): TreeNodeItem => ({
+    id: crypto.randomUUID(),
+    parentId,
+    title: nodeTitle,
+    subtitle,
+    body,
+    color,
+    collapsed: false,
+    x: null,
+    y: null,
+  });
+  const root = node(null, title, 'Plot', 'blue');
+  const act = node(root.id, 'Act 1', 'Act', 'purple');
+  const chapter = node(act.id, 'Chapter 1', 'Chapter', 'green');
+  const scene = node(chapter.id, 'Scene 1', 'Scene', 'yellow', SCENE_BODY_TEMPLATE);
+  return { ...emptyTree(), nodes: [root, act, chapter, scene] };
+}
+
 export type NoteCanvas = WhiteboardCanvas | TreeCanvas;
 
 // ============================================================

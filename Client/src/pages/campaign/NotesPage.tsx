@@ -6,13 +6,12 @@ import FolderIcon from '@mui/icons-material/FolderOutlined';
 import RouteIcon from '@mui/icons-material/Route';
 import ListAltIcon from '@mui/icons-material/ListAlt';
 import { SectionLayout } from '../../components/shell/SectionLayout';
-import { ComingSoon } from '../../components/shell/ComingSoon';
 import { Breadcrumbs } from '../../components/layout/Breadcrumbs';
 import { NotesFolderExplorer } from '../../components/notes/NotesFolderExplorer';
+import { PlotOutlinesSection } from '../../components/notes/PlotOutlinesSection';
 import { QuestsSection } from '../../components/dm/QuestsSection';
 import { useWorldStore, getWorldById } from '../../store/useWorldStore';
 import { useCampaignStore, getCampaignById } from '../../store/useCampaignStore';
-import { su } from '../../theme/uiScale';
 
 type NotesTab = 'folders' | 'plots' | 'quests';
 
@@ -60,18 +59,7 @@ export function NotesPage() {
 
       {tab === 'folders' && <NotesFolderExplorer campaignId={campaignId} />}
 
-      {tab === 'plots' && (
-        <ComingSoon
-          icon={<RouteIcon sx={{ fontSize: su(56) }} />}
-          title="Plots is coming soon"
-          description="Your campaign's module outline - break the story into Acts, Chapters, and Scenes."
-          planned={[
-            'Acts → Chapters → Scenes outline, drag to reorder',
-            'Each scene templated: Goal, Hook, Stakes, Beats',
-            'Link scenes to Locations, NPCs, Encounters, Quests',
-          ]}
-        />
-      )}
+      {tab === 'plots' && <PlotOutlinesSection worldId={worldId} campaignId={campaignId} />}
 
       {tab === 'quests' && <QuestsSection campaignId={campaignId} worldId={worldId} />}
     </SectionLayout>
