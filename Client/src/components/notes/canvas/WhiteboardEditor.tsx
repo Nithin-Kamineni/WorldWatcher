@@ -56,7 +56,9 @@ import {
 } from '../../../types/noteCanvas';
 import type { CanvasEditorProps } from './canvasShared';
 
-type Selection = { type: 'item'; id: string } | { type: 'connection'; id: string } | null;
+/** Items are a set (N11: shift/ctrl-click and marquee multi-select); an arrow is selected on
+ * its own. An empty `ids` list behaves exactly like null. */
+type Selection = { type: 'items'; ids: string[] } | { type: 'connection'; id: string } | null;
 
 const CONNECTION_STYLES: { value: WhiteboardConnectionStyle; label: string }[] = [
   { value: 'arrow', label: 'Arrow' },
@@ -65,9 +67,11 @@ const CONNECTION_STYLES: { value: WhiteboardConnectionStyle; label: string }[] =
 ];
 
 const KEYBOARD_HELP = [
-  'Drag empty space to pan · wheel to scroll · ctrl+wheel to zoom',
+  'Drag empty space to select a group · shift/ctrl+click adds or removes one',
+  'Space+drag or middle-drag to pan · wheel to scroll · ctrl+wheel to zoom',
+  'Drag any selected item to move the whole selection',
   'Double-click an item to type in it · Esc to stop',
-  'Delete removes what is selected · ctrl+D duplicates it',
+  'Delete removes what is selected · ctrl+D duplicates it · ctrl+A selects all',
   'ctrl+Z undo · ctrl+shift+Z redo',
 ].join('\n');
 
@@ -102,25 +106,41 @@ export function WhiteboardEditor({ canvas, onPersist }: CanvasEditorProps) {
   /** Arrow-drawing mode, and the item the arrow starts from once one is picked. */
   const [connecting, setConnecting] = useState(false);
   const [connectFrom, setConnectFrom] = useState<string | null>(null);
+  /** The rubber-band rectangle while a marquee drag is in progress, in board coordinates. */
+  const [marquee, setMarquee] = useState<Rect | null>(null);
+  /** Space held = pan mode, since a plain drag on empty board now draws a marquee. */
+  const [spaceHeld, setSpaceHeld] = useState(false);
+  const spaceHeldRef = useRef(false);
+  /** Space only means "pan" with the pointer over the board - elsewhere on the page (an
+   * article page scrolls) it keeps doing whatever it normally does. */
+  const pointerOverBoardRef = useRef(false);
 
   const viewport = useCanvasViewport(doc.view, (view) => update((d) => ({ ...d, view })));
   const editingRef = useRef<string | null>(null);
   editingRef.current = editingId;
 
   const ordered = useMemo(() => [...doc.items].sort((a, b) => a.z - b.z), [doc.items]);
-  const selectedItem = selection?.type === 'item' ? doc.items.find((i) => i.id === selection.id) ?? null : null;
+  const selectedIds = useMemo(() => (selection?.type === 'items' ? selection.ids : []), [selection]);
+  const selectedSet = useMemo(() => new Set(selectedIds), [selectedIds]);
+  /** The contextual row edits one item in full; a group gets the subset that applies to all. */
+  const selectedItem = selectedIds.length === 1 ? doc.items.find((i) => i.id === selectedIds[0]) ?? null : null;
+  const selectedGroup = selectedIds.length > 1 ? doc.items.filter((i) => selectedSet.has(i.id)) : [];
   const selectedConnection =
     selection?.type === 'connection' ? doc.connections.find((c) => c.id === selection.id) ?? null : null;
+  const selectOne = (id: string) => setSelection({ type: 'items', ids: [id] });
 
   const patchItem = (id: string, patch: Partial<WhiteboardItem>, history = true) =>
     (history ? commit : update)((d) => ({ ...d, items: d.items.map((i) => (i.id === id ? { ...i, ...patch } : i)) }));
 
-  const removeItem = (id: string) => {
+  /** One commit for the whole set, so undo brings a deleted group back in one step. */
+  const removeItems = (ids: string[]) => {
+    if (ids.length === 0) return;
+    const doomed = new Set(ids);
     commit((d) => ({
       ...d,
-      items: d.items.filter((i) => i.id !== id),
+      items: d.items.filter((i) => !doomed.has(i.id)),
       // An arrow with a missing end is not a drawable thing - it goes with the item.
-      connections: d.connections.filter((c) => c.fromId !== id && c.toId !== id),
+      connections: d.connections.filter((c) => !doomed.has(c.fromId) && !doomed.has(c.toId)),
     }));
     setSelection(null);
   };
@@ -149,22 +169,35 @@ export function WhiteboardEditor({ canvas, onPersist }: CanvasEditorProps) {
       z: kind === 'frame' ? Math.min(0, ...zValues) - 1 : Math.max(0, ...zValues) + 1,
     };
     commit((d) => ({ ...d, items: [...d.items, item] }));
-    setSelection({ type: 'item', id: item.id });
+    selectOne(item.id);
     setEditingId(item.id);
   };
 
-  const duplicateItem = (id: string) => {
-    const source = doc.items.find((i) => i.id === id);
-    if (!source) return;
-    const copy: WhiteboardItem = {
-      ...source,
-      id: crypto.randomUUID(),
-      x: source.x + 24,
-      y: source.y + 24,
-      z: Math.max(0, ...doc.items.map((i) => i.z)) + 1,
-    };
-    commit((d) => ({ ...d, items: [...d.items, copy] }));
-    setSelection({ type: 'item', id: copy.id });
+  /** Copies every selected item, plus the arrows that run between two of them (an arrow to
+   * something outside the selection stays with the original), and selects the copies. */
+  const duplicateItems = (ids: string[]) => {
+    const sources = doc.items.filter((i) => ids.includes(i.id)).sort((a, b) => a.z - b.z);
+    if (sources.length === 0) return;
+    const topZ = Math.max(0, ...doc.items.map((i) => i.z));
+    const idMap = new Map(sources.map((src) => [src.id, crypto.randomUUID()]));
+    const copies: WhiteboardItem[] = sources.map((src, index) => ({
+      ...src,
+      id: idMap.get(src.id)!,
+      x: src.x + 24,
+      y: src.y + 24,
+      z: topZ + 1 + index,
+    }));
+    const copiedConnections: WhiteboardConnection[] = doc.connections
+      .filter((c) => idMap.has(c.fromId) && idMap.has(c.toId))
+      .map((c) => ({ ...c, id: crypto.randomUUID(), fromId: idMap.get(c.fromId)!, toId: idMap.get(c.toId)! }));
+    commit((d) => ({ ...d, items: [...d.items, ...copies], connections: [...d.connections, ...copiedConnections] }));
+    setSelection({ type: 'items', ids: copies.map((c) => c.id) });
+  };
+
+  /** Recolours the whole selection as one undo step. */
+  const recolorItems = (ids: string[], color: string) => {
+    const targets = new Set(ids);
+    commit((d) => ({ ...d, items: d.items.map((i) => (targets.has(i.id) ? { ...i, color } : i)) }));
   };
 
   const raise = (id: string, toFront: boolean) => {
@@ -196,26 +229,90 @@ export function WhiteboardEditor({ canvas, onPersist }: CanvasEditorProps) {
       return;
     }
 
-    setSelection({ type: 'item', id: item.id });
-    const originX = item.x;
-    const originY = item.y;
+    // shift / ctrl / cmd + click toggles one item in or out of the selection, without moving it.
+    if (e.shiftKey || e.ctrlKey || e.metaKey) {
+      setSelection((prev) => {
+        const ids = prev?.type === 'items' ? prev.ids : [];
+        return { type: 'items', ids: ids.includes(item.id) ? ids.filter((id) => id !== item.id) : [...ids, item.id] };
+      });
+      return;
+    }
+
+    // Grabbing a member of a multi-selection drags the whole group; grabbing anything else
+    // selects just that item and drags it alone.
+    const inGroup = selectedSet.has(item.id) && selectedIds.length > 1;
+    const movingIds = inGroup ? selectedIds : [item.id];
+    if (!inGroup) selectOne(item.id);
+    const origins = new Map(doc.items.filter((i) => movingIds.includes(i.id)).map((i) => [i.id, { x: i.x, y: i.y }]));
     let moved = false;
     dragWithPointer(e, (dx, dy) => {
       if (!moved) {
         if (Math.abs(dx) < 2 && Math.abs(dy) < 2) return;
         // History is pushed once, at the point the drag becomes a drag - so undo restores
-        // where the item was before this move rather than one mouse-move ago.
+        // where the group was before this move rather than one mouse-move ago, in one step.
         moved = true;
         beginHistory();
       }
       const zoom = doc.view.zoom;
       update((d) => ({
         ...d,
-        items: d.items.map((i) =>
-          i.id === item.id ? { ...i, x: Math.round(originX + dx / zoom), y: Math.round(originY + dy / zoom) } : i,
-        ),
+        items: d.items.map((i) => {
+          const origin = origins.get(i.id);
+          return origin ? { ...i, x: Math.round(origin.x + dx / zoom), y: Math.round(origin.y + dy / zoom) } : i;
+        }),
       }));
+    }, () => {
+      // A click (no drag) on a group member narrows the selection to it, as in any editor.
+      if (!moved && inGroup) selectOne(item.id);
     });
+  };
+
+  /** Pointer-down on empty board. Space / middle button pans; a plain drag draws a marquee and
+   * selects every item it touches (shift / ctrl adds to the current selection); a plain click
+   * clears the selection. */
+  const handleCanvasPointerDown = (e: ReactPointerEvent) => {
+    if (e.button === 1 || (e.button === 0 && spaceHeldRef.current)) {
+      e.preventDefault();
+      viewport.startPan(e);
+      return;
+    }
+    if (e.button !== 0) return;
+    setEditingId(null);
+    setConnectFrom(null);
+    if (connecting) {
+      // Arrow mode keeps the old behaviour: empty space pans, so a long arrow is reachable.
+      setSelection(null);
+      viewport.startPan(e);
+      return;
+    }
+    const additive = e.shiftKey || e.ctrlKey || e.metaKey;
+    const base = additive && selection?.type === 'items' ? selection.ids : [];
+    const start = viewport.toCanvas(e.clientX, e.clientY);
+    const items = doc.items;
+    let moved = false;
+    dragWithPointer(
+      e,
+      (dx, dy, ev) => {
+        if (!moved && Math.abs(dx) < 3 && Math.abs(dy) < 3) return;
+        moved = true;
+        const cur = viewport.toCanvas(ev.clientX, ev.clientY);
+        const rect: Rect = {
+          x: Math.min(start.x, cur.x),
+          y: Math.min(start.y, cur.y),
+          width: Math.abs(cur.x - start.x),
+          height: Math.abs(cur.y - start.y),
+        };
+        setMarquee(rect);
+        const hit = items
+          .filter((i) => i.x < rect.x + rect.width && i.x + i.width > rect.x && i.y < rect.y + rect.height && i.y + i.height > rect.y)
+          .map((i) => i.id);
+        setSelection({ type: 'items', ids: Array.from(new Set([...base, ...hit])) });
+      },
+      () => {
+        setMarquee(null);
+        if (!moved && !additive) setSelection(null);
+      },
+    );
   };
 
   const handleResizePointerDown = (e: ReactPointerEvent, item: WhiteboardItem) => {
@@ -276,6 +373,36 @@ export function WhiteboardEditor({ canvas, onPersist }: CanvasEditorProps) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  // Space-to-pan. Its own listener with no deps (the shortcut effect below re-binds every
+  // render); ignored while typing, so a space in a sticky stays a space.
+  useEffect(() => {
+    const down = (e: KeyboardEvent) => {
+      if (e.code !== 'Space' || !pointerOverBoardRef.current || isTypingTarget(e.target) || editingRef.current !== null) return;
+      e.preventDefault();
+      if (!spaceHeldRef.current) {
+        spaceHeldRef.current = true;
+        setSpaceHeld(true);
+      }
+    };
+    const up = (e: KeyboardEvent) => {
+      if (e.code !== 'Space') return;
+      spaceHeldRef.current = false;
+      setSpaceHeld(false);
+    };
+    const reset = () => {
+      spaceHeldRef.current = false;
+      setSpaceHeld(false);
+    };
+    window.addEventListener('keydown', down);
+    window.addEventListener('keyup', up);
+    window.addEventListener('blur', reset);
+    return () => {
+      window.removeEventListener('keydown', down);
+      window.removeEventListener('keyup', up);
+      window.removeEventListener('blur', reset);
+    };
+  }, []);
+
   // Board-level shortcuts. Bound to the window rather than the canvas so they work without
   // the surface itself having focus, and skipped whenever something is being typed into.
   useEffect(() => {
@@ -299,19 +426,24 @@ export function WhiteboardEditor({ canvas, onPersist }: CanvasEditorProps) {
         redo();
         return;
       }
+      if (mod && e.key.toLowerCase() === 'a') {
+        e.preventDefault();
+        setSelection({ type: 'items', ids: doc.items.map((i) => i.id) });
+        return;
+      }
       if (!selection) return;
       if (e.key === 'Delete' || e.key === 'Backspace') {
         e.preventDefault();
-        if (selection.type === 'item') removeItem(selection.id);
+        if (selection.type === 'items') removeItems(selection.ids);
         else {
           commit((d) => ({ ...d, connections: d.connections.filter((c) => c.id !== selection.id) }));
           setSelection(null);
         }
         return;
       }
-      if (mod && e.key.toLowerCase() === 'd' && selection.type === 'item') {
+      if (mod && e.key.toLowerCase() === 'd' && selection.type === 'items' && selection.ids.length > 0) {
         e.preventDefault();
-        duplicateItem(selection.id);
+        duplicateItems(selection.ids);
       }
     };
     window.addEventListener('keydown', onKeyDown);
@@ -462,15 +594,41 @@ export function WhiteboardEditor({ canvas, onPersist }: CanvasEditorProps) {
               </IconButton>
             </Tooltip>
             <Tooltip title="Duplicate (ctrl+D)">
-              <IconButton size="small" aria-label="Duplicate" onClick={() => duplicateItem(selectedItem.id)}>
+              <IconButton size="small" aria-label="Duplicate" onClick={() => duplicateItems([selectedItem.id])}>
                 <ContentCopyIcon fontSize="small" />
               </IconButton>
             </Tooltip>
             <Tooltip title="Delete (Del)">
-              <IconButton size="small" color="error" aria-label="Delete item" onClick={() => removeItem(selectedItem.id)}>
+              <IconButton size="small" color="error" aria-label="Delete item" onClick={() => removeItems([selectedItem.id])}>
                 <DeleteOutlineIcon fontSize="small" />
               </IconButton>
             </Tooltip>
+          </Stack>
+        )}
+
+        {selectedGroup.length > 1 && (
+          <Stack direction="row" spacing={1} sx={{ alignItems: 'center', flexWrap: 'wrap', gap: 1, mt: 1 }}>
+            <Typography variant="caption" sx={{ fontWeight: 700 }}>
+              {selectedGroup.length} selected
+            </Typography>
+            <SwatchPicker
+              value={selectedGroup.every((i) => i.color === selectedGroup[0].color) ? selectedGroup[0].color : ''}
+              onChange={(color) => recolorItems(selectedIds, color)}
+            />
+            <Divider orientation="vertical" flexItem sx={{ mx: 0.5 }} />
+            <Tooltip title="Duplicate all (ctrl+D)">
+              <IconButton size="small" aria-label="Duplicate selection" onClick={() => duplicateItems(selectedIds)}>
+                <ContentCopyIcon fontSize="small" />
+              </IconButton>
+            </Tooltip>
+            <Tooltip title="Delete all (Del)">
+              <IconButton size="small" color="error" aria-label="Delete selection" onClick={() => removeItems(selectedIds)}>
+                <DeleteOutlineIcon fontSize="small" />
+              </IconButton>
+            </Tooltip>
+            <Typography variant="caption" color="text.secondary">
+              Drag any of them to move the group
+            </Typography>
           </Stack>
         )}
 
@@ -534,15 +692,15 @@ export function WhiteboardEditor({ canvas, onPersist }: CanvasEditorProps) {
           minHeight: 0,
           overflow: 'hidden',
           touchAction: 'none',
-          cursor: connecting ? 'crosshair' : viewport.panning ? 'grabbing' : 'grab',
+          cursor: connecting ? 'crosshair' : viewport.panning ? 'grabbing' : spaceHeld ? 'grab' : 'default',
           ...canvasSurfaceSx(t, doc.view),
         })}
-        onPointerDown={(e) => {
-          if (e.button !== 0) return;
-          setSelection(null);
-          setEditingId(null);
-          setConnectFrom(null);
-          viewport.startPan(e);
+        onPointerDown={handleCanvasPointerDown}
+        onPointerEnter={() => {
+          pointerOverBoardRef.current = true;
+        }}
+        onPointerLeave={() => {
+          pointerOverBoardRef.current = false;
         }}
       >
         <Box
@@ -583,6 +741,7 @@ export function WhiteboardEditor({ canvas, onPersist }: CanvasEditorProps) {
                       strokeWidth={14}
                       style={{ pointerEvents: 'stroke', cursor: 'pointer' }}
                       onPointerDown={(e) => {
+                        if (spaceHeldRef.current || e.button === 1) return;
                         e.stopPropagation();
                         setSelection({ type: 'connection', id: connection.id });
                       }}
@@ -617,7 +776,7 @@ export function WhiteboardEditor({ canvas, onPersist }: CanvasEditorProps) {
 
           {ordered.map((item) => {
             const colors = swatchColors(theme, item.color);
-            const isSelected = selection?.type === 'item' && selection.id === item.id;
+            const isSelected = selectedSet.has(item.id);
             const isEditing = editingId === item.id;
             const isConnectSource = connectFrom === item.id;
             const isFrame = item.kind === 'frame';
@@ -652,10 +811,14 @@ export function WhiteboardEditor({ canvas, onPersist }: CanvasEditorProps) {
                   zIndex: item.z + 1000,
                   transform: item.rotation ? `rotate(${item.rotation}deg)` : undefined,
                 }}
-                onPointerDown={(e) => handleItemPointerDown(e, item)}
+                onPointerDown={(e) => {
+                  // Space / middle button pans from anywhere, items included.
+                  if (spaceHeldRef.current || e.button === 1) return;
+                  handleItemPointerDown(e, item);
+                }}
                 onDoubleClick={(e) => {
                   e.stopPropagation();
-                  setSelection({ type: 'item', id: item.id });
+                  selectOne(item.id);
                   setEditingId(item.id);
                 }}
               >
@@ -707,7 +870,7 @@ export function WhiteboardEditor({ canvas, onPersist }: CanvasEditorProps) {
                   </Typography>
                 )}
 
-                {isSelected && !isEditing && (
+                {isSelected && !isEditing && selectedIds.length === 1 && (
                   <Box
                     onPointerDown={(e) => handleResizePointerDown(e, item)}
                     sx={{
@@ -725,6 +888,21 @@ export function WhiteboardEditor({ canvas, onPersist }: CanvasEditorProps) {
               </Box>
             );
           })}
+
+          {marquee && (
+            <Box
+              sx={{ position: 'absolute', pointerEvents: 'none', borderStyle: 'dashed', borderColor: 'primary.main', bgcolor: 'action.selected' }}
+              style={{
+                left: marquee.x,
+                top: marquee.y,
+                width: marquee.width,
+                height: marquee.height,
+                // Board space is scaled by the zoom; keep the outline one screen pixel wide.
+                borderWidth: 1 / doc.view.zoom,
+                zIndex: 1_000_000,
+              }}
+            />
+          )}
         </Box>
 
         {doc.items.length === 0 && (
