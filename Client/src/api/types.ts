@@ -351,6 +351,11 @@ export interface ApiArticleBacklink {
   updated_at: string;
 }
 
+export interface ApiArticleAttention {
+  unreferenced: string[];
+  dangling_links: string[];
+}
+
 export interface ApiNoteFolder {
   id: string;
   campaign_id: string;

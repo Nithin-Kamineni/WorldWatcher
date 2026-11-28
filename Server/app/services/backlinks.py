@@ -27,7 +27,7 @@ from typing import Any, Optional
 from sqlalchemy import String, cast, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.models import Article, Campaign, Note, SessionChat
+from app.models import Article, Bastion, Campaign, Creature, Faction, Item, Note, Quest, SessionChat, Spell
 
 # Which mention type, if any, points at the entity an article documents. Items, quests and
 # bastions are not mentionable, so an article linked to one is only reachable as a place.
@@ -170,3 +170,102 @@ async def find_backlinks(db: AsyncSession, article: Article) -> list[dict[str, A
 
     hits.sort(key=lambda h: h["updated_at"], reverse=True)
     return hits
+
+def _all_mentions(text: str) -> set[tuple[str, str]]:
+    found: set[tuple[str, str]] = set()
+    if not text:
+        return found
+    for match in _SPAN_RE.finditer(text):
+        type_match = _SPAN_TYPE_RE.search(match.group(0))
+        if type_match:
+            found.add((type_match.group("type"), match.group("id").lower()))
+    for match in _BBCODE_RE.finditer(text):
+        found.add((match.group("type"), match.group("id").lower()))
+    return found
+
+
+_ENTITY_MODELS = {
+    "npc": Creature,
+    "creature": Creature,
+    "spell": Spell,
+    "item": Item,
+    "faction": Faction,
+    "quest": Quest,
+    "bastion": Bastion,
+}
+
+
+async def needs_attention(db: AsyncSession, world_id: uuid.UUID) -> dict[str, list[uuid.UUID]]:
+    """The World Manager Overview's server-side "Needs attention" signals (OVW5) - the two that
+    need data the client does not hold:
+
+    * `unreferenced` - articles nothing mentions: no article, note or session chat in the world
+      @-mentions them, as a place or through their linked entity. One pass over every mention
+      in the world instead of one backlinks query per article.
+    * `dangling_links` - articles whose linked NPC / creature / spell / item / faction / quest /
+      bastion no longer exists (F2.6: deleted before unlink-on-delete).
+    """
+    articles = (await db.execute(select(Article).where(Article.world_id == world_id))).scalars().all()
+    campaign_ids = select(Campaign.id).where(Campaign.world_id == world_id)
+
+    mentioned: set[tuple[str, str]] = set()
+    # Mentions an article makes of itself do not count, so collect per-article first.
+    self_mentions: dict[uuid.UUID, set[tuple[str, str]]] = {}
+    for article in articles:
+        found: set[tuple[str, str]] = set()
+        for text in [article.body or ""] + _canvas_texts(article.field_values):
+            found |= _all_mentions(text)
+        self_mentions[article.id] = found
+
+    notes = (
+        await db.execute(
+            select(Note.body, Note.canvas).where(
+                Note.campaign_id.in_(campaign_ids),
+                Note.body.ilike("%ref%") | cast(Note.canvas, String).ilike("%ref%"),
+            )
+        )
+    ).all()
+    for body, canvas in notes:
+        for text in [body or ""] + _canvas_texts(canvas):
+            mentioned |= _all_mentions(text)
+    chats = (
+        await db.execute(
+            select(SessionChat.messages).where(
+                SessionChat.campaign_id.in_(campaign_ids), cast(SessionChat.messages, String).ilike("%ref%")
+            )
+        )
+    ).scalars().all()
+    for messages in chats:
+        for message in messages if isinstance(messages, list) else []:
+            if isinstance(message, dict):
+                mentioned |= _all_mentions(str(message.get("text") or ""))
+
+    # How many articles mention each target, so "mentioned by an article other than itself"
+    # is a subtraction rather than a re-scan per article.
+    article_mention_counts: dict[tuple[str, str], int] = {}
+    for found in self_mentions.values():
+        for target in found:
+            article_mention_counts[target] = article_mention_counts.get(target, 0) + 1
+
+    unreferenced: list[uuid.UUID] = []
+    for article in articles:
+        own = self_mentions[article.id]
+        referenced = any(
+            target in mentioned or article_mention_counts.get(target, 0) - (1 if target in own else 0) > 0
+            for target in targets_for(article)
+        )
+        if not referenced:
+            unreferenced.append(article.id)
+
+    dangling: list[uuid.UUID] = []
+    by_type: dict[str, list[Article]] = {}
+    for article in articles:
+        if article.linked_entity_id and article.linked_entity_type in _ENTITY_MODELS:
+            by_type.setdefault(article.linked_entity_type, []).append(article)
+    for entity_type, linked in by_type.items():
+        model = _ENTITY_MODELS[entity_type]
+        ids = {a.linked_entity_id for a in linked}
+        existing = set((await db.execute(select(model.id).where(model.id.in_(ids)))).scalars().all())
+        dangling.extend(a.id for a in linked if a.linked_entity_id not in existing)
+
+    return {"unreferenced": unreferenced, "dangling_links": dangling}

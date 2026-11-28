@@ -89,3 +89,10 @@ class ArticleBacklinkRead(BaseModel):
     # Chats only: how many of the log's messages mention it.
     count: Optional[int] = None
     updated_at: datetime
+
+
+class ArticleAttentionRead(BaseModel):
+    """Server-side "Needs attention" signals for a world - see app/services/backlinks.py."""
+
+    unreferenced: list[uuid.UUID]
+    dangling_links: list[uuid.UUID]

@@ -9,6 +9,7 @@ from app.api.utils import PaginationDep, apply_search, apply_sort, create_kwargs
 from app.core.database import get_db
 from app.models import Article, ArticleFolder
 from app.schemas.article import (
+    ArticleAttentionRead,
     ArticleBacklinkRead,
     ArticleCreate,
     ArticleFolderCreate,
@@ -19,7 +20,7 @@ from app.schemas.article import (
 )
 from app.schemas.common import Page, PageMeta
 from app.services import revisions
-from app.services.backlinks import find_backlinks
+from app.services.backlinks import find_backlinks, needs_attention
 
 router = APIRouter(prefix="/articles", tags=["articles"])
 folders_router = APIRouter(prefix="/article-folders", tags=["articles"])
@@ -40,6 +41,13 @@ async def list_articles(
     sorted_stmt = apply_sort(base, Article, sort, "name")
     items, meta = await paginate(db, base, sorted_stmt, page)
     return Page(items=items, meta=PageMeta(**meta))
+
+
+@router.get("/needs-attention", response_model=ArticleAttentionRead)
+async def get_articles_needing_attention(world_id: uuid.UUID, db: AsyncSession = Depends(get_db)):
+    """Articles in a world that nothing mentions, and articles whose linked entity is gone.
+    Declared before /{article_id} so the literal path wins."""
+    return await needs_attention(db, world_id)
 
 
 @router.get("/{article_id}", response_model=ArticleRead)
