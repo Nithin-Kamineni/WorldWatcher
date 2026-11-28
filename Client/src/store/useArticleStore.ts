@@ -26,6 +26,9 @@ interface ArticleStoreState {
 
   addFolder: (folder: ArticleFolder) => void;
   renameFolder: (id: string, name: string) => void;
+  /** Re-parents a folder (null = top level). Refused - returns false - when the target is the
+   * folder itself or one of its own descendants, which would cut the subtree loose. */
+  moveFolder: (id: string, parentId: string | null) => boolean;
   deleteFolder: (id: string) => void;
 }
 
@@ -102,6 +105,8 @@ function seedFactionArticles(worldId: string): { folder: ArticleFolder; articles
     visibility: 'gm',
     fieldValues: seed.fieldValues,
     body: seed.body,
+    docType: 'text',
+    canvas: null,
     linkedEntityType: null,
     linkedEntityId: null,
     createdAt: now - index * 1000,
@@ -209,16 +214,74 @@ export const useArticleStore = create<ArticleStoreState>((set, get) => ({
     articlesApi.updateArticleFolder(id, { name }).catch((err) => console.error('Failed to persist folder rename', err));
   },
 
+  moveFolder: (id, parentId) => {
+    const { folders } = get();
+    const folder = folders.find((f) => f.id === id);
+    if (!folder || folder.parentId === parentId) return false;
+    if (parentId !== null && isFolderWithin(folders, parentId, id)) return false;
+    set((state) => ({ folders: state.folders.map((f) => (f.id === id ? { ...f, parentId } : f)) }));
+    articlesApi.updateArticleFolder(id, { parent_id: parentId }).catch((err) => console.error('Failed to persist folder move', err));
+    return true;
+  },
+
   deleteFolder: (id) => {
+    // The server's ON DELETE CASCADE takes the whole subtree, and every article in it falls
+    // back to "no folder" (SET NULL) - mirrored here at every depth, not just one level.
+    const doomed = new Set(get().folders.filter((f) => isFolderWithin(get().folders, f.id, id)).map((f) => f.id));
     set((state) => ({
-      folders: state.folders.filter((f) => f.id !== id && f.parentId !== id),
-      articles: state.articles.map((a) => (a.folderId === id ? { ...a, folderId: null } : a)),
+      folders: state.folders.filter((f) => !doomed.has(f.id)),
+      articles: state.articles.map((a) => (a.folderId && doomed.has(a.folderId) ? { ...a, folderId: null } : a)),
     }));
     // Server cascades child folder rows and SET NULLs articles.folder_id on delete - matches
     // the local state update above.
     articlesApi.deleteArticleFolder(id).catch((err) => console.error('Failed to delete folder', err));
   },
 }));
+
+/** True when `folderId` is `ancestorId` or sits anywhere beneath it. Walks parent links with a
+ * visited set, so a cycle already in the data cannot hang the page. */
+export function isFolderWithin(folders: ArticleFolder[], folderId: string, ancestorId: string): boolean {
+  const seen = new Set<string>();
+  let cursor: string | null = folderId;
+  while (cursor && !seen.has(cursor)) {
+    if (cursor === ancestorId) return true;
+    seen.add(cursor);
+    cursor = folders.find((f) => f.id === cursor)?.parentId ?? null;
+  }
+  return false;
+}
+
+/** A folder's name prefixed by its ancestors ("Places / Coast / Harbour") - what a flat folder
+ * picker shows so two "Notes" folders in different branches can be told apart. */
+export function getFolderPath(folders: ArticleFolder[], folderId: string): string {
+  const names: string[] = [];
+  const seen = new Set<string>();
+  let cursor: ArticleFolder | undefined = folders.find((f) => f.id === folderId);
+  while (cursor && !seen.has(cursor.id)) {
+    names.unshift(cursor.name);
+    seen.add(cursor.id);
+    cursor = cursor.parentId ? folders.find((f) => f.id === cursor!.parentId) : undefined;
+  }
+  return names.join(' / ');
+}
+
+/** Folders in depth-first tree order with their depth - for indented pickers and menus. */
+export function getFolderTreeOrder(folders: ArticleFolder[]): { folder: ArticleFolder; depth: number }[] {
+  const out: { folder: ArticleFolder; depth: number }[] = [];
+  const ids = new Set(folders.map((f) => f.id));
+  const walk = (parentId: string | null, depth: number) => {
+    folders
+      .filter((f) => (parentId === null ? f.parentId === null || !ids.has(f.parentId) : f.parentId === parentId))
+      .sort((a, b) => a.name.localeCompare(b.name))
+      .forEach((f) => {
+        if (out.some((o) => o.folder.id === f.id)) return;
+        out.push({ folder: f, depth });
+        walk(f.id, depth + 1);
+      });
+  };
+  walk(null, 0);
+  return out;
+}
 
 export function getArticlesForWorld(articles: Article[], worldId: string | undefined): Article[] {
   if (!worldId) return [];

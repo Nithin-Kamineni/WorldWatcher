@@ -1,3 +1,5 @@
+import type { NoteCanvas, NoteDocType } from './noteCanvas';
+
 export type ArticleFieldType = 'text' | 'textarea' | 'number' | 'select' | 'itemlist';
 
 /** Which randomizer reference bank an 'itemlist' field's dice button draws from -
@@ -840,6 +842,8 @@ export function buildLinkedArticle(worldId: string, type: ArticleLinkedEntityTyp
     visibility: 'gm',
     fieldValues: {},
     body: '',
+    docType: 'text',
+    canvas: null,
     linkedEntityType: type,
     linkedEntityId: entityId,
     createdAt: now,
@@ -858,9 +862,41 @@ export interface Article {
   visibility: ArticleVisibility;
   fieldValues: Record<string, string>;
   body: string;
+  /** Which editor the article's content lives in - the same three kinds a campaign note has
+   * (N12). 'text' is the TipTap `body`; a whiteboard or content tree keeps its content in
+   * `canvas` and leaves `body` alone (a text article switched to a board keeps its prose, and
+   * switching back shows it again). Template fields and the cover apply to all three. */
+  docType: ArticleDocType;
+  canvas: NoteCanvas | null;
   linkedEntityType: ArticleLinkedEntityType | null;
   linkedEntityId: string | null;
   createdAt: number;
+  updatedAt: number;
+}
+
+export type ArticleDocType = NoteDocType;
+
+/** Where docType/canvas are persisted: reserved keys inside `articles.field_values`, the JSONB
+ * bag that already holds every template field. The articles table has no doc_type/canvas
+ * columns (notes do), and the bag exists precisely so article shape can grow without a
+ * migration. The double underscore keeps them clear of every template key (camelCase), and
+ * adapters.ts lifts them out so nothing else ever sees them as fields. */
+export const ARTICLE_DOC_TYPE_KEY = '__docType';
+export const ARTICLE_CANVAS_KEY = '__canvas';
+
+/** One thing whose body @-mentions an article - directly (a place mention) or through the
+ * NPC / creature / spell / faction it documents. Served by GET /articles/{id}/backlinks. */
+export interface ArticleBacklink {
+  kind: 'article' | 'note' | 'chat';
+  id: string;
+  name: string;
+  /** Article category, or a note's doc type. */
+  category: string | null;
+  /** Notes and chats only. */
+  campaignId: string | null;
+  snippet: string;
+  /** Chats only: how many messages in the log mention it. */
+  count: number | null;
   updatedAt: number;
 }
 

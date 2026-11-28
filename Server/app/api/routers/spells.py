@@ -17,6 +17,7 @@ from app.api.utils import (
 )
 from app.core.database import get_db
 from app.models import Spell
+from app.services.article_links import prune_all, unlink_articles
 from app.schemas.common import Page, PageMeta
 from app.schemas.spells import SpellCreate, SpellDetail, SpellRead, SpellUpdate
 
@@ -88,5 +89,7 @@ async def update_spell(spell_id: uuid.UUID, payload: SpellUpdate, db: AsyncSessi
 @router.delete("/{spell_id}", status_code=204)
 async def delete_spell(spell_id: uuid.UUID, db: AsyncSession = Depends(get_db)):
     obj = await get_or_404(db, Spell, spell_id)
+    unlinked_worlds = await unlink_articles(db, ("spell",), obj.id)
     await db.delete(obj)
     await db.commit()
+    await prune_all(db, unlinked_worlds)

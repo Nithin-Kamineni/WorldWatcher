@@ -146,9 +146,9 @@ export function CanvasNoteWorkspace({ worldId, campaignId, note }: CanvasNoteWor
         {/* keyed by note id: each editor owns its document while open (see useCanvasDoc), so
             moving between two boards has to hand the next one a fresh editor. */}
         {note.docType === 'tree' ? (
-          <ContentTreeEditor key={note.id} note={note} />
+          <ContentTreeEditor key={note.id} canvas={note.canvas} onPersist={(canvas) => updateNote(note.id, { canvas })} />
         ) : (
-          <WhiteboardEditor key={note.id} note={note} />
+          <WhiteboardEditor key={note.id} canvas={note.canvas} onPersist={(canvas) => updateNote(note.id, { canvas })} />
         )}
       </Paper>
     </Stack>

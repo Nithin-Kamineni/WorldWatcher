@@ -46,6 +46,7 @@ import { BastionsSection } from '../../components/dm/BastionsSection';
 import { FilterChipGroup } from '../../components/dm/FilterChipGroup';
 import { ArticleGridStage, type ArticleGridStageHandle } from '../../components/world/ArticleGridStage';
 import { ArticleTable } from '../../components/world/ArticleTable';
+import { ArticleFolderTree, UNFILED_FOLDER } from '../../components/world/ArticleFolderTree';
 import { RecentChangesTimeline } from '../../components/world/RecentChangesTimeline';
 import { WorldOverview, type OverviewGroup, type OverviewNavParams } from '../../components/world/WorldOverview';
 import { PlaceBuilderDialog, type PlaceType } from '../../components/world/PlaceBuilderDialog';
@@ -312,6 +313,14 @@ export function WorldManagerPage() {
   const allArticles = useArticleStore((s) => s.articles);
   const allFolders = useArticleStore((s) => s.folders);
   const ensureSeeded = useArticleStore((s) => s.ensureSeeded);
+  const updateArticle = useArticleStore((s) => s.updateArticle);
+  const addFolder = useArticleStore((s) => s.addFolder);
+  const renameFolder = useArticleStore((s) => s.renameFolder);
+  const moveFolder = useArticleStore((s) => s.moveFolder);
+  const deleteFolder = useArticleStore((s) => s.deleteFolder);
+  const [folderSearch, setFolderSearch] = useState('');
+  /** F2.3 - files an article from a table row's menu or a drag onto the folder tree. */
+  const moveArticleToFolder = (articleId: string, folderId: string | null) => updateArticle(articleId, { folderId });
 
   useEffect(() => {
     fetchCampaigns();
@@ -365,9 +374,11 @@ export function WorldManagerPage() {
   const needsCampaign = folder === 'npcs' || folder === 'places-bastions' || isFactionsView || compendiumView !== undefined;
   const visibleArticles = isCategoryScopedView
     ? worldArticles.filter((a) => scopedCategories!.includes(a.category))
-    : articleFolderId
-      ? worldArticles.filter((a) => a.folderId === articleFolderId)
-      : worldArticles;
+    : articleFolderId === UNFILED_FOLDER
+      ? worldArticles.filter((a) => a.folderId === null || !worldFolders.some((f) => f.id === a.folderId))
+      : articleFolderId
+        ? worldArticles.filter((a) => a.folderId === articleFolderId)
+        : worldArticles;
   const tableArticles = useMemo(() => {
     const q = articleSearch.trim().toLowerCase();
     return visibleArticles.filter((a) => {
@@ -459,7 +470,25 @@ export function WorldManagerPage() {
     };
   });
 
-  const selectedArticleFolderName = articleFolderId ? worldFolders.find((f) => f.id === articleFolderId)?.name : undefined;
+  const selectedArticleFolderName =
+    articleFolderId === UNFILED_FOLDER ? 'No folder' : articleFolderId ? worldFolders.find((f) => f.id === articleFolderId)?.name : undefined;
+  const setArticleFolder = (id: string | null) =>
+    setSearchParams((prev) => {
+      prev.set('folder', 'articles');
+      if (id) prev.set('afid', id);
+      else prev.delete('afid');
+      return prev;
+    });
+  /** Direct article counts per folder for the tree ('' = no folder). */
+  const folderCounts = useMemo(() => {
+    const counts: Record<string, number> = {};
+    const known = new Set(worldFolders.map((f) => f.id));
+    for (const a of worldArticles) {
+      const key = a.folderId && known.has(a.folderId) ? a.folderId : '';
+      counts[key] = (counts[key] ?? 0) + 1;
+    }
+    return counts;
+  }, [worldArticles, worldFolders]);
 
   /** The label for the 3rd breadcrumb crumb given the current sidebar folder - also threaded
    * onto article-open links as `from`/`fromLabel` so ArticleDetailPage can render the same
@@ -672,6 +701,21 @@ export function WorldManagerPage() {
               truncated), so it stays the one flat cross-cutting view now that the folder tree
               and "All entries" are gone. */}
           <List dense disablePadding>
+            {/* F2.3: the user-defined folder tree lives in this view (left column), with
+                drag-and-drop filing; the sidebar only carries the entry point. */}
+            <ListItemButton
+              selected={folder === 'articles'}
+              onClick={() => setFolder('articles')}
+              sx={{ borderRadius: 2, py: 0.5, gap: 0.5, pl: 1 }}
+            >
+              <ListItemIcon sx={{ minWidth: 0, color: folder === 'articles' ? 'primary.main' : 'text.disabled' }}>
+                <FolderIcon fontSize="small" />
+              </ListItemIcon>
+              <ListItemText
+                primary="Article folders"
+                slotProps={{ primary: { variant: 'body2', sx: { color: folder === 'articles' ? 'text.primary' : 'text.secondary' } } }}
+              />
+            </ListItemButton>
             <ListItemButton
               selected={folder === 'recent'}
               onClick={() => setFolder('recent')}
@@ -723,7 +767,31 @@ export function WorldManagerPage() {
           onOpenRevision={openRevisionEntity}
         />
       ) : folder === 'articles' || isCategoryScopedView ? (
-        <>
+        <Box sx={folder === 'articles' ? { display: 'flex', gap: 3, alignItems: 'flex-start', flexWrap: { xs: 'wrap', md: 'nowrap' } } : undefined}>
+          {folder === 'articles' && (
+            <Box sx={{ width: { xs: '100%', md: 260 }, flexShrink: 0, position: { md: 'sticky' }, top: 0 }}>
+              <ArticleFolderTree
+                worldId={worldId!}
+                folders={worldFolders}
+                selectedFolderId={articleFolderId}
+                onSelectFolder={setArticleFolder}
+                search={folderSearch}
+                onSearchChange={setFolderSearch}
+                onAddFolder={addFolder}
+                onRenameFolder={renameFolder}
+                onDeleteFolder={(id) => {
+                  deleteFolder(id);
+                  if (articleFolderId === id) setArticleFolder(null);
+                }}
+                onMoveArticle={moveArticleToFolder}
+                onMoveFolder={(id, parentId) => {
+                  moveFolder(id, parentId);
+                }}
+                counts={folderCounts}
+              />
+            </Box>
+          )}
+          <Box sx={{ flexGrow: 1, minWidth: 0 }}>
           {showPlaceBuilder && (
             <Paper
               variant="outlined"
@@ -845,7 +913,12 @@ export function WorldManagerPage() {
               onCreate={() => navigate(createEntryHref)}
             />
           ) : (
-            <ArticleTable articles={tableArticles} folders={worldFolders} onOpen={(id) => navigate(entryHref(id))} />
+            <ArticleTable
+              articles={tableArticles}
+              folders={worldFolders}
+              onOpen={(id) => navigate(entryHref(id))}
+              onMoveToFolder={moveArticleToFolder}
+            />
           )}
           {showPlaceBuilder && (
             <PlaceBuilderDialog
@@ -860,7 +933,8 @@ export function WorldManagerPage() {
               }}
             />
           )}
-        </>
+          </Box>
+        </Box>
       ) : folderItem?.comingSoon ? (
         <ComingSoon
           icon={<BadgeIcon sx={{ fontSize: 56 }} />}

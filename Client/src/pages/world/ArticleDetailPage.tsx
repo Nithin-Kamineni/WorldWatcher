@@ -6,7 +6,11 @@ import Chip from '@mui/material/Chip';
 import Stack from '@mui/material/Stack';
 import Button from '@mui/material/Button';
 import IconButton from '@mui/material/IconButton';
+import TextField from '@mui/material/TextField';
+import MenuItem from '@mui/material/MenuItem';
+import Tooltip from '@mui/material/Tooltip';
 import EditIcon from '@mui/icons-material/EditOutlined';
+import LinkOffIcon from '@mui/icons-material/LinkOff';
 import FolderIcon from '@mui/icons-material/Folder';
 import ArrowBackIcon from '@mui/icons-material/ArrowBack';
 import { SectionLayout } from '../../components/shell/SectionLayout';
@@ -15,6 +19,10 @@ import { Breadcrumbs } from '../../components/layout/Breadcrumbs';
 import { ArticleTypePicker } from '../../components/world/ArticleTypePicker';
 import { ArticleForm } from '../../components/world/ArticleForm';
 import { ArticleContentView } from '../../components/world/ArticleContentView';
+import { ArticleBacklinks } from '../../components/world/ArticleBacklinks';
+import { WhiteboardEditor } from '../../components/notes/canvas/WhiteboardEditor';
+import { ContentTreeEditor } from '../../components/notes/canvas/ContentTreeEditor';
+import { useLinkedEntityStatus } from '../../hooks/useLinkedEntityStatus';
 import { NpcFormDialog } from '../../components/dm/NpcFormDialog';
 import { CreatureFormDialog } from '../../components/dm/CreatureFormDialog';
 import { SpellFormDialog } from '../../components/dm/SpellFormDialog';
@@ -31,8 +39,13 @@ import { useMagicItemStore } from '../../store/useMagicItemStore';
 import { useFactionStore, getFactionsForCampaign } from '../../store/useFactionStore';
 import { useQuestStore } from '../../store/useQuestStore';
 import { useBastionStore } from '../../store/useBastionStore';
-import { useArticleStore, getArticleById, getFoldersForWorld } from '../../store/useArticleStore';
-import { ARTICLE_TEMPLATES, type ArticleCategory, type ArticleLinkedEntityType } from '../../types/article';
+import { useArticleStore, getArticleById, getFoldersForWorld, getFolderTreeOrder } from '../../store/useArticleStore';
+import {
+  ARTICLE_TEMPLATES,
+  LINKED_ENTITY_TYPE_LABEL,
+  type ArticleCategory,
+  type ArticleLinkedEntityType,
+} from '../../types/article';
 
 /** Handles both /manager/entry/new (type picker -> form -> redirects to the new id) and
  * /manager/entry/:entryId (published reading view, with an Edit toggle back into the same
@@ -91,6 +104,11 @@ export function ArticleDetailPage() {
   const isNew = !entryId;
   const existing = getArticleById(articles, entryId);
   const worldFolders = getFoldersForWorld(folders, worldId);
+  /** F2.6: whether the entity this article documents still exists. A link left dangling by a
+   * delete from before unlink-on-delete is shown as such (with an Unlink button) and stops
+   * hiding the fields the linked card used to cover. */
+  const linkStatus = useLinkedEntityStatus(existing?.linkedEntityType ?? null, existing?.linkedEntityId ?? null);
+  const linkBroken = linkStatus.state === 'missing';
 
   const [mode, setMode] = useState<'view' | 'edit'>(isNew ? 'edit' : 'view');
   const [pendingCategory, setPendingCategory] = useState<ArticleCategory | null>(
@@ -248,6 +266,7 @@ export function ArticleDetailPage() {
           category={category}
           folders={worldFolders}
           initialArticle={existing}
+          linkBroken={linkBroken}
           onCancel={() => (isNew ? navigate(`/w/${world.id}/manager`) : setMode('view'))}
           onSubmit={(article) => {
             if (isNew) {
@@ -265,6 +284,7 @@ export function ArticleDetailPage() {
 
   const article = existing!;
   const template = ARTICLE_TEMPLATES[article.category];
+  const persistCanvas = (canvas: NonNullable<typeof article.canvas>) => updateArticle(article.id, { canvas });
 
   return (
     <SectionLayout
@@ -275,7 +295,22 @@ export function ArticleDetailPage() {
             <Typography variant="overline" color="text.secondary">
               Folder
             </Typography>
-            <Typography variant="body2">{folder?.name ?? '(none)'}</Typography>
+            {/* Move to folder (F2.3) without opening the editor. */}
+            <TextField
+              select
+              size="small"
+              fullWidth
+              value={folder ? folder.id : ''}
+              onChange={(e) => updateArticle(article.id, { folderId: e.target.value || null })}
+              sx={{ mt: 0.5 }}
+            >
+              <MenuItem value="">(no folder)</MenuItem>
+              {getFolderTreeOrder(worldFolders).map(({ folder: f, depth }) => (
+                <MenuItem key={f.id} value={f.id} sx={{ pl: 2 + depth * 2 }}>
+                  {f.name}
+                </MenuItem>
+              ))}
+            </TextField>
           </Box>
           <Box>
             <Typography variant="overline" color="text.secondary">
@@ -291,13 +326,43 @@ export function ArticleDetailPage() {
               )}
             </Stack>
           </Box>
+          {article.linkedEntityType && article.linkedEntityId && (
+            <Box>
+              <Typography variant="overline" color="text.secondary">
+                Documents
+              </Typography>
+              <Stack direction="row" spacing={0.5} sx={{ alignItems: 'center' }}>
+                <Box sx={{ minWidth: 0, flexGrow: 1 }}>
+                  <Typography variant="body2" noWrap sx={{ fontWeight: 600 }} color={linkBroken ? 'text.secondary' : 'text.primary'}>
+                    {linkStatus.state === 'ok' ? linkStatus.name : linkBroken ? 'Deleted' : '…'}
+                  </Typography>
+                  <Typography variant="caption" color={linkBroken ? 'warning.main' : 'text.secondary'}>
+                    {LINKED_ENTITY_TYPE_LABEL[article.linkedEntityType]}
+                    {linkBroken ? ' - no longer exists' : ''}
+                  </Typography>
+                </Box>
+                {linkBroken && (
+                  <Tooltip title="Remove the dead link">
+                    <IconButton
+                      size="small"
+                      onClick={() => updateArticle(article.id, { linkedEntityType: null, linkedEntityId: null })}
+                    >
+                      <LinkOffIcon fontSize="small" />
+                    </IconButton>
+                  </Tooltip>
+                )}
+              </Stack>
+            </Box>
+          )}
           <Box>
             <Typography variant="overline" color="text.secondary">
               Linked
             </Typography>
-            <Typography variant="body2" color="text.secondary">
-              No linked articles yet
-            </Typography>
+            <ArticleBacklinks
+              worldId={world.id}
+              articleId={article.id}
+              linkKey={`${article.linkedEntityType ?? ''}:${article.linkedEntityId ?? ''}`}
+            />
           </Box>
         </Stack>
       }
@@ -327,6 +392,19 @@ export function ArticleDetailPage() {
       <ArticleContentView
         article={article}
         template={template}
+        linkBroken={linkBroken}
+        canvasSlot={
+          article.docType !== 'text' ? (
+            // Keyed by article id: the editor owns its document while mounted (useCanvasDoc).
+            <Box sx={{ height: 'min(72vh, 760px)', minHeight: 360, mb: 3, border: 1, borderColor: 'divider', borderRadius: 2, overflow: 'hidden' }}>
+              {article.docType === 'tree' ? (
+                <ContentTreeEditor key={article.id} canvas={article.canvas} onPersist={persistCanvas} />
+              ) : (
+                <WhiteboardEditor key={article.id} canvas={article.canvas} onPersist={persistCanvas} />
+              )}
+            </Box>
+          ) : undefined
+        }
         headerActions={
           <Button size="small" variant="outlined" startIcon={<EditIcon />} onClick={() => setMode('edit')}>
             Edit

@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import type { DragEvent } from 'react';
 import Box from '@mui/material/Box';
 import Stack from '@mui/material/Stack';
 import TextField from '@mui/material/TextField';
@@ -11,15 +12,27 @@ import Typography from '@mui/material/Typography';
 import SearchIcon from '@mui/icons-material/Search';
 import AddIcon from '@mui/icons-material/Add';
 import FolderIcon from '@mui/icons-material/Folder';
+import FolderOffIcon from '@mui/icons-material/FolderOffOutlined';
 import EditIcon from '@mui/icons-material/EditOutlined';
 import DeleteOutlineIcon from '@mui/icons-material/DeleteOutlined';
 import CheckIcon from '@mui/icons-material/Check';
 import CloseIcon from '@mui/icons-material/Close';
 import type { ArticleFolder } from '../../types/article';
+import { isFolderWithin } from '../../store/useArticleStore';
+
+/** Drag payloads (native HTML5 drag, the same mechanism as the Play page's pane swap and the
+ * map's token drops). An article row/card sets ARTICLE_DRAG_MIME to its id; a folder row sets
+ * FOLDER_DRAG_MIME. Custom MIME types so a stray text or file drag is never mistaken for one. */
+export const ARTICLE_DRAG_MIME = 'application/x-ww-article';
+export const FOLDER_DRAG_MIME = 'application/x-ww-article-folder';
+
+/** Selection value for the "No folder" row - articles whose folderId is null. */
+export const UNFILED_FOLDER = 'unfiled';
 
 interface ArticleFolderTreeProps {
   worldId: string;
   folders: ArticleFolder[];
+  /** A folder id, UNFILED_FOLDER, or null for "All articles". */
   selectedFolderId: string | null;
   onSelectFolder: (id: string | null) => void;
   search: string;
@@ -27,11 +40,19 @@ interface ArticleFolderTreeProps {
   onAddFolder: (folder: ArticleFolder) => void;
   onRenameFolder: (id: string, name: string) => void;
   onDeleteFolder: (id: string) => void;
+  /** Dropping an article on a folder (or on "No folder", as null). */
+  onMoveArticle: (articleId: string, folderId: string | null) => void;
+  /** Dropping a folder on another folder (or on "No folder" / the FOLDERS heading, as null =
+   * top level). The store refuses a move into the folder's own subtree. */
+  onMoveFolder: (folderId: string, parentId: string | null) => void;
+  /** Articles directly in each folder, keyed by folder id ('' = no folder). */
+  counts?: Record<string, number>;
 }
 
-/** Custom, user-defined folder tree for the Articles system (distinct from World Manager's
- * static NPCs/Factions/Places entries) - add/rename/delete + search, one level of nesting is
- * all that's needed here (drag-to-reorder is a follow-up, not built in this pass). */
+/** Custom, user-defined folder tree for the Articles view (distinct from World Manager's
+ * static People/Places/Factions/Codex groups): add / rename / delete at any depth, search,
+ * and drag-and-drop (F2.3) - drop an article on a folder to file it, drop a folder on another
+ * to nest it, drop either on "No folder" to take it back out. */
 export function ArticleFolderTree({
   worldId,
   folders,
@@ -42,11 +63,18 @@ export function ArticleFolderTree({
   onAddFolder,
   onRenameFolder,
   onDeleteFolder,
+  onMoveArticle,
+  onMoveFolder,
+  counts,
 }: ArticleFolderTreeProps) {
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editingValue, setEditingValue] = useState('');
   const [addingParentId, setAddingParentId] = useState<string | null | 'root'>(null);
   const [addingValue, setAddingValue] = useState('');
+  /** The drop target under the pointer: a folder id, or 'root' for No folder / the heading. */
+  const [dropTarget, setDropTarget] = useState<string | null>(null);
+  /** The folder being dragged, if it is a folder - drop targets inside its own subtree refuse. */
+  const [draggingFolderId, setDraggingFolderId] = useState<string | null>(null);
 
   const startAdd = (parentId: string | null) => {
     setAddingParentId(parentId ?? 'root');
@@ -75,9 +103,46 @@ export function ArticleFolderTree({
     setEditingId(null);
   };
 
-  const renderFolder = (folder: ArticleFolder, depth: number) => {
-    const children = folders.filter((f) => f.parentId === folder.id);
+  /** Whether a drag can land on `target` (a folder id, or null = top level / no folder). */
+  const canDrop = (e: DragEvent, target: string | null): boolean => {
+    const types = Array.from(e.dataTransfer.types);
+    if (types.includes(ARTICLE_DRAG_MIME)) return true;
+    if (!types.includes(FOLDER_DRAG_MIME)) return false;
+    // dataTransfer data is unreadable during dragover; the dragged folder comes from state.
+    if (!draggingFolderId) return false;
+    return target === null || !isFolderWithin(folders, target, draggingFolderId);
+  };
+
+  const dropHandlers = (target: string | null) => ({
+    onDragOver: (e: DragEvent) => {
+      if (!canDrop(e, target)) return;
+      e.preventDefault();
+      e.dataTransfer.dropEffect = 'move';
+      setDropTarget(target ?? 'root');
+    },
+    onDragLeave: () => setDropTarget((cur) => (cur === (target ?? 'root') ? null : cur)),
+    onDrop: (e: DragEvent) => {
+      e.preventDefault();
+      setDropTarget(null);
+      const articleId = e.dataTransfer.getData(ARTICLE_DRAG_MIME);
+      const folderId = e.dataTransfer.getData(FOLDER_DRAG_MIME);
+      if (articleId) onMoveArticle(articleId, target);
+      else if (folderId && folderId !== target) onMoveFolder(folderId, target);
+      setDraggingFolderId(null);
+    },
+  });
+
+  const dropHighlight = (target: string | null) =>
+    dropTarget === (target ?? 'root') ? { outline: 2, outlineColor: 'primary.main', outlineOffset: -2, bgcolor: 'action.hover' } : {};
+
+  const countLabel = (key: string) => (counts && counts[key] ? counts[key] : null);
+
+  const renderFolder = (folder: ArticleFolder, depth: number, seen: Set<string>) => {
+    if (seen.has(folder.id)) return null;
+    const nextSeen = new Set(seen).add(folder.id);
+    const children = folders.filter((f) => f.parentId === folder.id).sort((a, b) => a.name.localeCompare(b.name));
     const isEditing = editingId === folder.id;
+    const count = countLabel(folder.id);
 
     return (
       <Box key={folder.id}>
@@ -105,13 +170,29 @@ export function ArticleFolderTree({
           <ListItemButton
             selected={selectedFolderId === folder.id}
             onClick={() => onSelectFolder(folder.id)}
-            sx={{ borderRadius: 1.5, py: 0.4, pl: 1 + depth * 2 }}
+            draggable
+            onDragStart={(e) => {
+              e.dataTransfer.setData(FOLDER_DRAG_MIME, folder.id);
+              e.dataTransfer.effectAllowed = 'move';
+              setDraggingFolderId(folder.id);
+            }}
+            onDragEnd={() => {
+              setDraggingFolderId(null);
+              setDropTarget(null);
+            }}
+            {...dropHandlers(folder.id)}
+            sx={{ borderRadius: 1.5, py: 0.4, pl: 1 + depth * 2, '& .folder-actions': { opacity: 0 }, '&:hover .folder-actions, &:focus-within .folder-actions': { opacity: 0.7 }, ...dropHighlight(folder.id) }}
           >
             <ListItemIcon sx={{ minWidth: 28 }}>
               <FolderIcon fontSize="small" />
             </ListItemIcon>
             <ListItemText primary={folder.name} slotProps={{ primary: { variant: 'body2', noWrap: true } }} />
-            <Stack direction="row" sx={{ opacity: 0.6 }}>
+            {count !== null && (
+              <Typography variant="caption" color="text.disabled" sx={{ mr: 0.5 }}>
+                {count}
+              </Typography>
+            )}
+            <Stack direction="row" className="folder-actions" sx={{ transition: 'opacity 120ms' }}>
               <IconButton size="small" aria-label={`Add a folder inside ${folder.name}`} onClick={(e) => { e.stopPropagation(); startAdd(folder.id); }}>
                 <AddIcon sx={{ fontSize: 14 }} />
               </IconButton>
@@ -124,7 +205,7 @@ export function ArticleFolderTree({
             </Stack>
           </ListItemButton>
         )}
-        {children.map((child) => renderFolder(child, depth + 1))}
+        {children.map((child) => renderFolder(child, depth + 1, nextSeen))}
         {addingParentId === folder.id && (
           <Stack direction="row" spacing={0.5} sx={{ pl: (depth + 1) * 2, alignItems: 'center', py: 0.25 }}>
             <TextField
@@ -148,13 +229,18 @@ export function ArticleFolderTree({
     );
   };
 
-  const rootFolders = folders.filter((f) => f.parentId === null);
+  const q = search.trim().toLowerCase();
+  const folderIds = new Set(folders.map((f) => f.id));
+  // A search flattens the tree to the matching folders; otherwise roots are folders with no
+  // parent, or whose parent is gone (never leave a folder unreachable).
+  const rootFolders = (q
+    ? folders.filter((f) => f.name.toLowerCase().includes(q))
+    : folders.filter((f) => f.parentId === null || !folderIds.has(f.parentId))
+  ).sort((a, b) => a.name.localeCompare(b.name));
+  const unfiledCount = countLabel('');
 
   return (
     <Box>
-      <Typography variant="subtitle2" sx={{ fontWeight: 700, px: 1, mb: 0.75 }}>
-        Articles
-      </Typography>
       <TextField
         size="small"
         placeholder="Search folders…"
@@ -165,7 +251,7 @@ export function ArticleFolderTree({
         slotProps={{ input: { startAdornment: <InputAdornment position="start"><SearchIcon sx={{ fontSize: 16 }} /></InputAdornment> } }}
       />
 
-      <Stack direction="row" sx={{ alignItems: 'center', justifyContent: 'space-between', mb: 0.5 }}>
+      <Stack direction="row" sx={{ alignItems: 'center', justifyContent: 'space-between', mb: 0.5, borderRadius: 1.5, ...dropHighlight(null) }} {...dropHandlers(null)}>
         <Typography variant="caption" color="text.disabled" sx={{ px: 1 }}>
           FOLDERS
         </Typography>
@@ -177,8 +263,24 @@ export function ArticleFolderTree({
       <ListItemButton selected={selectedFolderId === null} onClick={() => onSelectFolder(null)} sx={{ borderRadius: 1.5, py: 0.4 }}>
         <ListItemText primary="All articles" slotProps={{ primary: { variant: 'body2' } }} />
       </ListItemButton>
+      <ListItemButton
+        selected={selectedFolderId === UNFILED_FOLDER}
+        onClick={() => onSelectFolder(UNFILED_FOLDER)}
+        {...dropHandlers(null)}
+        sx={{ borderRadius: 1.5, py: 0.4, ...dropHighlight(null) }}
+      >
+        <ListItemIcon sx={{ minWidth: 28 }}>
+          <FolderOffIcon fontSize="small" />
+        </ListItemIcon>
+        <ListItemText primary="No folder" slotProps={{ primary: { variant: 'body2' } }} />
+        {unfiledCount !== null && (
+          <Typography variant="caption" color="text.disabled" sx={{ mr: 0.5 }}>
+            {unfiledCount}
+          </Typography>
+        )}
+      </ListItemButton>
 
-      {rootFolders.map((folder) => renderFolder(folder, 0))}
+      {rootFolders.map((folder) => renderFolder(folder, 0, new Set()))}
 
       {addingParentId === 'root' && (
         <Stack direction="row" spacing={0.5} sx={{ pl: 1, alignItems: 'center', py: 0.25 }}>
@@ -199,6 +301,10 @@ export function ArticleFolderTree({
           </IconButton>
         </Stack>
       )}
+
+      <Typography variant="caption" color="text.disabled" sx={{ display: 'block', px: 1, mt: 1 }}>
+        Drag an article onto a folder to file it, or a folder onto another to nest it.
+      </Typography>
     </Box>
   );
 }

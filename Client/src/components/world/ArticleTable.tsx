@@ -12,9 +12,16 @@ import Chip from '@mui/material/Chip';
 import Stack from '@mui/material/Stack';
 import Typography from '@mui/material/Typography';
 import IconButton from '@mui/material/IconButton';
+import Tooltip from '@mui/material/Tooltip';
+import Menu from '@mui/material/Menu';
+import MenuItem from '@mui/material/MenuItem';
+import Divider from '@mui/material/Divider';
 import EditIcon from '@mui/icons-material/EditOutlined';
+import DriveFileMoveIcon from '@mui/icons-material/DriveFileMoveOutlined';
 import { ARTICLE_TEMPLATES, type Article, type ArticleFolder } from '../../types/article';
 import { getArticleCategoryIcon } from './articleIcons';
+import { ARTICLE_DRAG_MIME } from './ArticleFolderTree';
+import { getFolderPath, getFolderTreeOrder } from '../../store/useArticleStore';
 import { formatRelativeTime } from '../../utils/formatRelativeTime';
 
 type SortKey = 'name' | 'category' | 'folder' | 'updatedAt';
@@ -23,13 +30,21 @@ interface ArticleTableProps {
   articles: Article[];
   folders: ArticleFolder[];
   onOpen: (articleId: string) => void;
+  /** Enables "Move to folder" on every row, and makes rows draggable onto ArticleFolderTree
+   * (F2.3). Omitted, the table is read-only as before. */
+  onMoveToFolder?: (articleId: string, folderId: string | null) => void;
 }
 
-export function ArticleTable({ articles, folders, onOpen }: ArticleTableProps) {
+export function ArticleTable({ articles, folders, onOpen, onMoveToFolder }: ArticleTableProps) {
   const [sortKey, setSortKey] = useState<SortKey>('updatedAt');
   const [sortDir, setSortDir] = useState<'asc' | 'desc'>('desc');
+  const [moveMenu, setMoveMenu] = useState<{ anchor: HTMLElement; article: Article } | null>(null);
 
-  const folderName = (id: string | null) => (id ? folders.find((f) => f.id === id)?.name ?? '—' : '—');
+  const folderName = (id: string | null) => (id && folders.some((f) => f.id === id) ? getFolderPath(folders, id) : '—');
+  const moveTo = (folderId: string | null) => {
+    if (moveMenu && onMoveToFolder && moveMenu.article.folderId !== folderId) onMoveToFolder(moveMenu.article.id, folderId);
+    setMoveMenu(null);
+  };
 
   const sorted = [...articles].sort((a, b) => {
     let cmp = 0;
@@ -80,7 +95,17 @@ export function ArticleTable({ articles, folders, onOpen }: ArticleTableProps) {
               {sorted.map((article) => {
                 const template = ARTICLE_TEMPLATES[article.category];
                 return (
-                  <TableRow key={article.id} hover sx={{ cursor: 'pointer' }} onClick={() => onOpen(article.id)}>
+                  <TableRow
+                    key={article.id}
+                    hover
+                    sx={{ cursor: 'pointer' }}
+                    onClick={() => onOpen(article.id)}
+                    draggable={!!onMoveToFolder}
+                    onDragStart={(e) => {
+                      e.dataTransfer.setData(ARTICLE_DRAG_MIME, article.id);
+                      e.dataTransfer.effectAllowed = 'move';
+                    }}
+                  >
                     <TableCell sx={{ fontWeight: 600 }}>{article.name}</TableCell>
                     <TableCell>
                       <Stack direction="row" spacing={0.75} sx={{ alignItems: 'center' }}>
@@ -97,7 +122,18 @@ export function ArticleTable({ articles, folders, onOpen }: ArticleTableProps) {
                       </Stack>
                     </TableCell>
                     <TableCell>{formatRelativeTime(article.updatedAt)}</TableCell>
-                    <TableCell align="right">
+                    <TableCell align="right" sx={{ whiteSpace: 'nowrap' }}>
+                      {onMoveToFolder && (
+                        <Tooltip title="Move to folder">
+                          <IconButton
+                            size="small"
+                            aria-label={`Move ${article.name} to a folder`}
+                            onClick={(e) => { e.stopPropagation(); setMoveMenu({ anchor: e.currentTarget, article }); }}
+                          >
+                            <DriveFileMoveIcon fontSize="small" />
+                          </IconButton>
+                        </Tooltip>
+                      )}
                       <IconButton size="small" onClick={(e) => { e.stopPropagation(); onOpen(article.id); }}>
                         <EditIcon fontSize="small" />
                       </IconButton>
@@ -109,6 +145,17 @@ export function ArticleTable({ articles, folders, onOpen }: ArticleTableProps) {
           </Table>
         </TableContainer>
       )}
+      <Menu anchorEl={moveMenu?.anchor} open={moveMenu !== null} onClose={() => setMoveMenu(null)}>
+        <MenuItem selected={moveMenu?.article.folderId === null} onClick={() => moveTo(null)}>
+          (no folder)
+        </MenuItem>
+        {folders.length > 0 && <Divider />}
+        {getFolderTreeOrder(folders).map(({ folder, depth }) => (
+          <MenuItem key={folder.id} selected={moveMenu?.article.folderId === folder.id} onClick={() => moveTo(folder.id)} sx={{ pl: 2 + depth * 2 }}>
+            {folder.name}
+          </MenuItem>
+        ))}
+      </Menu>
     </Box>
   );
 }

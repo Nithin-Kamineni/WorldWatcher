@@ -76,7 +76,20 @@ FIELD_LABELS = {
     "campaign_id": "Campaign",
     "world_id": "World",
     "source_id": "Source",
+    # The reserved field_values keys a whiteboard / content-tree article keeps its content in
+    # (client types/article.ts ARTICLE_DOC_TYPE_KEY / ARTICLE_CANVAS_KEY).
+    "__docType": "Content type",
+    "__canvas": "Canvas",
 }
+
+#: Reserved field_values key holding an article's whiteboard / content tree (N12).
+CANVAS_FIELD_KEY = "__canvas"
+#: A canvas saves itself a few hundred ms after every drag, so recording each save would turn
+#: one board session into hundreds of rows and push real edits out of retention. Instead a
+#: canvas-only save made within this long of the entry's previous canvas-only revision is
+#: folded into it: that earlier row's `before_state` is still the board as it was before the
+#: session, so Restore rewinds the whole burst in one step.
+CANVAS_COALESCE_WINDOW = timedelta(minutes=10)
 
 #: Past this many characters a field is prose, not a value: the timeline reports how much
 #: of it moved instead of trying to show both versions on one line.
@@ -215,6 +228,25 @@ def _change_entry(field: str, label: str, before: Any, after: Any) -> dict[str, 
     return entry
 
 
+def _canvas_summary(value: Any) -> Optional[str]:
+    if not isinstance(value, dict):
+        return None
+    if value.get("kind") == "tree":
+        nodes = value.get("nodes") if isinstance(value.get("nodes"), list) else []
+        return f"Content tree, {len(nodes)} node{'s' if len(nodes) != 1 else ''}"
+    items = value.get("items") if isinstance(value.get("items"), list) else []
+    links = value.get("connections") if isinstance(value.get("connections"), list) else []
+    return f"Whiteboard, {len(items)} item{'s' if len(items) != 1 else ''}, {len(links)} arrow{'s' if len(links) != 1 else ''}"
+
+
+def _is_canvas_only(changes: Any) -> bool:
+    return (
+        isinstance(changes, list)
+        and len(changes) > 0
+        and all(isinstance(c, dict) and c.get("field") == f"field_values.{CANVAS_FIELD_KEY}" for c in changes)
+    )
+
+
 def diff(before: dict[str, Any], after: dict[str, Any]) -> list[dict[str, Any]]:
     """Field-level changes between two snapshots.
 
@@ -233,6 +265,14 @@ def diff(before: dict[str, Any], after: dict[str, Any]) -> list[dict[str, Any]]:
         if field == "field_values" and isinstance(old, dict) and isinstance(new, dict):
             for key in sorted(set(old) | set(new)):
                 if old.get(key) != new.get(key):
+                    if key == CANVAS_FIELD_KEY:
+                        # A canvas is a JSON document; "Kind: whiteboard, Items: ..." helps
+                        # nobody. Report its size instead - the full board is in before_state.
+                        changes.append(
+                            _change_entry(f"field_values.{key}", _humanize(key),
+                                          _canvas_summary(old.get(key)), _canvas_summary(new.get(key)))
+                        )
+                        continue
                     changes.append(
                         _change_entry(f"field_values.{key}", _humanize(key), old.get(key), new.get(key))
                     )
@@ -323,6 +363,25 @@ async def _world_id_for(db: AsyncSession, obj: Any) -> Optional[uuid.UUID]:
     return (await db.execute(select(Campaign.world_id).where(Campaign.id == campaign_id))).scalar_one_or_none()
 
 
+async def _canvas_burst_row(db: AsyncSession, entity_type: str, entity_id: uuid.UUID) -> Optional[EntityRevision]:
+    """This entity's newest revision when it is a recent canvas-only update - see
+    CANVAS_COALESCE_WINDOW - else None."""
+    latest = (
+        await db.execute(
+            select(EntityRevision)
+            .where(EntityRevision.entity_type == entity_type, EntityRevision.entity_id == entity_id)
+            .order_by(EntityRevision.created_at.desc())
+            .limit(1)
+        )
+    ).scalar_one_or_none()
+    if latest is None or latest.action != "update" or not _is_canvas_only(latest.changes):
+        return None
+    created = latest.created_at
+    if created.tzinfo is None:
+        created = created.replace(tzinfo=timezone.utc)
+    return latest if datetime.now(timezone.utc) - created < CANVAS_COALESCE_WINDOW else None
+
+
 async def record(
     db: AsyncSession,
     obj: Any,
@@ -354,6 +413,15 @@ async def record(
         # though they have no field-level diff to show.
         if action in _DIFFED_ACTIONS and not changes:
             return None
+        if action == "update" and _is_canvas_only(changes):
+            burst = await _canvas_burst_row(db, entity_type, obj.id)
+            if burst is not None:
+                # Fold this save into the burst's row: same before_state, refreshed "after".
+                folded = diff(burst.before_state or {}, after or {})
+                if _is_canvas_only(folded):
+                    burst.changes = folded
+                    burst.summary = summarize("update", folded)
+                return None
 
         db.add(
             EntityRevision(

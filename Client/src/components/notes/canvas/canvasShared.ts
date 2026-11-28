@@ -1,10 +1,18 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { PointerEvent as ReactPointerEvent, RefObject } from 'react';
 import type { Theme } from '@mui/material/styles';
-import { MAX_ZOOM, MIN_ZOOM, swatchById, type CanvasView } from '../../../types/noteCanvas';
+import { MAX_ZOOM, MIN_ZOOM, swatchById, type CanvasView, type NoteCanvas } from '../../../types/noteCanvas';
 
 /** Pieces both canvas editors (whiteboard, content tree) share, so the two surfaces pan,
  * zoom, look and feel like one feature rather than two that happen to sit in the same menu. */
+
+/** What WhiteboardEditor and ContentTreeEditor take. They do not know whose document they are
+ * editing - a campaign note's or a world article's (N12) - only the canvas to start from and how
+ * to write it back (see useCanvasDoc). Mount them with `key={owner id}`. */
+export interface CanvasEditorProps {
+  canvas: NoteCanvas | null;
+  onPersist: (canvas: NoteCanvas) => void;
+}
 
 export const clampZoom = (zoom: number) => Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, zoom));
 

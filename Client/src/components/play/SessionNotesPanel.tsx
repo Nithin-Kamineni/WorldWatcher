@@ -142,9 +142,9 @@ export function SessionNotesPanel({
       {isCanvas ? (
         <Box sx={{ flexGrow: 1, minHeight: 0, position: 'relative' }}>
           {note.docType === 'tree' ? (
-            <ContentTreeEditor key={note.id} note={note} />
+            <ContentTreeEditor key={note.id} canvas={note.canvas} onPersist={(canvas) => updateNote(note.id, { canvas })} />
           ) : (
-            <WhiteboardEditor key={note.id} note={note} />
+            <WhiteboardEditor key={note.id} canvas={note.canvas} onPersist={(canvas) => updateNote(note.id, { canvas })} />
           )}
         </Box>
       ) : (

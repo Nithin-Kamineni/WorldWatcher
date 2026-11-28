@@ -54,7 +54,7 @@ import {
   type WhiteboardItem,
   type WhiteboardItemKind,
 } from '../../../types/noteCanvas';
-import type { Note } from '../../../types/note';
+import type { CanvasEditorProps } from './canvasShared';
 
 type Selection = { type: 'item'; id: string } | { type: 'connection'; id: string } | null;
 
@@ -89,11 +89,11 @@ function isTypingTarget(target: EventTarget | null): boolean {
  *
  * Every change flows through useCanvasDoc, which owns undo and the debounced write-back to
  * the note; there is no Save button, the gesture is the commit. */
-export function WhiteboardEditor({ note }: { note: Note }) {
+export function WhiteboardEditor({ canvas, onPersist }: CanvasEditorProps) {
   const theme = useTheme();
-  const initial = note.canvas?.kind === 'whiteboard' ? note.canvas : emptyWhiteboard();
+  const initial = canvas?.kind === 'whiteboard' ? canvas : emptyWhiteboard();
   const { doc, commit, update, beginHistory, undo, redo, canUndo, canRedo, pending } = useCanvasDoc<WhiteboardCanvas>(
-    note.id,
+    onPersist as (canvas: WhiteboardCanvas) => void,
     initial,
   );
 

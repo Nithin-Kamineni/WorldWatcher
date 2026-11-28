@@ -49,7 +49,7 @@ import {
   type TreeNodeItem,
   type TreeOrientation,
 } from '../../../types/noteCanvas';
-import type { Note } from '../../../types/note';
+import type { CanvasEditorProps } from './canvasShared';
 
 type Selection = { type: 'node'; id: string } | { type: 'link'; id: string } | null;
 
@@ -73,11 +73,11 @@ function isTypingTarget(target: EventTarget | null): boolean {
  * tidy layout, plus free-form extra links for the edges a strict tree cannot carry - a
  * marriage, a cross-branch prerequisite, a rivalry. That split is the whole design: the
  * hierarchy stays something the app can lay out, while the picture can still be a graph. */
-export function ContentTreeEditor({ note }: { note: Note }) {
+export function ContentTreeEditor({ canvas, onPersist }: CanvasEditorProps) {
   const theme = useTheme();
-  const initial = note.canvas?.kind === 'tree' ? note.canvas : emptyTree();
+  const initial = canvas?.kind === 'tree' ? canvas : emptyTree();
   const { doc, commit, update, beginHistory, undo, redo, canUndo, canRedo, pending } = useCanvasDoc<TreeCanvas>(
-    note.id,
+    onPersist as (canvas: TreeCanvas) => void,
     initial,
   );
 
