@@ -6,6 +6,7 @@ from typing import Optional, get_args
 
 from fastapi import APIRouter, Depends, HTTPException, UploadFile
 from fastapi.responses import FileResponse
+from starlette.concurrency import run_in_threadpool
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -65,6 +66,50 @@ async def get_asset_file(asset_id: uuid.UUID, db: AsyncSession = Depends(get_db)
         raise HTTPException(status_code=404, detail="Asset file missing on disk")
     media_type = obj.mime_type or mimetypes.guess_type(full_path)[0] or "application/octet-stream"
     return FileResponse(full_path, media_type=media_type, filename=obj.filename)
+
+
+# Thumbnails are cached on disk beside the originals, keyed by asset id and edge length, so a
+# library page of 60 battle maps costs a few MB instead of a few hundred.
+_THUMB_SIZES = (240, 480, 960)
+
+
+def _make_thumb(src: str, dst: str, edge: int) -> None:
+    import cv2  # declared dependency (wall detection); imported lazily like services/wall_detect.py
+    import numpy as np
+
+    data = np.fromfile(src, dtype=np.uint8)  # np.fromfile + imdecode copes with non-ASCII paths on Windows
+    img = cv2.imdecode(data, cv2.IMREAD_COLOR)
+    if img is None:
+        raise ValueError("unreadable image")
+    h, w = img.shape[:2]
+    scale = edge / max(h, w)
+    if scale < 1:
+        img = cv2.resize(img, (max(1, round(w * scale)), max(1, round(h * scale))), interpolation=cv2.INTER_AREA)
+    ok, buf = cv2.imencode(".jpg", img, [cv2.IMWRITE_JPEG_QUALITY, 82])
+    if not ok:
+        raise ValueError("encode failed")
+    os.makedirs(os.path.dirname(dst), exist_ok=True)
+    tmp = dst + ".tmp"
+    with open(tmp, "wb") as fh:
+        fh.write(buf.tobytes())
+    os.replace(tmp, dst)
+
+
+@router.get("/{asset_id}/thumb")
+async def get_asset_thumb(asset_id: uuid.UUID, size: int = 480, db: AsyncSession = Depends(get_db)):
+    edge = min(_THUMB_SIZES, key=lambda s: abs(s - size))
+    obj = await get_or_404(db, Asset, asset_id)
+    full_path = _safe_path(obj.storage_path)
+    if not os.path.isfile(full_path):
+        raise HTTPException(status_code=404, detail="Asset file missing on disk")
+    thumb = _safe_path(os.path.join("_thumbs", str(edge), f"{asset_id}.jpg"))
+    if not os.path.isfile(thumb):
+        try:
+            await run_in_threadpool(_make_thumb, full_path, thumb, edge)
+        except Exception:
+            # Not an image OpenCV can read (svg, gif...) - the original still works as a thumbnail.
+            return FileResponse(full_path, media_type=obj.mime_type or "application/octet-stream")
+    return FileResponse(thumb, media_type="image/jpeg", headers={"Cache-Control": "public, max-age=604800"})
 
 
 @router.post("/upload", response_model=AssetRead, status_code=201)

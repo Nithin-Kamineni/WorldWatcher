@@ -18,6 +18,7 @@ import InfoOutlinedIcon from '@mui/icons-material/InfoOutlined';
 import EditIcon from '@mui/icons-material/Edit';
 import DeleteOutlineIcon from '@mui/icons-material/DeleteOutlined';
 import { getMapKindOption, getPrimaryFloor, type MapData } from '../../types/map';
+import { MapTagChips } from './MapTagChips';
 import { formatRelativeTime } from '../../utils/formatRelativeTime';
 import { MapPreviewPopper } from './MapPreviewPopper';
 import { MapDetailsDialog } from './MapDetailsDialog';
@@ -107,6 +108,11 @@ export function MapsTable({ maps, onOpen, onEdit, onDelete, selectedId, onSelect
                         <Typography variant="body2" color="text.secondary" noWrap>
                           {map.description}
                         </Typography>
+                      )}
+                      {!!map.tags?.length && (
+                        <Box sx={{ mt: 0.5 }}>
+                          <MapTagChips tags={map.tags} max={5} />
+                        </Box>
                       )}
                     </Box>
                   </Stack>

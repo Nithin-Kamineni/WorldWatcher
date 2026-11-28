@@ -1,0 +1,663 @@
+[
+ {
+  "set": 0,
+  "groups": [
+   {
+    "name": "Abandoned Mine",
+    "floors": [
+     {
+      "cid": "czepeku-imgur-bLehw1o",
+      "floor_name": "Day",
+      "order": 0,
+      "drop": false
+     },
+     {
+      "cid": "czepeku-pin-825777281705490674",
+      "floor_name": "Night \u00b7 Spider-Infested",
+      "order": 1,
+      "drop": false
+     },
+     {
+      "cid": "czepeku-pin-825777281677842257",
+      "floor_name": "Dragon Escape",
+      "order": 2,
+      "drop": false
+     }
+    ]
+   }
+  ],
+  "reason": "All three thumbnails are the same Czepeku mine: the same two timber buildings on the left, a path through grass and the same rocky cavern on the right. They are variants of one site: a plain day version, a dark spider-infested night version and a \"Dragon Escape\" version with a blast and a broken chain. None is a duplicate of another."
+ },
+ {
+  "set": 1,
+  "groups": [
+   {
+    "name": "Adventurer's Guildhall",
+    "floors": [
+     {
+      "cid": "czepeku-imgur-zA0bVoY",
+      "floor_name": "Day",
+      "order": 0,
+      "drop": false
+     },
+     {
+      "cid": "czepeku-pin-825777281712377415",
+      "floor_name": "Day \u00b7 Winter",
+      "order": 1,
+      "drop": false
+     },
+     {
+      "cid": "czepeku-pin-825777281705845580",
+      "floor_name": "Night \u00b7 Under Attack",
+      "order": 2,
+      "drop": false
+     },
+     {
+      "cid": "czepeku-pin-825777281683209127",
+      "floor_name": "Night \u00b7 Ghosts",
+      "order": 3,
+      "drop": false
+     }
+    ]
+   }
+  ],
+  "reason": "All four thumbnails show the same walled Czepeku guildhall compound: the same long feast hall, the same room layout, the same corner towers and the same stream on the east side. They differ only in variant. One is the base summer day map, one is a snowy winter version, one is a night version under attack with fires, and one is a night version with ghosts. None of them is a duplicate of the same variant and lighting, so nothing is dropped."
+ },
+ {
+  "set": 2,
+  "groups": [
+   {
+    "name": "Djinn Gardens",
+    "floors": [
+     {
+      "cid": "czepeku-pin-825777281709530936",
+      "floor_name": "Day",
+      "order": 0,
+      "drop": false
+     },
+     {
+      "cid": "czepeku-pin-825777281705034183",
+      "floor_name": "Overcast",
+      "order": 1,
+      "drop": false
+     }
+    ]
+   }
+  ],
+  "reason": "Both images are Czepeku's Djinn Gardens. They show the same coastal garden layout, with the same domed pavilions, central fountain and causeway. One is a sunny day version and the other an overcast/rain variant; only the top of the causeway differs slightly. Neither is a duplicate."
+ },
+ {
+  "set": 3,
+  "groups": [
+   {
+    "name": "Forest Path",
+    "floors": [
+     {
+      "cid": "bljakobs-pin-320600067223466888",
+      "floor_name": "Main",
+      "order": 0,
+      "drop": false
+     }
+    ]
+   },
+   {
+    "name": "Forest Path",
+    "floors": [
+     {
+      "cid": "bljakobs-pin-320600067206510899",
+      "floor_name": "Main",
+      "order": 0,
+      "drop": false
+     }
+    ]
+   }
+  ],
+  "reason": "Different artists and styles: one is a Dice Grimorium cartoon-style 30x30 map with a winding path and rocky ridges, the other is a painterly, realistic map of a single straight dirt path through a forest. They only share a name."
+ },
+ {
+  "set": 4,
+  "groups": [
+   {
+    "name": "Forest Road Camp",
+    "floors": [
+     {
+      "cid": "bljakobs-pin-320600067216018360",
+      "floor_name": "Main",
+      "order": 0,
+      "drop": false
+     }
+    ]
+   },
+   {
+    "name": "Forest Road Camp 2",
+    "floors": [
+     {
+      "cid": "bljakobs-pin-320600067222917159",
+      "floor_name": "Main",
+      "order": 0,
+      "drop": false
+     }
+    ]
+   }
+  ],
+  "reason": "These are two different maps. The first is a misty, hand-inked forest clearing with a curving road, one tent and a small hut. The second is a brightly painted crossroads with barricades and a camp of several tents. The art style and layout are completely different, so they are not the same place."
+ },
+ {
+  "set": 5,
+  "groups": [
+   {
+    "name": "Frost Giant Stronghold",
+    "floors": [
+     {
+      "cid": "bljakobs-pin-320600067215950415",
+      "floor_name": "Lower Level",
+      "order": 0,
+      "drop": false
+     },
+     {
+      "cid": "bljakobs-pin-320600067205972853",
+      "floor_name": "Upper Level",
+      "order": 1,
+      "drop": false
+     }
+    ]
+   }
+  ],
+  "reason": "Both images use the same torn-parchment frame, title lettering, sword compass and scale bar, so they come from the same Lazzaretti/WotC set even though the credits differ. One is labelled Upper Level and marked \"Down to Level 2\", and the other is labelled Lower Level and marked \"Up to Level 1\". They are two levels of the same stronghold."
+ },
+ {
+  "set": 6,
+  "groups": [
+   {
+    "name": "Hall of the Fallen Angel",
+    "floors": [
+     {
+      "cid": "bljakobs-pin-320600067213428732",
+      "floor_name": "Main Hall",
+      "order": 0,
+      "drop": false
+     },
+     {
+      "cid": "bljakobs-pin-320600067216018713",
+      "floor_name": "Fountain",
+      "order": 1,
+      "drop": false
+     },
+     {
+      "cid": "bljakobs-pin-320600067219725677",
+      "floor_name": "Stairs",
+      "order": 2,
+      "drop": false
+     },
+     {
+      "cid": "bljakobs-pin-320600067221596317",
+      "floor_name": "Altar Room",
+      "order": 3,
+      "drop": false
+     }
+    ]
+   }
+  ],
+  "reason": "All four images are drawn by the same artist in the same style (teal stone blocks, rune-compass floor tiles, amber torchlight, matching black-edged cutouts). They read as separate areas of one dungeon complex, so they are grouped as one map with four distinct area floors. None of them is a duplicate."
+ },
+ {
+  "set": 7,
+  "groups": [
+   {
+    "name": "Jungle Village",
+    "floors": [
+     {
+      "cid": "czepeku-pin-825777281719683627",
+      "floor_name": "Main",
+      "order": 0,
+      "drop": false
+     }
+    ]
+   },
+   {
+    "name": "Jungle Village West",
+    "floors": [
+     {
+      "cid": "bljakobs-pin-320600067219430087",
+      "floor_name": "Main",
+      "order": 0,
+      "drop": false
+     }
+    ]
+   }
+  ],
+  "reason": "Different artists and different places. The Czepeku map is a stylised river village with docks and boats. The Mighty Maps map is a gridded jungle clearing with two huts and a pond, and its sheet is labelled \"Jungle Village West\"."
+ },
+ {
+  "set": 8,
+  "groups": [
+   {
+    "name": "Minotaur Labyrinth",
+    "floors": [
+     {
+      "cid": "czepeku-imgur-hq7R4rJ",
+      "floor_name": "Original",
+      "order": 0,
+      "drop": false
+     },
+     {
+      "cid": "czepeku-pin-825777281683617872",
+      "floor_name": "Arcane Glow",
+      "order": 1,
+      "drop": false
+     },
+     {
+      "cid": "czepeku-pin-825777281701476130",
+      "floor_name": "Collapse",
+      "order": 2,
+      "drop": false
+     }
+    ]
+   }
+  ],
+  "reason": "All three are the same Czepeku labyrinth layout (temple top, two statues, central maze, lower altar room). The hq7R4rJ image is the warm torch-lit original. The 825777281683617872 image is a green arcane-lit variant, and 825777281701476130 is the warm version with the maze centre collapsed into a pit. They are distinct variants, so no duplicates."
+ },
+ {
+  "set": 9,
+  "groups": [
+   {
+    "name": "Mechanical Palace",
+    "floors": [
+     {
+      "cid": "czepeku-pin-825777281678823762",
+      "floor_name": "Original",
+      "order": 0,
+      "drop": false
+     },
+     {
+      "cid": "czepeku-pin-825777281667200380",
+      "floor_name": "Noir",
+      "order": 1,
+      "drop": false
+     },
+     {
+      "cid": "czepeku-pin-825777281690210855",
+      "floor_name": "Supernova",
+      "order": 2,
+      "drop": false
+     },
+     {
+      "cid": "czepeku-pin-825777281683595589",
+      "floor_name": "Rainbow",
+      "order": 3,
+      "drop": false
+     }
+    ]
+   }
+  ],
+  "reason": "All four images are the same Czepeku Mechanical Palace composition: a giant figure on a throne, a golden walkway and glowing cubes on pedestals between rows of heads. The Czepeku/Zhillustrator 'Main' image is the original warm-toned version. The other three are its Noir (dark), Supernova (blue with a fireball) and Rainbow (prismatic) colour variants, so none of them is a duplicate."
+ },
+ {
+  "set": 10,
+  "groups": [
+   {
+    "name": "Mine Entrance",
+    "floors": [
+     {
+      "cid": "bljakobs-pin-320600067234883604",
+      "floor_name": "Main",
+      "order": 0,
+      "drop": false
+     }
+    ]
+   },
+   {
+    "name": "Mine Entrance Tunnels",
+    "floors": [
+     {
+      "cid": "bljakobs-pin-320600067216803077",
+      "floor_name": "Main",
+      "order": 0,
+      "drop": false
+     }
+    ]
+   }
+  ],
+  "reason": "Different artists and different places. The GoAdventureMaps map is a painted, gridded forest ravine with mine-cart rails, crates and a mine portal. The stephengarrett1019 map is a hand-drawn regional map of branching tunnels and rails, with a grass path and a star marker. I kept them as separate maps and gave the second one a distinct name."
+ },
+ {
+  "set": 11,
+  "groups": [
+   {
+    "name": "Mountaintop Altar",
+    "floors": [
+     {
+      "cid": "czepeku-pin-825777281705552865",
+      "floor_name": "Day",
+      "order": 0,
+      "drop": false
+     },
+     {
+      "cid": "czepeku-imgur-lgjka1i",
+      "floor_name": "Day \u00b7 Misty",
+      "order": 1,
+      "drop": false
+     },
+     {
+      "cid": "czepeku-pin-825777281679375159",
+      "floor_name": "Day \u00b7 Cloud Village, Red Glyph",
+      "order": 2,
+      "drop": false
+     },
+     {
+      "cid": "czepeku-pin-825777281683628127",
+      "floor_name": "Night \u00b7 Constellation",
+      "order": 3,
+      "drop": false
+     },
+     {
+      "cid": "czepeku-pin-825777281684071250",
+      "floor_name": "Night \u00b7 Ritual Portal",
+      "order": 4,
+      "drop": false
+     }
+    ]
+   }
+  ],
+  "reason": "All five images are the same Czepeku mountaintop plateau: the same cliff outline, the same rock formations and the same narrow tongue running out over the clouds. They are lighting and scene variants of one map. The imgur image is a grey, misty version with the stone altar and a sword on it. It is a different variant from the green Day image, not a copy of it, so nothing is dropped."
+ },
+ {
+  "set": 12,
+  "groups": [
+   {
+    "name": "Old Watchtower",
+    "floors": [
+     {
+      "cid": "bljakobs-pin-320600067216260008",
+      "floor_name": "Overgrown",
+      "order": 0,
+      "drop": false
+     },
+     {
+      "cid": "bljakobs-pin-320600067216803413",
+      "floor_name": "Fortified",
+      "order": 1,
+      "drop": false
+     }
+    ]
+   }
+  ],
+  "reason": "Both images are the same Old Watchtower site by the same artist, at the same 4583x4101 size, with an identical coastline, docks, islet, stairs and title block. One is the overgrown version: a walled tower in a forest clearing. The other is a built-up version with a fortified complex of buildings and fountains. They are variants of one map, not duplicates."
+ },
+ {
+  "set": 13,
+  "groups": [
+   {
+    "name": "Pirate Port Tavern",
+    "floors": [
+     {
+      "cid": "czepeku-imgur-rvKlOCK",
+      "floor_name": "Basement",
+      "order": 0,
+      "drop": false
+     },
+     {
+      "cid": "czepeku-pin-825777281713128916",
+      "floor_name": "Basement \u00b7 Ghost Ship",
+      "order": 1,
+      "drop": false
+     },
+     {
+      "cid": "czepeku-pin-825777281683915395",
+      "floor_name": "Ground Floor \u00b7 Giant Roc",
+      "order": 2,
+      "drop": false
+     }
+    ]
+   }
+  ],
+  "reason": "All three are the same Czepeku pirate tavern site with an identical coastline, docks and building footprint. The caves-and-cellar layout is the basement. The ghost-ship image is that same basement in a spectral night variant. The giant roc image is the ground floor above it. None of them is a duplicate."
+ },
+ {
+  "set": 14,
+  "groups": [
+   {
+    "name": "Ravine Rope Bridge",
+    "floors": [
+     {
+      "cid": "bljakobs-pin-320600067213179135",
+      "floor_name": "Main",
+      "order": 0,
+      "drop": false
+     }
+    ]
+   },
+   {
+    "name": "Sea Chasm Rope Bridge",
+    "floors": [
+     {
+      "cid": "bljakobs-pin-320600067215462900",
+      "floor_name": "Main",
+      "order": 0,
+      "drop": false
+     }
+    ]
+   }
+  ],
+  "reason": "These are two different maps by different artists. The first is a grassy ravine with a shallow stream and a wooden plank bridge running diagonally. The second is a dark rocky sea chasm with churning water, a rope bridge at the top left and a 5' scale marker. The terrain, palette and style all differ."
+ },
+ {
+  "set": 15,
+  "groups": [
+   {
+    "name": "The Surgery",
+    "floors": [
+     {
+      "cid": "czepeku-pin-825777281659110649",
+      "floor_name": "Ground Floor",
+      "order": 0,
+      "drop": false
+     },
+     {
+      "cid": "czepeku-pin-825777281664610766",
+      "floor_name": "Ground Floor \u00b7 Rainy Night",
+      "order": 1,
+      "drop": false
+     },
+     {
+      "cid": "czepeku-pin-825777281659157262",
+      "floor_name": "All Floors",
+      "order": 2,
+      "drop": false
+     }
+    ]
+   }
+  ],
+  "reason": "All three images are the same Czepeku surgery building. They share the same L-shaped layout, the bloody operating table, the barrels and the plants. One is the ground floor by day, one is the same ground floor on a rainy night, and the tall sheet shows the upper floor, ground floor and basement together."
+ },
+ {
+  "set": 16,
+  "groups": [
+   {
+    "name": "The War Room",
+    "floors": [
+     {
+      "cid": "czepeku-pin-825777281710678643",
+      "floor_name": "Exterior Gardens",
+      "order": 0,
+      "drop": false
+     },
+     {
+      "cid": "czepeku-pin-825777281710058504",
+      "floor_name": "Interior \u00b7 Card and Cigar Night",
+      "order": 1,
+      "drop": false
+     }
+    ]
+   }
+  ],
+  "reason": "Both are from Czepeku's \"The War Room\" set. One shows the open-air garden terrace with a long war table, and the other shows the dark interior hall set up for card and cigar night. I read them as exterior and interior variants of the same location, so they form one map."
+ },
+ {
+  "set": 17,
+  "groups": [
+   {
+    "name": "Theran's Rest",
+    "floors": [
+     {
+      "cid": "bljakobs-pin-320600067218608813",
+      "floor_name": "Gardens and Quarters",
+      "order": 0,
+      "drop": false
+     },
+     {
+      "cid": "bljakobs-pin-320600067218205254",
+      "floor_name": "Lower Catacombs",
+      "order": 1,
+      "drop": false
+     }
+    ]
+   }
+  ],
+  "reason": "Both images come from the same pinned Theran's Rest set and are drawn in the same Dundjinni style, with the same photoreal stone, grass and foliage textures. One is the surface (bridge, cliff, gardens and quarters). The other is the underground Lower Catacombs, a garden shrine. They are two levels of one site, not duplicates."
+ },
+ {
+  "set": 18,
+  "groups": [
+   {
+    "name": "Thieves Guild",
+    "floors": [
+     {
+      "cid": "czepeku-pin-825777281674935560",
+      "floor_name": "Main",
+      "order": 0,
+      "drop": false
+     }
+    ]
+   },
+   {
+    "name": "Thieves' Guild",
+    "floors": [
+     {
+      "cid": "bljakobs-pin-320600067220467018",
+      "floor_name": "Main",
+      "order": 0,
+      "drop": false
+     }
+    ]
+   }
+  ],
+  "reason": "These are two different maps by different artists. Czepeku's is a snowy building with wooden rooms. mrvalor's is an underground sewer complex with pools and canals. They share only the name."
+ },
+ {
+  "set": 19,
+  "groups": [
+   {
+    "name": "Trollskull Manor",
+    "floors": [
+     {
+      "cid": "bljakobs-pin-320600067221967310",
+      "floor_name": "Derelict",
+      "order": 0,
+      "drop": false
+     },
+     {
+      "cid": "bljakobs-pin-320600067226871739",
+      "floor_name": "Restored",
+      "order": 1,
+      "drop": false
+     }
+    ]
+   },
+   {
+    "name": "Trollskull Manor Tavern",
+    "floors": [
+     {
+      "cid": "bljakobs-pin-320600067227385989",
+      "floor_name": "Main",
+      "order": 0,
+      "drop": false
+     }
+    ]
+   }
+  ],
+  "reason": "The first two images use the same layout and the same signed artist style (\"Trollskull Manor & Tavern\"). One shows the manor derelict, with rubble and broken furniture. The other shows it restored and furnished. That makes them two states of one place, so they form one map with two floors. The third image (\"Refresh Version\") is in a different artist's colored hand-drawn style, with labeled floors, water around the building and a compass. It is a separate map and stays on its own."
+ },
+ {
+  "set": 20,
+  "groups": [
+   {
+    "name": "Vampire Mansion",
+    "floors": [
+     {
+      "cid": "czepeku-pin-825777281713241351",
+      "floor_name": "Basement",
+      "order": 0,
+      "drop": false
+     },
+     {
+      "cid": "czepeku-pin-825777281706004730",
+      "floor_name": "Ground Floor \u00b7 Day",
+      "order": 1,
+      "drop": false
+     },
+     {
+      "cid": "czepeku-imgur-8WNrVju",
+      "floor_name": "Ground Floor \u00b7 Night",
+      "order": 2,
+      "drop": false
+     },
+     {
+      "cid": "czepeku-pin-825777281695524345",
+      "floor_name": "Ground Floor \u00b7 Bloodied",
+      "order": 3,
+      "drop": false
+     },
+     {
+      "cid": "czepeku-pin-825777281683955913",
+      "floor_name": "Ground Floor \u00b7 Ghosts",
+      "order": 4,
+      "drop": false
+     },
+     {
+      "cid": "czepeku-pin-825777281668889926",
+      "floor_name": "Upper Floor \u00b7 Winter",
+      "order": 5,
+      "drop": false
+     }
+    ]
+   }
+  ],
+  "reason": "All six images are the same Czepeku Vampire Mansion: a courtyard manor with a chapel to the east and a well and shed outside. The 8WNrVju 'Night' image has the same ground-floor layout as the day, bloodied and ghost versions, so it is the night lighting of that floor, not a separate map. The winter image keeps the same footprint, but the chapel and wings are drawn with roofs and the rooms are laid out differently, so it is the upper floor in snow. The coffin crypt is the basement. No two images share both floor and lighting, so none is dropped."
+ },
+ {
+  "set": 21,
+  "groups": [
+   {
+    "name": "Wizard Prison",
+    "floors": [
+     {
+      "cid": "czepeku-pin-825777281712109406",
+      "floor_name": "Part 1 \u00b7 Exterior",
+      "order": 0,
+      "drop": false
+     },
+     {
+      "cid": "czepeku-pin-825777281712149038",
+      "floor_name": "Part 2 \u00b7 Dream Realm",
+      "order": 1,
+      "drop": false
+     },
+     {
+      "cid": "czepeku-pin-825777281712211373",
+      "floor_name": "Part 3 \u00b7 Celestial Halls",
+      "order": 2,
+      "drop": false
+     },
+     {
+      "cid": "czepeku-pin-825777281720093837",
+      "floor_name": "Part 4 \u00b7 Prisoner's Lair",
+      "order": 3,
+      "drop": false
+     }
+    ]
+   }
+  ],
+  "reason": "All four are Czepeku's numbered 'Wizard Prison' series (Parts 1-4): the snowy exterior gate to the prison, then the psychedelic dream-realm interior, the celestial stone halls, and the final lair of the imprisoned creature holding the puzzle box. They are successive areas of one site by the same artist, not duplicates, so they merge into one map ordered by part number."
+ }
+]

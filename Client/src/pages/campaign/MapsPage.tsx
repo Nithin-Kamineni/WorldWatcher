@@ -14,10 +14,13 @@ import AddIcon from '@mui/icons-material/Add';
 import TuneIcon from '@mui/icons-material/Tune';
 import SortIcon from '@mui/icons-material/Sort';
 import MapIcon from '@mui/icons-material/Map';
+import CollectionsIcon from '@mui/icons-material/Collections';
 import { SectionLayout } from '../../components/shell/SectionLayout';
 import { Breadcrumbs } from '../../components/layout/Breadcrumbs';
 import { MapsTable } from '../../components/dm/MapsTable';
 import { MapFormDialog } from '../../components/dm/MapFormDialog';
+import { MapLibraryDialog } from '../../components/dm/MapLibraryDialog';
+import { addLibraryMapToCampaign } from '../../api/resources/mapLibrary';
 import { MapSearchField } from '../../components/dm/MapSearchField';
 import { ConfirmDeleteDialog } from '../../components/dm/ConfirmDeleteDialog';
 import { FilterChipGroup } from '../../components/dm/FilterChipGroup';
@@ -64,6 +67,8 @@ export function MapsPage() {
   const addMapToCampaign = useCampaignStore((s) => s.addMapToCampaign);
   const updateMapInCampaign = useCampaignStore((s) => s.updateMapInCampaign);
   const deleteMapFromCampaign = useCampaignStore((s) => s.deleteMapFromCampaign);
+  const adoptServerMap = useCampaignStore((s) => s.adoptServerMap);
+  const [libraryOpen, setLibraryOpen] = useState(false);
 
   const [dialogOpen, setDialogOpen] = useState(false);
   const [editingMap, setEditingMap] = useState<MapData | undefined>(undefined);
@@ -196,6 +201,9 @@ export function MapsPage() {
             Filters
           </Button>
         </Badge>
+        <Button variant="outlined" startIcon={<CollectionsIcon />} onClick={() => setLibraryOpen(true)}>
+          Map library
+        </Button>
         <Button variant="contained" startIcon={<AddIcon />} onClick={handleAddClick}>
           Add Map
         </Button>
@@ -290,11 +298,16 @@ export function MapsPage() {
             No maps yet
           </Typography>
           <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
-            Add a map to get started.
+            Upload your own map, or pick a ready-made battle map from the library.
           </Typography>
-          <Button variant="contained" startIcon={<AddIcon />} onClick={handleAddClick}>
-            Add Map
-          </Button>
+          <Stack direction="row" spacing={1} sx={{ justifyContent: 'center' }}>
+            <Button variant="outlined" startIcon={<CollectionsIcon />} onClick={() => setLibraryOpen(true)}>
+              Map library
+            </Button>
+            <Button variant="contained" startIcon={<AddIcon />} onClick={handleAddClick}>
+              Add Map
+            </Button>
+          </Stack>
         </Box>
       ) : visibleMaps.length === 0 ? (
         <Box sx={{ textAlign: 'center', py: 6, px: 3, borderRadius: 4, border: '1px dashed', borderColor: 'divider' }}>
@@ -321,6 +334,20 @@ export function MapsPage() {
           onSelect={(map) => select({ type: 'map', id: map.id, campaignId })}
         />
       )}
+
+      <MapLibraryDialog
+        open={libraryOpen}
+        onClose={() => setLibraryOpen(false)}
+        onAdd={async (libraryMapId) => {
+          const copy = await addLibraryMapToCampaign(libraryMapId, campaignId);
+          await adoptServerMap(campaignId, copy);
+          return copy;
+        }}
+        onOpenAdded={(mapId) => {
+          setLibraryOpen(false);
+          openMap(mapId);
+        }}
+      />
 
       <MapFormDialog open={dialogOpen} onClose={() => setDialogOpen(false)} onSubmit={handleDialogSubmit} initialMap={editingMap} />
 

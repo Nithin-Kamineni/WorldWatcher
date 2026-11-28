@@ -22,6 +22,7 @@ from app.schemas.maps import (
     WallDetectRequest,
     WallDetectResponse,
 )
+from app.services.map_tags import tags_by_map
 from app.services.wall_detect import WallDetectUnavailable, detect_walls
 from app.ws.manager import manager
 
@@ -41,17 +42,30 @@ async def list_maps(
     base = select(Map)
     if campaign_id:
         base = base.where(Map.campaign_id == campaign_id)
+    else:
+        # Library maps (campaign_id NULL) are browsed through /map-library, never mixed into
+        # an "every campaign's maps" listing such as the encounter dialog's map picker.
+        base = base.where(Map.campaign_id.is_not(None))
     if location_id:
         base = base.where(Map.location_id == location_id)
     base = apply_search(base, Map, ["name"], q)
     sorted_stmt = apply_sort(base, Map, sort, "name")
     items, meta = await paginate(db, base, sorted_stmt, page)
-    return Page(items=items, meta=PageMeta(**meta))
+    tag_map = await tags_by_map(db, [m.id for m in items])
+    out = []
+    for m in items:
+        item = MapRead.model_validate(m)
+        item.tags = tag_map.get(m.id, [])
+        out.append(item)
+    return Page(items=out, meta=PageMeta(**meta))
 
 
 @router.get("/{map_id}", response_model=MapRead)
 async def get_map(map_id: uuid.UUID, db: AsyncSession = Depends(get_db)):
-    return await get_or_404(db, Map, map_id)
+    obj = await get_or_404(db, Map, map_id)
+    result = MapRead.model_validate(obj)
+    result.tags = (await tags_by_map(db, [obj.id])).get(obj.id, [])
+    return result
 
 
 @router.post("", response_model=MapRead, status_code=201)
@@ -74,11 +88,12 @@ async def update_map(map_id: uuid.UUID, payload: MapUpdate, db: AsyncSession = D
     # (FOG5) in particular - so fan the change out to every floor room of this map. Clients
     # that do not care (the DM's own page, which already applied it) ignore the type.
     result = MapRead.model_validate(obj)
+    result.tags = (await tags_by_map(db, [obj.id])).get(obj.id, [])
     floor_ids = (await db.execute(select(MapFloor.id).where(MapFloor.map_id == map_id))).scalars().all()
     message = {"type": "map:updated", "data": result.model_dump(mode="json")}
     for floor_id in floor_ids:
         await manager.broadcast(f"floor-{floor_id}", message)
-    return obj
+    return result
 
 
 @router.delete("/{map_id}", status_code=204)

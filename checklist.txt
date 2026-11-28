@@ -21,6 +21,27 @@ LEGEND
   ❌  not done  - missing, or a known bug
 
 
-No open items as of 2026-11-28. Add new work under an area heading
-(map, notes/articles, Play, UI scale, testing, content) with the legend
-markers above.
+Add new work under an area heading (map, notes/articles, Play, UI scale,
+testing, content) with the legend markers above.
+
+
+MAP
+---
+ML   ✅ Battle-map library. DONE 2026-11-28: 839 library maps (1,182 floors)
+        from Czepeku's Imgur album + two Pinterest boards, classified, floor-
+        grouped and tagged by agents; campaign-less maps + map_tag
+        (a1c4e7b9d2f5), /map-library, "Map library" dialog on the Maps page,
+        tag chips on campaign maps. See CLAUDE.md "Battle-map library".
+ML1  ❌ r/battlemaps not collected - Chrome blocks reddit.com and Reddit
+        403s plain HTTP. Needs a Reddit API app (OAuth) or a manual export.
+ML2  ❌ Library maps carry no grid calibration: grid_enabled is false and
+        grid_size the default, so a DM sets the grid after adding one. Many
+        source titles state the size ("[26x50]"); a detector or the title
+        could seed it.
+ML3  ❌ "Suggest a map" - rank library maps against an encounter's tags
+        (env/site/encounter/light). The tags exist for this; no UI yet.
+ML4  ❌ Library maps cannot be edited, deleted or tagged from the UI; the
+        manifest + seed_map_library.py is the only write path.
+ML5  ⚠️ assets/maps/_staging/raw (~2.5 GB, git-ignored) still holds every
+        downloaded candidate, rejects included. Only needed to re-run
+        map_library/pipeline; safe to delete.

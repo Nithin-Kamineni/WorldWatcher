@@ -181,6 +181,37 @@ see `FOG9`, and keep these when touching it):
   every layer; as a fresh literal per render it marked all five layers dirty,
   redrawing the full-size background bitmap on any unrelated page change.
 
+### Battle-map library (Maps page > "Map library")
+
+Built 2026-11-28 (`ML` in `checklist.txt`).
+
+- **A library map is a `maps` row with `campaign_id` NULL** (alembic
+  `a1c4e7b9d2f5`). That's the same rule as campaign-less creatures being the
+  shared compendium. `GET /maps` without a `campaign_id` now *excludes* them.
+  Browse them through `/map-library` (`api/routers/map_library.py`).
+- **"Add to campaign" copies the map row and its floors, not the images.** The
+  copy's floors point at the same `assets` rows. It starts with no tokens, walls
+  or fog, and carries the library map's tags.
+  `raw_data.librarySourceMapId` records where it came from.
+- **Tags** use the shared `tag` vocabulary through `map_tag`, the same shape as
+  `random_table_tag`. The namespaces are `env`, `site`, `encounter` ("good
+  for"), `theme`, `light`, `season`, `feature`, `size` and `floors`. The order
+  and colours are in `utils/mapTags.ts`. The filter rule is: values in the same
+  namespace OR together, and different namespaces AND (`services/map_tags.py`).
+  Those tags are meant to feed a future "suggest a map" feature.
+- **Content pipeline.** Source images (git-ignored) are in
+  `Database/Maintainance/assets/maps/library/<sha256>.<ext>`. Their metadata
+  (name, floors, tags, description, creator, source URL) is in
+  `Database/Maintainance/map_library/manifest.json`, which *is* committed. Run
+  `scripts/seed_map_library.py` to re-seed; it's idempotent and keys on
+  `raw_data.library.key`.
+- **Licences:** most maps are Czepeku's free releases and Pinterest re-pins, so
+  they're for personal use. Keep the images out of the Docker images and the DB
+  backup, and keep each map's `source_url`.
+- `GET /assets/{id}/thumb?size=240|480|960` is a disk-cached JPEG (OpenCV,
+  stored in `assets/_thumbs/`). Use it for any browse grid. The originals are
+  2-15 MB each.
+
 ### Edit history (World Manager > "Recently edited")
 
 Built 2026-09-22; see `I-HIST` in `checklist.txt`. That view lists **changes**,
@@ -322,18 +353,18 @@ terminal. Everything else about the script works without it.
 ### Ports — read this before starting the backend
 
 The backend port has drifted repeatedly because stale processes hold ports open
-and cannot be killed on this machine (8000 → 8001 → 8002 → 8003 → 8006 → 8007). **The
-port is whatever `Client/.env` says**, currently `8007`:
+and cannot be killed on this machine (8000 → 8001 → 8002 → 8003 → 8006 → 8007 → 8008). **The
+port is whatever `Client/.env` says**, currently `8008`:
 
 ```
-VITE_API_BASE_URL=http://localhost:8007/api
-VITE_WS_BASE_URL=ws://localhost:8007/ws
+VITE_API_BASE_URL=http://localhost:8008/api
+VITE_WS_BASE_URL=ws://localhost:8008/ws
 ```
 
 There is no Vite dev proxy, so the client talks to that absolute URL directly.
 If you must move the port, change `Client/.env` and restart Vite, otherwise the
 UI silently fails every request. `Server/.env` and `core/config.py` now both say
-8007 as well (they said 8000 long after the client moved); the README still says
+8008 as well (they said 8000 long after the client moved); the README still says
 8001 and is stale. `dev-backend.ps1` reads the port out of `Client/.env`, so use
 it rather than retyping a `--port` flag.
 

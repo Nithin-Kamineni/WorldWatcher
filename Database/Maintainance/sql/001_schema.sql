@@ -663,7 +663,7 @@ DROP TABLE IF EXISTS random_encounter_tables CASCADE;
 -- ============================================================
 CREATE TABLE IF NOT EXISTS maps (
   id                  UUID        NOT NULL DEFAULT gen_random_uuid() PRIMARY KEY,
-  campaign_id         UUID        NOT NULL REFERENCES campaigns (id),
+  campaign_id         UUID        NULL REFERENCES campaigns (id),  -- NULL = shared map library (a1c4e7b9d2f5)
   location_id         UUID        NULL REFERENCES locations (id),
   name                TEXT        NOT NULL,
   description         TEXT        NULL,
@@ -947,6 +947,17 @@ CREATE TABLE IF NOT EXISTS encounter_tag (
   PRIMARY KEY (encounter_id, tag_id)
 );
 CREATE INDEX IF NOT EXISTS encounter_tag_tag_id_idx ON encounter_tag (tag_id);
+
+-- Map library tags (alembic a1c4e7b9d2f5). A map with campaign_id NULL is a
+-- library map; "Add to campaign" copies it and its tags.
+CREATE TABLE IF NOT EXISTS map_tag (
+  map_id UUID NOT NULL REFERENCES maps (id) ON DELETE CASCADE,
+  tag_id UUID NOT NULL REFERENCES tag (id) ON DELETE CASCADE,
+  PRIMARY KEY (map_id, tag_id)
+);
+CREATE INDEX IF NOT EXISTS map_tag_tag_id_idx ON map_tag (tag_id);
+CREATE INDEX IF NOT EXISTS maps_library_idx ON maps (name) WHERE campaign_id IS NULL;
+ALTER TABLE maps ALTER COLUMN campaign_id DROP NOT NULL;
 
 -- table_entry_tag is declared after table_entries below (needs that table to exist).
 

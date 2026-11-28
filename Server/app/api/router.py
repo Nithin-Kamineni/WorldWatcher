@@ -19,6 +19,7 @@ from app.api.routers import (
     generators,
     items,
     locations,
+    map_library,
     map_tokens,
     maps,
     notes,
@@ -65,6 +66,7 @@ api_router.include_router(random_bank.router)
 
 api_router.include_router(maps.router)
 api_router.include_router(maps.floors_router)
+api_router.include_router(map_library.router)
 api_router.include_router(map_tokens.floor_tokens_router)
 api_router.include_router(map_tokens.tokens_router)
 api_router.include_router(map_tokens.floor_shapes_router)

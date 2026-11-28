@@ -22,13 +22,18 @@ export class ApiError extends Error {
   }
 }
 
-export type QueryParams = Record<string, string | number | boolean | undefined | null>;
+/** An array value repeats the key (`?tags=a&tags=b`), which is how FastAPI reads a list query param. */
+export type QueryParams = Record<string, string | number | boolean | undefined | null | readonly string[]>;
 
 function buildUrl(path: string, params?: QueryParams): string {
   const url = new URL(API_BASE_URL + path);
   if (params) {
     for (const [key, value] of Object.entries(params)) {
       if (value === undefined || value === null || value === '') continue;
+      if (Array.isArray(value)) {
+        for (const item of value) url.searchParams.append(key, item);
+        continue;
+      }
       url.searchParams.set(key, String(value));
     }
   }
@@ -107,4 +112,11 @@ export interface Page<T> {
 export function assetFileUrl(assetId: string | null | undefined): string {
   if (!assetId) return '';
   return `${API_BASE_URL}/assets/${assetId}/file`;
+}
+
+/** A server-cached JPEG thumbnail (long edge 240 / 480 / 960) - for browse grids, where the
+ * multi-megabyte originals would cost hundreds of MB per page. */
+export function assetThumbUrl(assetId: string | null | undefined, size: 240 | 480 | 960 = 480): string {
+  if (!assetId) return '';
+  return `${API_BASE_URL}/assets/${assetId}/thumb?size=${size}`;
 }

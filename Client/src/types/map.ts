@@ -139,6 +139,9 @@ export interface MapData {
   activity?: string;
   /** extra freeform details the DM wants to track, shown in the "More info" view */
   customDetails?: MapCustomDetail[];
+  /** "namespace:value" tags (env:forest, site:tavern, ...) - read-only on the client; a map
+   * added from the library carries the library map's tags. */
+  tags?: string[];
   createdAt: number;
   updatedAt: number;
   // future: layers: LayerConfig[]

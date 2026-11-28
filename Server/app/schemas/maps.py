@@ -12,7 +12,7 @@ ShapeType = Literal["circle", "cone", "square", "rectangle", "line", "thin-line"
 class MapRead(BaseModel):
     model_config = ConfigDict(from_attributes=True)
     id: uuid.UUID
-    campaign_id: uuid.UUID
+    campaign_id: Optional[uuid.UUID] = None
     location_id: Optional[uuid.UUID] = None
     name: str
     description: Optional[str] = None
@@ -28,6 +28,8 @@ class MapRead(BaseModel):
     primary_floor_id: Optional[uuid.UUID] = None
     settings: Optional[Any] = None
     raw_data: Optional[Any] = None
+    # "namespace:value" strings from map_tag; filled by the routers, not an ORM column.
+    tags: list[str] = []
     created_at: datetime
     updated_at: datetime
 
@@ -300,3 +302,32 @@ class MapShapeUpdate(BaseModel):
     color: Optional[str] = None
     stroke_width: Optional[float] = None
     raw_data: Optional[Any] = None
+
+
+class MapLibraryFloor(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: uuid.UUID
+    name: str
+    sort_order: int
+    background_asset_id: uuid.UUID
+    width: Optional[int] = None
+    height: Optional[int] = None
+
+
+class MapLibraryItem(MapRead):
+    """A library map (campaign_id NULL) with what a browse card needs in one round trip."""
+
+    floors: list[MapLibraryFloor] = []
+
+
+class MapTagFacet(BaseModel):
+    tag: str  # "namespace:value"
+    namespace: str
+    value: str
+    label: str
+    count: int
+
+
+class MapAddToCampaign(BaseModel):
+    campaign_id: uuid.UUID
+    name: Optional[str] = None

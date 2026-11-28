@@ -28,6 +28,8 @@ interface CampaignStoreState {
   updateCampaign: (id: string, patch: { name?: string; description?: string }) => Promise<void>;
   fetchMapsForCampaign: (campaignId: string) => Promise<void>;
   addMapToCampaign: (campaignId: string, map: MapData) => void;
+  /** Adds a map the SERVER already created (e.g. copied from the map library) - no POST. */
+  adoptServerMap: (campaignId: string, apiMap: ApiMap) => Promise<MapData>;
   updateMapInCampaign: (campaignId: string, map: MapData) => void;
   deleteMapFromCampaign: (campaignId: string, mapId: string) => void;
   updateFloorInMap: (
@@ -73,6 +75,7 @@ export async function assembleMapData(apiMap: ApiMap): Promise<MapData> {
     setting: (apiMap.setting as MapSetting | null) ?? undefined,
     activity: apiMap.activity ?? undefined,
     customDetails: customDetailsFromSettings(apiMap.settings),
+    tags: apiMap.tags ?? [],
     createdAt: Date.parse(apiMap.created_at) || Date.now(),
     updatedAt: Date.parse(apiMap.updated_at) || Date.now(),
   };
@@ -135,6 +138,17 @@ export const useCampaignStore = create<CampaignStoreState>((set, get) => ({
       },
     }));
     createMapOnBackend(campaignId, map).catch((err) => console.error('Failed to persist new map', err));
+  },
+
+  adoptServerMap: async (campaignId, apiMap) => {
+    const map = await assembleMapData(apiMap);
+    set((state) => ({
+      mapsByCampaignId: {
+        ...state.mapsByCampaignId,
+        [campaignId]: [...(state.mapsByCampaignId[campaignId] ?? []).filter((m) => m.id !== map.id), map],
+      },
+    }));
+    return map;
   },
 
   updateMapInCampaign: (campaignId, map) => {

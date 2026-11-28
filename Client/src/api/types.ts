@@ -590,7 +590,8 @@ export interface ApiBastionDetail extends ApiBastion {
 
 export interface ApiMap {
   id: string;
-  campaign_id: string;
+  /** null = a shared library map (see /map-library). */
+  campaign_id: string | null;
   location_id: string | null;
   name: string;
   description: string | null;
@@ -606,8 +607,31 @@ export interface ApiMap {
   primary_floor_id: string | null;
   settings: unknown;
   raw_data: unknown;
+  /** "namespace:value" tags from the shared tag vocabulary. */
+  tags?: string[];
   created_at: string;
   updated_at: string;
+}
+
+export interface ApiMapLibraryFloor {
+  id: string;
+  name: string;
+  sort_order: number;
+  background_asset_id: string;
+  width: number | null;
+  height: number | null;
+}
+
+export interface ApiMapLibraryItem extends ApiMap {
+  floors: ApiMapLibraryFloor[];
+}
+
+export interface ApiMapTagFacet {
+  tag: string;
+  namespace: string;
+  value: string;
+  label: string;
+  count: number;
 }
 
 export interface ApiMapFloor {

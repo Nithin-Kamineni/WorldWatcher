@@ -24,7 +24,7 @@ from app.models.encounters import (
     EncounterTableCreature,
 )
 from app.models.items import Item
-from app.models.maps import Map, MapFloor, MapShape, MapToken, TokenLibrary
+from app.models.maps import Map, MapFloor, MapShape, MapTag, MapToken, TokenLibrary
 from app.models.note import Note, NoteFolder
 from app.models.raw_entity import RawEntity
 from app.models.reference import (
@@ -108,6 +108,7 @@ __all__ = [
     "Quest",
     "Map",
     "MapFloor",
+    "MapTag",
     "TokenLibrary",
     "MapToken",
     "MapShape",
