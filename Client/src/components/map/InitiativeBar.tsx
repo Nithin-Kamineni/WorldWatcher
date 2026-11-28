@@ -12,7 +12,7 @@ import UnfoldMoreIcon from '@mui/icons-material/UnfoldMore';
 import type { InitiativeState } from '../../types/initiative';
 import type { PlacedToken } from '../../types/token';
 import { TokenThumbnail } from './TokenThumbnail';
-import { EffectBadge } from './effectIcons';
+import { EffectBadge } from './EffectVisuals';
 
 interface InitiativeBarProps {
   placedTokens: PlacedToken[];

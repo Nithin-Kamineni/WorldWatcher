@@ -18,7 +18,29 @@ export interface EffectCatalogEntry {
   group: EffectGroup;
   /** rules text, when the source row carries one */
   description?: string;
+  /** The compendium spell a curated spell marker refers to (MAP3-9) - a REFERENCE to the
+   * `spells` row, resolved by name when the catalogue loads, never a restatement of it. Its
+   * art and rules are what the effect's hover card shows. Absent until resolved, and for
+   * markers that are not spells at all (Rage, Dodge...). */
+  spell?: EffectSpellInfo;
 }
+
+export interface EffectSpellInfo {
+  spellId: string;
+  /** spells.image_asset_id as a URL; absent when the spell has no art */
+  imageUrl?: string;
+  level: number;
+  school: string | null;
+  concentration: boolean;
+  duration: string | null;
+  castingTime: string | null;
+}
+
+/** Curated markers whose spell is filed under a different name. */
+export const SPELL_EFFECT_ALIASES: Record<string, string> = {
+  enlarge: 'Enlarge/Reduce',
+  reduce: 'Enlarge/Reduce',
+};
 
 export const EFFECT_GROUP_LABELS: Record<EffectGroup, string> = {
   condition: 'Conditions',

@@ -129,9 +129,10 @@ See `I-FOG` in `checklist.txt`.
 - `utils/fogMask.ts` — the explored mask is a **bit-packed boolean grid** over
   the image (~120 cells on the long edge), base64'd into `map_floors.raw_data`
   beside initiative. Not a polygon union: a union grows without bound as the
-  party walks. `decodeFogGrid` returns an all-hidden grid for any record that
-  is missing, malformed, or sized for a different image — a floor saved before
-  fog existed must degrade to "nothing explored", not to garbage.
+  party walks. `decodeFogGrid` returns `null` when there is no usable record at
+  all (none, or no size), and an all-hidden grid when the stored mask is empty,
+  malformed, or sized for a different image — a floor saved before fog existed
+  must degrade to "nothing explored", not to garbage (pinned by `fogMask.test.ts`).
 - `utils/visibility.ts` — angular-sweep visibility polygon. Recomputed only
   when a token moves or a wall changes, never per frame. ~3ms against 1300
   segments.

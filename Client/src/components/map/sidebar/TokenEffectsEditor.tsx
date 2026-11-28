@@ -11,6 +11,8 @@ import AddIcon from '@mui/icons-material/Add';
 import SearchIcon from '@mui/icons-material/Search';
 import { EFFECT_GROUP_LABELS, type EffectCatalogEntry, type EffectGroup } from '../../../types/effect';
 import { useEffectCatalogStore } from '../../../store/useEffectCatalogStore';
+import { su } from '../../../theme/uiScale';
+import { EffectAvatar, EffectTooltip } from '../EffectVisuals';
 
 interface TokenEffectsEditorProps {
   effects: string[];
@@ -30,15 +32,6 @@ export function TokenEffectsEditor({ effects, onChange }: TokenEffectsEditorProp
   useEffect(() => {
     fetchCatalog();
   }, [fetchCatalog]);
-
-  /** Rules text keyed by name, so an applied chip can explain itself without reopening the picker. */
-  const descriptionByName = useMemo(() => {
-    const map = new Map<string, string>();
-    for (const entry of entries) {
-      if (entry.description) map.set(entry.name.toLowerCase(), entry.description);
-    }
-    return map;
-  }, [entries]);
 
   /**
    * Applied effects float to the top of their own group so a mid-combat glance
@@ -81,33 +74,24 @@ export function TokenEffectsEditor({ effects, onChange }: TokenEffectsEditorProp
     setCustomInput('');
   };
 
-  const renderRow = (entry: EffectCatalogEntry) => {
-    const row = (
+  // Every row leads with the effect's picture - spell art cropped round when the compendium
+  // has it, else its glyph - and hovers into the shared effect card (MAP3-9).
+  const renderRow = (entry: EffectCatalogEntry) => (
+    <EffectTooltip key={entry.name} name={entry.name} placement="right">
       <Stack
         direction="row"
-        spacing={0.5}
+        spacing={0.75}
         onClick={() => toggleEffect(entry.name)}
-        sx={{ alignItems: 'center', cursor: 'pointer', borderRadius: 1, '&:hover': { bgcolor: 'action.hover' } }}
+        sx={{ alignItems: 'center', cursor: 'pointer', borderRadius: 1, pr: 0.5, '&:hover': { bgcolor: 'action.hover' } }}
       >
         <Checkbox size="small" checked={effects.includes(entry.name)} tabIndex={-1} disableRipple />
+        <EffectAvatar name={entry.name} size={su(22)} />
         <Typography variant="body2" noWrap>
           {entry.name}
         </Typography>
       </Stack>
-    );
-    if (!entry.description) return <Box key={entry.name}>{row}</Box>;
-    return (
-      <Tooltip
-        key={entry.name}
-        title={entry.description}
-        placement="right"
-        enterDelay={400}
-        slotProps={{ tooltip: { sx: { maxWidth: 320, whiteSpace: 'pre-line' } } }}
-      >
-        <Box>{row}</Box>
-      </Tooltip>
-    );
-  };
+    </EffectTooltip>
+  );
 
   return (
     <Box>
@@ -117,22 +101,18 @@ export function TokenEffectsEditor({ effects, onChange }: TokenEffectsEditorProp
             No effects
           </Typography>
         )}
-        {effects.map((name) => {
-          const description = descriptionByName.get(name.toLowerCase());
-          const chip = <Chip label={name} size="small" onDelete={() => toggleEffect(name)} />;
-          return description ? (
-            <Tooltip
-              key={name}
-              title={description}
-              enterDelay={400}
-              slotProps={{ tooltip: { sx: { maxWidth: 320, whiteSpace: 'pre-line' } } }}
-            >
-              <span>{chip}</span>
-            </Tooltip>
-          ) : (
-            <span key={name}>{chip}</span>
-          );
-        })}
+        {effects.map((name) => (
+          <EffectTooltip key={name} name={name}>
+            <span>
+              <Chip
+                label={name}
+                size="small"
+                avatar={<EffectAvatar name={name} size={su(18)} />}
+                onDelete={() => toggleEffect(name)}
+              />
+            </span>
+          </EffectTooltip>
+        ))}
         <Tooltip title={expanded ? 'Close effects picker' : 'Add effect'}>
           <IconButton size="small" onClick={() => setExpanded((v) => !v)}>
             <AddIcon fontSize="small" />

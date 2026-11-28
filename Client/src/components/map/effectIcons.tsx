@@ -1,6 +1,5 @@
 import type { SvgIconComponent } from '@mui/icons-material';
 import Box from '@mui/material/Box';
-import Tooltip from '@mui/material/Tooltip';
 import ScienceIcon from '@mui/icons-material/Science';
 import VisibilityOffIcon from '@mui/icons-material/VisibilityOff';
 import FavoriteIcon from '@mui/icons-material/Favorite';
@@ -130,31 +129,34 @@ function iconFor(name: string): EffectIcon | null {
   return null;
 }
 
-/** One effect as a small round badge: its icon, or its first letter when it has none. */
-export function EffectBadge({ name, size }: { name: string; size: number }) {
+/** One effect as a small round glyph: its icon, or its first letter when it has none. No
+ * tooltip of its own - EffectBadge (EffectVisuals.tsx) wraps it with the effect's hover card.
+ *
+ * Badges stay GLYPHS even for spells with artwork (MAP3-9): at 14-18px a painting is a smudge,
+ * while a coloured icon reads at a glance across the table. The art lives where there is room
+ * for it - the hover card, the picker rows and the applied-effect chips. */
+export function EffectGlyph({ name, size }: { name: string; size: number }) {
   const match = iconFor(name);
   const Icon = match?.icon;
   return (
-    <Tooltip title={name}>
-      <Box
-        sx={{
-          width: size,
-          height: size,
-          borderRadius: '50%',
-          bgcolor: 'rgba(15,15,20,0.85)',
-          border: '1px solid rgba(255,255,255,0.7)',
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'center',
-          flexShrink: 0,
-          color: match?.color ?? '#ffffff',
-          fontSize: size * 0.55,
-          fontWeight: 700,
-          lineHeight: 1,
-        }}
-      >
-        {Icon ? <Icon sx={{ fontSize: size * 0.72 }} /> : name.trim().charAt(0).toUpperCase() || '?'}
-      </Box>
-    </Tooltip>
+    <Box
+      sx={{
+        width: size,
+        height: size,
+        borderRadius: '50%',
+        bgcolor: 'rgba(15,15,20,0.85)',
+        border: '1px solid rgba(255,255,255,0.7)',
+        display: 'flex',
+        alignItems: 'center',
+        justifyContent: 'center',
+        flexShrink: 0,
+        color: match?.color ?? '#ffffff',
+        fontSize: size * 0.55,
+        fontWeight: 700,
+        lineHeight: 1,
+      }}
+    >
+      {Icon ? <Icon sx={{ fontSize: size * 0.72 }} /> : name.trim().charAt(0).toUpperCase() || '?'}
+    </Box>
   );
 }
