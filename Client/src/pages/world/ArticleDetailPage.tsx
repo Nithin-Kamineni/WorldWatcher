@@ -87,6 +87,7 @@ export function ArticleDetailPage() {
   const addArticle = useArticleStore((s) => s.addArticle);
   const updateArticle = useArticleStore((s) => s.updateArticle);
   const ensureSeeded = useArticleStore((s) => s.ensureSeeded);
+  const articlesLoaded = useArticleStore((s) => (worldId ? s.loadedWorldIds.includes(worldId) : false));
 
   useEffect(() => {
     fetchWorlds();
@@ -117,7 +118,9 @@ export function ArticleDetailPage() {
   const [pendingEntityType, setPendingEntityType] = useState<ArticleLinkedEntityType | null>(null);
 
   if (!world || !worldId) return null;
-  if (!isNew && !existing) return <Navigate to={`/w/${worldId}/manager`} replace />;
+  // Only once this world's articles have loaded: on a fresh load / shared link the store is
+  // still empty, and redirecting then bounced every deep link to the Overview.
+  if (!isNew && !existing) return articlesLoaded ? <Navigate to={`/w/${worldId}/manager`} replace /> : null;
 
   const folder = existing ? worldFolders.find((f) => f.id === existing.folderId) : undefined;
 
