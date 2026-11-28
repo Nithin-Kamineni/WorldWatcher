@@ -19,6 +19,19 @@ export interface WallSegment {
   points: number[];
 }
 
+/** A wall segment that can be opened (FOG6). Same image-pixel space as WallSegment, but
+ * always a single straight segment: a door is one opening, not a traced contour. Closed, it
+ * blocks line of sight like any wall; open, it blocks nothing. */
+export interface DoorSegment {
+  id: string;
+  /** [x1, y1, x2, y2] in image-pixel space */
+  points: number[];
+  open: boolean;
+}
+
+export const DOOR_CLOSED_COLOR = '#f97316';
+export const DOOR_OPEN_COLOR = '#4ade80';
+
 export interface FogState {
   /** Master switch. Off = the fog layer renders nothing at all, and no
    * line-of-sight work is done. */

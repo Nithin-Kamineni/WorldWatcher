@@ -14,7 +14,7 @@
  * and sight radii in through the BackgroundFit, and convert the resulting
  * polygon back out for rendering.
  */
-import type { WallSegment } from '../types/fog';
+import type { DoorSegment, WallSegment } from '../types/fog';
 
 export interface VisibilitySegment {
   x1: number;
@@ -46,6 +46,13 @@ export function wallsToSegments(walls: WallSegment[]): VisibilitySegment[] {
     }
   }
   return segments;
+}
+
+/** Everything that blocks sight on a floor: every wall, plus every CLOSED door (FOG6). An open
+ * door contributes nothing, which is all "open" means here. */
+export function sightBlockingSegments(walls: WallSegment[], doors: DoorSegment[]): VisibilitySegment[] {
+  const closed = doors.filter((d) => !d.open);
+  return closed.length === 0 ? wallsToSegments(walls) : wallsToSegments([...walls, ...closed]);
 }
 
 /** Segments whose bounding box overlaps the sight circle's bounding box.

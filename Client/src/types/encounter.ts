@@ -13,8 +13,14 @@ export interface EncounterCreatureEntry {
   quantity: number;
   /** Preserved imported count such as 2d4+1; quantity is the resolved/fixed fallback. */
   quantityFormula?: string | null;
-  /** grid-relative size multiplier, only used for custom (creatureId === null) entries - linked creatures use their own currentSize */
+  /** grid-relative size multiplier, only used for custom (creatureId === null) entries - linked
+   * creatures use their own currentSize. The CURRENT size: what the next placement uses. */
   size?: number;
+  /** Custom entries only (F1.7): the reset target for `size`, i.e. the size category the DM
+   * gave this one-off creature (Medium = 1, Large = 2...). Gives a custom entry the same
+   * default/current split a library creature or token has, without a reusable definition.
+   * Persisted in encounter_creatures.raw_data.default_size - no column of its own. */
+  defaultSize?: number;
   role?: CombatRole | null;
   notes?: string | null;
   /** linked creature's challenge_rating_display (e.g. "1/8", "5") - null for custom entries or when unresolved. Used for encounter difficulty and picking the encounter's fallback image (highest-CR creature). */

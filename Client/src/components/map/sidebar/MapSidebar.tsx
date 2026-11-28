@@ -56,7 +56,9 @@ interface MapSidebarProps {
   onStartEncounter: () => void;
   onNextTurn: () => void;
   onEndEncounter: () => void;
-  onUpdateToken: (tokenId: string, changes: TokenChanges & Partial<Pick<PlacedToken, 'notes'>>) => void;
+  /** Cancel Encounter (F1.6) - null when there is no pre-encounter snapshot to return to. */
+  onCancelEncounter: (() => void) | null;
+  onUpdateToken: (tokenId: string, changes: TokenChanges & Partial<Pick<PlacedToken, 'notes' | 'resources'>>) => void;
   onDeleteToken: (tokenId: string) => void;
   lockedEncounterId: string | null | undefined;
   onLockEncounter: (encounterId: string | null) => void;
@@ -92,6 +94,7 @@ export function MapSidebar({
   onStartEncounter,
   onNextTurn,
   onEndEncounter,
+  onCancelEncounter,
   onUpdateToken,
   onDeleteToken,
   lockedEncounterId,
@@ -264,6 +267,7 @@ export function MapSidebar({
               onStartEncounter={onStartEncounter}
               onNextTurn={onNextTurn}
               onEndEncounter={onEndEncounter}
+              onCancelEncounter={onCancelEncounter}
               onUpdateToken={onUpdateToken}
               selectedTokenIds={selectedTokenIds}
               onTokenSelect={onTokenSelect}

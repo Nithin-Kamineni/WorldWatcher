@@ -36,6 +36,7 @@ import type { PlacedToken } from '../../../types/token';
 import { ENCOUNTER_ENTRY_DRAG_MIME } from '../../../utils/tokenDrag';
 import { rollExpression } from '../../../utils/dice';
 import { TokenThumbnail } from '../TokenThumbnail';
+import { SizeControl } from '../SizeControl';
 
 interface EncountersTokenTabProps {
   campaignId: string;
@@ -326,6 +327,7 @@ function RandomTableRollFlow({
               imageSrc: match?.tokenImage ?? '',
               quantity: count,
               size: match ? undefined : 1,
+              defaultSize: match ? undefined : 1,
             };
           });
         onResolved(roster);
@@ -481,6 +483,7 @@ export function EncountersTokenTab({
   onSetResolvedRoster,
 }: EncountersTokenTabProps) {
   const encountersByCampaignId = useEncounterStore((s) => s.encountersByCampaignId);
+  const updateEncounterInCampaign = useEncounterStore((s) => s.updateEncounterInCampaign);
   const creaturesByCampaignId = useCreatureStore((s) => s.creaturesByCampaignId);
   const encounters = getEncountersForCampaign(encountersByCampaignId, campaignId);
   const creatures = getCreaturesForCampaign(creaturesByCampaignId, campaignId);
@@ -693,6 +696,16 @@ export function EncountersTokenTab({
 
   const roster = isRandom ? (resolvedRoster ?? []) : lockedEncounter.creatures;
 
+  /** Resizes a CUSTOM entry before it is placed (F1.7). A rolled roster is per-instance, so it
+   * changes there; a fixed encounter's roster is the saved encounter, so it saves back to it -
+   * the next time this encounter runs it places at the same size, and Reset still knows the
+   * size category it started from. */
+  const setCustomEntrySize = (entryId: string, size: number) => {
+    const next = roster.map((e) => (e.id === entryId ? { ...e, size } : e));
+    if (isRandom) onSetResolvedRoster(next);
+    else updateEncounterInCampaign(campaignId, { ...lockedEncounter, creatures: next });
+  };
+
   return (
     <Stack sx={{ maxHeight: 400, overflowY: 'auto', p: 1.5 }} spacing={1.5}>
       <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
@@ -761,6 +774,26 @@ export function EncountersTokenTab({
               <Typography variant="body2" sx={{ flexGrow: 1 }} noWrap>
                 {entry.name}
               </Typography>
+              {entry.creatureId === null && (
+                // Not draggable itself - grabbing the size field must not start a token drag.
+                <Box
+                  draggable
+                  onDragStart={(e) => {
+                    e.preventDefault();
+                    e.stopPropagation();
+                  }}
+                >
+                  <Tooltip title="Size in grid squares for the next one placed">
+                    <span>
+                      <SizeControl
+                        currentSize={entry.size ?? entry.defaultSize ?? 1}
+                        defaultSize={entry.defaultSize ?? 1}
+                        onCurrentChange={(size) => setCustomEntrySize(entry.id, size)}
+                      />
+                    </span>
+                  </Tooltip>
+                </Box>
+              )}
               <Chip label={`left: ${remaining}`} size="small" color={remaining > 0 ? 'default' : 'default'} variant="outlined" />
             </Stack>
           );

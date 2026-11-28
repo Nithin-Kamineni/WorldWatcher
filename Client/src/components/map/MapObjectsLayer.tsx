@@ -16,6 +16,9 @@ interface MapObjectsLayerProps {
   flippedHorizontal?: boolean;
   flippedVertical?: boolean;
   rotation?: number;
+  /** Player view (FOG5): tokens cannot be dragged or clicked, and the DM-only overlays - the
+   * temp-HP number and the selection ring - are not drawn. */
+  readOnly?: boolean;
 }
 
 function PlacedTokenNode({
@@ -27,9 +30,11 @@ function PlacedTokenNode({
   onTokenSelect,
   flippedHorizontal,
   flippedVertical,
+  readOnly,
 }: {
   token: PlacedToken;
   isSelected: boolean;
+  readOnly?: boolean;
   onTokenMove: MapObjectsLayerProps['onTokenMove'];
   onTokenContextMenu: MapObjectsLayerProps['onTokenContextMenu'];
   onTokenStatsRequest: MapObjectsLayerProps['onTokenStatsRequest'];
@@ -56,7 +61,8 @@ function PlacedTokenNode({
     <Group
       x={token.x}
       y={token.y}
-      draggable
+      draggable={!readOnly}
+      listening={!readOnly}
       onDragEnd={(e) => {
         onTokenMove(token.id, e.target.x(), e.target.y());
         // Hand the position back to props: the page may snap it to the grid, and a snap that
@@ -110,7 +116,7 @@ function PlacedTokenNode({
         )}
         {/* multi-select ring - dashed cyan, sits outside both the outline and the golden
             current-turn ring so a selected-and-acting token still shows both clearly */}
-        {isSelected && (
+        {isSelected && !readOnly && (
           <Circle
             radius={radius + (isCurrentTurn ? 9 : 4)}
             stroke="#29b6f6"
@@ -160,7 +166,7 @@ function PlacedTokenNode({
             <Circle radius={8} fill="#757575" stroke="#ffffff" strokeWidth={1} />
           </Group>
         )}
-        {!!token.tempHp && token.tempHp > 0 && (
+        {!readOnly && !!token.tempHp && token.tempHp > 0 && (
           <Group x={-radius * 0.7} y={-radius * 0.7} listening={false}>
             <Circle radius={9} fill="#26a69a" stroke="#ffffff" strokeWidth={1} />
             <Text
@@ -193,9 +199,10 @@ export function MapObjectsLayer({
   flippedHorizontal,
   flippedVertical,
   rotation,
+  readOnly,
 }: MapObjectsLayerProps) {
   return (
-    <Layer>
+    <Layer listening={!readOnly}>
       <Group
         x={flipPivot.x}
         y={flipPivot.y}
@@ -216,6 +223,7 @@ export function MapObjectsLayer({
             onTokenSelect={onTokenSelect}
             flippedHorizontal={flippedHorizontal}
             flippedVertical={flippedVertical}
+            readOnly={readOnly}
           />
         ))}
       </Group>
