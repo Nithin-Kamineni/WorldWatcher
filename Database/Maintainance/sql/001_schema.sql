@@ -62,7 +62,8 @@ CREATE TABLE IF NOT EXISTS assets (
   asset_type     TEXT          NOT NULL
     CHECK (asset_type IN ('creature_portrait','creature_token','item_image','map','npc_portrait',
                            'faction_image','location_image','spell_image','character_portrait',
-                           'character_token','bastion_facility_image','article_cover_image','other')),
+                           'character_token','bastion_facility_image','article_cover_image',
+                           'world_image','article_body_image','other')),
   mime_type      TEXT          NULL,
   width          INTEGER       NULL,
   height         INTEGER       NULL,

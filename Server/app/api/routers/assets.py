@@ -2,7 +2,7 @@ import hashlib
 import mimetypes
 import os
 import uuid
-from typing import Optional
+from typing import Optional, get_args
 
 from fastapi import APIRouter, Depends, HTTPException, UploadFile
 from fastapi.responses import FileResponse
@@ -14,7 +14,7 @@ from app.core.config import settings
 from app.core.database import get_db
 from app.models import Asset
 from app.schemas.common import Page, PageMeta
-from app.schemas.reference import AssetRead, AssetUpdate
+from app.schemas.reference import AssetRead, AssetType, AssetUpdate
 
 router = APIRouter(prefix="/assets", tags=["assets"])
 
@@ -73,12 +73,7 @@ async def upload_asset(
     asset_type: str,
     db: AsyncSession = Depends(get_db),
 ):
-    valid_types = {
-        "creature_portrait", "creature_token", "item_image", "map", "npc_portrait",
-        "faction_image", "location_image", "spell_image", "character_portrait",
-        "character_token", "world_image", "article_cover_image", "article_body_image", "other",
-    }
-    if asset_type not in valid_types:
+    if asset_type not in get_args(AssetType):
         raise HTTPException(status_code=400, detail=f"Invalid asset_type '{asset_type}'")
 
     content = await file.read()
