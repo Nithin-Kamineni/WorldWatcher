@@ -10,12 +10,16 @@ interface PaneDragContextValue {
   draggingSlot: PaneSlot | null;
   /** The pane the pointer is currently over, i.e. the one that will receive the drop. */
   hoverSlot: PaneSlot | null;
+  /** Which EDGE of hoverSlot the pointer is near, or null for its centre. An edge drop moves
+   * the dragged pane beside the target; a centre drop swaps them (checklist P1b). */
+  hoverSide: SplitSide | null;
   enabled: boolean;
   beginDrag: (slot: PaneSlot) => void;
   endDrag: () => void;
-  setHoverSlot: (slot: PaneSlot | null) => void;
-  /** Completes a drag: swaps the dragged pane with `target`. */
-  dropOn: (target: PaneSlot) => void;
+  setHoverSlot: (slot: PaneSlot | null, side?: SplitSide | null) => void;
+  /** Completes a drag: on an edge (`side`), moves the dragged pane to that side of `target`;
+   * on the centre, swaps the two. */
+  dropOn: (target: PaneSlot, side?: SplitSide | null) => void;
   /** The panes currently on screen, in layout order - what the keyboard "Move window" menu
    * offers as swap targets. */
   slots: PaneSlot[];
@@ -33,6 +37,7 @@ interface PaneDragContextValue {
 const NOOP_CONTEXT: PaneDragContextValue = {
   draggingSlot: null,
   hoverSlot: null,
+  hoverSide: null,
   enabled: false,
   beginDrag: () => {},
   endDrag: () => {},
@@ -54,6 +59,8 @@ interface PaneDragProviderProps {
   /** False while the layout is locked - drag handles go inert rather than disappearing. */
   enabled: boolean;
   onSwap: (a: PaneSlot, b: PaneSlot) => void;
+  /** Moves `source` to the `side` of `target` - an edge drop. */
+  onMove: (source: PaneSlot, target: PaneSlot, side: SplitSide) => void;
   /** Panes currently on screen, in layout order. */
   slots: PaneSlot[];
   /** Human name for what a pane is showing. */
@@ -66,9 +73,18 @@ interface PaneDragProviderProps {
  * Kept in React state rather than only in the DataTransfer because every pane needs to react to
  * it - the drag source dims, and every *other* pane has to raise a drop catcher and show its
  * snap tint, which is only possible if they all know a drag is in flight. */
-export function PaneDragProvider({ enabled, onSwap, slots, labelForSlot, onSplit, children }: PaneDragProviderProps) {
+export function PaneDragProvider({ enabled, onSwap, onMove, slots, labelForSlot, onSplit, children }: PaneDragProviderProps) {
   const [draggingSlot, setDraggingSlot] = useState<PaneSlot | null>(null);
-  const [hoverSlot, setHoverSlot] = useState<PaneSlot | null>(null);
+  const [hover, setHover] = useState<{ slot: PaneSlot; side: SplitSide | null } | null>(null);
+  const hoverSlot = hover?.slot ?? null;
+  const hoverSide = hover?.side ?? null;
+  const setHoverSlot = useCallback((slot: PaneSlot | null, side: SplitSide | null = null) => {
+    // dragover fires continuously; only re-render when the target or its side actually changes.
+    setHover((prev) => {
+      if (slot === null) return prev === null ? prev : null;
+      return prev && prev.slot === slot && prev.side === side ? prev : { slot, side };
+    });
+  }, []);
   /** Mirrors draggingSlot so dropOn can read the source without being re-created per drag -
    * and, more importantly, without reading it inside a state updater. The updater runs during
    * React's render phase, so swapping there wrote to the layout store mid-render and React
@@ -83,24 +99,27 @@ export function PaneDragProvider({ enabled, onSwap, slots, labelForSlot, onSplit
   const endDrag = useCallback(() => {
     draggingRef.current = null;
     setDraggingSlot(null);
-    setHoverSlot(null);
+    setHover(null);
   }, []);
 
   const dropOn = useCallback(
-    (target: PaneSlot) => {
+    (target: PaneSlot, side: SplitSide | null = null) => {
       const source = draggingRef.current;
       draggingRef.current = null;
       setDraggingSlot(null);
-      setHoverSlot(null);
-      if (source && source !== target) onSwap(source, target);
+      setHover(null);
+      if (!source || source === target) return;
+      if (side) onMove(source, target, side);
+      else onSwap(source, target);
     },
-    [onSwap],
+    [onSwap, onMove],
   );
 
   const value = useMemo<PaneDragContextValue>(
     () => ({
       draggingSlot,
       hoverSlot,
+      hoverSide,
       enabled,
       beginDrag,
       endDrag,
@@ -111,7 +130,7 @@ export function PaneDragProvider({ enabled, onSwap, slots, labelForSlot, onSplit
       swap: onSwap,
       split: onSplit,
     }),
-    [draggingSlot, hoverSlot, enabled, beginDrag, endDrag, dropOn, slots, labelForSlot, onSwap, onSplit],
+    [draggingSlot, hoverSlot, hoverSide, enabled, beginDrag, endDrag, setHoverSlot, dropOn, slots, labelForSlot, onSwap, onSplit],
   );
 
   return <PaneDragContext.Provider value={value}>{children}</PaneDragContext.Provider>;

@@ -1,18 +1,21 @@
 WorldWatcher - open work
 =========================
 
-This file holds ONLY work that is not done and could still be done.
+This file holds open work, plus items finished since the last strip.
 Finished and no-longer-relevant items were stripped out on 2026-11-27;
 their text (and every requirement number that source comments still
 cite, like "issues.txt 10.c.3a", "Task 4.3.7", "checklist I-N2", "MP7")
 is in this file's git history - see the version before that strip.
-Remove an item when it is finished; do not mark it done and leave it.
+When an item is finished, mark it ✅ with a one-line DONE note; ✅ items
+are cleared out at the next strip. Drop an item that is no longer
+relevant.
 
 IDs are kept from the old file so source comments still point at
 something. Items with a "b" suffix are the unfinished tail of an item
 that was otherwise closed.
 
 LEGEND
+  ✅  done      - finished and verified; kept until the next strip
   ⚠️  partial   - works, but does not fully meet the stated requirement
   ❌  not done  - missing, or a known bug
 
@@ -51,10 +54,16 @@ LEGEND
 
 --- PLAY PAGE --------------------------------------------------------
 
-❌  P1b   Dropping a dragged pane on another pane's EDGE to split it. The
+✅  P1b   Dropping a dragged pane on another pane's EDGE to split it. The
           store action and the tree surgery exist and are shared with
           "Split down/right"; this is a PaneDropZone change (edge
           sub-zones instead of one whole-pane target).
+          DONE 2026-11-27: the outer quarter of a pane on each side is an
+          edge band (moves the dragged window to that side, previewing the
+          half it will take); the middle still swaps. moveLeaf() in
+          playLayoutTrees.ts + usePlayLayoutStore.movePane; the pane keeps
+          its slot, so Items tabs/pins travel with it. Browser-verified on
+          2 and 3 panes (below, left, centre swap; neighbour reclaims space).
 
 
 --- UI SCALE + ACCESSIBILITY ------------------------------------------

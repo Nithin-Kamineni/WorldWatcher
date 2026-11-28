@@ -16,8 +16,8 @@
  * the point where another pane on one screen stops being useful. */
 export type PaneSlot = 'p1' | 'p2' | 'p3' | 'p4' | 'p5' | 'p6' | 'p7' | 'p8';
 
-export const ALL_PANE_SLOTS: PaneSlot[] = ['p1', 'p2', 'p3', 'p4', 'p5', 'p6', 'p7', 'p8'];
-
+export const ALL_PANE_SLOTS: PaneSlot[] = ['p1', 'p2', 'p3', 'p4', 'p5', 'p6', 'p7', 'p8'];
+
 /** A surface that can host one Items window's state (usePlayItemsStore).
  * The four Play pane slots, plus 'map' - the Reference section of the map page's sidebar,
  * which shows the same Items window but is not part of any layout tree, so it can never be
@@ -177,6 +177,24 @@ export function splitLeaf(root: LayoutNode, slot: PaneSlot, newSlot: PaneSlot, s
   };
 
   return rewrite(cloneTree(root), null);
+}
+
+/** Moves the pane holding `source` to the given side of the pane holding `target` - what
+ * dropping a dragged pane on another pane's EDGE does (checklist P1b), as opposed to the
+ * centre, which swaps.
+ *
+ * The leaf keeps its own slot id, so everything keyed by slot - the window kind, an Items
+ * window's tabs and pins, collapse state - moves with it for free. Its old space goes back to
+ * its neighbours (removeLeaf collapses any split left with one child), then the target is
+ * split around it exactly as "Split right/down" would. Returns null for a no-op (same pane, or
+ * a slot that is not in the tree). */
+export function moveLeaf(root: LayoutNode, source: PaneSlot, target: PaneSlot, side: SplitSide): LayoutNode | null {
+  if (source === target) return null;
+  const slots = visibleSlotsOf(root);
+  if (!slots.includes(source) || !slots.includes(target)) return null;
+  const without = removeLeaf(root, source);
+  if (!without) return null;
+  return splitLeaf(without, target, source, side);
 }
 
 /** Removes a leaf, collapsing any split left with a single child so the tree never grows

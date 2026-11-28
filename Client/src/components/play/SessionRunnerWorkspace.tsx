@@ -55,6 +55,7 @@ export function SessionRunnerWorkspace({ worldId, campaignId, sessionNote, switc
   const dismissPane = usePlayLayoutStore((s) => s.dismissPane);
   const swapPanes = usePlayLayoutStore((s) => s.swapPanes);
   const splitPane = usePlayLayoutStore((s) => s.splitPane);
+  const movePane = usePlayLayoutStore((s) => s.movePane);
   const swapItemsSlots = usePlayItemsStore((s) => s.swapSlots);
 
   const layoutState = getPlayLayoutState(byCampaignId, campaignId);
@@ -121,6 +122,8 @@ export function SessionRunnerWorkspace({ worldId, campaignId, sessionNote, switc
             return kind === 'empty' ? 'Empty window' : KIND_LABELS[kind];
           }}
           onSplit={(slot, side) => splitPane(campaignId, layoutId, slot, side)}
+          // An edge drop keeps the pane's slot, so its Items state needs no swap (P1b).
+          onMove={(source, target, side) => movePane(campaignId, layoutId, source, target, side)}
           onSwap={(a, b) => {
             swapPanes(campaignId, layoutId, a, b);
             // An Items window's tab set, pins and open rows belong to the window, not to the
