@@ -63,7 +63,7 @@ files, they were consolidated into it.
 
 It holds open work - things not done that could still be done - grouped by
 area (map, notes/articles, Play, UI scale, testing, content) and marked
-⚠️ partial / ❌ not done. It was last stripped to that on 2026-11-27, so the
+⚠️ partial / ❌ not done. It was last stripped to that on 2026-11-28, so the
 Parts (A-I, I-FOG, I-HIST, ...) are gone. **When an item is finished, mark it
 ✅ with a one-line DONE note** (the user's call, 2026-11-27); ✅ items are
 cleared out at the next strip. Drop an item that is no longer relevant.
@@ -71,8 +71,8 @@ cleared out at the next strip. Drop an item that is no longer relevant.
 Source comments and this file cite item IDs (`I-FOG`, `I-HIST`, `I-S`, `B0`,
 `E9`, `M3`, `MP7`, `issues.txt 10.c.3a`, `Task 4.3.7`, ...). Open ones are
 still in `checklist.txt` under the same ID; for a finished one, read
-`checklist.txt`'s **git history** (the version before the 2026-11-27 strip
-has every item finished up to then, with its write-up).
+`checklist.txt`'s **git history** (the versions before the 2026-11-27 and 2026-11-28 strips
+have every item finished up to then, with its write-up).
 
 ### Map coordinates — read this before touching MapCanvas
 

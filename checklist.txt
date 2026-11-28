@@ -2,10 +2,11 @@ WorldWatcher - open work
 =========================
 
 This file holds open work, plus items finished since the last strip.
-Finished and no-longer-relevant items were last stripped out on 2026-11-27;
+Finished and no-longer-relevant items were last stripped out on 2026-11-28;
 their text (and every requirement number that source comments still
 cite, like "issues.txt 10.c.3a", "Task 4.3.7", "checklist I-N2", "MP7")
-is in this file's git history - see the version before that strip.
+is in this file's git history - see the version before that strip
+(and before the 2026-11-27 one for older items).
 When an item is finished, mark it ✅ with a one-line DONE note; ✅ items
 are cleared out at the next strip. Drop an item that is no longer
 relevant.
@@ -20,96 +21,6 @@ LEGEND
   ❌  not done  - missing, or a known bug
 
 
---- NOTES, ARTICLES, WORLD MANAGER ------------------------------------
-
-✅  F2.1  DONE 2026-11-28: the Plots tab lists plot outlines - tree notes
-          tagged `plot`, seeded story > Act 1 > Chapter 1 > Scene 1 with the
-          Goal / Hook / Stakes / Beats prompts (PlotOutlinesSection.tsx).
-          The PC-roster idea was dropped: a speculative new feature, not a gap.
-          Notes' "Plots" toggle is a bare ComingSoon placeholder
-          (pages/campaign/NotesPage.tsx) - the planned Acts > Chapters >
-          Scenes outline was never built. Separately, a per-party PC
-          roster (level / class / HP + links into each character sheet)
-          does not exist anywhere; it would be its own feature, not part
-          of the Characters article table. Decide whether to build either
-          or drop the Plots toggle.
-
-
---- UI SCALE + ACCESSIBILITY ------------------------------------------
-
-✅  S3  DONE 2026-11-28: ~360 more chrome sizes in 126 files through su()
-        (sx sizes/offsets, responsive values, size= props, icon fontSize);
-        what remains is Grid column counts and canvas/Konva geometry, on purpose.
-        The long tail of hardcoded px that ignore the UI scale: ~300
-        literal sizes in ~110 files (< 12 each), size props on JSX outside
-        `sx` (e.g. `CircularProgress size={n}`), and `top`/`left` offsets.
-        Route them through `su()` (theme/uiScale.ts) per screen when one
-        looks uneven. Leave alone: values <= 2 (sx reads them as %), theme
-        spacing numbers, borderRadius, and map / tree / graph / whiteboard
-        canvas geometry. The 23 worst files were done 2026-11-27.
-
-✅  U6b   DONE 2026-11-28: every IconButton named (60 fixed); arrow keys move
-          selected map tokens (one cell, screen direction, one undo step) and
-          the SR token list announces the selection; TipTap editors are named
-          textboxes; whiteboard items / tree nodes are focusable (Enter edits,
-          arrows move items / walk the tree). Play pane split + swap already
-          had a keyboard menu. A real screen-reader run was dropped - it needs
-          a person with NVDA/VoiceOver, not code.
-          Accessibility still to do (focus ring, dialog focus, shell tab
-          order and a screen-reader token list were done 2026-11-27):
-          keyboard / screen-reader control of the map itself (select,
-          move, target tokens), rich-text editors, Play pane drag and
-          split, the whiteboard / tree canvases; unlabelled icon buttons
-          outside the shell (e.g. the map toolbar's Next Turn button has
-          its name only on the tooltip wrapper); a real screen-reader test.
-
-
---- TESTING + PLATFORMS ----------------------------------------------
-
-✅  F6.3  DONE 2026-11-28 under Chrome device emulation (390x844, DPR 3,
-          touch - a new Playwright context, which DOES lay out at 390px):
-          touch devices start at UI scale 1 (0.6 left targets 16-19px); the
-          map sidebar overlays the canvas below `sm` instead of squeezing it
-          to 0px; the top bar fits; tap-to-place for library tokens,
-          creatures and encounter entries (HTML5 drag never fires from
-          touch). Checked: no overflow on 18 screens, dice tap, whiteboard
-          touch-drag. A real-device run was dropped - not something code
-          can do. Note the MCP browser divides synthetic input by the DPR:
-          multiply tap coordinates by 3 in that context.
-          Phone / touch use has never been tried on a real device. This is
-          the original "works well on both phone and PC" product goal.
-          The map's drawing tools take touch since FOG7 (pointer events,
-          checked with simulated touch), but drag-and-drop, the dice
-          roller, the whiteboard and general layout at phone width are
-          unchecked. Playwright cannot stand in for a phone here - it runs
-          at ~33% zoom, so a 390px window lays out at 1170px. Use a real
-          phone or Chrome device emulation.
-
-
---- CONTENT + DATA ---------------------------------------------------
-
-✅  WK3b  DONE 2026-11-28: exact-name OVERRIDES in categorize_sourced_tables.py
-          moved all five (Coins -> Omens, Martial Tricks + Arcane Focuses ->
-          Character Options, Effective HP + XP Thresholds -> Rules &
-          Mechanics); revert log logs/...-20261128-000225.json.
-          Five random tables the first sorting pass misfiled - move each to
-          the category in brackets (scripts/categorize_sourced_tables.py,
-          or by hand in the Tables page):
-            - "Manipulating Fate; Coins" - in Coins / Currency (Omens)
-            - "Keeping them Guessing; Martial Tricks" - in Buildings
-              (Rules & Mechanics or Character Options)
-            - "Focusing with Flair; Unusual Arcane Focuses" - in Monster
-              Flavor (Character Options)
-            - "Damage Vulnerabilities...; Effective Hit Points" - in NPC
-              Generation (Rules & Mechanics)
-            - "Combat Encounter Difficulty; XP Thresholds" - in Encounters
-              (Rules & Mechanics)
-          The 5 tables still in Unsorted stay there on purpose (a broken
-          import and four one-off adventure grids).
-
-✅  F5.1b DONE 2026-11-28: dump regenerated from the live DB (alembic f3b8c2e6a1d4,
-          banks 50/30/30); test-restored into a scratch DB, counts match.
-          The Docker restore dump (Database/WorldWatcher_DB_Backup_v1.sql)
-          still has the old, smaller randomizer banks (36/5/5 rather than
-          50/30/30) and predates the other 2026-11-27 data migrations.
-          Regenerate it so a fresh `docker compose up` matches.
+No open items as of 2026-11-28. Add new work under an area heading
+(map, notes/articles, Play, UI scale, testing, content) with the legend
+markers above.
