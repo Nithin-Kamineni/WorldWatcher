@@ -86,7 +86,9 @@ LEGEND
           The 5 tables still in Unsorted stay there on purpose (a broken
           import and four one-off adventure grids).
 
-⚠️  F5.1b The Docker restore dump (Database/WorldWatcher_DB_Backup_v1.sql)
+✅  F5.1b DONE 2026-11-28: dump regenerated from the live DB (alembic f3b8c2e6a1d4,
+          banks 50/30/30); test-restored into a scratch DB, counts match.
+          The Docker restore dump (Database/WorldWatcher_DB_Backup_v1.sql)
           still has the old, smaller randomizer banks (36/5/5 rather than
           50/30/30) and predates the other 2026-11-27 data migrations.
           Regenerate it so a fresh `docker compose up` matches.
