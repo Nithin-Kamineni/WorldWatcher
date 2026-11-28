@@ -363,3 +363,22 @@ export function canvasItemCount(docType: NoteDocType, raw: unknown): number {
   if (docType === 'tree') return asTreeCanvas(raw).nodes.length;
   return 0;
 }
+
+/** Every piece of text a whiteboard or content tree holds - sticky/label text and connection
+ * labels, or node titles, subtitles, bodies and link labels - as one plain string for search.
+ * A canvas note's `body` is empty, so without this a sticky that says "Kidnapped heir" could
+ * never be found by typing it (N9). */
+export function canvasSearchText(canvas: NoteCanvas | null | undefined): string {
+  if (!canvas) return '';
+  if (canvas.kind === 'whiteboard') {
+    return [...canvas.items.map((item) => item.text), ...canvas.connections.map((c) => c.label)]
+      .filter(Boolean)
+      .join('\n');
+  }
+  return [
+    ...canvas.nodes.flatMap((node) => [node.title, node.subtitle, node.body]),
+    ...canvas.links.map((link) => link.label),
+  ]
+    .filter(Boolean)
+    .join('\n');
+}

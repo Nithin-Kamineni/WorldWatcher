@@ -38,6 +38,10 @@ interface NpcsSectionProps {
    * can offer the "also create a world article" checkbox (issue 4c/4g). Omit when this
    * section is rendered without a world in scope. */
   worldId?: string;
+  /** Opens this NPC's card on arrival. NPCs have no detail route - this section IS their
+   * view - so a search hit, a history row or a saved view sends the id here instead of
+   * filtering the list by name and leaving the DM to click again (OVW6). */
+  initialOpenId?: string;
 }
 
 const PAGE_SIZE_OPTIONS = [25, 50, 100, 200];
@@ -48,7 +52,7 @@ function toggleInArray(arr: string[], value: string): string[] {
   return arr.includes(value) ? arr.filter((v) => v !== value) : [...arr, value];
 }
 
-export function NpcsSection({ campaignId, worldId, initialSearch }: NpcsSectionProps) {
+export function NpcsSection({ campaignId, worldId, initialSearch, initialOpenId }: NpcsSectionProps) {
   const navigate = useNavigate();
   // Open when a search arrives pre-filled, so the filter narrowing the list is visible.
   const [filterOpen, setFilterOpen] = useState(Boolean(initialSearch));
@@ -75,6 +79,19 @@ export function NpcsSection({ campaignId, worldId, initialSearch }: NpcsSectionP
   const addCreatureToCampaign = useCreatureStore((s) => s.addCreatureToCampaign);
   const updateCreatureInCampaign = useCreatureStore((s) => s.updateCreatureInCampaign);
   const deleteCreatureFromCampaign = useCreatureStore((s) => s.deleteCreatureFromCampaign);
+  const fetchCreatureById = useCreatureStore((s) => s.fetchCreatureById);
+
+  // By id, not from the current page: the NPC may sit on any page of the list.
+  useEffect(() => {
+    if (!initialOpenId) return;
+    let cancelled = false;
+    void fetchCreatureById(initialOpenId).then((creature) => {
+      if (!cancelled && creature) setViewingCreature(creature);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [initialOpenId, fetchCreatureById]);
 
   const scope = allCampaigns ? 'all' : 'own_or_global';
 

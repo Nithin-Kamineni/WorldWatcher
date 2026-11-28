@@ -57,7 +57,12 @@ function PlacedTokenNode({
       x={token.x}
       y={token.y}
       draggable
-      onDragEnd={(e) => onTokenMove(token.id, e.target.x(), e.target.y())}
+      onDragEnd={(e) => {
+        onTokenMove(token.id, e.target.x(), e.target.y());
+        // Hand the position back to props: the page may snap it to the grid, and a snap that
+        // lands on the token's old square would otherwise leave the node where it was dropped.
+        e.target.position({ x: token.x, y: token.y });
+      }}
       onContextMenu={handleContextMenu}
       onClick={handleClick}
       onTap={handleClick}

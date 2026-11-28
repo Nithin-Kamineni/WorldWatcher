@@ -50,6 +50,7 @@ import type { MapToolMode } from '../types/tool';
 import type { WallDetectMode, WallSegment } from '../types/fog';
 import { DEFAULT_VISION_SQUARES, FOG_BRUSH_RADIUS, FOG_PERSIST_DEBOUNCE_MS, createFogState } from '../types/fog';
 import type { StagePoint } from '../utils/tokenDrag';
+import { snapTokenToGrid } from '../utils/gridSnap';
 import { computeBestFitRotation, stagePointToImage, type BackgroundFit, type MapRotation } from '../utils/mapFit';
 import type { FogGrid } from '../utils/fogMask';
 import { cloneFogGrid, decodeFogGrid, encodeFogGrid, markCircle, markPolygon, setAllCells } from '../utils/fogMask';
@@ -147,6 +148,8 @@ export function MapPage() {
   const turnPerspectiveFog = useMapUiStore((state) => state.turnPerspectiveFog);
   const setTurnPerspectiveFog = useMapUiStore((state) => state.setTurnPerspectiveFog);
   const toggleSidebar = useMapUiStore((state) => state.toggleSidebar);
+  const snapTokensToGrid = useMapUiStore((state) => state.snapTokensToGrid);
+  const setSnapTokensToGrid = useMapUiStore((state) => state.setSnapTokensToGrid);
 
   const stageRef = useRef<Konva.Stage>(null);
   /** Accumulated line-of-sight reveals awaiting a debounced store write - see the effect
@@ -556,10 +559,15 @@ export function MapPage() {
   // token able to fill even one.
   const resolvePlacementSize = (relativeSize: number): number => tokenSizeFromSquares(relativeSize, map?.gridSize);
 
+  /** Where a token dropped at (x, y) actually lands: onto the grid when the DM turned on
+   * "Snap tokens to grid" and the grid is showing, otherwise exactly where it was let go. */
+  const placeOnGrid = (x: number, y: number, size: number) =>
+    snapTokensToGrid && map?.gridEnabled ? snapTokenToGrid(x, y, size, map.gridSize, map.gridType) : { x, y };
+
   const handleTokenMove = (tokenId: string, x: number, y: number) => {
     mutateActiveFloorWithHistory((floor) => ({
       ...floor!,
-      placedTokens: floor!.placedTokens.map((t) => (t.id === tokenId ? { ...t, x, y } : t)),
+      placedTokens: floor!.placedTokens.map((t) => (t.id === tokenId ? { ...t, ...placeOnGrid(x, y, t.size) } : t)),
     }));
   };
 
@@ -580,7 +588,8 @@ export function MapPage() {
    * Adds a newly-placed token to the floor. If an encounter is already active, also rolls
    * initiative for it immediately (left unlocked, since the DM may want to adjust it).
    */
-  const addTokenAndMaybeRollInitiative = (floor: MapFloor, placed: PlacedToken): MapFloor => {
+  const addTokenAndMaybeRollInitiative = (floor: MapFloor, dropped: PlacedToken): MapFloor => {
+    const placed = { ...dropped, ...placeOnGrid(dropped.x, dropped.y, dropped.size) };
     const nextTokens = [...floor.placedTokens, placed];
     if (floor.initiative.status !== 'active' && floor.initiative.status !== 'rolling') {
       return { ...floor, placedTokens: nextTokens };
@@ -1111,7 +1120,10 @@ export function MapPage() {
         if (kind === 'heal') return { ...t, hp: { current: Math.min(hp.max, hp.current + amount), max: hp.max } };
         const temp = t.tempHp ?? 0;
         const remaining = Math.max(0, amount - temp);
-        return { ...t, tempHp: Math.max(0, temp - amount), hp: { current: hp.current - remaining, max: hp.max } };
+        // Floored at 0: 5e hit points never go negative - damage past 0 is a death save, or
+        // instant death if what is left over reaches the creature's max HP. Unfloored, a 6 HP
+        // token hit for 12 sat at "-6/6" (WK6).
+        return { ...t, tempHp: Math.max(0, temp - amount), hp: { current: Math.max(0, hp.current - remaining), max: hp.max } };
       }),
     }));
   };
@@ -1604,6 +1616,8 @@ export function MapPage() {
         gridThickness={map.gridThickness}
         gridType={map.gridType}
         onToggleGrid={handleToggleGrid}
+        snapTokens={snapTokensToGrid}
+        onToggleSnapTokens={() => setSnapTokensToGrid(!snapTokensToGrid)}
         onGridSizeChange={handleGridSizeChange}
         onGridSizeCommit={handleGridSizeCommit}
         onGridColorChange={handleGridColorChange}

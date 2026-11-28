@@ -11,6 +11,10 @@ import type {
 } from '../types';
 
 export const listEncounters = (params: QueryParams) => apiGet<Page<ApiEncounter>>('/encounters', params);
+/** Same filters as listEncounters, but every row is a full detail - one request per page
+ * instead of one per encounter. */
+export const listEncounterDetails = (params: QueryParams) =>
+  apiGet<Page<ApiEncounterDetail>>('/encounters/details', params);
 export const getEncounter = (id: string) => apiGet<ApiEncounterDetail>(`/encounters/${id}`);
 export const createEncounter = (body: Record<string, unknown>) => apiPost<ApiEncounter>('/encounters', body);
 export const updateEncounter = (id: string, body: Record<string, unknown>) =>

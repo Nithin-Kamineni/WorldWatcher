@@ -327,7 +327,7 @@ export function InitiativePanel({
                               label="HP"
                               value={token.hp?.current ?? 0}
                               onChange={(e) =>
-                                onUpdateToken(token.id, { hp: { current: Number(e.target.value), max: token.hp?.max ?? 0 } })
+                                onUpdateToken(token.id, { hp: { current: Math.max(0, Number(e.target.value)), max: token.hp?.max ?? 0 } })
                               }
                               sx={{ width: 56 }}
                             />
@@ -341,7 +341,7 @@ export function InitiativePanel({
                               label="Max"
                               value={token.hp?.max ?? 0}
                               onChange={(e) =>
-                                onUpdateToken(token.id, { hp: { current: token.hp?.current ?? 0, max: Number(e.target.value) } })
+                                onUpdateToken(token.id, { hp: { current: token.hp?.current ?? 0, max: Math.max(0, Number(e.target.value)) } })
                               }
                               sx={{ width: 56 }}
                             />

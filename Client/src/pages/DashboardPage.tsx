@@ -25,6 +25,8 @@ import { useCreatureStore, getCreaturesForCampaign } from '../store/useCreatureS
 import { useShellStore } from '../store/useShellStore';
 import { useNavMemoryStore } from '../store/useNavMemoryStore';
 import { formatRelativeTime } from '../utils/formatRelativeTime';
+// Label from the stored path, not the stored label: records saved before WK5 say "Home" for Settings.
+import { getSectionLabel } from '../components/shell/IconRail';
 import { SectionTitle } from '../components/shell/PageTitle';
 
 export function DashboardPage() {
@@ -85,7 +87,7 @@ export function DashboardPage() {
                   Resume
                 </Typography>
                 <Typography variant="h6" sx={{ fontWeight: 700 }}>
-                  {lastLocation.campaignName ?? lastLocation.worldName} — {lastLocation.sectionLabel}
+                  {lastLocation.campaignName ?? lastLocation.worldName} — {getSectionLabel(lastLocation.path)}
                 </Typography>
                 <Typography variant="body2" color="text.secondary">
                   last visited {formatRelativeTime(lastLocation.visitedAt)}

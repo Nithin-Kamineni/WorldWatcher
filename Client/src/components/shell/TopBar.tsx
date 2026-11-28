@@ -27,6 +27,7 @@ import { NameDescriptionDialog } from './NameDescriptionDialog';
 import { PlayLayoutControls } from '../play/layout/PlayLayoutControls';
 import type { PaneSlot } from '../play/layout/playLayoutTrees';
 import { D20RollButton } from '../dice/D20RollButton';
+import { DiceMenuButton } from '../dice/DiceMenuButton';
 import { useThemeMode } from '../../theme/ThemeModeContext';
 import { useTutorialStore } from '../../store/useTutorialStore';
 import { useShellStore } from '../../store/useShellStore';
@@ -173,6 +174,7 @@ export function TopBar({ worldId, campaignId }: TopBarProps) {
               getting somewhere; the Play page's is the one you sit on while actually running
               a session, which is the only time a die is what you want from a toolbar. */}
           {onPlayPage && <D20RollButton />}
+          {onPlayPage && <DiceMenuButton />}
 
           <Box sx={{ flexGrow: 1 }} />
 

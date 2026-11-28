@@ -20,7 +20,17 @@ import { TipTapArticleEditor } from '../world/richtext/TipTapArticleEditor';
 import { toEditorHtml } from '../world/richtext/bbcodeMigration';
 import { useNoteStore } from '../../store/useNoteStore';
 import { thinScrollbarSx, FLOATING_SCROLLBAR_CLASS } from '../../theme/scrollbarSx';
+import { WhiteboardEditor } from '../notes/canvas/WhiteboardEditor';
+import { ContentTreeEditor } from '../notes/canvas/ContentTreeEditor';
+import { NOTE_DOC_TYPE_META } from '../../types/noteCanvas';
 import type { Note } from '../../types/note';
+
+/** What the switcher and the header chip call a note: its doc type for a canvas, else its kind. */
+function noteLabel(note: Note): string {
+  if (note.docType === 'whiteboard') return 'Whiteboard';
+  if (note.docType === 'tree') return 'Tree';
+  return note.kind === 'narrative' ? 'Narrative' : 'Session';
+}
 
 interface SessionNotesPanelProps extends PaneCloseProps {
   /** Which pane this panel occupies - the header uses it as its drag handle identity. */
@@ -60,7 +70,10 @@ export function SessionNotesPanel({
   const [anchorEl, setAnchorEl] = useState<HTMLElement | null>(null);
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(note.body);
-  const kindLabel = note.kind === 'narrative' ? 'Narrative' : 'Session';
+  const kindLabel = noteLabel(note);
+  // A whiteboard or tree renders its own live editor: it saves itself (useCanvasDoc), so there
+  // is no Quick edit mode to enter - moving a sticky mid-session just works.
+  const isCanvas = note.docType !== 'text';
 
   // Quick edit uses the same rich text editor as the full Notes page, so a mid-session touch-up
   // can't downgrade a note's formatting - a legacy BBCode body is converted on the way in
@@ -87,11 +100,13 @@ export function SessionNotesPanel({
         actions={
           <>
             <Chip label={kindLabel} size="small" variant="outlined" sx={{ height: 19, fontSize: 11, mr: 0.25, flexShrink: 0 }} />
-            <Tooltip title={editing ? 'Save' : 'Quick edit'}>
-              <IconButton size="small" onClick={editing ? finishEdit : startEdit} color={editing ? 'primary' : 'default'}>
-                {editing ? <CheckIcon fontSize="small" /> : <EditOutlinedIcon fontSize="small" />}
-              </IconButton>
-            </Tooltip>
+            {!isCanvas && (
+              <Tooltip title={editing ? 'Save' : 'Quick edit'}>
+                <IconButton size="small" onClick={editing ? finishEdit : startEdit} color={editing ? 'primary' : 'default'}>
+                  {editing ? <CheckIcon fontSize="small" /> : <EditOutlinedIcon fontSize="small" />}
+                </IconButton>
+              </Tooltip>
+            )}
             <Tooltip title="Switch note">
               <span>
                 <IconButton size="small" onClick={(e) => setAnchorEl(e.currentTarget)} disabled={editing}>
@@ -119,11 +134,20 @@ export function SessionNotesPanel({
               setAnchorEl(null);
             }}
           >
-            <ListItemText primary={n.name} secondary={n.kind === 'narrative' ? 'Narrative' : 'Session'} />
+            <ListItemText primary={n.name} secondary={n.docType === 'text' ? noteLabel(n) : NOTE_DOC_TYPE_META[n.docType].label} />
           </MenuItem>
         ))}
       </Menu>
 
+      {isCanvas ? (
+        <Box sx={{ flexGrow: 1, minHeight: 0, position: 'relative' }}>
+          {note.docType === 'tree' ? (
+            <ContentTreeEditor key={note.id} note={note} />
+          ) : (
+            <WhiteboardEditor key={note.id} note={note} />
+          )}
+        </Box>
+      ) : (
       <Box
         className={FLOATING_SCROLLBAR_CLASS}
         sx={{ flexGrow: 1, overflowY: 'auto', minHeight: 0, px: editing ? 1.5 : 2.5, py: editing ? 1.5 : 2, ...thinScrollbarSx }}
@@ -153,6 +177,7 @@ export function SessionNotesPanel({
           </Typography>
         )}
       </Box>
+      )}
     </Paper>
   );
 }

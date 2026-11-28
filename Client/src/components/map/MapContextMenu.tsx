@@ -13,6 +13,7 @@ import ToggleButtonGroup from '@mui/material/ToggleButtonGroup';
 import CheckIcon from '@mui/icons-material/Check';
 import GridOnIcon from '@mui/icons-material/GridOn';
 import GridOffIcon from '@mui/icons-material/GridOff';
+import GridGoldenratioIcon from '@mui/icons-material/GridGoldenratio';
 import FlipIcon from '@mui/icons-material/Flip';
 import Rotate90DegreesCwIcon from '@mui/icons-material/Rotate90DegreesCw';
 import RestartAltIcon from '@mui/icons-material/RestartAlt';
@@ -31,6 +32,8 @@ interface MapContextMenuProps {
   gridThickness: number;
   gridType: GridType;
   onToggleGrid: () => void;
+  snapTokens: boolean;
+  onToggleSnapTokens: () => void;
   onGridSizeChange: (size: number) => void;
   /** Slider released - tokens rescale to the new square once, here, not per tick. */
   onGridSizeCommit: (size: number) => void;
@@ -61,6 +64,8 @@ export function MapContextMenu({
   gridThickness,
   gridType,
   onToggleGrid,
+  snapTokens,
+  onToggleSnapTokens,
   onGridSizeChange,
   onGridSizeCommit,
   onGridColorChange,
@@ -95,6 +100,11 @@ export function MapContextMenu({
           <ListItemIcon>{gridEnabled ? <GridOnIcon fontSize="small" /> : <GridOffIcon fontSize="small" />}</ListItemIcon>
           <ListItemText>Show grid</ListItemText>
           {gridEnabled && <CheckIcon fontSize="small" color="primary" />}
+        </MenuItem>
+        <MenuItem onClick={onToggleSnapTokens} disabled={!gridEnabled}>
+          <ListItemIcon><GridGoldenratioIcon fontSize="small" /></ListItemIcon>
+          <ListItemText>Snap tokens to grid</ListItemText>
+          {snapTokens && gridEnabled && <CheckIcon fontSize="small" color="primary" />}
         </MenuItem>
       </MenuList>
 

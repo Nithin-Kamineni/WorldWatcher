@@ -19,6 +19,7 @@ import Tooltip from '@mui/material/Tooltip';
 import Typography from '@mui/material/Typography';
 import AddIcon from '@mui/icons-material/Add';
 import CasinoIcon from '@mui/icons-material/Casino';
+import MenuBookIcon from '@mui/icons-material/MenuBookOutlined';
 import ChevronRightIcon from '@mui/icons-material/ChevronRight';
 import CloseIcon from '@mui/icons-material/Close';
 import ContentCopyIcon from '@mui/icons-material/ContentCopy';
@@ -136,7 +137,12 @@ function TableRollDialog({ table, onClose, onOpenEncounter, onRolled }: { table:
               {slug === 'chance_gate' && <TextField size="small" type="number" label="Chance % override" placeholder="Table default" value={chancePercent} onChange={(event) => setChancePercent(event.target.value)} />}
               {(slug === 'deck' || slug === 'countdown_deck') && <Stack direction="row" sx={{ alignItems: 'center', justifyContent: 'space-between' }}><Typography variant="caption">{drawnEntryIds.length} cards drawn</Typography><Button size="small" onClick={() => setDrawnEntryIds([])}>Reshuffle</Button></Stack>}
               {slug === 'branching' && <TextField size="small" label="Branch state (JSON)" value={branchState} onChange={(event) => setBranchState(event.target.value)} multiline minRows={2} helperText='Example: {"alarm": true}' />}
-              <Button size="large" variant="contained" startIcon={<CasinoIcon />} onClick={() => void handleRoll()} disabled={rolling}>{rolling ? 'Rolling…' : 'Roll now'}</Button>
+              {/* A Reference chart is read, not rolled - rolling one only returns an arbitrary row (WK3). */}
+              {slug === 'reference' ? (
+                <Typography variant="body2" color="text.secondary">A reference chart - nothing to roll. The whole table is on the left.</Typography>
+              ) : (
+                <Button size="large" variant="contained" startIcon={<CasinoIcon />} onClick={() => void handleRoll()} disabled={rolling}>{rolling ? 'Rolling…' : 'Roll now'}</Button>
+              )}
               {rolling && <LinearProgress />}
               {result && <><Divider /><RollResultView result={result} onOpenRef={(kind, id) => { if (kind === 'encounter_ref') onOpenEncounter?.(id); }} /></>}
             </Stack>
@@ -444,7 +450,11 @@ export function RandomTablesBrowseView({ campaignId, openTableId, onGoToEncounte
                     <Stack direction="row" spacing={1} useFlexGap sx={{ alignItems: 'center', flexWrap: 'wrap' }}><Typography variant="subtitle1" sx={{ fontWeight: 800 }}>{table.name}</Typography>{format && <Chip size="small" color="primary" variant="outlined" label={format.name} />}{table.isSystem && <Chip size="small" label="Curated" />}</Stack>
                     <Typography variant="body2" color="text.secondary" noWrap>{table.description || categoryPath(flatCategories, table.categoryId) || 'No description'}</Typography>
                   </Box>
-                  <Tooltip title="Roll"><IconButton color="primary" onClick={() => void openRoll(table)}><CasinoIcon /></IconButton></Tooltip>
+                  {format?.slug === 'reference' ? (
+                    <Tooltip title="Open reference chart"><IconButton color="primary" onClick={() => void openRoll(table)}><MenuBookIcon /></IconButton></Tooltip>
+                  ) : (
+                    <Tooltip title="Roll"><IconButton color="primary" onClick={() => void openRoll(table)}><CasinoIcon /></IconButton></Tooltip>
+                  )}
                   <Tooltip title="Copy table"><IconButton onClick={() => void cloneTable(table.id, campaignId).then(refresh)}><ContentCopyIcon /></IconButton></Tooltip>
                   <Tooltip title={favoriteIds.has(table.id) ? 'Remove from favorites' : 'Add to favorites'}><IconButton color={favoriteIds.has(table.id) ? 'warning' : 'default'} onClick={() => toggleFavorite(table.id)}>{favoriteIds.has(table.id) ? <StarIcon /> : <StarBorderIcon />}</IconButton></Tooltip>
                   <Tooltip title="Edit"><IconButton onClick={() => void openEdit(table)}><EditIcon /></IconButton></Tooltip>

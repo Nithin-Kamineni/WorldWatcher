@@ -29,8 +29,10 @@ export function PlayPage() {
 
   const campaignNotes = getNotesForCampaign(notes, campaignId);
   const sessionNotes = campaignNotes.filter((n) => n.kind === 'session_prep').sort((a, b) => b.updatedAt - a.updatedAt);
+  // Whiteboards and content trees too, wherever they are filed: a clue board or a faction tree
+  // is exactly what a DM wants beside the initiative tracker (N10).
   const switchableNotes = campaignNotes
-    .filter((n) => n.kind === 'session_prep' || n.kind === 'narrative')
+    .filter((n) => n.kind === 'session_prep' || n.kind === 'narrative' || n.docType !== 'text')
     .sort((a, b) => b.updatedAt - a.updatedAt);
 
   const playState = getPlayState(byCampaignId, campaignId);

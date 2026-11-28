@@ -110,6 +110,14 @@ async function syncEncounterBlocks(encounterId: string, oldEncounter: Encounter 
   }
 }
 
+/** Server cap for one page (PaginationDep's `le=500`). */
+const ENCOUNTER_PAGE_SIZE = 500;
+
+/** Loads in flight, by loadedKeys key. The map page, command palette, @-mentions and the
+ * Encounters page all ask for the same list on mount; without this each of them started its
+ * own full download before the first one had landed. */
+const inFlight = new Map<string, Promise<void>>();
+
 export const useEncounterStore = create<EncounterStoreState>((set, get) => ({
   encountersByCampaignId: {},
   loadedKeys: {},
@@ -117,22 +125,41 @@ export const useEncounterStore = create<EncounterStoreState>((set, get) => ({
   fetchEncountersForCampaign: async (campaignId, scope = 'own_or_global') => {
     const key = `${campaignId}:${scope}`;
     if (get().loadedKeys[key]) return;
-    try {
-      // 'own_or_global' (default) so imported random-table reference encounters
-      // (campaign_id IS NULL, source_id set - see the importer's projectors/encounter.py)
-      // show up here too, alongside this campaign's own hand-authored encounters. 'all' (the
-      // "All campaigns" toggle) drops the campaign filter entirely.
-      const page = await encountersApi.listEncounters({ campaign_id: campaignId, scope, limit: 200 });
-      const encounters = await Promise.all(
-        page.items.map(async (e) => apiEncounterToEncounter(await encountersApi.getEncounter(e.id))),
-      );
-      set((state) => ({
-        encountersByCampaignId: { ...state.encountersByCampaignId, [campaignId]: encounters },
-        loadedKeys: { ...state.loadedKeys, [key]: true },
-      }));
-    } catch (err) {
-      console.error(`Failed to load encounters for campaign ${campaignId}`, err);
-    }
+    const pending = inFlight.get(key);
+    if (pending) return pending;
+    const load = (async () => {
+      try {
+        // 'own_or_global' (default) so imported random-table reference encounters
+        // (campaign_id IS NULL, source_id set - see the importer's projectors/encounter.py)
+        // show up here too, alongside this campaign's own hand-authored encounters. 'all' (the
+        // "All campaigns" toggle) drops the campaign filter entirely.
+        //
+        // Every page, not the first 200: the library is ~1,900 encounters, and a fixed limit
+        // silently hid the rest while the page still read "200 of 200 shown" (WK1). Pages
+        // come back fully hydrated from /encounters/details, so this is total/500 requests
+        // rather than one GET per encounter.
+        const params = { campaign_id: campaignId, scope, limit: ENCOUNTER_PAGE_SIZE };
+        const first = await encountersApi.listEncounterDetails({ ...params, offset: 0 });
+        const offsets: number[] = [];
+        for (let offset = ENCOUNTER_PAGE_SIZE; offset < first.meta.total; offset += ENCOUNTER_PAGE_SIZE) {
+          offsets.push(offset);
+        }
+        const rest = await Promise.all(
+          offsets.map((offset) => encountersApi.listEncounterDetails({ ...params, offset })),
+        );
+        const encounters = [first, ...rest].flatMap((page) => page.items.map(apiEncounterToEncounter));
+        set((state) => ({
+          encountersByCampaignId: { ...state.encountersByCampaignId, [campaignId]: encounters },
+          loadedKeys: { ...state.loadedKeys, [key]: true },
+        }));
+      } catch (err) {
+        console.error(`Failed to load encounters for campaign ${campaignId}`, err);
+      } finally {
+        inFlight.delete(key);
+      }
+    })();
+    inFlight.set(key, load);
+    return load;
   },
 
   fetchEncounterById: async (campaignId, encounterId) => {

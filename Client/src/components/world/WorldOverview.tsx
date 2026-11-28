@@ -334,7 +334,7 @@ export function WorldOverview({
         icon: <BadgeIcon />,
         image: n.tokenImage || undefined,
         accentGroup: 'People',
-        activate: () => onNavigate('npcs', { q: n.name }),
+        activate: () => onNavigate('npcs', { open: n.id }),
       });
     }
     for (const f of rankLocal(factions, q, (f) => f.name).slice(0, SEARCH_LOCAL_LIMIT)) {
@@ -428,7 +428,7 @@ export function WorldOverview({
       if (type === 'npc') {
         const n = npcById.get(id);
         if (!n) return null;
-        return { key: `n-${id}`, name: n.name, label: 'NPC', icon: <BadgeIcon />, image: n.tokenImage || undefined, group: 'People', at, open: () => onNavigate('npcs', { q: n.name }) };
+        return { key: `n-${id}`, name: n.name, label: 'NPC', icon: <BadgeIcon />, image: n.tokenImage || undefined, group: 'People', at, open: () => onNavigate('npcs', { open: n.id }) };
       }
       if (type === 'faction') {
         const f = factionById.get(id);
@@ -1054,8 +1054,7 @@ function SearchResults({
 /** A brand-new world has nothing to continue, so this slot becomes the first step instead. */
 function EmptyWorld({ onCreate }: { onCreate: (category?: ArticleCategory) => void }) {
   const theme = useTheme();
-  // Characters (now Players) and Lore are not shipping yet, so they are not offered as a first step.
-  const starters: ArticleCategory[] = ['settlement', 'country', 'dungeon', 'faction'];
+  const starters: ArticleCategory[] = ['settlement', 'country', 'dungeon', 'faction', 'character', 'deity'];
   return (
     <Paper
       variant="outlined"

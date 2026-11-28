@@ -95,6 +95,8 @@ const WORLD_ITEMS: RailItem[] = [
 const RETIRED_ITEMS: { label: string; isActive: (pathname: string) => boolean }[] = [
   { label: 'Lore', isActive: (p) => p.includes('/compendium') },
   { label: 'Tools', isActive: (p) => p.includes('/tools') },
+  // Not a rail item at all: a chat opens from Notes or Play. Without it a chat read as "Home".
+  { label: 'Chat', isActive: (p) => p.includes('/chats/') },
 ];
 
 const CAMPAIGN_ITEMS: RailItem[] = [
@@ -234,8 +236,14 @@ function RailButton({
 /** Looks up the rail label for a path, so Resume cards can show "which section you were last
  * in" without duplicating the rail's own active-path matching. */
 export function getSectionLabel(pathname: string): string {
-  const match = [...WORLD_ITEMS, ...CAMPAIGN_ITEMS, ...RETIRED_ITEMS].find((item) => item.isActive(pathname));
-  return match?.label ?? 'Home';
+  // SETTINGS_ITEM is rendered apart from the two groups, and was left out of this search - so
+  // the Resume card promised "Home" and its Continue button opened Settings (WK5).
+  const match = [...WORLD_ITEMS, ...CAMPAIGN_ITEMS, SETTINGS_ITEM, ...RETIRED_ITEMS].find((item) => item.isActive(pathname));
+  if (match) return match.label;
+  // Anything still unclaimed is named after its own route segment rather than claiming to be
+  // Home, which is the one page this is never recorded for (SectionLayout skips /home).
+  const segment = pathname.split('/').filter(Boolean).find((part, i, parts) => i > 0 && parts[i - 1] !== 'w' && parts[i - 1] !== 'c' && part !== 'c');
+  return segment ? segment.charAt(0).toUpperCase() + segment.slice(1) : 'Home';
 }
 
 /** "WORLD" / "CAMPAIGN" over each group, in BOTH rail modes - they name what the icons under

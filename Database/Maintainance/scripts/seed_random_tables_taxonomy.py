@@ -98,6 +98,13 @@ CATEGORY_TREE = [
         ("between-session-complications", "Between-session Complications", []),
         ("life-events-backgrounds", "Life Events / Backgrounds", []),
     ]),
+    # Rules and lore charts from the source books (checklist WK3) - see
+    # categorize_sourced_tables.py, which sorts the imported tables into this tree.
+    ("reference", "Reference", [
+        ("reference-rules", "Rules & Mechanics", []),
+        ("reference-character-options", "Character Options", []),
+        ("reference-religion", "Gods & Religion", []),
+    ]),
     ("custom-homebrew", "Custom / Homebrew", []),
     ("sourced-tables", "Sourced Tables (Unsorted)", []),
 ]

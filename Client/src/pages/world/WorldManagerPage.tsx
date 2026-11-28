@@ -145,14 +145,14 @@ const FOLDER_TREE: FolderGroupDef[] = [
   {
     group: 'People',
     icon: <GroupsIcon fontSize="small" />,
-    // Players and Deities are not shipping yet (both "coming soon"), which leaves People with
-    // no article-backed child for a combined heading table to span - so the heading opens NPCs,
-    // the group's main working view.
+    // The heading opens NPCs, the group's main working view. Players and Deities are ordinary
+    // article-backed folders (HM8 reversed HM1's "coming soon": the Character and Deity
+    // templates were always creatable, so they get a home in the sidebar like Places' do).
     headingKey: 'npcs',
     items: [
       { key: 'npcs', label: 'NPCs' },
-      { key: 'characters', label: 'Players', comingSoon: true },
-      { key: 'deities', label: 'Deities', comingSoon: true },
+      { key: 'characters', label: 'Players', categories: ['character'] },
+      { key: 'deities', label: 'Deities', categories: ['deity'] },
       { key: 'monsters', label: 'Monsters', compendium: 'monsters' },
     ],
   },
@@ -416,7 +416,7 @@ export function WorldManagerPage() {
     );
   const setMode = (m: 'hybrid' | 'table') => setSearchParams((prev) => { prev.set('mode', m); return prev; }, { replace: true });
   const openSavedViewEntry = (entry: { id: string; kind: 'npc' | 'faction' | 'article' }) => {
-    if (entry.kind === 'npc') setFolder('npcs');
+    if (entry.kind === 'npc') setFolder('npcs', { open: entry.id });
     else if (entry.kind === 'faction') setFolder('factions');
     else navigate(entryHref(entry.id));
   };
@@ -468,7 +468,7 @@ export function WorldManagerPage() {
   const openRevisionEntity = (revision: EntityRevision) => {
     if (revision.entityType === 'article') navigate(entryHref(revision.entityId));
     else if (revision.entityType === 'faction') setFolder('factions');
-    else setFolder('npcs');
+    else setFolder('npcs', { open: revision.entityId });
   };
 
   /** Restores server-side, then re-reads whichever store owns that entity. The reload is not
@@ -865,7 +865,7 @@ export function WorldManagerPage() {
           description="NPCs, Monsters, Factions, Spells, Magic Items, and Bastions are tracked per-campaign today. Create a campaign in this world to start filling these in."
         />
       ) : folder === 'npcs' ? (
-        <NpcsSection key={folderQuery ?? ''} campaignId={primaryCampaign!.id} worldId={worldId} initialSearch={folderQuery} />
+        <NpcsSection key={`${folderQuery ?? ''}:${folderOpenId ?? ''}`} campaignId={primaryCampaign!.id} worldId={worldId} initialSearch={folderQuery} initialOpenId={folderOpenId} />
       ) : isFactionsView ? (
         <FactionsSection
           campaignId={primaryCampaign!.id}

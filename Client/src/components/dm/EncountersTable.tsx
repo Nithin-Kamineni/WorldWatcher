@@ -1,4 +1,6 @@
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
+import Button from '@mui/material/Button';
+import Box from '@mui/material/Box';
 import Table from '@mui/material/Table';
 import TableBody from '@mui/material/TableBody';
 import TableCell from '@mui/material/TableCell';
@@ -31,21 +33,35 @@ interface EncountersTableProps {
   onEdit: (encounter: Encounter) => void; onDelete: (encounter: Encounter) => void; onView: (encounter: Encounter) => void;
 }
 
-function mobTypesFor(encounter: Encounter, creatures: Creature[]): string[] {
+/** Rows rendered per step. The library is ~1,900 encounters; mounting them all at once (each
+ * with a thumbnail image request and tooltips) froze the page, so the table grows on demand. */
+const ROW_PAGE = 100;
+
+function mobTypesFor(encounter: Encounter, creatureTypes: Map<string, string | undefined>): string[] {
   const types = [
-    ...encounter.creatures.map((entry) => entry.creatureId ? creatures.find((c) => c.id === entry.creatureId)?.type : undefined).filter((type): type is string => !!type),
+    ...encounter.creatures.map((entry) => entry.creatureId ? creatureTypes.get(entry.creatureId) : undefined).filter((type): type is string => !!type),
     ...(encounter.randomTables ?? []).flatMap((row) => row.creatures.map((creature) => creature.type)).filter((type): type is string => !!type),
   ];
   return Array.from(new Set(types));
 }
 
 export function EncountersTable({ encounters, creatures, partySize, partyLevel, onEdit, onDelete, onView }: EncountersTableProps) {
-  const rows = useMemo(() => encounters.map((encounter) => ({
+  const [limit, setLimit] = useState(ROW_PAGE);
+  // A new filter result starts back at the first page rather than keeping a long scroll.
+  const [limitFor, setLimitFor] = useState(encounters);
+  if (limitFor !== encounters) {
+    setLimitFor(encounters);
+    setLimit(ROW_PAGE);
+  }
+  const creatureTypes = useMemo(() => new Map(creatures.map((c) => [c.id, c.type])), [creatures]);
+  const rows = useMemo(() => encounters.slice(0, limit).map((encounter) => ({
     encounter,
-    mobTypes: mobTypesFor(encounter, creatures),
+    mobTypes: mobTypesFor(encounter, creatureTypes),
     difficulty: encounter.creatures.length > 0 ? computeEncounterDifficulty(encounter.creatures, partySize, partyLevel) : null,
-  })), [encounters, creatures, partySize, partyLevel]);
+  })), [encounters, limit, creatureTypes, partySize, partyLevel]);
+  const remaining = encounters.length - rows.length;
   return (
+    <>
     <TableContainer component={Paper} elevation={2} sx={{ borderRadius: 1.5, overflowX: 'auto' }}>
       <Table>
         <TableHead><TableRow sx={{ bgcolor: 'action.hover' }}>
@@ -75,5 +91,13 @@ export function EncountersTable({ encounters, creatures, partySize, partyLevel, 
         })}</TableBody>
       </Table>
     </TableContainer>
+    {remaining > 0 && (
+      <Box sx={{ display: 'flex', justifyContent: 'center', py: 2 }}>
+        <Button variant="outlined" onClick={() => setLimit((n) => n + ROW_PAGE)}>
+          Show {Math.min(ROW_PAGE, remaining)} more ({remaining.toLocaleString()} not shown yet)
+        </Button>
+      </Box>
+    )}
+    </>
   );
 }

@@ -10,6 +10,8 @@ import MapIcon from '@mui/icons-material/Map';
 import { useCampaignStore, getCampaignById } from '../../store/useCampaignStore';
 import { useNavMemoryStore } from '../../store/useNavMemoryStore';
 import { formatRelativeTime } from '../../utils/formatRelativeTime';
+// Label from the stored path, not the stored label: records saved before WK5 say "Home" for Settings.
+import { getSectionLabel } from '../shell/IconRail';
 
 interface ResumeCardProps {
   worldId: string;
@@ -50,7 +52,7 @@ export function ResumeCard({ worldId }: ResumeCardProps) {
           Resume
         </Typography>
         <Typography variant="h6" sx={{ fontWeight: 700 }}>
-          {campaign.name} — {lastLocation.sectionLabel}
+          {campaign.name} — {getSectionLabel(lastLocation.path)}
         </Typography>
         <Typography variant="body2" color="text.secondary">
           last visited {formatRelativeTime(lastLocation.visitedAt)}

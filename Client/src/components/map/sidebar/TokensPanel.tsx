@@ -33,6 +33,9 @@ export type TokenChanges = Partial<
   Pick<PlacedToken, 'name' | 'size' | 'outlineColor' | 'effects' | 'hp' | 'concentrating' | 'deathSaves'>
 >;
 
+/** Tick marks at the 5e size categories (SIZE_CATEGORY_SCALE): Tiny, Small/Medium, Large, Huge, Gargantuan. */
+const SIZE_MARKS = [0.5, 1, 2, 3, 4].map((value) => ({ value }));
+
 function TokenRow({
   token,
   focused,
@@ -110,12 +113,16 @@ function TokenRow({
             Size
           </Typography>
         </Tooltip>
+        {/* Same 0.05 resolution tokenSizeToSquares reads back at. A 0.25 step made the slider
+            snap a 1.35-square token to 1.25 while the number beside it said 1.35 (WK4); the
+            marks keep the 5e sizes (Tiny, Medium, Large, Huge, Gargantuan) easy to hit. */}
         <Slider
           size="small"
           value={squares}
           min={MIN_RELATIVE_SIZE}
           max={MAX_RELATIVE_SIZE}
-          step={0.25}
+          step={0.05}
+          marks={SIZE_MARKS}
           onChange={(_e, value) => setSquares(value as number)}
         />
         <TextField
@@ -126,7 +133,7 @@ function TokenRow({
           onChange={(e) => setSquares(Number(e.target.value))}
           sx={{ width: 48, flexShrink: 0 }}
           slotProps={{
-            htmlInput: { min: MIN_RELATIVE_SIZE, max: MAX_RELATIVE_SIZE, step: 0.25, style: { textAlign: 'right' } },
+            htmlInput: { min: MIN_RELATIVE_SIZE, max: MAX_RELATIVE_SIZE, step: 0.05, style: { textAlign: 'right' } },
           }}
         />
         <input
@@ -152,7 +159,7 @@ function TokenRow({
               label="HP"
               value={token.hp?.current ?? 0}
               onChange={(e) =>
-                onUpdateToken(token.id, { hp: { current: Number(e.target.value), max: token.hp?.max ?? 0 } })
+                onUpdateToken(token.id, { hp: { current: Math.max(0, Number(e.target.value)), max: token.hp?.max ?? 0 } })
               }
               sx={{ width: 60 }}
             />
@@ -166,7 +173,7 @@ function TokenRow({
               label="Max"
               value={token.hp?.max ?? 0}
               onChange={(e) =>
-                onUpdateToken(token.id, { hp: { current: token.hp?.current ?? 0, max: Number(e.target.value) } })
+                onUpdateToken(token.id, { hp: { current: token.hp?.current ?? 0, max: Math.max(0, Number(e.target.value)) } })
               }
               sx={{ width: 60 }}
             />

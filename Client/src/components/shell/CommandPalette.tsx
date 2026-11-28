@@ -16,13 +16,37 @@ import { useFactionStore, getFactionsForCampaign } from '../../store/useFactionS
 import { useQuestStore } from '../../store/useQuestStore';
 import { useCreatureStore, getCreaturesForCampaign } from '../../store/useCreatureStore';
 import { useEncounterStore, getEncountersForCampaign } from '../../store/useEncounterStore';
+import { useNoteStore, getNotesForCampaign } from '../../store/useNoteStore';
+import { canvasSearchText, NOTE_DOC_TYPE_META } from '../../types/noteCanvas';
+import type { Note } from '../../types/note';
 
 interface PaletteEntry {
   id: string;
   group: 'Go to' | 'Jump to' | 'Actions';
   label: string;
   sublabel?: string;
+  /** Matched as well as the label - a note's text, so a search can find what is written IN a
+   * note (or on a whiteboard sticky), not just its title. */
+  searchText?: string;
   onSelect: () => void;
+}
+
+/** A note's searchable text: the HTML body flattened for a text note, the canvas projection
+ * for a whiteboard or content tree. */
+function noteText(note: Note): string {
+  if (note.docType !== 'text') return canvasSearchText(note.canvas);
+  return note.body.replace(/<[^>]+>/g, ' ').replace(/&nbsp;/g, ' ').replace(/\s+/g, ' ').trim();
+}
+
+/** The line of `text` around the first hit, so a content match shows WHY it matched. */
+function snippetAround(text: string, q: string): string {
+  const at = text.toLowerCase().indexOf(q);
+  if (at < 0) return '';
+  const lineStart = Math.max(text.lastIndexOf('\n', at) + 1, at - 40);
+  const nextBreak = text.indexOf('\n', at);
+  const lineEnd = nextBreak < 0 ? text.length : nextBreak;
+  const snippet = text.slice(lineStart, Math.min(lineEnd, at + q.length + 60)).trim();
+  return (lineStart > 0 && text[lineStart - 1] !== '\n' ? '…' : '') + snippet;
 }
 
 interface CommandPaletteProps {
@@ -51,6 +75,8 @@ export function CommandPalette({ worldId, campaignId }: CommandPaletteProps) {
   const encountersByCampaignId = useEncounterStore((s) => s.encountersByCampaignId);
   const fetchEncountersForCampaign = useEncounterStore((s) => s.fetchEncountersForCampaign);
   const mapsByCampaignId = useCampaignStore((s) => s.mapsByCampaignId);
+  const notes = useNoteStore((s) => s.notes);
+  const ensureNotesSeeded = useNoteStore((s) => s.ensureSeeded);
   const fetchMapsForCampaign = useCampaignStore((s) => s.fetchMapsForCampaign);
 
   const [query, setQuery] = useState('');
@@ -79,6 +105,7 @@ export function CommandPalette({ worldId, campaignId }: CommandPaletteProps) {
       fetchCreaturesForCampaign(campaignId);
       fetchEncountersForCampaign(campaignId);
       fetchMapsForCampaign(campaignId);
+      void ensureNotesSeeded(campaignId);
     }
   }, [
     open,
@@ -90,6 +117,7 @@ export function CommandPalette({ worldId, campaignId }: CommandPaletteProps) {
     fetchCreaturesForCampaign,
     fetchEncountersForCampaign,
     fetchMapsForCampaign,
+    ensureNotesSeeded,
   ]);
 
   const close = () => {
@@ -180,9 +208,19 @@ export function CommandPalette({ worldId, campaignId }: CommandPaletteProps) {
             group: 'Jump to',
             label: c.name,
             sublabel: 'NPC',
-            onSelect: () => go(`/w/${worldId}/manager?folder=npcs`),
+            onSelect: () => go(`/w/${worldId}/manager?folder=npcs&open=${c.id}`),
           }),
         );
+      getNotesForCampaign(notes, campaignId).forEach((n) =>
+        list.push({
+          id: `note-${n.id}`,
+          group: 'Jump to',
+          label: n.name,
+          sublabel: n.docType === 'text' ? 'Note' : NOTE_DOC_TYPE_META[n.docType].label,
+          searchText: noteText(n),
+          onSelect: () => go(`/w/${worldId}/c/${campaignId}/notes/${n.id}`),
+        }),
+      );
       getEncountersForCampaign(encountersByCampaignId, campaignId).forEach((e) =>
         list.push({
           id: `encounter-${e.id}`,
@@ -223,12 +261,19 @@ export function CommandPalette({ worldId, campaignId }: CommandPaletteProps) {
 
     return list;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [worldId, campaignId, worlds, campaigns, factionsByCampaignId, questsByCampaignId, creaturesByCampaignId, encountersByCampaignId, mapsByCampaignId]);
+  }, [worldId, campaignId, worlds, campaigns, factionsByCampaignId, questsByCampaignId, creaturesByCampaignId, encountersByCampaignId, mapsByCampaignId, notes]);
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
     if (!q) return entries;
-    return entries.filter((e) => e.label.toLowerCase().includes(q));
+    const out: PaletteEntry[] = [];
+    for (const e of entries) {
+      if (e.label.toLowerCase().includes(q)) out.push(e);
+      else if (e.searchText && e.searchText.toLowerCase().includes(q)) {
+        out.push({ ...e, sublabel: `${e.sublabel ? `${e.sublabel} - ` : ''}${snippetAround(e.searchText, q)}` });
+      }
+    }
+    return out;
   }, [entries, query]);
 
   const groups: PaletteEntry['group'][] = ['Go to', 'Jump to', 'Actions'];

@@ -60,8 +60,6 @@ them; U1 (header/toolbar scale consistent app-wide) is the surviving
 item in that area and stands on its own evidence.
 
 
-
-
 #####################################################################
 PART B - RANDOM TABLES + ENCOUNTERS SUBSYSTEM
         (source: encouters-tables.txt, status from progress2.txt)
@@ -1441,18 +1439,17 @@ against the running stack (Playwright, native dev on :8006/:5173).
           - Nothing else: the canvas types do not touch the Play page,
             which filters notes by `kind` and so never sees them.
 
-❌  N9  Canvas notes are invisible to search. The command palette and
-        the notes search index read `body`, which is empty for a
-        whiteboard or a tree - so a sticky note that says "Kidnapped
-        heir" cannot be found by typing it. Both canvases would need a
-        text projection (item text / node titles+subtitles) fed into
-        whatever indexes notes.
+✅  N9  Canvas notes searchable. DONE 2026-11-27. The premise was off - the
+        palette did not search notes at all, text or canvas. Now it lists
+        every campaign note and matches name AND content: HTML body for a
+        text note, canvasSearchText() (sticky/label text, connection
+        labels, node title/subtitle/body, link labels) for a canvas; a
+        content hit shows the matching line as its subtitle.
 
-❌  N10 A whiteboard or tree cannot be opened in the Play page. Play's
-        note panes filter on kind === 'session_prep' | 'narrative', so a
-        clue board - arguably the thing you MOST want beside the
-        initiative tracker - is unreachable while running a session.
-        Needs a read-only (or lightly editable) canvas pane kind.
+✅  N10 Whiteboards and trees in Play. DONE 2026-11-27: the session-notes pane's
+        switcher lists every canvas note in the campaign, and picking one
+        renders the live WhiteboardEditor / ContentTreeEditor in the pane
+        (it saves itself, so Quick edit is hidden for canvases).
 
 ⚠️  N11 The whiteboard has no multi-select. Everything is one item at a
         time: no marquee drag, no shift-click, so moving a cluster of
@@ -1780,11 +1777,11 @@ physical roll rather than a random number with an animation over it.
         from anywhere, so showing it on other pages is a one-line
         change to the `onPlayPage` guard in TopBar.tsx if wanted.
 
-⚠️  D8  Only d20 is wired up. dice-box takes any simple notation
-        ("2d6+3"), so d4/d6/d8/d10/d12/d100 and modifiers are a
-        notation string away - the map toolbar still has its own
-        separate 2D DiceRollerPopover for multi-die rolls, and the two
-        should probably converge on this one.
+✅  D8  Mostly stale: MP5 (2026-09-25) already wired d4-d20 + count +
+        modifier into the map's Dice panel and deleted the 2D popover.
+        What was left - the Play page only had the d20 - DONE 2026-11-27: a
+        "More dice" button beside it opens that same DicePanel. d100 is
+        still out (dice-box throws it as a percentile pair).
 
 #####################################################################
 PART F - CLIENT / MAP / APP-WIDE KNOWN GAPS
@@ -1808,8 +1805,11 @@ acting on any of them.
 ❌  F1.1  Map flip/rotate pivots around the stage center, not the exact
           background-image center. Visually identical whenever the image
           is centered in the stage, which is the normal case.
-❌  F1.2  Hex/square grids are purely visual - no snapping for tokens or
-          shapes. (Make the snapping optional for the tokens)
+✅  F1.2  Optional token snapping. DONE 2026-11-27: "Snap tokens to grid" in the
+          map's grid menu (per browser, off by default, needs the grid on).
+          Square grids follow 5e footprints (odd squares centre in a cell,
+          even ones on an intersection); hex snaps to the nearest centre.
+          Applies to drags and to every drop onto the map. Shapes do not snap.
 ❌  F1.3  Hobgoblin, Merfolk and Pixie have no real token art; a fallback
           initial-letter avatar shows on the map, in the initiative bar
           and in every list.
@@ -1919,23 +1919,6 @@ acting on any of them.
           against real CORS / rate-limiting conditions in a deployed
           environment - only local dev.
 
---- F4. SITUATIONAL TABLES (largely superseded - check before acting) -
-
-⚠️  F4.1  The situational_tables library was global reference content, not
-          tied to a campaign / world / "narrative", because there is no
-          Narrative entity to join against (Notes' "Narratives" folder is
-          prep-note content, not a queryable entity). Tables carried a
-          freeform tags array that could have grown real narrative
-          linkage later.
-⚠️  F4.2  situational_tables had no write endpoints or UI - seeded content
-          only, so adding a table meant a new seed-script entry plus a
-          re-run.
-          NOTE on both: the Part B overhaul replaced this subsystem
-          entirely with the new random-tables engine, which does have
-          real categories, a normalized tag vocabulary and a full write
-          UI. The old backend still exists but is dead (see E5). Treat
-          all of F4 as historical unless something is still reading it.
-
 --- F5. RANDOMIZER CONTENT QUALITY -----------------------------------
 
 ❌  F5.1  random_professions / random_motivations / random_pitfalls are a
@@ -1965,14 +1948,6 @@ acting on any of them.
           interactions (drag-and-drop, drawing tools, dice roller),
           despite "works well on both phone and PC" being an original
           product goal (see G1).
-❌  F6.4  The ~14 pre-existing MUI v9 typing errors are the same issue as
-          E9, and they spread: NotesPage's 3-item sidebar and
-          EncountersPage's 3rd sidebar button both copied the existing
-          primaryTypographyProps-on-ListItemText pattern verbatim from
-          the files they were modelled on. The fix is swapping
-          primaryTypographyProps / InputProps / PaperProps for the MUI v9
-          slotProps equivalents, before npm run build can be trusted as a
-          gate.
 
 #####################################################################
 PART G - ORIGINAL PRODUCT GOALS
@@ -2360,10 +2335,10 @@ weather). components/world/WorldOverview.tsx, folder=overview.
           those relations actually exist as fields before promising any -
           Character's affiliation/location are free-text fieldValues
           today, which is itself a "reference, never duplicate" smell.
-❌  OVW6  NPCs have no detail route, so an NPC hit lands on the NPC list
-          filtered to that name rather than on the NPC itself. An
-          openNpcId on NpcsSection (it already has viewingCreature state)
-          would close that.
+✅  OVW6  NPC hits open the NPC. DONE 2026-11-27: NpcsSection takes initialOpenId
+          (?folder=npcs&open=<id>, fetched by id so any page works); the
+          Overview, saved views, history rows and the command palette all
+          send the id instead of a name filter.
 
 
 #####################################################################
@@ -2391,17 +2366,18 @@ point of this section.
          Tokens panel: On map / Library / Encounters. Right-click and the
          quick-edit hotkey open it on that token's row.
 
-❌  MP7  EXISTING placed tokens keep their old px size (mostly 20 on
-         70-80px grids), so they still look small until resized to 1 in
-         the Tokens panel. A one-off map_tokens UPDATE (size 20 -> grid
-         size where grid_size != 20) would fix them all - not done
-         without asking, it rewrites user data.
+✅  MP7  Legacy token sizes. DONE 2026-11-27, alembic c6f1a3e8b2d4: every token
+         not on today's rule (a quarter-square multiple of grid x 0.75)
+         resized to its creature's 5e size, else its old relative size
+         (stored/20). 10 tokens on 5 maps; Riverside now reads 1 square.
+         Old sizes stashed in raw_data.pre_mp7; downgrade round-tripped.
 ⚠️  MP8  Grid size changes now rescale placed tokens on every floor, once
          on slider release (MapPage.handleGridSizeCommit - MAP3-1). Still
          not an undo step: the rescale spans floors, history is per floor.
-❌  MP9  Sunken Grotto Floor 1 has authoredStage 4693x2912 - pinned by a
-         Playwright session at 33% zoom (see FOG13's migration note), so
-         everything on it renders at ~0.3x in a normal window.
+✅  MP9  Sunken Grotto stage. DONE 2026-11-27, same migration: the floor is
+         scaled uniformly by 14/80 (stage 4693x2912 -> 821x510, grid
+         80 -> 14, token x/y/size), so nothing moves relative to the image
+         and fixed-size labels/strokes render normally again.
 ❌  MP10 Pressing F11 while a map dialog is open (shortcuts blocked) falls
          through to the browser's native F11, which hides browser chrome
          but not the app shell and fires no fullscreenchange.
@@ -2442,14 +2418,17 @@ Seven asks from zz.txt.
           on the panel's left edge, collapsed state persisted in
           useMapUiStore. Rail order Floors, Tokens, Initiative, Dice, Reference.
 
-❌  MAP3-8 Existing maps keep their stored grid size (e.g. 70) - they only
-          shrink when the DM moves the slider, which now rescales tokens.
-          Existing tokens were not migrated to the 0.75 fill either.
+✅  MAP3-8 Tokens migrated to the 0.75 fill with MP7 (2026-11-27). Grid sizes are
+          deliberately NOT changed: a grid is hand-tuned to the squares
+          painted on its image. Grids stored above 50px still work; the
+          slider just pins at 50.
 ❌  MAP3-9 Effect icons are MUI glyphs, not spell artwork: spells.image_asset_id
           exists but was not checked for coverage. Worth revisiting if the
           spell images get populated.
-❌  MAP3-10 Turn-perspective fog verified by type-check/build only - no map in
-          the dev DB had fog on, and turning it on rewrites floor data.
+✅  MAP3-10 Verified in the browser 2026-11-27 on Riverside (encounter active):
+          turn-only mode draws exactly one cleared sight polygon, centred
+          on the current combatant; switching it off clears all four.
+          Floor fog record restored afterwards.
 
 #####################################################################
 PART I-HOME - WORLD MANAGER TRIM + HOME DASHBOARD (2026-09-25)
@@ -2473,7 +2452,61 @@ PART I-HOME - WORLD MANAGER TRIM + HOME DASHBOARD (2026-09-25)
 ❌  HM7  Docker Hub widget can never load in a browser - hub.docker.com
          sends no CORS header. Needs a small backend proxy endpoint. GitHub
          widget 404s on /releases/latest until a release exists.
-❌  HM8  The article type picker still offers Character and Deity templates,
-         so those entries can still be created from New entry / All entries.
+✅  HM8  Reversed by request 2026-11-27: Characters and Deities are created
+         normally. People > Players and Deities are ordinary article-backed
+         folders again (categories character / deity, with Create), and
+         both are offered as first steps on an empty world.
 ❌  HM9  Bundled covers are low resolution (663px / 800px wide) - soft on a
          wide screen. Upload larger art with Change cover.
+
+
+#####################################################################
+PART I-WALK - RETURN WALKTHROUGH (2026-11-27)
+#####################################################################
+Driven in a real browser (Playwright, native dev :8007/:5173) against
+Meridian after two months away. Every world and campaign route loads with
+no console errors except HM7's widgets. Token drag persists (PATCH
+/map-tokens), the map's fog/grid menus and sidebar sections open, and
+rolling a table from Items works. What broke or surprised:
+
+✅  WK1  Encounters page showed 200 of 1,935, one GET per encounter.
+         DONE 2026-11-27. New GET /encounters/details (same filters as the
+         list, each row hydrated like GET /{id}) built by _build_details in
+         a fixed set of IN-queries; GET /{id} is now a batch of one. The
+         store pages through all of it (4 requests of 500, ~0.4s each) and
+         dedupes concurrent loads, so map/palette/mentions share one
+         download. EncountersTable renders 100 rows at a time with "Show
+         100 more". Verified: 1935 of 1935, 4 API calls, was ~550.
+✅  WK2  All imported encounters were 'combat'. DONE 2026-11-27, alembic
+         b4e8d1f6a2c3: library random-table encounters re-classified by a
+         keyword + "has a linked creature" heuristic (1612 combat / 100
+         social / 222 exploration), given the matching social/exploration
+         block, and the generated titles ("Danger at the Crossroads 1..1349")
+         replaced by the encounter's own first clause, theme appended on a
+         clash ("Kobold (Arctic)"). Only rows still holding generated values
+         are touched; old values stashed in raw_data.pre_wk2, downgrade
+         restores them (round-tripped). Heuristic - some misses remain
+         ("Goat with 1 herder" reads combat); fix any in the editor.
+✅  WK3  80% of tables were Unsorted; Reference tables offered a roll.
+         DONE 2026-11-27. scripts/categorize_sourced_tables.py (dry-run,
+         apply, --revert <log>) moved 1,818 of 2,086 by name; 268 nothing
+         recognised stay Unsorted. Adds a Reference branch (Rules &
+         Mechanics / Character Options / Gods & Religion, 295 tables), also
+         in seed_random_tables_taxonomy.CATEGORY_TREE. Reference-format
+         tables show a book icon and open instead of rolling, in Items and
+         on the Tables page (dialog says there is nothing to roll).
+✅  WK4  Token size slider vs number. DONE 2026-11-27: slider and field
+         both step 0.05 (the readback rounding), with marks at the 5e
+         sizes. The 1.35-square legacy tokens themselves are still MP7.
+✅  WK5  Resume card said "Home" for Settings. DONE 2026-11-27:
+         getSectionLabel now searches SETTINGS_ITEM and chats, falls back to
+         the route segment, and the Resume cards label from the stored
+         path so old records read correctly too.
+✅  WK6  Token at -6/6. Not parsing: the stored current_hp was -6.
+         MapPage.applyBulkHp subtracted damage with no floor (12 damage on
+         a 6 HP creature). DONE 2026-11-27: damage floors at 0, the HP/Max
+         fields clamp at 0, and that token was reset to 0/6. Death-save
+         boxes on monsters kept on purpose. OPEN IDEA: -6/6 was exactly the
+         5e massive-damage case (leftover damage >= max HP = instant death);
+         the floor now discards that, so flagging it would need its own
+         marker.

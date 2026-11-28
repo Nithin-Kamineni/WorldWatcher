@@ -21,6 +21,10 @@ interface MapUiState {
   /** Whether the sidebar panel is folded down to its icon rail. Here rather than in
    * MapSidebar so the page's Toggle Sidebar shortcut can flip it too. */
   sidebarCollapsed: boolean;
+  /** Dropped tokens land on the grid (F1.2). Off by default - many battle maps are not
+   * painted on a regular grid, and snapping would fight them. */
+  snapTokensToGrid: boolean;
+  setSnapTokensToGrid: (on: boolean) => void;
   setSidebarCollapsed: (collapsed: boolean) => void;
   toggleSidebar: () => void;
   setSidebarWidth: (key: MapSidebarWidthKey, width: number) => void;
@@ -34,6 +38,8 @@ export const useMapUiStore = create<MapUiState>()(
       sidebarWidths: {},
       turnPerspectiveFog: true,
       sidebarCollapsed: true,
+      snapTokensToGrid: false,
+      setSnapTokensToGrid: (on) => set({ snapTokensToGrid: on }),
       setSidebarCollapsed: (collapsed) => set({ sidebarCollapsed: collapsed }),
       toggleSidebar: () => set((state) => ({ sidebarCollapsed: !state.sidebarCollapsed })),
       setSidebarWidth: (key, width) =>
@@ -55,7 +61,12 @@ export const useMapUiStore = create<MapUiState>()(
       name: 'worldwatcher-map-ui',
       // Tolerate a record from an older shape: anything unrecognised falls back to defaults.
       merge: (persisted, current) => {
-        const saved = (persisted ?? {}) as { sidebarWidths?: unknown; turnPerspectiveFog?: unknown; sidebarCollapsed?: unknown };
+        const saved = (persisted ?? {}) as {
+          sidebarWidths?: unknown;
+          turnPerspectiveFog?: unknown;
+          sidebarCollapsed?: unknown;
+          snapTokensToGrid?: unknown;
+        };
         const widths: Partial<Record<MapSidebarWidthKey, number>> = {};
         if (saved.sidebarWidths && typeof saved.sidebarWidths === 'object') {
           for (const [k, v] of Object.entries(saved.sidebarWidths as Record<string, unknown>)) {
@@ -69,6 +80,8 @@ export const useMapUiStore = create<MapUiState>()(
             typeof saved.turnPerspectiveFog === 'boolean' ? saved.turnPerspectiveFog : current.turnPerspectiveFog,
           sidebarCollapsed:
             typeof saved.sidebarCollapsed === 'boolean' ? saved.sidebarCollapsed : current.sidebarCollapsed,
+          snapTokensToGrid:
+            typeof saved.snapTokensToGrid === 'boolean' ? saved.snapTokensToGrid : current.snapTokensToGrid,
         };
       },
     },

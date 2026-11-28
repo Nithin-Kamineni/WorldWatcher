@@ -13,6 +13,7 @@ import Stack from '@mui/material/Stack';
 import Tooltip from '@mui/material/Tooltip';
 import Typography from '@mui/material/Typography';
 import CasinoIcon from '@mui/icons-material/Casino';
+import MenuBookIcon from '@mui/icons-material/MenuBookOutlined';
 import { ItemsSearchFilterBar, type FilterGroupDef } from './ItemsSearchFilterBar';
 import { ItemsBrowseSection, BROWSE_PAGE } from './ItemsBrowseSection';
 import { PinnableItemRow } from './PinnableItemRow';
@@ -196,6 +197,11 @@ export function RandomTablesSubWindow({ worldId, campaignId, slot }: RandomTable
   const categoryLabel = (categoryId: string | null): string => categoryPath(categoryFlat, categoryId) || 'Uncategorized';
   const formatName = (formatId: string): string => formats.find((f) => f.id === formatId)?.name ?? 'Table';
   const taglineFor = (table: RandomTable): string => `${categoryLabel(table.categoryId)} · ${formatName(table.formatId)}`;
+  // A Reference-format table is a chart to read (DCs, XP by CR, a pantheon), not something to
+  // roll - rolling one returns an arbitrary row. ~900 imported tables are this format, so they
+  // open instead of offering the dice (WK3).
+  const isReference = (table: RandomTable): boolean =>
+    formats.find((f) => f.id === table.formatId)?.slug === 'reference';
 
   const displayIds = [...pinned, ...(current && !pinned.includes(current) ? [current] : [])];
   // A pinned/opened table is resolved from the loaded library first and from its own fetched
@@ -291,7 +297,7 @@ export function RandomTablesSubWindow({ worldId, campaignId, slot }: RandomTable
               return (
                 <PinnableItemRow
                   key={table.id}
-                  icon={<CasinoIcon fontSize="small" color="action" />}
+                  icon={isReference(table) ? <MenuBookIcon fontSize="small" color="action" /> : <CasinoIcon fontSize="small" color="action" />}
                   title={table.name}
                   tagline={taglineFor(table)}
                   pinned={isPinned}
@@ -301,6 +307,12 @@ export function RandomTablesSubWindow({ worldId, campaignId, slot }: RandomTable
                   onOpenNewTab={() => window.open(`/w/${worldId}/c/${campaignId}/tables?table=${table.id}`, '_blank')}
                 >
                   <Stack spacing={1.25}>
+                    {isReference(table) && !result ? (
+                      <Typography variant="caption" color="text.secondary">
+                        A reference chart - read it below.
+                      </Typography>
+                    ) : (
+                    <>
                     <Stack direction="row" spacing={0.75} sx={{ alignItems: 'center' }}>
                       <Button
                         size="small"
@@ -326,6 +338,8 @@ export function RandomTablesSubWindow({ worldId, campaignId, slot }: RandomTable
                       <Typography variant="caption" color="text.secondary">
                         Roll to see a result - the full table is below.
                       </Typography>
+                    )}
+                    </>
                     )}
 
                     <Divider flexItem />
@@ -379,17 +393,23 @@ export function RandomTablesSubWindow({ worldId, campaignId, slot }: RandomTable
                   secondary={taglineFor(t)}
                   slotProps={{ primary: { sx: { fontSize: 13.5 } }, secondary: { sx: { fontSize: 11.5 } } }}
                 />
-                <Tooltip title="Roll this table now">
-                  <IconButton
-                    size="small"
-                    onClick={(event) => {
-                      event.stopPropagation();
-                      void rollFromBrowse(t.id);
-                    }}
-                  >
-                    {rolling[t.id] ? <CircularProgress size={15} /> : <CasinoIcon fontSize="small" />}
-                  </IconButton>
-                </Tooltip>
+                {isReference(t) ? (
+                  <Tooltip title="Reference chart - open to read">
+                    <MenuBookIcon fontSize="small" color="action" sx={{ mx: 0.75 }} />
+                  </Tooltip>
+                ) : (
+                  <Tooltip title="Roll this table now">
+                    <IconButton
+                      size="small"
+                      onClick={(event) => {
+                        event.stopPropagation();
+                        void rollFromBrowse(t.id);
+                      }}
+                    >
+                      {rolling[t.id] ? <CircularProgress size={15} /> : <CasinoIcon fontSize="small" />}
+                    </IconButton>
+                  </Tooltip>
+                )}
               </ListItemButton>
             ))}
           </List>
