@@ -5,10 +5,15 @@ from typing import Any, Literal, Optional
 from pydantic import BaseModel, ConfigDict
 
 SourceType = Literal["core", "supplement", "adventure", "homebrew", "srd", "unearthed_arcana"]
+# The ONE list of asset types on the Python side - the upload router validates against it too.
+# It must match the assets.asset_type CHECK constraint (001_schema.sql + the latest migration
+# touching it, f3b8c2e6a1d4). Three hand-kept copies drifted apart: the router accepted
+# world_image, the DB refused it, and this Literal knew neither it nor bastion_facility_image.
 AssetType = Literal[
     "creature_portrait", "creature_token", "item_image", "map", "npc_portrait",
     "faction_image", "location_image", "spell_image", "character_portrait",
-    "character_token", "other",
+    "character_token", "bastion_facility_image", "article_cover_image",
+    "world_image", "article_body_image", "other",
 ]
 ConditionType = Literal["condition", "disease", "status"]
 EffectType = Literal[

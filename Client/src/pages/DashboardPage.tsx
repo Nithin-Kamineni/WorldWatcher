@@ -28,6 +28,7 @@ import { formatRelativeTime } from '../utils/formatRelativeTime';
 // Label from the stored path, not the stored label: records saved before WK5 say "Home" for Settings.
 import { getSectionLabel } from '../components/shell/IconRail';
 import { SectionTitle } from '../components/shell/PageTitle';
+import { su } from '../theme/uiScale';
 
 export function DashboardPage() {
   const navigate = useNavigate();
@@ -76,7 +77,7 @@ export function DashboardPage() {
     <Box sx={{ display: 'flex', flexDirection: 'column', height: '100vh' }}>
       <TopBar />
       <Box sx={{ flexGrow: 1, overflowY: 'auto', p: { xs: 2, sm: 4 } }}>
-        <Box sx={{ maxWidth: 960, mx: 'auto' }}>
+        <Box sx={{ maxWidth: su(960), mx: 'auto' }}>
           {lastLocation && (
             <Paper
               variant="outlined"
@@ -127,7 +128,7 @@ export function DashboardPage() {
             </Box>
           ) : worlds.length === 0 ? (
             <Box sx={{ textAlign: 'center', py: 8, border: '1px dashed', borderColor: 'divider', borderRadius: 3 }}>
-              <PublicIcon sx={{ fontSize: 48, color: 'text.disabled', mb: 1 }} />
+              <PublicIcon sx={{ fontSize: su(48), color: 'text.disabled', mb: 1 }} />
               <Typography variant="body2" color="text.secondary">
                 No worlds yet. Create one to start building your setting.
               </Typography>
@@ -162,7 +163,7 @@ export function DashboardPage() {
                       }}
                       sx={{ position: 'absolute', top: 8, right: 8 }}
                     >
-                      <EditIcon sx={{ fontSize: 16 }} />
+                      <EditIcon sx={{ fontSize: su(16) }} />
                     </IconButton>
                   </Box>
                 );

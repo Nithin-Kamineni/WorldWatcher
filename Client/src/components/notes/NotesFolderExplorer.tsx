@@ -64,6 +64,7 @@ import {
   type NoteDocType,
 } from '../../types/noteCanvas';
 import { SESSION_TEMPLATES, NARRATIVE_TEMPLATES, type NoteTemplate } from '../../types/noteTemplates';
+import { su } from '../../theme/uiScale';
 
 interface NotesFolderExplorerProps {
   campaignId: string;
@@ -84,10 +85,10 @@ const VIEW_MODES: { value: ViewMode; label: string; icon: ReactElement }[] = [
 ];
 
 const GRID_CONFIG: Record<Exclude<ViewMode, 'details'>, { minWidth: number; iconSize: number; padding: number; gap: number; showSubtitle: boolean }> = {
-  large: { minWidth: 220, iconSize: 40, padding: 2, gap: 2, showSubtitle: true },
-  medium: { minWidth: 180, iconSize: 24, padding: 1.5, gap: 1.5, showSubtitle: false },
-  small: { minWidth: 130, iconSize: 18, padding: 1, gap: 1, showSubtitle: false },
-  tiles: { minWidth: 260, iconSize: 32, padding: 1.5, gap: 1.5, showSubtitle: true },
+  large: { minWidth: su(220), iconSize: su(40), padding: 2, gap: 2, showSubtitle: true },
+  medium: { minWidth: su(180), iconSize: su(24), padding: 1.5, gap: 1.5, showSubtitle: false },
+  small: { minWidth: su(130), iconSize: su(18), padding: 1, gap: 1, showSubtitle: false },
+  tiles: { minWidth: su(260), iconSize: su(32), padding: 1.5, gap: 1.5, showSubtitle: true },
 };
 
 /** One icon per file type, used by every view mode - a board and a tree have to be
@@ -416,7 +417,7 @@ export function NotesFolderExplorer({ campaignId }: NotesFolderExplorerProps) {
         </Button>
         <Menu anchorEl={narrativeMenuAnchor} open={narrativeMenuAnchor !== null} onClose={() => setNarrativeMenuAnchor(null)}>
           {NARRATIVE_TEMPLATES.map((template) => (
-            <MenuItem key={template.id} onClick={() => handleNewNarrativeEntry(template)} sx={{ maxWidth: 360 }}>
+            <MenuItem key={template.id} onClick={() => handleNewNarrativeEntry(template)} sx={{ maxWidth: su(360) }}>
               <ListItemText
                 primary={template.label}
                 secondary={template.description}
@@ -454,7 +455,7 @@ export function NotesFolderExplorer({ campaignId }: NotesFolderExplorerProps) {
               onClick={() => setCurrentFolderId(null)}
               sx={{ display: 'flex', alignItems: 'center', gap: 0.5, fontWeight: currentFolderId === null ? 700 : 400 }}
             >
-              <HomeIcon sx={{ fontSize: 16 }} />
+              <HomeIcon sx={{ fontSize: su(16) }} />
               Notes
             </Link>
             {path.map((folder, index) => {
@@ -504,7 +505,7 @@ export function NotesFolderExplorer({ campaignId }: NotesFolderExplorerProps) {
                   {NOTE_DOC_TYPES.map((docType) => {
                     const Icon = DOC_TYPE_ICON[docType];
                     return (
-                      <MenuItem key={docType} onClick={() => handleNewFile(docType)} sx={{ maxWidth: 360 }}>
+                      <MenuItem key={docType} onClick={() => handleNewFile(docType)} sx={{ maxWidth: su(360) }}>
                         <Icon fontSize="small" color="action" sx={{ mr: 1.5 }} />
                         <ListItemText
                           primary={NOTE_DOC_TYPE_META[docType].label}
@@ -625,14 +626,14 @@ export function NotesFolderExplorer({ campaignId }: NotesFolderExplorerProps) {
                                 <Tooltip title={locked ? "Sessions, Narratives and DM Notes can't be renamed or deleted" : 'Rename'}>
                                   <span>
                                     <IconButton size="small" aria-label={`Rename folder ${folder.name}`} disabled={locked} onClick={() => startRename({ type: 'folder', id: folder.id, name: folder.name })}>
-                                      <EditIcon sx={{ fontSize: 15 }} />
+                                      <EditIcon sx={{ fontSize: su(15) }} />
                                     </IconButton>
                                   </span>
                                 </Tooltip>
                                 <Tooltip title={locked ? "Sessions, Narratives and DM Notes can't be renamed or deleted" : 'Delete'}>
                                   <span>
                                     <IconButton size="small" aria-label={`Delete folder ${folder.name}`} disabled={locked} onClick={() => setDeleteTarget({ type: 'folder', id: folder.id, name: folder.name })}>
-                                      <DeleteOutlineIcon sx={{ fontSize: 15 }} />
+                                      <DeleteOutlineIcon sx={{ fontSize: su(15) }} />
                                     </IconButton>
                                   </span>
                                 </Tooltip>
@@ -683,12 +684,12 @@ export function NotesFolderExplorer({ campaignId }: NotesFolderExplorerProps) {
                               <Stack direction="row" sx={{ justifyContent: 'flex-end' }}>
                                 <Tooltip title="Rename">
                                   <IconButton size="small" aria-label={`Rename note ${note.name}`} onClick={() => startRename({ type: 'note', id: note.id, name: note.name })}>
-                                    <EditIcon sx={{ fontSize: 15 }} />
+                                    <EditIcon sx={{ fontSize: su(15) }} />
                                   </IconButton>
                                 </Tooltip>
                                 <Tooltip title="Delete">
                                   <IconButton size="small" aria-label={`Delete note ${note.name}`} onClick={() => setDeleteTarget({ type: 'note', id: note.id, name: note.name })}>
-                                    <DeleteOutlineIcon sx={{ fontSize: 15 }} />
+                                    <DeleteOutlineIcon sx={{ fontSize: su(15) }} />
                                   </IconButton>
                                 </Tooltip>
                               </Stack>
@@ -735,22 +736,22 @@ export function NotesFolderExplorer({ campaignId }: NotesFolderExplorerProps) {
                               <Stack direction="row" sx={{ justifyContent: 'flex-end' }}>
                                 <Tooltip title="Open the thread - read and edit its messages">
                                   <IconButton size="small" color="primary" onClick={() => goToChat(chat)}>
-                                    <OpenInNewIcon sx={{ fontSize: 16 }} />
+                                    <OpenInNewIcon sx={{ fontSize: su(16) }} />
                                   </IconButton>
                                 </Tooltip>
                                 <Tooltip title="Run in the Play page chat window">
                                   <IconButton size="small" onClick={() => runChatInPlay(chat)}>
-                                    <PlayArrowIcon sx={{ fontSize: 17 }} />
+                                    <PlayArrowIcon sx={{ fontSize: su(17) }} />
                                   </IconButton>
                                 </Tooltip>
                                 <Tooltip title="Rename">
                                   <IconButton size="small" aria-label={`Rename chat ${chat.name}`} onClick={() => startRename({ type: 'chat', id: chat.id, name: chat.name })}>
-                                    <EditIcon sx={{ fontSize: 15 }} />
+                                    <EditIcon sx={{ fontSize: su(15) }} />
                                   </IconButton>
                                 </Tooltip>
                                 <Tooltip title="Delete">
                                   <IconButton size="small" aria-label={`Delete chat ${chat.name}`} onClick={() => setDeleteTarget({ type: 'chat', id: chat.id, name: chat.name })}>
-                                    <DeleteOutlineIcon sx={{ fontSize: 15 }} />
+                                    <DeleteOutlineIcon sx={{ fontSize: su(15) }} />
                                   </IconButton>
                                 </Tooltip>
                               </Stack>
@@ -817,7 +818,7 @@ export function NotesFolderExplorer({ campaignId }: NotesFolderExplorerProps) {
                                 disabled={locked}
                                 onClick={(e) => { e.stopPropagation(); startRename({ type: 'folder', id: folder.id, name: folder.name }); }}
                               >
-                                <EditIcon sx={{ fontSize: 15 }} />
+                                <EditIcon sx={{ fontSize: su(15) }} />
                               </IconButton>
                             </span>
                           </Tooltip>
@@ -829,7 +830,7 @@ export function NotesFolderExplorer({ campaignId }: NotesFolderExplorerProps) {
                                 disabled={locked}
                                 onClick={(e) => { e.stopPropagation(); setDeleteTarget({ type: 'folder', id: folder.id, name: folder.name }); }}
                               >
-                                <DeleteOutlineIcon sx={{ fontSize: 15 }} />
+                                <DeleteOutlineIcon sx={{ fontSize: su(15) }} />
                               </IconButton>
                             </span>
                           </Tooltip>
@@ -895,7 +896,7 @@ export function NotesFolderExplorer({ campaignId }: NotesFolderExplorerProps) {
                               aria-label={`Rename note ${note.name}`}
                               onClick={(e) => { e.stopPropagation(); startRename({ type: 'note', id: note.id, name: note.name }); }}
                             >
-                              <EditIcon sx={{ fontSize: 15 }} />
+                              <EditIcon sx={{ fontSize: su(15) }} />
                             </IconButton>
                           </Tooltip>
                           <Tooltip title="Delete">
@@ -904,7 +905,7 @@ export function NotesFolderExplorer({ campaignId }: NotesFolderExplorerProps) {
                               aria-label={`Delete note ${note.name}`}
                               onClick={(e) => { e.stopPropagation(); setDeleteTarget({ type: 'note', id: note.id, name: note.name }); }}
                             >
-                              <DeleteOutlineIcon sx={{ fontSize: 15 }} />
+                              <DeleteOutlineIcon sx={{ fontSize: su(15) }} />
                             </IconButton>
                           </Tooltip>
                         </Stack>
@@ -975,22 +976,22 @@ export function NotesFolderExplorer({ campaignId }: NotesFolderExplorerProps) {
                         <Stack direction="row" className="note-tile-actions" sx={{ opacity: 0, transition: 'opacity 0.1s' }}>
                           <Tooltip title="Open the thread - read and edit its messages">
                             <IconButton size="small" color="primary" aria-label={`Open chat ${chat.name}`} onClick={(e) => { e.stopPropagation(); goToChat(chat); }}>
-                              <OpenInNewIcon sx={{ fontSize: 16 }} />
+                              <OpenInNewIcon sx={{ fontSize: su(16) }} />
                             </IconButton>
                           </Tooltip>
                           <Tooltip title="Run in the Play page chat window">
                             <IconButton size="small" aria-label={`Run ${chat.name} in Play`} onClick={(e) => { e.stopPropagation(); runChatInPlay(chat); }}>
-                              <PlayArrowIcon sx={{ fontSize: 17 }} />
+                              <PlayArrowIcon sx={{ fontSize: su(17) }} />
                             </IconButton>
                           </Tooltip>
                           <Tooltip title="Rename">
                             <IconButton size="small" aria-label={`Rename chat ${chat.name}`} onClick={(e) => { e.stopPropagation(); startRename({ type: 'chat', id: chat.id, name: chat.name }); }}>
-                              <EditIcon sx={{ fontSize: 15 }} />
+                              <EditIcon sx={{ fontSize: su(15) }} />
                             </IconButton>
                           </Tooltip>
                           <Tooltip title="Delete">
                             <IconButton size="small" aria-label={`Delete chat ${chat.name}`} onClick={(e) => { e.stopPropagation(); setDeleteTarget({ type: 'chat', id: chat.id, name: chat.name }); }}>
-                              <DeleteOutlineIcon sx={{ fontSize: 15 }} />
+                              <DeleteOutlineIcon sx={{ fontSize: su(15) }} />
                             </IconButton>
                           </Tooltip>
                         </Stack>

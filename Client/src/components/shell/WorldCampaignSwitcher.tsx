@@ -89,7 +89,7 @@ export function WorldBrand({ worldId }: WorldBrandProps) {
         </ButtonBase>
       </Tooltip>
 
-      <Menu anchorEl={anchorEl} open={!!anchorEl} onClose={() => setAnchorEl(null)} slotProps={{ paper: { sx: { maxWidth: 300 } } }}>
+      <Menu anchorEl={anchorEl} open={!!anchorEl} onClose={() => setAnchorEl(null)} slotProps={{ paper: { sx: { maxWidth: su(300) } } }}>
         <MenuItem
           onClick={() => {
             setAnchorEl(null);
@@ -172,16 +172,16 @@ export function CampaignSwitcher({ worldId, campaignId }: CampaignSwitcherProps)
             '&:hover': { bgcolor: 'action.hover' },
           }}
         >
-          <AutoStoriesIcon sx={{ fontSize: 18, color: 'text.secondary', flexShrink: 0 }} />
+          <AutoStoriesIcon sx={{ fontSize: su(18), color: 'text.secondary', flexShrink: 0 }} />
           <Typography variant="body2" sx={{ fontWeight: 600, ...truncateSx }}>
             {label}
           </Typography>
-          <ExpandMoreIcon sx={{ fontSize: 16, color: 'text.disabled', ml: 0.5, flexShrink: 0 }} />
+          <ExpandMoreIcon sx={{ fontSize: su(16), color: 'text.disabled', ml: 0.5, flexShrink: 0 }} />
         </ButtonBase>
       </Tooltip>
 
-      <Menu anchorEl={anchorEl} open={!!anchorEl} onClose={() => setAnchorEl(null)} slotProps={{ paper: { sx: { maxWidth: 300 } } }}>
-        <ListSubheader disableSticky sx={{ lineHeight: 2.5, ...truncateSx, maxWidth: 280 }}>
+      <Menu anchorEl={anchorEl} open={!!anchorEl} onClose={() => setAnchorEl(null)} slotProps={{ paper: { sx: { maxWidth: su(300) } } }}>
+        <ListSubheader disableSticky sx={{ lineHeight: 2.5, ...truncateSx, maxWidth: su(280) }}>
           Campaigns in {world?.name}
         </ListSubheader>
         {worldCampaigns.length === 0 && <MenuItem disabled>No campaigns yet</MenuItem>}
@@ -210,7 +210,7 @@ export function CampaignSwitcher({ worldId, campaignId }: CampaignSwitcherProps)
               {isSelected ? (
                 <CheckCircleIcon fontSize="small" color="success" />
               ) : (
-                <Box sx={{ width: 20, flexShrink: 0 }} />
+                <Box sx={{ width: su(20), flexShrink: 0 }} />
               )}
               <Tooltip title={c.name} enterDelay={500}>
                 <Typography variant="body2" sx={{ flexGrow: 1, minWidth: 0, ...truncateSx, maxWidth: 'none' }}>
@@ -225,7 +225,7 @@ export function CampaignSwitcher({ worldId, campaignId }: CampaignSwitcherProps)
                   setEditingCampaignId(c.id);
                 }}
               >
-                <EditIcon sx={{ fontSize: 16 }} />
+                <EditIcon sx={{ fontSize: su(16) }} />
               </IconButton>
             </MenuItem>
           );

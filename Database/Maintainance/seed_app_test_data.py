@@ -191,12 +191,15 @@ def main():
 
     # ---- Campaigns ----
     meridian_img = upsert_asset(
+        # New storage names (not campaigns/meridian.jpg / eboron.png): upsert_asset never
+        # overwrites an existing file, so reusing the old path would pair the new sha with
+        # the old low-res bytes on disk. Art credits: Client/src/assets/worlds/CREDITS.md.
         cur, src_path=os.path.join(CLIENT_ASSETS, "worlds", "Meridian.jpg"),
-        storage_subpath="campaigns/meridian.jpg", asset_type="other",
+        storage_subpath="campaigns/meridian-cover.jpg", asset_type="other",
     )
     eboron_img = upsert_asset(
-        cur, src_path=os.path.join(CLIENT_ASSETS, "worlds", "eboron.png"),
-        storage_subpath="campaigns/eboron.png", asset_type="other",
+        cur, src_path=os.path.join(CLIENT_ASSETS, "worlds", "eboron.jpg"),
+        storage_subpath="campaigns/eboron-cover.jpg", asset_type="other",
     )
     meridian_id, meridian_new = get_or_create_campaign(
         cur, name="Meridian: A World in Constant Dawn",

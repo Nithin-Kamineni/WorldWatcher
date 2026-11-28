@@ -276,7 +276,7 @@ export function EncountersSection({ campaignId, openEncounterId, onGoToTables }:
             placeholder="Search encounters by name…"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            sx={{ flexGrow: 1, minWidth: 220 }}
+            sx={{ flexGrow: 1, minWidth: su(220) }}
             slotProps={{
               input: {
                 startAdornment: (

@@ -4,8 +4,9 @@ A Dungeon-Master web app: worlds, campaigns, compendium (creatures/spells/magic
 items), maps with fog of war, random tables + encounters, notes, and a
 session-running "Play" panel.
 
-Single developer, Windows, PowerShell. There is no CI, no test suite, and no
-staging environment — verification is type-check, lint, and running the app.
+Single developer, Windows, PowerShell. There is no CI and no
+staging environment — verification is unit tests over the pure logic,
+type-check, lint, and running the app.
 
 ## Showing progress
 
@@ -128,9 +129,10 @@ See `I-FOG` in `checklist.txt`.
 - `utils/fogMask.ts` — the explored mask is a **bit-packed boolean grid** over
   the image (~120 cells on the long edge), base64'd into `map_floors.raw_data`
   beside initiative. Not a polygon union: a union grows without bound as the
-  party walks. `decodeFogGrid` returns an all-hidden grid for any record that
-  is missing, malformed, or sized for a different image — a floor saved before
-  fog existed must degrade to "nothing explored", not to garbage.
+  party walks. `decodeFogGrid` returns `null` when there is no usable record at
+  all (none, or no size), and an all-hidden grid when the stored mask is empty,
+  malformed, or sized for a different image — a floor saved before fog existed
+  must degrade to "nothing explored", not to garbage (pinned by `fogMask.test.ts`).
 - `utils/visibility.ts` — angular-sweep visibility polygon. Recomputed only
   when a token moves or a wall changes, never per frame. ~3ms against 1300
   segments.
@@ -356,13 +358,21 @@ one of them is serving stale modules. Check which port Vite actually printed.
 
 ## Verifying a change
 
-There are no tests. The real gates are:
+The gates are:
 
 ```powershell
+cd Client; npm test            # vitest     — unit tests, all pass
 cd Client; npx tsc -b          # type-check — clean, keep it that way
 cd Client; npx oxlint src      # lint       — 10 warnings, no errors
 cd Client; npm run build       # tsc -b + vite build, and it passes
 ```
+
+`npm test` (Vitest, `test` block in `vite.config.ts`) is node-only and runs in
+well under a second. It covers the pure, risky modules - `mapFit`, `fogMask`,
+`visibility`, `playLayoutTrees`, `tableSearch` and the map raw_data handling in
+`adapters.ts` - via `*.test.ts` files beside each module, which `tsc -b`
+type-checks too. New pure logic should get a test there. There is no DOM / React
+component testing; UI still means running the app.
 
 `npm run build` no longer produces one big bundle: every page in `routes.tsx`
 is a `React.lazy` import, so the entry chunk is ~197 kB (62 kB gzipped) across

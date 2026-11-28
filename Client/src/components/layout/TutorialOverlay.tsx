@@ -73,6 +73,17 @@ export function TutorialOverlay() {
     if (!active) setRect(null);
   }, [active]);
 
+  // Escape skips the tour, like closing any other dialog (checklist U6b). It is not a focus
+  // trap on purpose: the step asks the user to click the highlighted element OUTSIDE the card.
+  useEffect(() => {
+    if (!active) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') stop();
+    };
+    document.addEventListener('keydown', onKeyDown);
+    return () => document.removeEventListener('keydown', onKeyDown);
+  }, [active, stop]);
+
   if (!active || !step || !rect) return null;
 
   const isLast = stepIndex === TUTORIAL_STEPS.length - 1;
@@ -135,6 +146,9 @@ export function TutorialOverlay() {
 
       <Paper
         elevation={8}
+        role="dialog"
+        aria-labelledby="tutorial-step-title"
+        aria-describedby="tutorial-step-description"
         sx={{
           position: 'fixed',
           top: cardTop,
@@ -146,14 +160,14 @@ export function TutorialOverlay() {
         }}
       >
         <Stack direction="row" sx={{ alignItems: 'flex-start', justifyContent: 'space-between', mb: 1 }}>
-          <Typography variant="subtitle1" sx={{ fontWeight: 700 }}>
+          <Typography id="tutorial-step-title" variant="subtitle1" sx={{ fontWeight: 700 }}>
             {step.title}
           </Typography>
           <IconButton size="small" onClick={stop} sx={{ mt: -0.5, mr: -0.5 }} aria-label="Skip tour">
             <CloseIcon fontSize="small" />
           </IconButton>
         </Stack>
-        <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
+        <Typography id="tutorial-step-description" variant="body2" color="text.secondary" sx={{ mb: 2 }}>
           {step.description}
         </Typography>
         <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>

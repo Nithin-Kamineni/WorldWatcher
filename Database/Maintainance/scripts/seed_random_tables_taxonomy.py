@@ -73,6 +73,9 @@ CATEGORY_TREE = [
         ("madness-fear-stress", "Madness / Fear & Stress", []),
         ("wild-magic-mishaps", "Wild Magic / Mishaps", []),
         ("chase-complications", "Chase Complications", []),
+        # Dungeon tricks and puzzle answer keys (checklist WK3b) - categorize_sourced_tables.py
+        # creates this node on databases seeded before it existed.
+        ("puzzles-tricks", "Puzzles & Tricks", []),
     ]),
     ("treasure-rewards", "Treasure & Rewards", [
         ("coins-currency", "Coins / Currency", []),

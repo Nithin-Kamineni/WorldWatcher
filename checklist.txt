@@ -2,7 +2,7 @@ WorldWatcher - open work
 =========================
 
 This file holds open work, plus items finished since the last strip.
-Finished and no-longer-relevant items were stripped out on 2026-11-27;
+Finished and no-longer-relevant items were last stripped out on 2026-11-27;
 their text (and every requirement number that source comments still
 cite, like "issues.txt 10.c.3a", "Task 4.3.7", "checklist I-N2", "MP7")
 is in this file's git history - see the version before that strip.
@@ -20,34 +20,6 @@ LEGEND
   ❌  not done  - missing, or a known bug
 
 
---- MAP + COMBAT -----------------------------------------------------
-
-❌  MAP3-9 Token effect icons are MUI glyphs, not spell artwork.
-          Now unblocked: 258 of 565 spells have spells.image_asset_id,
-          and 21 of the 22 curated spell effects in SPELL_STATUS_EFFECTS
-          (types/effect.ts) have art - only Fly is missing. Concentration,
-          Rage, Dodge, Dying, Stable, Bardic Inspiration and Enlarge /
-          Reduce are not spell rows. DECIDE FIRST where art shows: the
-          badges are tiny, so wide illustrations may be unreadable there -
-          art in the effect picker / tooltip with the glyph kept on the
-          badge is the likely answer. Glyphs live in map/effectIcons.tsx.
-
-⚠️  F1.4b Undo does not cover next/prev turn, typed initiative, or line-of-
-          sight fog reveals. Deliberately left out when undo was widened;
-          add if they turn out to be missed in play.
-
-✅  WK6b  Massive damage is not flagged. HP now floors at 0, which discards
-          the 5e instant-death case (leftover damage >= max HP). Flagging
-          it would need its own marker on the token / initiative row.
-          DONE 2026-11-27: the Damage action adds the effect "Dead (massive
-          damage)" (types/effect.ts MASSIVE_DAMAGE_EFFECT, red badge) when
-          the overflow past 0 - or the whole hit, at 0 already - reaches max
-          HP; same undo step as the damage. "Dead" is also in the effect
-          picker. Typed HP edits carry no damage amount, so they never
-          flag. Browser-verified: 52/52 hit for 104 flagged, 40/52 hit for
-          60 not; undo removed both.
-
-
 --- NOTES, ARTICLES, WORLD MANAGER ------------------------------------
 
 ⚠️  F2.1  Notes' "Plots" toggle is a bare ComingSoon placeholder
@@ -59,42 +31,26 @@ LEGEND
           or drop the Plots toggle.
 
 
---- PLAY PAGE --------------------------------------------------------
-
-✅  P1b   Dropping a dragged pane on another pane's EDGE to split it. The
-          store action and the tree surgery exist and are shared with
-          "Split down/right"; this is a PaneDropZone change (edge
-          sub-zones instead of one whole-pane target).
-          DONE 2026-11-27: the outer quarter of a pane on each side is an
-          edge band (moves the dragged window to that side, previewing the
-          half it will take); the middle still swaps. moveLeaf() in
-          playLayoutTrees.ts + usePlayLayoutStore.movePane; the pane keeps
-          its slot, so Items tabs/pins travel with it. Browser-verified on
-          2 and 3 panes (below, left, centre swap; neighbour reclaims space).
-
-
 --- UI SCALE + ACCESSIBILITY ------------------------------------------
 
-⚠️  S3  Hardcoded px values do not follow the UI scale. Measured
-        2026-11-27: ~540 literal sizes (width/height/fontSize/gap...) in
-        `sx` across ~135 files; `su()` is used in only 13 files. Worst:
-        EncounterFormDialog.tsx (33), NotesFolderExplorer.tsx (23),
-        RandomTableEditor.tsx (19). Fix per screen when one looks uneven:
-        route the number through `su` (theme/uiScale.ts). Map and
-        note-canvas geometry (grid, token size, stage coordinates) is
-        deliberately EXCLUDED - scaling it would move tokens off the grid.
+⚠️  S3  The long tail of hardcoded px that ignore the UI scale: ~300
+        literal sizes in ~110 files (< 12 each), size props on JSX outside
+        `sx` (e.g. `CircularProgress size={n}`), and `top`/`left` offsets.
+        Route them through `su()` (theme/uiScale.ts) per screen when one
+        looks uneven. Leave alone: values <= 2 (sx reads them as %), theme
+        spacing numbers, borderRadius, and map / tree / graph / whiteboard
+        canvas geometry. The 23 worst files were done 2026-11-27.
 
-⚠️  U6b   Accessibility beyond naming and contrast was never audited:
-          focus order, focus-visible rings, dialog focus traps, and the
-          Konva map canvas (a bitmap to a screen reader; would need a
-          parallel DOM view).
+⚠️  U6b   Accessibility still to do (focus ring, dialog focus, shell tab
+          order and a screen-reader token list were done 2026-11-27):
+          keyboard / screen-reader control of the map itself (select,
+          move, target tokens), rich-text editors, Play pane drag and
+          split, the whiteboard / tree canvases; unlabelled icon buttons
+          outside the shell (e.g. the map toolbar's Next Turn button has
+          its name only on the tooltip wrapper); a real screen-reader test.
 
 
 --- TESTING + PLATFORMS ----------------------------------------------
-
-❌  F6.2  No automated test suite anywhere. Cheapest useful start: Vitest
-          over the pure, risky utils - utils/fogMask.ts, utils/visibility.ts,
-          utils/mapFit.ts, tableSearch.ts.
 
 ❌  F6.3  Phone / touch use has never been tried on a real device. This is
           the original "works well on both phone and PC" product goal.
@@ -108,15 +64,20 @@ LEGEND
 
 --- CONTENT + DATA ---------------------------------------------------
 
-❌  HM9   Bundled world covers are low resolution - Meridian.jpg 663x439,
-          eboron.png 800x450 (Client/src/assets/worlds/) - soft on a wide
-          screen. Needs larger art (upload with Change cover, or replace
-          the bundled files).
-
-⚠️  WK3b  268 of 2,086 sourced random tables are still Unsorted - nothing
-          in their names was recognised by
-          scripts/categorize_sourced_tables.py. Extend its rules or file
-          them by hand.
+❌  WK3b  Five random tables the first sorting pass misfiled - move each to
+          the category in brackets (scripts/categorize_sourced_tables.py,
+          or by hand in the Tables page):
+            - "Manipulating Fate; Coins" - in Coins / Currency (Omens)
+            - "Keeping them Guessing; Martial Tricks" - in Buildings
+              (Rules & Mechanics or Character Options)
+            - "Focusing with Flair; Unusual Arcane Focuses" - in Monster
+              Flavor (Character Options)
+            - "Damage Vulnerabilities...; Effective Hit Points" - in NPC
+              Generation (Rules & Mechanics)
+            - "Combat Encounter Difficulty; XP Thresholds" - in Encounters
+              (Rules & Mechanics)
+          The 5 tables still in Unsorted stay there on purpose (a broken
+          import and four one-off adventure grids).
 
 ⚠️  F5.1b The Docker restore dump (Database/WorldWatcher_DB_Backup_v1.sql)
           still has the old, smaller randomizer banks (36/5/5 rather than

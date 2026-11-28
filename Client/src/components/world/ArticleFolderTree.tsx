@@ -19,6 +19,7 @@ import CheckIcon from '@mui/icons-material/Check';
 import CloseIcon from '@mui/icons-material/Close';
 import type { ArticleFolder } from '../../types/article';
 import { isFolderWithin } from '../../store/useArticleStore';
+import { su } from '../../theme/uiScale';
 
 /** Drag payloads (native HTML5 drag, the same mechanism as the Play page's pane swap and the
  * map's token drops). An article row/card sets ARTICLE_DRAG_MIME to its id; a folder row sets
@@ -183,7 +184,7 @@ export function ArticleFolderTree({
             {...dropHandlers(folder.id)}
             sx={{ borderRadius: 1.5, py: 0.4, pl: 1 + depth * 2, '& .folder-actions': { opacity: 0 }, '&:hover .folder-actions, &:focus-within .folder-actions': { opacity: 0.7 }, ...dropHighlight(folder.id) }}
           >
-            <ListItemIcon sx={{ minWidth: 28 }}>
+            <ListItemIcon sx={{ minWidth: su(28) }}>
               <FolderIcon fontSize="small" />
             </ListItemIcon>
             <ListItemText primary={folder.name} slotProps={{ primary: { variant: 'body2', noWrap: true } }} />
@@ -194,13 +195,13 @@ export function ArticleFolderTree({
             )}
             <Stack direction="row" className="folder-actions" sx={{ transition: 'opacity 120ms' }}>
               <IconButton size="small" aria-label={`Add a folder inside ${folder.name}`} onClick={(e) => { e.stopPropagation(); startAdd(folder.id); }}>
-                <AddIcon sx={{ fontSize: 14 }} />
+                <AddIcon sx={{ fontSize: su(14) }} />
               </IconButton>
               <IconButton size="small" aria-label={`Rename folder ${folder.name}`} onClick={(e) => { e.stopPropagation(); startRename(folder); }}>
-                <EditIcon sx={{ fontSize: 14 }} />
+                <EditIcon sx={{ fontSize: su(14) }} />
               </IconButton>
               <IconButton size="small" aria-label={`Delete folder ${folder.name}`} onClick={(e) => { e.stopPropagation(); onDeleteFolder(folder.id); }}>
-                <DeleteOutlineIcon sx={{ fontSize: 14 }} />
+                <DeleteOutlineIcon sx={{ fontSize: su(14) }} />
               </IconButton>
             </Stack>
           </ListItemButton>
@@ -248,7 +249,7 @@ export function ArticleFolderTree({
         onChange={(e) => onSearchChange(e.target.value)}
         fullWidth
         sx={{ mb: 1 }}
-        slotProps={{ input: { startAdornment: <InputAdornment position="start"><SearchIcon sx={{ fontSize: 16 }} /></InputAdornment> } }}
+        slotProps={{ input: { startAdornment: <InputAdornment position="start"><SearchIcon sx={{ fontSize: su(16) }} /></InputAdornment> } }}
       />
 
       <Stack direction="row" sx={{ alignItems: 'center', justifyContent: 'space-between', mb: 0.5, borderRadius: 1.5, ...dropHighlight(null) }} {...dropHandlers(null)}>
@@ -256,7 +257,7 @@ export function ArticleFolderTree({
           FOLDERS
         </Typography>
         <IconButton size="small" aria-label="Add a top-level folder" onClick={() => startAdd(null)}>
-          <AddIcon sx={{ fontSize: 16 }} />
+          <AddIcon sx={{ fontSize: su(16) }} />
         </IconButton>
       </Stack>
 
@@ -269,7 +270,7 @@ export function ArticleFolderTree({
         {...dropHandlers(null)}
         sx={{ borderRadius: 1.5, py: 0.4, ...dropHighlight(null) }}
       >
-        <ListItemIcon sx={{ minWidth: 28 }}>
+        <ListItemIcon sx={{ minWidth: su(28) }}>
           <FolderOffIcon fontSize="small" />
         </ListItemIcon>
         <ListItemText primary="No folder" slotProps={{ primary: { variant: 'body2' } }} />

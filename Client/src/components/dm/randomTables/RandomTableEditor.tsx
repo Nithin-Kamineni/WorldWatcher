@@ -49,6 +49,7 @@ import * as randomTablesApi from '../../../api/resources/randomTables';
 import { ApiError } from '../../../api/client';
 import type { RandomTable, RandomTableDetail, TableColumn, TableEntry, TableEntryKind } from '../../../types/randomTable';
 import type { Category } from '../../../types/category';
+import { su } from '../../../theme/uiScale';
 
 interface RandomTableEditorProps {
   open: boolean;
@@ -140,7 +141,7 @@ function FormatMiniPreview({ slug }: { slug: string }) {
         ? ['Weight', 'Result']
         : ['Roll', 'Result'];
   return (
-    <Paper variant="outlined" sx={{ p: 2.5, borderRadius: 3, bgcolor: 'action.hover', minHeight: 260 }}>
+    <Paper variant="outlined" sx={{ p: 2.5, borderRadius: 3, bgcolor: 'action.hover', minHeight: su(260) }}>
       <Stack direction="row" sx={{ alignItems: 'center', justifyContent: 'space-between', mb: 1 }}>
         <Typography variant="caption" color="text.secondary" sx={{ fontWeight: 800, textTransform: 'uppercase' }}>Live format preview</Typography>
         <Chip size="small" color="primary" label={slug || 'Pick a format'} />
@@ -151,7 +152,7 @@ function FormatMiniPreview({ slug }: { slug: string }) {
         </Stack>
         {[0, 1, 2, 3, 4].map((row) => (
           <Stack key={row} direction="row" sx={{ borderTop: '1px solid', borderColor: 'divider' }}>
-            {labels.map((label, column) => <Box key={label} sx={{ flex: 1, p: 1.25 }}><Box sx={{ height: 10, borderRadius: 2, bgcolor: column === 0 ? 'primary.main' : 'text.disabled', opacity: column === 0 ? 0.55 : 0.25, width: column === 0 ? `${35 + row * 8}%` : `${76 - row * 6}%` }} /></Box>)}
+            {labels.map((label, column) => <Box key={label} sx={{ flex: 1, p: 1.25 }}><Box sx={{ height: su(10), borderRadius: 2, bgcolor: column === 0 ? 'primary.main' : 'text.disabled', opacity: column === 0 ? 0.55 : 0.25, width: column === 0 ? `${35 + row * 8}%` : `${76 - row * 6}%` }} /></Box>)}
           </Stack>
         ))}
       </Box>
@@ -418,7 +419,7 @@ export function RandomTableEditor({ open, onClose, campaignId, initialTable, ini
         <Stack spacing={3} sx={{ pt: 1 }}>
           {error && <Alert severity="error">{error}</Alert>}
 
-          <Stepper activeStep={activeStep} alternativeLabel sx={{ maxWidth: 760, mx: 'auto', width: '100%' }}>
+          <Stepper activeStep={activeStep} alternativeLabel sx={{ maxWidth: su(760), mx: 'auto', width: '100%' }}>
             <Step><StepLabel>Details & format</StepLabel></Step>
             <Step><StepLabel>Build the table</StepLabel></Step>
             <Step><StepLabel>Preview & save</StepLabel></Step>
@@ -496,10 +497,10 @@ export function RandomTableEditor({ open, onClose, campaignId, initialTable, ini
             fullWidth
           />
 
-          {formatSlug === 'chance_gate' && <TextField type="number" label="Default chance (%)" value={configValue('chance_percent', 15)} onChange={(e) => setConfigValue('chance_percent', Number(e.target.value) || 0)} sx={{ maxWidth: 260 }} />}
-          {formatSlug === 'clock' && <TextField type="number" label="Maximum clock / doom" value={configValue('doom_max', 10)} onChange={(e) => setConfigValue('doom_max', Number(e.target.value) || 0)} sx={{ maxWidth: 260 }} />}
+          {formatSlug === 'chance_gate' && <TextField type="number" label="Default chance (%)" value={configValue('chance_percent', 15)} onChange={(e) => setConfigValue('chance_percent', Number(e.target.value) || 0)} sx={{ maxWidth: su(260) }} />}
+          {formatSlug === 'clock' && <TextField type="number" label="Maximum clock / doom" value={configValue('doom_max', 10)} onChange={(e) => setConfigValue('doom_max', Number(e.target.value) || 0)} sx={{ maxWidth: su(260) }} />}
           {formatSlug === 'countdown_deck' && <Stack direction="row" spacing={2}><TextField type="number" label="Doom per draw" value={configValue('doom_per_draw', 1)} onChange={(e) => setConfigValue('doom_per_draw', Number(e.target.value) || 0)} /><TextField type="number" label="Maximum doom" value={configValue('doom_max', 10)} onChange={(e) => setConfigValue('doom_max', Number(e.target.value) || 0)} /></Stack>}
-          {formatSlug === 'sequence' && <TextField type="number" label="Default sequence length" value={configValue('sequence_length', 5)} onChange={(e) => setConfigValue('sequence_length', Number(e.target.value) || 1)} sx={{ maxWidth: 260 }} />}
+          {formatSlug === 'sequence' && <TextField type="number" label="Default sequence length" value={configValue('sequence_length', 5)} onChange={(e) => setConfigValue('sequence_length', Number(e.target.value) || 1)} sx={{ maxWidth: su(260) }} />}
           {formatSlug === 'grid' && <Stack direction="row" spacing={2}><TextField type="number" label="Row die sides" value={configValue('row_die_sides', 6)} onChange={(e) => setConfigValue('row_die_sides', Number(e.target.value) || 1)} /><TextField type="number" label="Column die sides" value={configValue('col_die_sides', 6)} onChange={(e) => setConfigValue('col_die_sides', Number(e.target.value) || 1)} /></Stack>}
           <TextField
             label="Advanced format configuration (JSON)"
@@ -544,7 +545,7 @@ export function RandomTableEditor({ open, onClose, campaignId, initialTable, ini
                     label="Column name"
                     value={column.name}
                     onChange={(e) => updateColumn(column.id, { name: e.target.value })}
-                    sx={{ flexGrow: 1, minWidth: 160 }}
+                    sx={{ flexGrow: 1, minWidth: su(160) }}
                   />
                   <TextField
                     size="small"
@@ -552,7 +553,7 @@ export function RandomTableEditor({ open, onClose, campaignId, initialTable, ini
                     label="# dice"
                     value={column.dieCount}
                     onChange={(e) => updateColumn(column.id, { dieCount: Math.max(1, Number(e.target.value) || 1) })}
-                    sx={{ width: 90 }}
+                    sx={{ width: su(90) }}
                   />
                   <TextField
                     size="small"
@@ -560,7 +561,7 @@ export function RandomTableEditor({ open, onClose, campaignId, initialTable, ini
                     label="Sides"
                     value={column.dieSides}
                     onChange={(e) => updateColumn(column.id, { dieSides: Math.max(1, Number(e.target.value) || 1) })}
-                    sx={{ width: 90 }}
+                    sx={{ width: su(90) }}
                   />
                   <TextField
                     size="small"
@@ -568,7 +569,7 @@ export function RandomTableEditor({ open, onClose, campaignId, initialTable, ini
                     label="Modifier"
                     value={column.dieModifier}
                     onChange={(e) => updateColumn(column.id, { dieModifier: Number(e.target.value) || 0 })}
-                    sx={{ width: 90 }}
+                    sx={{ width: su(90) }}
                   />
                   <Tooltip title="Remove column">
                     <IconButton size="small" onClick={() => removeColumn(column.id)}>
@@ -582,10 +583,10 @@ export function RandomTableEditor({ open, onClose, campaignId, initialTable, ini
                     <TableHead>
                       <TableRow>
                         <TableCell sx={{ width: isGrid ? 290 : 190, fontWeight: 800 }}>{isWeighted ? 'Weight' : isGrid ? 'Coordinates' : 'Roll range'}</TableCell>
-                        <TableCell sx={{ width: 150, fontWeight: 800 }}>Result type</TableCell>
-                        <TableCell sx={{ minWidth: 280, fontWeight: 800 }}>Editable result</TableCell>
-                        <TableCell align="right" sx={{ width: 80, fontWeight: 800 }}>Odds</TableCell>
-                        <TableCell sx={{ width: 48 }} />
+                        <TableCell sx={{ width: su(150), fontWeight: 800 }}>Result type</TableCell>
+                        <TableCell sx={{ minWidth: su(280), fontWeight: 800 }}>Editable result</TableCell>
+                        <TableCell align="right" sx={{ width: su(80), fontWeight: 800 }}>Odds</TableCell>
+                        <TableCell sx={{ width: su(48) }} />
                       </TableRow>
                     </TableHead>
                     <TableBody>
@@ -613,7 +614,7 @@ export function RandomTableEditor({ open, onClose, campaignId, initialTable, ini
                                 label="Min"
                                 value={entry.min ?? ''}
                                 onChange={(e) => updateEntry(column.id, entry.id, { min: e.target.value ? Number(e.target.value) : null })}
-                                sx={{ width: 76 }}
+                                sx={{ width: su(76) }}
                               />
                               <TextField
                                 size="small"
@@ -621,7 +622,7 @@ export function RandomTableEditor({ open, onClose, campaignId, initialTable, ini
                                 label="Max"
                                 value={entry.max ?? ''}
                                 onChange={(e) => updateEntry(column.id, entry.id, { max: e.target.value ? Number(e.target.value) : null })}
-                                sx={{ width: 76 }}
+                                sx={{ width: su(76) }}
                               />
                             </>
                           )}
@@ -632,7 +633,7 @@ export function RandomTableEditor({ open, onClose, campaignId, initialTable, ini
                               label="Weight"
                               value={entry.weight ?? ''}
                               onChange={(e) => updateEntry(column.id, entry.id, { weight: e.target.value ? Number(e.target.value) : null })}
-                              sx={{ width: 90 }}
+                              sx={{ width: su(90) }}
                             />
                           )}
                           {isGrid && (
@@ -645,7 +646,7 @@ export function RandomTableEditor({ open, onClose, campaignId, initialTable, ini
                                 onChange={(e) =>
                                   updateEntry(column.id, entry.id, { secondaryMin: e.target.value ? Number(e.target.value) : null })
                                 }
-                                sx={{ width: 76 }}
+                                sx={{ width: su(76) }}
                               />
                               <TextField
                                 size="small"
@@ -655,7 +656,7 @@ export function RandomTableEditor({ open, onClose, campaignId, initialTable, ini
                                 onChange={(e) =>
                                   updateEntry(column.id, entry.id, { secondaryMax: e.target.value ? Number(e.target.value) : null })
                                 }
-                                sx={{ width: 76 }}
+                                sx={{ width: su(76) }}
                               />
                             </>
                           )}
