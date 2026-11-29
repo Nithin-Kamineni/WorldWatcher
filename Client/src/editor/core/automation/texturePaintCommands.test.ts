@@ -118,4 +118,31 @@ describe('texture paint automation commands', () => {
     await editor.setLayer(floorId, { locked: true });
     await expect(run('splat.paint', { slot: 0, points: line(500, 500, 900, 500) })).rejects.toThrow(/locked/);
   });
+
+  it('splat.setLayer on a battlemap: scale defaults to 1, target is always "all"', async () => {
+    expect(registry.schema().map((c) => c.name)).toContain('splat.setLayer');
+    const r = await run('splat.setLayer', { materialScale: 0.5 });
+    expect(r).toEqual({ layerId: floorId, target: 'all', materialScale: 0.5 });
+    expect(allLayers(editor.doc).find((l) => l.id === floorId)!.params.materialScale).toBe(0.5);
+    await expect(run('splat.setLayer', { target: 'land' })).rejects.toThrow(/no land/);
+    await expect(run('splat.setLayer', {})).rejects.toThrow(/target and\/or materialScale/);
+    await expect(batch([{ name: 'splat.setLayer', args: { materialScale: 99 } }])).rejects.toThrow();
+  });
+
+  it('splat.setLayer on an atlas map: target defaults to land, one undo step per call', async () => {
+    editor = await open(createDocument({ mode: 'atlas', width: 8192, height: 4096 }));
+    await editor.addLayer('texturePaint', undefined, { colour: '#8a7f6e' });
+    const id = allLayers(editor.doc).find((l) => l.kind === 'texturePaint')!.id;
+    const before = editor.history.snapshot().labels.length;
+    const r = await run('splat.setLayer', { layerId: id, target: 'water', materialScale: 0.1 });
+    expect(r).toEqual({ layerId: id, target: 'water', materialScale: 0.1 });
+    expect(editor.history.snapshot().labels.length).toBe(before + 1);
+    await editor.undo();
+    const back = allLayers(editor.doc).find((l) => l.id === id)!;
+    expect(back.params.target).toBeUndefined();
+    expect(back.params.materialScale).toBeUndefined();
+    // Defaults for a layer without the params.
+    const q = await run('splat.setLayer', { layerId: id, target: 'land' });
+    expect(q.materialScale).toBe(0.25);
+  });
 });

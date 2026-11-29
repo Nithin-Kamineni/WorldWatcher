@@ -211,7 +211,8 @@ export class EditorScene {
     // RGBA colour paint (Phase 3, render order 5): quads per land tile, clipped to land / sea.
     this.colourPaint.build({ lookUniforms: this.look.tileResources().lookUniforms, empty: this.emptySource, landSource: (key) => this.views.get('land')?.tiles.get(key)?.source ?? null });
     // Texture paint (Phase 3, render order 4): splat quads in each texture layer's container.
-    this.texturePaint.build(app, this.geometry);
+    // Clipped to land / water like colour paint: each splat tile binds the land tile under it.
+    this.texturePaint.build(app, this.geometry, { lookUniforms: this.look.tileResources().lookUniforms, empty: this.emptySource, landSource: (key) => this.views.get('land')?.tiles.get(key)?.source ?? null });
 
     // After a loss the GPU has nothing: every tile goes up again.
     for (const store of this.editor.raster.values()) store.markAllDirty();
@@ -460,6 +461,7 @@ export class EditorScene {
     }
     this.texturePaint.upload();
     this.colourPaint.syncLand(); // after the land: colour quads bind the land tile under them
+    this.texturePaint.syncLand(); // likewise for the splat tiles' land clip
     this.fresh?.update(); // after the land: freshwater tiles bind the land tile under them
     this.stepField();
   }

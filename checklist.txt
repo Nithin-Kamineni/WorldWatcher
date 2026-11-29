@@ -306,6 +306,13 @@ ED3a ❌ Phase 3 follow-ups: (1) a water-target colour layer draws OVER the
         layers). (11) flaky in the shell only, passed on re-run:
         playmap-parity D10 (door click not registered in 15 s) and
         field.perf webgpu (0 field recomputes during the stroke).
+        (12) checkpoint fixes 2026-11-28 done: texture layers clip to
+        land (params.target, atlas default) + params.materialScale (atlas
+        0.25x); river meander smooth (C1 noise, golden c7b2fc89); demo
+        forest on an RGBA colour layer. Still open: the demo's 16 px river
+        looks beaded at fit zoom (~0.22x) in the shell screenshot; the
+        coast outline disappears under a land-clipped material near the
+        shore (rock in the demo).
 ED2-JFA ✅ DONE 2026-11-28: GPU distance field (jump flooding). engine/jfa.ts
         (TS reference + incremental regions), shaders/jfa.ts (WGSL compute,
         GLSL ping-pong), GpuDistanceField.ts, wired in EditorScene with a

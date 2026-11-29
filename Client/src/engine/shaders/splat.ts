@@ -10,8 +10,12 @@
  *              UNWRAPPED coordinate, so the fract() wrap never shows a seam; the LOD is capped where
  *              the pad runs out (uAtlasSize.w).
  *   splatUniforms (one group per LAYER, shared by its tiles): slot -> atlas cell, world px per
- *              repeat, opacity, edge noise, quality.
+ *              repeat (the material's repeatPx x the layer's params.materialScale), opacity, edge
+ *              noise, quality (uSplatParams); slot count and target (uSplatInfo).
  *   tileUniforms  (per tile): the tile's world origin.
+ *   uLand      the land tile under this quad (R8, 1:2 - the weight tiles share the document
+ *              raster's tiling, so tile key = land tile key); the empty source where there is none.
+ *   lookUniforms  the shared theme group (uOutline, uParams2.x = outline width).
  *
  * WHAT IT DOES - the TS reference is editor/core/paint/splat.ts (unit-tested):
  *   1. A = min(1, sum of weights)                                   coverage = layer alpha
@@ -20,7 +24,10 @@
  *      cell has a hashed rotation, scale and offset (cellTransform), and pixels near a cell seam
  *      cross-fade between the neighbouring cells (cellBlend, CELL_BLEND wide), so most pixels take
  *      ONE atlas sample per material.
- *   4. premultiplied out: (sum v_k c_k / sum v_k) * A * opacity, alpha A * opacity.
+ *   4. premultiplied out: (sum v_k c_k / sum v_k) * A * opacity * clip, alpha A * opacity * clip.
+ *      clip = coastClip (coastEdge.ts, shared with the colour-paint shader): target 0 all /
+ *      1 land / 2 water against the exact coastline terrain.ts draws, faded under the land
+ *      outline. Never baked into the weights (TS mirror: paint/splat.ts targetClip).
  * Quality 0 (Memory Governor step 2/3 while interacting) drops the per-cell cross-fade to a
  * single unrotated sample.
  *
@@ -28,6 +35,7 @@
  * GLSL, WGSL and TS (`cellHash`) agree bit for bit; cell coordinates get CELL_OFFSET added so the
  * int -> uint conversion never sees a negative number. */
 import { CELL_BLEND, CELL_OFFSET, CELL_SCALE_MAX, CELL_SCALE_MIN } from '../../editor/core/paint/splat';
+import { COAST_EDGE_GLSL, COAST_EDGE_WGSL, LOOK_UNIFORMS_WGSL } from './coastEdge';
 
 const f = (n: number) => (Number.isInteger(n) ? `${n}.0` : String(n));
 
@@ -72,8 +80,11 @@ uniform vec4 uRepeat2;
 uniform vec4 uRepeat3;
 uniform vec4 uAtlas;      // cols, rows, cell px (with pad), pad px
 uniform vec4 uAtlasSize;  // width px, height px, content px, max lod
-uniform vec4 uParams;     // opacity, edge, band, quality
-uniform vec4 uParams2;    // slot count
+uniform vec4 uSplatParams; // opacity, edge, band, quality
+uniform vec4 uSplatInfo;   // slot count, target (0 all / 1 land / 2 water)
+uniform sampler2D uLand;
+uniform vec4 uOutline;     // lookUniforms
+uniform vec4 uParams2;     // lookUniforms: outline width world px
 
 const float CELL_BLEND = ${f(CELL_BLEND)};
 const float SCALE_MIN = ${f(CELL_SCALE_MIN)};
@@ -100,7 +111,7 @@ float vnoise(vec2 p, uint seed) {
   float e = float(cellHash(c + ivec2(1, 1), seed)) * (1.0 / 4294967296.0);
   return mix(mix(a, b, s.x), mix(d, e, s.x), s.y);
 }
-
+${COAST_EDGE_GLSL}
 vec4 slotVec(int i) { return i < 4 ? uSlots0 : (i < 8 ? uSlots1 : (i < 12 ? uSlots2 : uSlots3)); }
 vec4 repeatVec(int i) { return i < 4 ? uRepeat0 : (i < 8 ? uRepeat1 : (i < 12 ? uRepeat2 : uRepeat3)); }
 
@@ -128,7 +139,7 @@ vec3 material(int k, float cell, vec2 dwx, vec2 dwy) {
   vec2 p = vWorld / rep;
   vec2 dpx = dwx / rep;
   vec2 dpy = dwy / rep;
-  if (uParams.w < 0.5) return atlasSample(cell, p, dpx, dpy);
+  if (uSplatParams.w < 0.5) return atlasSample(cell, p, dpx, dpy);
   vec2 q = p - 0.5;
   vec2 i = floor(q);
   vec2 b = smoothstep(vec2(0.5 - CELL_BLEND), vec2(0.5 + CELL_BLEND), q - i);
@@ -154,16 +165,20 @@ vec3 material(int k, float cell, vec2 dwx, vec2 dwy) {
 void main() {
   vec2 dwx = dFdx(vWorld);
   vec2 dwy = dFdy(vWorld);
+  float pxWorld = max(fwidth(vWorld.x), 0.0001);
+  float tgt = uSplatInfo.y;
+  float clip = tgt < 0.5 ? 1.0 : coastClip(coastDistance(uLand, vUV, vWorld), pxWorld, tgt, uParams2.x, uOutline.a);
   vec4 ws[4];
   ws[0] = texture(uW0, vUV);
   ws[1] = texture(uW1, vUV);
   ws[2] = texture(uW2, vUV);
   ws[3] = texture(uW3, vUV);
-  int n = int(uParams2.x + 0.5);
+  if (clip < 0.002) discard; // after every implicit-derivative fetch
+  int n = int(uSplatInfo.x + 0.5);
   float total = 0.0;
   float h[16];
   float maxH = -1e9;
-  float edge = uParams.y;
+  float edge = uSplatParams.y;
   for (int k = 0; k < 16; k++) {
     if (k >= n) break;
     float w = ws[k >> 2][k & 3];
@@ -178,7 +193,7 @@ void main() {
   }
   float A = min(1.0, total);
   if (A < 0.002) discard;
-  float floorH = maxH - uParams.z;
+  float floorH = maxH - uSplatParams.z;
   vec3 col = vec3(0.0);
   float sv = 0.0;
   for (int k = 0; k < 16; k++) {
@@ -191,7 +206,7 @@ void main() {
     sv += v;
   }
   col = sv > 0.0 ? col / sv : vec3(0.5);
-  float a = A * uParams.x;
+  float a = A * uSplatParams.x * clip;
   finalColor = vec4(col * a, a);
 }
 `;
@@ -219,13 +234,13 @@ struct SplatUniforms {
   uRepeat3: vec4<f32>,
   uAtlas: vec4<f32>,
   uAtlasSize: vec4<f32>,
-  uParams: vec4<f32>,
-  uParams2: vec4<f32>,
+  uSplatParams: vec4<f32>,
+  uSplatInfo: vec4<f32>,
 }
 struct TileUniforms {
   uTileOrigin: vec4<f32>,
 }
-@group(0) @binding(0) var<uniform> globalUniforms: GlobalUniforms;
+${LOOK_UNIFORMS_WGSL}@group(0) @binding(0) var<uniform> globalUniforms: GlobalUniforms;
 @group(1) @binding(0) var<uniform> localUniforms: LocalUniforms;
 @group(2) @binding(0) var uW0: texture_2d<f32>;
 @group(2) @binding(1) var uW0Sampler: sampler;
@@ -239,6 +254,9 @@ struct TileUniforms {
 @group(2) @binding(9) var uAtlasTexSampler: sampler;
 @group(2) @binding(10) var<uniform> splatUniforms: SplatUniforms;
 @group(2) @binding(11) var<uniform> tileUniforms: TileUniforms;
+@group(2) @binding(12) var uLand: texture_2d<f32>;
+@group(2) @binding(13) var uLandSampler: sampler;
+@group(2) @binding(14) var<uniform> lookUniforms: LookUniforms;
 
 const CELL_BLEND: f32 = ${f(CELL_BLEND)};
 const SCALE_MIN: f32 = ${f(CELL_SCALE_MIN)};
@@ -282,7 +300,7 @@ fn vnoise(p: vec2<f32>, seed: u32) -> f32 {
   let e = f32(cellHash(c + vec2<i32>(1, 1), seed)) * k;
   return mix(mix(a, b, s.x), mix(d, e, s.x), s.y);
 }
-
+${COAST_EDGE_WGSL}
 fn slotVec(i: i32) -> vec4<f32> {
   if (i < 4) { return splatUniforms.uSlots0; }
   if (i < 8) { return splatUniforms.uSlots1; }
@@ -322,7 +340,7 @@ fn material(k: i32, cell: f32, world: vec2<f32>, dwx: vec2<f32>, dwy: vec2<f32>)
   let p = world / rep;
   let dpx = dwx / rep;
   let dpy = dwy / rep;
-  if (splatUniforms.uParams.w < 0.5) { return atlasSample(cell, p, dpx, dpy); }
+  if (splatUniforms.uSplatParams.w < 0.5) { return atlasSample(cell, p, dpx, dpy); }
   let q = p - 0.5;
   let i = floor(q);
   let b = smoothstep(vec2<f32>(0.5 - CELL_BLEND), vec2<f32>(0.5 + CELL_BLEND), q - i);
@@ -349,13 +367,20 @@ fn material(k: i32, cell: f32, world: vec2<f32>, dwx: vec2<f32>, dwy: vec2<f32>)
 fn mainFrag(@location(0) vUV: vec2<f32>, @location(1) vWorld: vec2<f32>) -> @location(0) vec4<f32> {
   let dwx = dpdx(vWorld);
   let dwy = dpdy(vWorld);
+  let pxWorld = max(fwidth(vWorld.x), 0.0001);
+  let tgt = splatUniforms.uSplatInfo.y;
+  var clip = 1.0;
+  if (tgt > 0.5) {
+    clip = coastClip(coastDistance(uLand, uLandSampler, vUV, vWorld), pxWorld, tgt, lookUniforms.uParams2.x, lookUniforms.uOutline.a);
+  }
+  if (clip < 0.002) { discard; }
   var ws: array<vec4<f32>, 4>;
   ws[0] = textureSampleLevel(uW0, uW0Sampler, vUV, 0.0);
   ws[1] = textureSampleLevel(uW1, uW1Sampler, vUV, 0.0);
   ws[2] = textureSampleLevel(uW2, uW2Sampler, vUV, 0.0);
   ws[3] = textureSampleLevel(uW3, uW3Sampler, vUV, 0.0);
-  let P = splatUniforms.uParams;
-  let n = i32(splatUniforms.uParams2.x + 0.5);
+  let P = splatUniforms.uSplatParams;
+  let n = i32(splatUniforms.uSplatInfo.x + 0.5);
   var total = 0.0;
   var h: array<f32, 16>;
   var maxH = -1e9;
@@ -387,7 +412,7 @@ fn mainFrag(@location(0) vUV: vec2<f32>, @location(1) vWorld: vec2<f32>) -> @loc
     sv = sv + v;
   }
   if (sv > 0.0) { col = col / sv; } else { col = vec3<f32>(0.5); }
-  let a = A * P.x;
+  let a = A * P.x * clip;
   return vec4<f32>(col * a, a);
 }
 `;

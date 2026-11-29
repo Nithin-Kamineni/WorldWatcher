@@ -140,3 +140,48 @@ export function cellBlend(px: number, py: number): Array<{ cx: number; cy: numbe
   ];
   return out.filter((c) => c.w > 0);
 }
+
+// ------------------------------------------------------------------------------ layer params
+
+/** What a texture layer covers (`params.target`), clipped at DRAW time like a colour layer's -
+ * never baked into the weights, so the land can change later. Code order is the shaders'. */
+export type SplatTarget = 'land' | 'water' | 'all';
+export const SPLAT_TARGETS: readonly SplatTarget[] = ['land', 'water', 'all'];
+export const SPLAT_TARGET_CODE: Record<SplatTarget, number> = { all: 0, land: 1, water: 2 };
+
+/** A texture layer's target: battlemaps have no land, so always 'all'; atlas maps default to
+ * 'land' (a layer saved before the param existed gets that too). */
+export function splatTarget(layer: { params: Record<string, unknown> }, doc: { mode: string }): SplatTarget {
+  if (doc.mode !== 'atlas') return 'all';
+  const t = layer.params.target;
+  return t === 'water' || t === 'all' ? t : 'land';
+}
+
+/** `params.materialScale` is a MULTIPLIER on every material's own `repeatPx` (world px per texture
+ * repeat): 1 = the material's native, battlemap-sized repeat (rock = 1024 px, flagstones ~100 px
+ * across); 0.25 draws the same texture 4x smaller. The anti-repetition cells are one repeat wide,
+ * so they scale with it. Atlas maps default to 0.25 - rock reads as ~25 px stones, a few screen px
+ * at fit zoom on an 8192x4096 map, i.e. terrain rather than floor tiles. */
+export const MATERIAL_SCALE_DEFAULT = { atlas: 0.25, battlemap: 1 } as const;
+export const MATERIAL_SCALE_MIN = 0.05;
+export const MATERIAL_SCALE_MAX = 4;
+
+export function materialScale(layer: { params: Record<string, unknown> }, doc: { mode: string }): number {
+  const s = layer.params.materialScale;
+  if (typeof s === 'number' && Number.isFinite(s) && s > 0) return Math.min(MATERIAL_SCALE_MAX, Math.max(MATERIAL_SCALE_MIN, s));
+  return doc.mode === 'atlas' ? MATERIAL_SCALE_DEFAULT.atlas : MATERIAL_SCALE_DEFAULT.battlemap;
+}
+
+/** World px per repeat the shader uses for a material (its `uRepeat` lane). */
+export function effectiveRepeat(repeatPx: number, scale: number): number {
+  return Math.max(1, repeatPx * scale);
+}
+
+/** The draw-time clip, mirrored by engine/shaders/coastEdge.ts `coastClip`: `land` = the coast
+ * edge's land coverage 0..1, `outline` = how much of the land outline covers the pixel 0..1.
+ * 'all' keeps everything; 'land' / 'water' keep their side, faded out under the outline (which is
+ * drawn as if after the paint). */
+export function targetClip(target: SplatTarget, land: number, outline: number): number {
+  if (target === 'all') return 1;
+  return (target === 'land' ? land : 1 - land) * (1 - outline);
+}

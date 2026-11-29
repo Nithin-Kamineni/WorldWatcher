@@ -114,6 +114,45 @@ describe('meander', () => {
     }
   });
 
+  it('noise is smooth: continuous slope everywhere (no kinks), even across lattice knots', () => {
+    const wl = 160;
+    const h = 0.01;
+    let worstSlopeJump = 0;
+    let worstSlope = 0;
+    for (let s = 3; s < 4000; s += 0.731) {
+      const left = (meanderNoise(s, wl, 3) - meanderNoise(s - h, wl, 3)) / h;
+      const right = (meanderNoise(s + h, wl, 3) - meanderNoise(s, wl, 3)) / h;
+      worstSlopeJump = Math.max(worstSlopeJump, Math.abs(right - left));
+      worstSlope = Math.max(worstSlope, Math.abs(right));
+    }
+    // A kink would show as a jump in slope ~ the slope itself; C1 noise changes by O(h).
+    expect(worstSlopeJump).toBeLessThan(worstSlope * 0.01);
+    // Low frequency: no faster than a few full swings per wavelength.
+    expect(worstSlope * wl).toBeLessThan(12);
+  });
+
+  it('bends are round and never tighter than the channel (radius > half-width), at any width / meander', () => {
+    for (const meander of [10, 40, 120])
+      for (const width of [4, 16, 64]) {
+        const st = buildRiverStroke(COURSE, params({ meander, width }))!;
+        let maxTurn = 0;
+        let maxKhw = 0;
+        for (let i = 1; i < st.hw.length - 2; i++) {
+          const ax = st.xy[2 * i] - st.xy[2 * i - 2];
+          const ay = st.xy[2 * i + 1] - st.xy[2 * i - 1];
+          const bx = st.xy[2 * i + 2] - st.xy[2 * i];
+          const by = st.xy[2 * i + 3] - st.xy[2 * i + 1];
+          const la = Math.hypot(ax, ay);
+          const lb = Math.hypot(bx, by);
+          const turn = Math.acos(Math.max(-1, Math.min(1, (ax * bx + ay * by) / (la * lb))));
+          maxTurn = Math.max(maxTurn, turn);
+          maxKhw = Math.max(maxKhw, (turn / ((la + lb) / 2)) * st.hw[i]);
+        }
+        expect(maxKhw, `meander ${meander} width ${width}`).toBeLessThan(1);
+        if (width >= 16) expect((maxTurn * 180) / Math.PI, `meander ${meander} width ${width}: degrees per 2 px`).toBeLessThan(20);
+      }
+  });
+
   it('meander 0 follows the spline exactly', () => {
     const st = buildRiverStroke(COURSE, params({ meander: 0 }))!;
     const course = catmullRom(COURSE, 4);
@@ -166,7 +205,31 @@ describe('rasteriser', () => {
     const out = runRiverJob({ geometry: G, stroke: st, tiles: [] });
     expect(out.tiles.length).toBeGreaterThan(0);
     // Changing the geometry or the rasteriser changes every saved river: do it on purpose.
-    expect(fnv(out.tiles)).toBe('26adc7bd');
+    // 2026-11-28: '26adc7bd' -> 'c7b2fc89' on purpose (smooth C1 meander + one-width smoothing,
+    // envelope ramp >= half a bend, bank roughness capped at 0.6 half-widths).
+    expect(fnv(out.tiles)).toBe('c7b2fc89');
+  });
+
+  it('a thin tapered river stays one continuous channel: its centreline is covered wherever it has width', () => {
+    const st = buildRiverStroke(COURSE, params({ width: 6, roughness: 1 }))!;
+    const out = new Map(runRiverJob({ geometry: G, stroke: st, tiles: [] }).tiles);
+    const at = (wx: number, wy: number) => {
+      const mx = Math.floor(wx * 0.5);
+      const my = Math.floor(wy * 0.5);
+      const t = out.get(Math.floor(my / 512) * 65536 + Math.floor(mx / 512));
+      return t ? t[(my % 512) * 512 + (mx % 512)] : 0;
+    };
+    let checked = 0;
+    for (let i = 0; i < st.hw.length; i++) {
+      if (st.hw[i] < 1.5) continue; // the faded-in tip: narrower than 1.5 mask px is below the mask's resolution
+      // Best of the mask px around the centre sample (it rarely lands on a pixel centre).
+      const x = st.xy[2 * i];
+      const y = st.xy[2 * i + 1];
+      const v = Math.max(at(x, y), at(x + 1, y), at(x - 1, y), at(x, y + 1), at(x, y - 1));
+      expect(v, `sample ${i} (hw ${st.hw[i].toFixed(2)})`).toBeGreaterThanOrEqual(128);
+      checked++;
+    }
+    expect(checked).toBeGreaterThan(st.hw.length * 0.8);
   });
 
   it('a tile split gives the same bytes as the whole river (each pixel from its world position)', () => {

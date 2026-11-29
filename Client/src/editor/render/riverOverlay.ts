@@ -50,7 +50,7 @@ export class RiverOverlay {
       const params = currentRiverParams(ed, d.points);
       // Coarser where it can't be seen: ~2 screen px per sample, at most ~4000 samples, never
       // coarser than the meander's finest wiggle.
-      const spacing = Math.max(2, Math.min(2 / ed.camera.zoom, meanderWavelength(params.meander) / 12), courseLength(pts) / 4000);
+      const spacing = Math.max(2, Math.min(2 / ed.camera.zoom, meanderWavelength(params.meander, params.width) / 12), courseLength(pts) / 4000);
       this.stroke = pts.length >= 2 ? buildRiverStroke(pts, params, spacing) : null;
     }
     this.lastDraft = d.version;

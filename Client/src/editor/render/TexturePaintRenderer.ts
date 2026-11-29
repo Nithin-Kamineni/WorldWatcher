@@ -4,8 +4,11 @@
  * Editor's R8 slot stores, the material textures page-lifetime ImageBitmaps (materialTextures.ts) -
  * so a lost context just rebuilds.
  *
- * PER LAYER: one shared `splatUniforms` group (slot -> atlas cell, repeat, opacity, quality) and a
- * Mesh per painted 512² tile. A tile binds up to four RGBA8 weight textures, set s packing slots
+ * PER LAYER: one shared `splatUniforms` group (slot -> atlas cell, repeat x params.materialScale,
+ * opacity, quality, params.target) and a Mesh per painted 512² tile. Each tile also binds the land
+ * tile under it (same key: the weight stores use the document raster's tiling) so the shader can
+ * clip to land / water at draw time, exactly on the drawn coastline (coastEdge.ts); `syncLand`
+ * re-points them when the land changes, like ColourPaintRenderer. A tile binds up to four RGBA8 weight textures, set s packing slots
  * 4s..4s+3; a set none of whose slots has that tile binds a shared 1x1 zero texture, so a layer that
  * only paints 4 materials uploads and stores exactly what a 4-material layer would (lazy weights).
  * Each frame only the tiles a slot store marked dirty are repacked (one interleave pass over the
@@ -15,10 +18,11 @@
  * (render-to-texture) - its flat colour first, the texture once its bitmap arrives - then
  * mipmapped. Rebuilt larger when a new material appears, and at half resolution while the Memory
  * Governor is at step 3. */
-import { BufferImageSource, Container, Graphics, ImageSource, Mesh, RenderTexture, Shader, Texture, TilingSprite, UniformGroup, type Application, type MeshGeometry } from 'pixi.js';
+import { BufferImageSource, Container, Graphics, ImageSource, Mesh, RenderTexture, Shader, Texture, TilingSprite, UniformGroup, type Application, type MeshGeometry, type TextureSource } from 'pixi.js';
 import type { Editor } from '../core/Editor';
 import type { Layer } from '../core/document/types';
 import { MATERIALS, flatRgb, getMaterial, layerMaterials, splatRasterId } from '../core/paint/materials';
+import { SPLAT_TARGET_CODE, effectiveRepeat, materialScale, splatTarget } from '../core/paint/splat';
 import { tileCoords } from '../../engine/maskTiles';
 import { SPLAT_GL_FRAGMENT, SPLAT_GL_VERTEX, SPLAT_WGSL } from '../../engine/shaders/splat';
 import { loadMaterialBitmap } from './materialTextures';
@@ -39,6 +43,19 @@ interface TileGpu {
   mesh: Mesh<MeshGeometry, Shader>;
   shader: Shader;
   sets: Array<WeightSet | null>;
+  /** The land tile bound as uLand (null = none there, the empty source is bound). */
+  key: number;
+  land: TextureSource | null;
+}
+
+/** What EditorScene hands `build` for the land clip (same shape as ColourPaintEnv). */
+export interface TexturePaintEnv {
+  /** The shared theme uniform group (TerrainLook.tileResources().lookUniforms). */
+  lookUniforms: unknown;
+  /** Bound where a tile has no land tile (all sea) - EditorScene's empty R8 source. */
+  empty: TextureSource;
+  /** The uploaded land tile at a land tile key, or null. */
+  landSource: (key: number) => TextureSource | null;
 }
 
 interface LayerGpu {
@@ -62,6 +79,7 @@ export class TexturePaintRenderer {
   private app: Application | null = null;
   private geometry: MeshGeometry | null = null;
   private zero: BufferImageSource | null = null;
+  private env: TexturePaintEnv | null = null;
   private readonly layers = new Map<string, LayerGpu>();
   private readonly atlas = new MaterialAtlas();
   private quality = 1;
@@ -77,9 +95,10 @@ export class TexturePaintRenderer {
 
   // ---------------------------------------------------------------------------- lifetime
 
-  build(app: Application, geometry: MeshGeometry): void {
+  build(app: Application, geometry: MeshGeometry, env: TexturePaintEnv): void {
     this.app = app;
     this.geometry = geometry;
+    this.env = env;
     this.layers.clear();
     this.weightBytes = 0;
     this.zero = new BufferImageSource({ resource: new Uint8Array(4), width: 1, height: 1, format: 'rgba8unorm', scaleMode: 'nearest', alphaMode: 'no-premultiply-alpha' });
@@ -91,6 +110,7 @@ export class TexturePaintRenderer {
     this.layers.clear();
     this.atlas.teardown();
     this.zero = null;
+    this.env = null;
     this.app = null;
     this.geometry = null;
     this.weightBytes = 0;
@@ -170,24 +190,26 @@ export class TexturePaintRenderer {
       uRepeat3: v4(),
       uAtlas: v4(),
       uAtlasSize: v4(),
-      uParams: v4(),
-      uParams2: v4(),
+      uSplatParams: v4(),
+      uSplatInfo: v4(),
     });
   }
 
   private writeUniforms(l: LayerGpu): void {
     const u = l.group.uniforms as Record<string, Float32Array>;
+    const doc = this.editor.doc;
+    const scale = materialScale(l.layer, doc);
     for (let s = 0; s < 16; s++) {
       const id = l.materials[s];
       const def = id ? getMaterial(id) : undefined;
       u[`uSlots${s >> 2}`][s & 3] = id ? this.atlas.cellOf(id) : -1;
-      u[`uRepeat${s >> 2}`][s & 3] = def?.repeatPx ?? 1024;
+      u[`uRepeat${s >> 2}`][s & 3] = effectiveRepeat(def?.repeatPx ?? 1024, scale);
     }
     const a = this.atlas;
     u.uAtlas.set([a.cols, a.rows, a.cellPx, a.pad]);
     u.uAtlasSize.set([a.width, a.height, a.content, a.maxLod]);
-    u.uParams.set([l.layer.opacity, EDGE, BAND, this.quality]);
-    u.uParams2.set([l.materials.length, 0, 0, 0]);
+    u.uSplatParams.set([l.layer.opacity, EDGE, BAND, this.quality]);
+    u.uSplatInfo.set([l.materials.length, SPLAT_TARGET_CODE[splatTarget(l.layer, doc)], 0, 0]);
     l.group.update();
   }
 
@@ -220,6 +242,22 @@ export class TexturePaintRenderer {
   }
 
   // ---------------------------------------------------------------------------- per frame
+
+  /** Re-point tiles whose land tile was (re)uploaded or removed. One compare per tile; call after
+   * the land uploads. */
+  syncLand(): void {
+    const env = this.env;
+    if (!env) return;
+    for (const l of this.layers.values())
+      for (const t of l.tiles.values()) {
+        const src = env.landSource(t.key);
+        if (src === t.land) continue;
+        t.land = src;
+        const use = src ?? env.empty;
+        t.shader.resources.uLand = use;
+        t.shader.resources.uLandSampler = use.style;
+      }
+  }
 
   /** Repack and upload the weight tiles any slot store marked dirty since the last frame. */
   upload(): void {
@@ -268,7 +306,10 @@ export class TexturePaintRenderer {
     const store = this.editor.rasterFor(l.layer.id);
     const tws = store.tileWorldSize;
     const zero = this.zero!;
+    const env = this.env!;
     const atlas = this.atlas.source ?? zero;
+    const land = env.landSource(key);
+    const landUse = land ?? env.empty;
     const shader = Shader.from({
       gl: { vertex: SPLAT_GL_VERTEX, fragment: SPLAT_GL_FRAGMENT, name: 'ww-splat' },
       gpu: { vertex: { entryPoint: 'mainVert', source: SPLAT_WGSL }, fragment: { entryPoint: 'mainFrag', source: SPLAT_WGSL }, name: 'ww-splat' },
@@ -285,12 +326,15 @@ export class TexturePaintRenderer {
         uAtlasTexSampler: atlas.style,
         splatUniforms: l.group,
         tileUniforms: { uTileOrigin: { value: new Float32Array([tx * tws, ty * tws, 0, 0]), type: 'vec4<f32>' } },
+        uLand: landUse,
+        uLandSampler: landUse.style,
+        lookUniforms: env.lookUniforms,
       },
     });
     const mesh = new Mesh({ geometry: this.geometry!, shader });
     mesh.position.set(tx * tws, ty * tws);
     l.root.addChild(mesh);
-    const t: TileGpu = { mesh, shader, sets: [null, null, null, null] };
+    const t: TileGpu = { mesh, shader, sets: [null, null, null, null], key, land };
     l.tiles.set(key, t);
     return t;
   }

@@ -5,6 +5,7 @@
  * paint/texturePaintActions like the picker. Pure. */
 import { findLayer } from '../document/createDocument';
 import { MATERIALS, MAX_MATERIALS, getMaterial, splatRasterId } from '../paint/materials';
+import { MATERIAL_SCALE_MAX, MATERIAL_SCALE_MIN, SPLAT_TARGETS, materialScale, splatTarget, type SplatTarget } from '../paint/splat';
 import { ensureMaterialSlot, materialsOf, setLayerMaterials, slotSummary, texturePaintLayer } from '../paint/texturePaintActions';
 import { TEXTURE_BRUSH_ID, TEXTURE_ERASER_ID } from '../tools/textureTools';
 import type { PointerSample } from '../tools/types';
@@ -113,6 +114,29 @@ export function registerTexturePaintCommands(r: CommandRegistry): void {
       if (bad) throw new AutomationError(`Unknown material "${bad}". material.list has the ids.`);
       if (!(await setLayerMaterials(ed, layer.id, a.materials))) throw new AutomationError(ed.notice?.message ?? 'The material list was not changed.');
       return { layerId: layer.id, slots: slotSummary(ed, findLayer(ed.doc, layer.id)!) };
+    },
+  });
+
+  r.register<{ layerId?: string; target?: SplatTarget; materialScale?: number }>({
+    name: 'splat.setLayer',
+    description:
+      'Set a texture layer\'s draw settings. `target`: what the materials may cover on an atlas map - "land" (default there), "water" or "all"; clipped at draw time on the drawn coastline, never baked into the weights (battlemaps have no land: always "all"). `materialScale`: multiplier on every material\'s own repeat size (material.list repeatPx) - 1 = native battlemap size (rock flagstones ~100 px across), 0.25 = 4x smaller (the atlas default); battlemap default 1. One undo step.',
+    args: S.obj({
+      layerId: layerArg,
+      target: S.oneOf([...SPLAT_TARGETS], 'What the layer may cover (atlas maps only).'),
+      materialScale: S.num(`Multiplier on each material's repeat size, ${MATERIAL_SCALE_MIN}..${MATERIAL_SCALE_MAX}.`, { minimum: MATERIAL_SCALE_MIN, maximum: MATERIAL_SCALE_MAX }),
+    }),
+    run: async (ctx, a) => {
+      const ed = ctx.editor();
+      const layer = layerOrThrow(ctx, a.layerId);
+      if (a.target === undefined && a.materialScale === undefined) throw new AutomationError('Pass target and/or materialScale.');
+      if (a.target !== undefined && a.target !== 'all' && ed.doc.mode !== 'atlas') throw new AutomationError('A battlemap has no land: texture layers there always cover everything (target "all").');
+      const params = { ...layer.params };
+      if (a.target !== undefined) params.target = a.target;
+      if (a.materialScale !== undefined) params.materialScale = a.materialScale;
+      await ed.setLayer(layer.id, { params }, `"${layer.name}" texture settings`);
+      const next = findLayer(ed.doc, layer.id)!;
+      return { layerId: layer.id, target: splatTarget(next, ed.doc), materialScale: materialScale(next, ed.doc) };
     },
   });
 

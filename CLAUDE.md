@@ -367,7 +367,10 @@ definition of done, measured by `cd e2e; npm run perf` (discrete GPU) / `npm run
   near cell seams. Materials: 12 generated ones (`paint/materialGen.ts`, integer-hash noise, 1024²
   seamless, made in `workers/materials.worker.ts`, golden hashes) + the 6 WD parchment grounds
   (`wd:<name>`, served by `/editor-textures/ground`). Flat mean colour until a texture lands, so
-  **pixel tests must also await `scene.texturePaint.settled()`**.
+  **pixel tests must also await `scene.texturePaint.settled()`**. Like colour layers, a texture
+  layer clips at draw time by `params.target` (atlas default land; battlemap always all) via the
+  shared `engine/shaders/coastEdge.ts`, and `params.materialScale` multiplies each material's
+  repeat (atlas default 0.25, battlemap 1).
 - **Colour paint** is RGBA8 **premultiplied at 1:4** when the layer has `params.format = 'rgba'`
   (new layers and the default "Ground colour" layer); a layer without it is the old R8 mask x
   flat colour and still draws that way - no schema bump. `SparseMaskTiles` takes

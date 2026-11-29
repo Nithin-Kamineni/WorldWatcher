@@ -214,3 +214,28 @@ test('phase 3: materials + colour + river + lake -> undo -> reload, stores and p
   await run(page, [{ name: 'camera.fit', args: {} }]);
   await expectSameImage(page, 'reload', full.png, (await settledCanvas(page)).png);
 });
+
+test('phase 3: a land-clipped texture layer leaves the sea untouched; "all" paints it', async ({ page, scratch }) => {
+  test.setTimeout(180_000);
+  await seedConsent(page);
+  await page.goto(scratch.worldUrl('/atlas'));
+  await bridge(page);
+
+  const created = await run(page, [{ name: 'project.create', args: { worldId: scratch.world.id, name: 'E2E splat clip', width: 4096, height: 2048 } }]);
+  scratch.track('map-projects', created.results[0].result.projectId as string);
+  await run(page, [{ name: 'landmass.generate', args: { pattern: 'continent', seed: 4242 } }]);
+  await run(page, [{ name: 'camera.fit', args: {} }]);
+  const sea = await findArea(page, 0, 480);
+
+  await run(page, [{ name: 'layer.add', args: { kind: 'texturePaint', name: 'Ground' } }]);
+  const before = await settledCanvas(page);
+  // A layer without params on an atlas map: land only, atlas texture scale.
+  const r = await run(page, [{ name: 'splat.setLayer', args: { materialScale: 0.25 } }]);
+  expect(r.results[0].result).toMatchObject({ target: 'land', materialScale: 0.25 });
+  await run(page, [{ name: 'splat.paint', args: { material: 'rock', size: 220, points: [{ x: sea.x - 100, y: sea.y }, { x: sea.x + 100, y: sea.y }] } }]);
+  expect(Object.keys(await rasterSig(page)).some((k) => k !== 'land' && k !== 'freshwater'), 'the stroke wrote weights').toBe(true);
+  await expectSameImage(page, 'land-clipped', before.png, (await settledCanvas(page)).png);
+
+  await run(page, [{ name: 'splat.setLayer', args: { target: 'all' } }]);
+  expect((await diffImages(page, before.png, (await settledCanvas(page)).png)).differing, 'sea pixels an "all" layer paints').toBeGreaterThan(500);
+});

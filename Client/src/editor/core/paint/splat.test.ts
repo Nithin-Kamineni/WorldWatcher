@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { CELL_SCALE_MAX, CELL_SCALE_MIN, accumulate, blendWeights, cellBlend, cellHash, cellTransform, splatPixel } from './splat';
+import { CELL_SCALE_MAX, CELL_SCALE_MIN, MATERIAL_SCALE_DEFAULT, MATERIAL_SCALE_MAX, MATERIAL_SCALE_MIN, accumulate, blendWeights, cellBlend, cellHash, cellTransform, effectiveRepeat, materialScale, splatPixel, splatTarget, targetClip } from './splat';
 import { jitterOffset } from './splatBrush';
 
 const sum = (a: ArrayLike<number>) => Array.from(a).reduce((s, v) => s + v, 0);
@@ -132,3 +132,59 @@ const GOLDEN_CELL_1_0 = (() => {
   h = Math.imul(h ^ (h >>> 15), 0x846ca68b) >>> 0;
   return (h ^ (h >>> 16)) >>> 0;
 })();
+
+describe('texture layer params (target, materialScale)', () => {
+  const atlas = { mode: 'atlas' };
+  const battle = { mode: 'battlemap' };
+  const layer = (params: Record<string, unknown>) => ({ params });
+
+  it('target: atlas defaults to land, battlemaps are always all', () => {
+    expect(splatTarget(layer({}), atlas)).toBe('land');
+    expect(splatTarget(layer({ target: 'water' }), atlas)).toBe('water');
+    expect(splatTarget(layer({ target: 'all' }), atlas)).toBe('all');
+    expect(splatTarget(layer({ target: 'bogus' }), atlas)).toBe('land');
+    expect(splatTarget(layer({ target: 'land' }), battle)).toBe('all');
+    expect(splatTarget(layer({}), battle)).toBe('all');
+  });
+
+  it('materialScale: mode default when absent or invalid, clamped otherwise', () => {
+    expect(materialScale(layer({}), battle)).toBe(1);
+    expect(materialScale(layer({}), atlas)).toBe(MATERIAL_SCALE_DEFAULT.atlas);
+    expect(MATERIAL_SCALE_DEFAULT.atlas).toBeLessThan(MATERIAL_SCALE_DEFAULT.battlemap);
+    expect(materialScale(layer({ materialScale: 0.5 }), atlas)).toBe(0.5);
+    expect(materialScale(layer({ materialScale: -1 }), atlas)).toBe(MATERIAL_SCALE_DEFAULT.atlas);
+    expect(materialScale(layer({ materialScale: 'x' }), battle)).toBe(1);
+    expect(materialScale(layer({ materialScale: 1e-6 }), battle)).toBe(MATERIAL_SCALE_MIN);
+    expect(materialScale(layer({ materialScale: 1e6 }), battle)).toBe(MATERIAL_SCALE_MAX);
+  });
+
+  it('effectiveRepeat scales the material repeat; the battlemap default is unchanged', () => {
+    expect(effectiveRepeat(1024, 1)).toBe(1024);
+    expect(effectiveRepeat(1024, MATERIAL_SCALE_DEFAULT.atlas)).toBe(256);
+    expect(effectiveRepeat(1024, 1e-9)).toBe(1);
+  });
+
+  it('the anti-repetition cells stay one repeat wide at every scale', () => {
+    // A world point maps to cell units by world / repeat, so the same world point moves to the
+    // same cell pattern scaled: the cell index of (x * s) at repeat r*s equals that of x at r.
+    for (const s of [MATERIAL_SCALE_MIN, 0.25, 1, MATERIAL_SCALE_MAX]) {
+      const rep = effectiveRepeat(1024, s);
+      for (const x of [0, 137, 999, 4321]) {
+        const a = cellBlend((x * s) / rep, 0.25);
+        const b = cellBlend(x / 1024, 0.25);
+        expect(a.map((c) => c.cx)).toEqual(b.map((c) => c.cx));
+        a.forEach((c, i) => expect(c.w).toBeCloseTo(b[i].w, 9));
+      }
+    }
+  });
+
+  it('targetClip: all keeps everything; land/water keep their side, faded under the outline', () => {
+    for (const land of [0, 0.3, 1]) for (const o of [0, 0.5, 1]) expect(targetClip('all', land, o)).toBe(1);
+    expect(targetClip('land', 1, 0)).toBe(1);
+    expect(targetClip('land', 0, 0)).toBe(0); // a sea pixel is untouched by a land layer
+    expect(targetClip('water', 0, 0)).toBe(1);
+    expect(targetClip('water', 1, 0)).toBe(0);
+    expect(targetClip('land', 1, 1)).toBe(0);
+    expect(targetClip('land', 0.5, 0)).toBeCloseTo(0.5);
+  });
+});

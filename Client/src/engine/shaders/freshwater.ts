@@ -106,9 +106,12 @@ void main() {
   // Land coverage - the terrain shader's edge, same noise, so the clip lands on the drawn coast.
   float nL = vnoise(vWorld / 48.0) * 0.6 + vnoise(vWorld / 13.0) * 0.4;
   float land = smoothstep(-0.7 * pxWorld, 0.7 * pxWorld, edgeDist(uLand, vUV, (nL - 0.5) * 56.0));
-  // Freshwater edge: finer noise than the coast (rivers are narrow).
-  float nF = vnoise(vWorld / 24.0 + 31.0) * 0.6 + vnoise(vWorld / 7.0 - 11.0) * 0.4;
-  float dF = edgeDist(uFresh, vUV, (nF - 0.5) * uFreshParams.w);
+  // Freshwater edge: finer noise than the coast (rivers are narrow). Band-limited by zoom: each
+  // octave fades out before a screen px spans half its period, or it aliases into per-pixel
+  // speckle that, at +-5 world px, punches holes through a river only a few screen px wide.
+  float nF = (vnoise(vWorld / 24.0 + 31.0) - 0.5) * 0.6 * (1.0 - smoothstep(4.0, 10.0, pxWorld))
+           + (vnoise(vWorld / 7.0 - 11.0) - 0.5) * 0.4 * (1.0 - smoothstep(1.0, 3.0, pxWorld));
+  float dF = edgeDist(uFresh, vUV, nF * uFreshParams.w);
   float water = smoothstep(-0.7 * pxWorld, 0.7 * pxWorld, dF);
 
   // The sea's water, as the terrain shader draws it (texture or flat colour -> stain -> HSV).
@@ -132,9 +135,13 @@ void main() {
   float glowA = uFreshParams.y * uCoast.a * pow(1.0 - smoothstep(0.0, glowW, depth), 2.0);
   fill = mix(fill, uCoast.rgb, clamp(glowA, 0.0, 1.0));
 
-  // Outline centred on the edge; never thinner than ~1.5 screen px.
-  float halfW = max(uFreshParams.x * 0.5, pxWorld * 0.75);
-  float e = (1.0 - smoothstep(halfW, halfW + pxWorld, abs(dF))) * step(0.001, uFreshParams.x) * uFreshOutline.a;
+  // Outline centred on the edge; never thinner than ~1.5 screen px - but that minimum grows
+  // OUTWARD only. Centred, it covered the whole of a 3-screen-px river when zoomed out (an 8K map
+  // at fit), leaving a dark line full of holes. Zoomed in (pxWorld <= 1.33 at the default 2 px
+  // outline) this is the same band as before.
+  float olIn = uFreshParams.x * 0.5;
+  float olOut = max(olIn, pxWorld * 1.5 - olIn);
+  float e = (1.0 - smoothstep(olIn, olIn + pxWorld, dF)) * (1.0 - smoothstep(olOut, olOut + pxWorld, -dF)) * step(0.001, uFreshParams.x) * uFreshOutline.a;
 
   vec4 col = vec4(fill * water, water);
   col = col * (1.0 - e) + vec4(uFreshOutline.rgb * e, e);
@@ -254,8 +261,9 @@ fn mainFrag(@location(0) vUV: vec2<f32>, @location(1) vWorld: vec2<f32>) -> @loc
   let mF = textureSample(uFresh, uFreshSampler, vUV).r;
   let gxF = textureSample(uFresh, uFreshSampler, vUV + vec2<f32>(tx, 0.0)).r - textureSample(uFresh, uFreshSampler, vUV - vec2<f32>(tx, 0.0)).r;
   let gyF = textureSample(uFresh, uFreshSampler, vUV + vec2<f32>(0.0, tx)).r - textureSample(uFresh, uFreshSampler, vUV - vec2<f32>(0.0, tx)).r;
-  let nF = vnoise(vWorld / 24.0 + 31.0) * 0.6 + vnoise(vWorld / 7.0 - 11.0) * 0.4;
-  let dF = (mF - 0.5) / max(length(vec2<f32>(gxF, gyF)) * 0.25, 0.0001) + (nF - 0.5) * F.uFreshParams.w;
+  let nF = (vnoise(vWorld / 24.0 + 31.0) - 0.5) * 0.6 * (1.0 - smoothstep(4.0, 10.0, pxWorld))
+         + (vnoise(vWorld / 7.0 - 11.0) - 0.5) * 0.4 * (1.0 - smoothstep(1.0, 3.0, pxWorld));
+  let dF = (mF - 0.5) / max(length(vec2<f32>(gxF, gyF)) * 0.25, 0.0001) + nF * F.uFreshParams.w;
   let water = smoothstep(-0.7 * pxWorld, 0.7 * pxWorld, dF);
 
   let seed = L.uParams.w;
@@ -276,8 +284,9 @@ fn mainFrag(@location(0) vUV: vec2<f32>, @location(1) vWorld: vec2<f32>) -> @loc
   let glowA = F.uFreshParams.y * L.uCoast.a * pow(1.0 - smoothstep(0.0, glowW, depth), 2.0);
   fill = mix(fill, L.uCoast.rgb, clamp(glowA, 0.0, 1.0));
 
-  let halfW = max(F.uFreshParams.x * 0.5, pxWorld * 0.75);
-  let e = (1.0 - smoothstep(halfW, halfW + pxWorld, abs(dF))) * step(0.001, F.uFreshParams.x) * F.uFreshOutline.a;
+  let olIn = F.uFreshParams.x * 0.5;
+  let olOut = max(olIn, pxWorld * 1.5 - olIn);
+  let e = (1.0 - smoothstep(olIn, olIn + pxWorld, dF)) * (1.0 - smoothstep(olOut, olOut + pxWorld, -dF)) * step(0.001, F.uFreshParams.x) * F.uFreshOutline.a;
 
   var col = vec4<f32>(fill * water, water);
   col = col * (1.0 - e) + vec4<f32>(F.uFreshOutline.rgb * e, e);

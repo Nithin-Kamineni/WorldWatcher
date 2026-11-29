@@ -8,9 +8,13 @@
  *   2. `resampleEven` - an arc-length sampler: evenly spaced samples along the polyline.
  *   3. Meander: each sample is pushed along the path's normal by
  *        meander * envelope(s) * fBm1D(s)
- *      where s is arc length, fBm1D is seeded integer-hash gradient noise clamped to -1..1 and the
- *      envelope ramps from 0 at the source and the mouth (so the river starts and ends where it
- *      was clicked). |offset| <= meander, always - that is what "meander distance" means here.
+ *      where s is arc length, the noise (`meanderNoise`) is seeded integer-hash value noise with
+ *      C1 Catmull-Rom interpolation, bounded to -1..1 by construction (no clamp), with its bend
+ *      wavelength scaled by the river width and the meander distance - round, flowing bends, not
+ *      kinks - and the envelope ramps from 0 at the source and the mouth (so the river starts and
+ *      ends where it was clicked). |offset| <= meander, always - that is what "meander distance"
+ *      means here. Small-scale bank raggedness is separate (step 5's roughness, and the
+ *      freshwater shader's edge noise).
  *   4. Resample the wandering line evenly again; give every sample a half-width from the width
  *      profile (taper: narrow at the source, full at the mouth; fade-in: from 0 at the source).
  *   5. Rasterise: each mask pixel's value is a function of its whole-map position only - the
@@ -95,23 +99,46 @@ function hash3(x: number, y: number, seed: number): number {
   return (h ^ (h >>> 16)) >>> 0;
 }
 
-/** 1D gradient noise, about -1..1. */
-function gnoise1(x: number, octave: number, seed: number): number {
-  const i = Math.floor(x);
-  const f = x - i;
-  const g0 = (hash3(i, octave, seed) / 4294967296) * 2 - 1;
-  const g1 = (hash3(i + 1, octave, seed) / 4294967296) * 2 - 1;
-  const u = f * f * f * (f * (f * 6 - 15) + 10);
-  const a = g0 * f;
-  const b = g1 * (f - 1);
-  return (a + u * (b - a)) * 2;
+/** Lattice value at integer k: `alternate` gives bends that swing side to side (the sign flips
+ * every knot, except that ~30% of knots break the pattern - a long swing on one side - with random
+ * size 0.25..1), otherwise a plain random value in -1..1. */
+function latticeValue(k: number, octave: number, seed: number, alternate: boolean): number {
+  const h = hash3(k, octave, seed);
+  if (!alternate) return (h / 4294967296) * 2 - 1;
+  const a = 0.25 + 0.75 * ((h & 0xffffff) / 16777216);
+  const flip = (h >>> 24) < 77 ? 1 : 0; // 77/256 ~ 30%
+  return ((k & 1) ^ flip) ? -a : a;
 }
 
-/** 3-octave 1D fBm, clamped to -1..1. `wavelength` = the largest wiggle, in the same units as x. */
+/** 1D value noise with uniform Catmull-Rom interpolation between lattice values: C1 (no kinks,
+ * the slope is continuous through every knot) and, for values in -1..1, bounded by 1.25 (the sum
+ * of the basis weights' magnitudes). */
+function crNoise1(x: number, octave: number, seed: number, alternate: boolean): number {
+  const i = Math.floor(x);
+  const f = x - i;
+  const p0 = latticeValue(i - 1, octave, seed, alternate);
+  const p1 = latticeValue(i, octave, seed, alternate);
+  const p2 = latticeValue(i + 1, octave, seed, alternate);
+  const p3 = latticeValue(i + 2, octave, seed, alternate);
+  const f2 = f * f;
+  return 0.5 * (2 * p1 + (p2 - p0) * f + (2 * p0 - 5 * p1 + 4 * p2 - p3) * f2 + (3 * p1 - p0 - 3 * p2 + p3) * f2 * f);
+}
+
+/** The meander's displacement at arc length s, in -1..1 by construction. `wavelength` = one full
+ * bend (left and back), same units as s.
+ *
+ * Smooth, low-frequency and river-like: the main octave's knots mostly alternate sides (a knot
+ * every half wavelength) with random bend sizes, and its arc length is domain-warped by an even
+ * slower noise so the bends vary in length (the warp's slope is <= ~0.4, so it never folds back). A
+ * weak second octave at ~0.47x adds irregularity without tightening the bends much. Every term is
+ * Catmull-Rom (C1), so the centreline bends round instead of kinking; nothing is clamped (a clamp
+ * flattens the peaks into straight runs with corners). Bound: each octave <= 1.25, weights
+ * 0.85 + 0.15 over 1.25. */
 export function meanderNoise(s: number, wavelength: number, seed: number): number {
-  const f = 1 / wavelength;
-  const v = gnoise1(s * f, 0, seed) * 0.5 + gnoise1(s * f * 2.03 + 11.3, 1, seed) * 0.3 + gnoise1(s * f * 4.11 - 5.7, 2, seed) * 0.2;
-  return clamp(v * 1.35, -1, 1);
+  const k = Math.max(1e-6, wavelength * 0.5);
+  const sw = s + 0.4 * k * crNoise1(s / (3 * k) + 0.37, 2, seed, false);
+  const v = 0.85 * crNoise1(sw / k, 0, seed, true) + 0.15 * crNoise1(sw / (0.47 * k) + 5.3, 1, seed, false);
+  return clamp(v / 1.25, -1, 1); // the clamp is a no-op by the bound above; kept as a guard
 }
 
 const S2 = 0.7071067811865476;
@@ -266,9 +293,10 @@ export function riverWidthAt(s: number, length: number, p: Pick<RiverParams, 'wi
   return w;
 }
 
-/** The meander envelope: 0 at the source and mouth, 1 once the river is ~2 meander distances in. */
-export function meanderEnvelope(s: number, length: number, meander: number): number {
-  const ramp = Math.min(2 * meander, length / 4);
+/** The meander envelope: 0 at the source and mouth, 1 once the river is ~2 meander distances (or
+ * half a bend, if longer) in - a ramp shorter than a bend would bend the river sharply there. */
+export function meanderEnvelope(s: number, length: number, meander: number, wavelength = 0): number {
+  const ramp = Math.min(Math.max(2 * meander, 0.5 * wavelength), length / 4);
   return smoothstep(0, ramp, s) * smoothstep(0, ramp, length - s);
 }
 
@@ -294,8 +322,36 @@ export function riverSpacing(length: number): number {
   return Math.max(2, length / 50000);
 }
 
-/** The meander's base wavelength (world px) for a meander distance. */
-export const meanderWavelength = (meander: number) => Math.max(12, meander * 2.5);
+/** One full meander bend (world px). It scales with the river's width (real rivers bend every
+ * ~7-10 widths; so do Wonderdraft's, screenshot 14) and with the meander distance, so a bend is
+ * never tighter than the channel: a half-bend of >= 3.5 widths and >= 1.4 meander distances keeps
+ * the centreline's radius of curvature above the half-width even at a full-size swing. */
+export const meanderWavelength = (meander: number, width: number = RIVER_DEFAULTS.width) => 2 * Math.max(12, 3.5 * width, 1.4 * meander);
+
+/** Box-filter a polyline (flat x,y pairs) `passes` times with a radius of `r` vertices. The window
+ * shrinks symmetrically near the ends, so the first and last vertices never move. */
+export function smoothPolyline(xy: Float64Array, r: number, passes: number): Float64Array {
+  const n = xy.length / 2;
+  if (r < 1 || n < 3) return xy;
+  let src = xy;
+  const cx = new Float64Array(n + 1);
+  const cy = new Float64Array(n + 1);
+  for (let pass = 0; pass < passes; pass++) {
+    for (let i = 0; i < n; i++) {
+      cx[i + 1] = cx[i] + src[2 * i];
+      cy[i + 1] = cy[i] + src[2 * i + 1];
+    }
+    const out = new Float64Array(n * 2);
+    for (let i = 0; i < n; i++) {
+      const ri = Math.min(r, i, n - 1 - i);
+      const c = 2 * ri + 1;
+      out[2 * i] = ri ? (cx[i + ri + 1] - cx[i - ri]) / c : src[2 * i];
+      out[2 * i + 1] = ri ? (cy[i + ri + 1] - cy[i - ri]) / c : src[2 * i + 1];
+    }
+    src = out;
+  }
+  return src;
+}
 
 /** Build the river's stroke: spline -> even samples -> meander -> even samples -> widths.
  * Null with fewer than 2 distinct points. `minSpacing` > 2 gives a coarser stroke for the live
@@ -312,7 +368,7 @@ export function buildRiverStroke(points: ReadonlyArray<RiverPoint>, params: Rive
   if (p.meander > 0) {
     const n = base.s.length;
     const moved = new Float64Array(n * 2);
-    const wl = meanderWavelength(p.meander);
+    const wl = meanderWavelength(p.meander, p.width);
     for (let i = 0; i < n; i++) {
       const a = Math.max(0, i - 1);
       const b = Math.min(n - 1, i + 1);
@@ -323,12 +379,16 @@ export function buildRiverStroke(points: ReadonlyArray<RiverPoint>, params: Rive
         tx /= tl;
         ty /= tl;
       }
-      const off = p.meander * meanderEnvelope(base.s[i], base.length, p.meander) * meanderNoise(base.s[i], wl, p.seed);
+      const off = p.meander * meanderEnvelope(base.s[i], base.length, p.meander, wl) * meanderNoise(base.s[i], wl, p.seed);
       // Normal = tangent rotated 90 degrees.
       moved[2 * i] = base.xy[2 * i] - ty * off;
       moved[2 * i + 1] = base.xy[2 * i + 1] + tx * off;
     }
-    line = moved;
+    // Where the clicked course itself bends hard, pushing along its normal can still pinch the
+    // inside of a bend; two passes of a ~one-width box filter round that off (in world px, so the
+    // coarser preview smooths the same). Each output is an average of points within `meander` of
+    // their course points, so it stays within `meander` of the (barely sagged) averaged course.
+    line = smoothPolyline(moved, Math.round((0.5 * p.width) / (base.length / Math.max(1, n - 1))), 2);
   }
   const L1 = polylineLength(line);
   const fin = resampleEven(line, Math.max(minSpacing, riverSpacing(L1)));
@@ -353,9 +413,11 @@ export function buildRiverStroke(points: ReadonlyArray<RiverPoint>, params: Rive
   return { xy: fin.xy, hw, length: fin.length, bounds: { x0: x0 - m, y0: y0 - m, x1: x1 + m, y1: y1 + m }, width: p.width, roughness: p.roughness, seed: p.seed };
 }
 
-/** How far roughness may push a bank in or out (world px) where the half-width is `h`. */
+/** How far roughness may push a bank in or out (world px) where the half-width is `h`. Never more
+ * than 0.6 h, so the banks can't meet over the centreline: a thin (tapered / faded-in) stretch
+ * stays one continuous channel instead of breaking into beads. */
 function roughAmp(h: number, roughness: number): number {
-  return roughness * (0.45 * h + 1);
+  return roughness * Math.min(0.45 * h + 1, 0.6 * h);
 }
 
 // ------------------------------------------------------------------------------ rasterise

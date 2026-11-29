@@ -182,8 +182,13 @@ try {
 
   // One batch = one undo step: the new layer becomes the active one, so the strokes after it
   // need no layerId.
+  // The forest is a soft, land-clipped tint on a per-pixel colour layer (Phase 3), cloud tip,
+  // until Phase 4's tree scatter replaces it.
   const forest = await command(
-    [{ name: 'layer.add', args: { kind: 'colourPaint', name: 'Forest', params: { colour: '#2f5d34' } } }, ...fillStrokes(W * 0.42, H * 0.45, W * 0.1, 0.8, Math.round(brush * 0.6), 42)],
+    [
+      { name: 'colour.addLayer', args: { target: 'land', name: 'Forest', colour: '#2f5d34' } },
+      ...fillStrokes(W * 0.42, H * 0.45, W * 0.1, 0.8, Math.round(brush * 0.6), 42).map((s) => ({ name: 'colour.paint', args: { points: s.args.points, size: s.args.size, colour: '#2f5d34', opacity: 0.55, tip: 'cloud' } })),
+    ],
     'Plant a forest',
     300_000,
   );
