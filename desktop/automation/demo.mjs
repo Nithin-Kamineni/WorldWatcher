@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 // A scripted AI session through the automation bridge alone (Plan/07 "Phase 1b" exit):
 // read the schema -> create a map in a scratch world -> generate a landmass (the Phase 2 wizard)
-// -> paint ground materials, a colour tint, a lake and a river (Phase 3) -> add a layer and paint
-// a forest -> (labels: Phase 6, not built yet) -> screenshot -> save ->
+// -> paint ground materials, a colour tint, a lake and a river (Phase 3) -> scatter a forest of
+// tree stamps and a mountain ridge (Phase 4) -> (labels: Phase 6, not built yet) -> screenshot -> save ->
 // export -> summary. `--seed <n>` picks the continent.
 //
 // Needs WorldWatcher Desktop running with Settings > Automation switched on.
@@ -182,18 +182,35 @@ try {
 
   // One batch = one undo step: the new layer becomes the active one, so the strokes after it
   // need no layerId.
-  // The forest is a soft, land-clipped tint on a per-pixel colour layer (Phase 3), cloud tip,
-  // until Phase 4's tree scatter replaces it.
-  const forest = await command(
-    [
-      { name: 'colour.addLayer', args: { target: 'land', name: 'Forest', colour: '#2f5d34' } },
-      ...fillStrokes(W * 0.42, H * 0.45, W * 0.1, 0.8, Math.round(brush * 0.6), 42).map((s) => ({ name: 'colour.paint', args: { points: s.args.points, size: s.args.size, colour: '#2f5d34', opacity: 0.55, tip: 'cloud' } })),
-    ],
-    'Plant a forest',
-    300_000,
-  );
-  const forestId = forest.results[0].result.layerId;
-  step(`forest layer ${forestId}: ${forest.results.length - 1} strokes, same undo step as the layer`);
+  // The forest is scattered trees (Phase 4): a stamps layer, the catalogue's tree stamps in the
+  // palette and an area fill of a forest-shaped outline, land only - deterministic from the seed.
+  // Mountains go along a ridge with the scatter brush. Without tree stamps in the catalogue
+  // (seed_editor_assets.py not run) it falls back to the Phase 3 tint.
+  const trees = (await command([{ name: 'asset.search', args: { categories: ['trees'], limit: 4 } }])).results[0].result.items.map((t) => t.id);
+  const peaks = (await command([{ name: 'asset.search', args: { categories: ['mountains'], limit: 3 } }])).results[0].result.items.map((t) => t.id);
+  if (trees.length) {
+    const forest = await command(
+      [
+        { name: 'layer.add', args: { kind: 'stamps', name: 'Forest' } },
+        { name: 'scatter.fill', args: { region: 'polygon', polygon: outline(W * 0.42, H * 0.45, W * 0.1, 0.8, 42), clip: 'land', assets: trees, seed: 42, density: 0.85 } },
+        ...(peaks.length ? [{ name: 'scatter.stroke', args: { points: outline(W * 0.6, H * 0.4, W * 0.06, 0.4, 7, 12).slice(0, 7), size: Math.round(brush * 0.5), clip: 'land', assets: peaks, seed: 7, rate: 2 } }] : []),
+      ],
+      'Plant a forest',
+      300_000,
+    );
+    const fill = forest.results[1].result;
+    step(`forest: stamps layer ${forest.results[0].result.layerId}, ${fill.placed} trees (${fill.backend}, ${fill.computeMs} ms)${peaks.length ? `, ${forest.results[2].result.placed} mountains` : ''} - one undo step`);
+  } else {
+    const forest = await command(
+      [
+        { name: 'colour.addLayer', args: { target: 'land', name: 'Forest', colour: '#2f5d34' } },
+        ...fillStrokes(W * 0.42, H * 0.45, W * 0.1, 0.8, Math.round(brush * 0.6), 42).map((s) => ({ name: 'colour.paint', args: { points: s.args.points, size: s.args.size, colour: '#2f5d34', opacity: 0.55, tip: 'cloud' } })),
+      ],
+      'Plant a forest',
+      300_000,
+    );
+    step(`forest: no tree stamps in the catalogue - tinted instead (layer ${forest.results[0].result.layerId})`);
+  }
 
   step('labels: not built yet (Phase 6) - skipped. When `label.add` exists it is one more command here.');
 

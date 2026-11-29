@@ -170,6 +170,36 @@ describe('Editor', () => {
     expect((await open()).recoverable).toBeNull();
   });
 
+  it('objects: edits and strokes are one undo step each, refuse non-stamps layers, and replay from the journal', async () => {
+    const editor = await open();
+    await editor.save();
+    const layer = await editor.addLayer('stamps', 'Trees');
+    expect(editor.doc.groups.flatMap((g) => g.layers).find((l) => l.id === layer)!.params).toMatchObject({ ySort: true, shadow: null });
+    const seen: number[] = [];
+    editor.onObjects((_l, d) => seen.push(d ? d.put.length : -1));
+    expect(await editor.editObjects('land', 'x', { put: [{ id: 'q', asset: 'a', x: 0, y: 0 }], remove: [] })).toBe(false);
+    expect(await editor.editObjects(layer, 'Place stamp', { put: [{ id: 'a', asset: 't', x: 10, y: 20 }], remove: [] })).toBe(true);
+    expect(editor.beginObjectStroke(layer, 'Scatter trees')).toBe(true);
+    for (let i = 0; i < 5; i++) editor.objectStrokeAdd({ put: [{ id: `s${i}`, asset: 't', x: i * 10, y: 5 }], remove: [] });
+    editor.objectStrokeAdd({ put: [], remove: ['s0', 'a'] });
+    await editor.endObjectStroke();
+    expect(editor.objectsOf(layer).map((o) => o.id).sort()).toEqual(['s1', 's2', 's3', 's4']);
+    expect(seen).toEqual([1, 1, 1, 1, 1, 1, 0]);
+    await editor.undo();
+    expect(editor.objectsOf(layer).map((o) => o.id)).toEqual(['a']);
+    await editor.redo();
+    await editor.idle();
+    const expected = JSON.stringify([...editor.objectsOf(layer)].sort((p, q) => p.id.localeCompare(q.id)));
+    const reopened = await open();
+    await reopened.recover();
+    expect(JSON.stringify([...reopened.objectsOf(layer)].sort((p, q) => p.id.localeCompare(q.id)))).toBe(expected);
+    // Deleting the layer takes its objects; undo brings them back.
+    await reopened.deleteLayer(layer);
+    expect(reopened.objectsOf(layer)).toEqual([]);
+    await reopened.undo();
+    expect(reopened.objectsOf(layer).length).toBe(4);
+  });
+
   it('a torn last journal frame is ignored, not fatal', () => {
     const a = encodeRecord({ t: 'base', projectId: 'p1', revision: 3, at: 0 });
     const b = encodeRecord({ t: 'doc', writes: [{ path: ['themeId'], value: 'x' }] });

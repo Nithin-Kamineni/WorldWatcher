@@ -4,10 +4,7 @@ import path from 'node:path';
 import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import { app, dialog, net } from 'electron';
-
-const IMAGE_EXT = new Set(['.png', '.webp', '.jpg', '.jpeg', '.gif', '.svg', '.bmp', '.tga', '.avif']);
-/** Per-pack scan cap: a Forgotten Adventures pack is ~40k files; the count is a hint, not an audit. */
-const PACK_SCAN_CAP = 50_000;
+import { listWonderdraftPacks } from './packs.js';
 
 /** @param {{ suggestedName?: string; filters?: Array<{ name: string; extensions: string[] }> } | undefined} options */
 function dialogOptions(options) {
@@ -64,36 +61,8 @@ export async function pickFolder(/** @type {import('electron').BrowserWindow | n
   return r.canceled || !r.filePaths[0] ? null : r.filePaths[0];
 }
 
-/** Recursive image count, breadth-first, stopping at `cap`. */
-async function countImages(/** @type {string} */ dir, cap = PACK_SCAN_CAP) {
-  let count = 0;
-  const queue = [dir];
-  while (queue.length && count < cap) {
-    const d = /** @type {string} */ (queue.shift());
-    let entries;
-    try {
-      entries = await fsp.readdir(d, { withFileTypes: true });
-    } catch {
-      continue;
-    }
-    for (const e of entries) {
-      if (e.isDirectory()) queue.push(path.join(d, e.name));
-      else if (IMAGE_EXT.has(path.extname(e.name).toLowerCase()) && ++count >= cap) break;
-    }
-  }
-  return count;
-}
-
-/** `%APPDATA%\Wonderdraft\assets` and the packs inside it. */
+/** `%APPDATA%\Wonderdraft\assets` and the packs (folders and .zip files) inside it. */
 export async function wonderdraftAssets() {
   const root = process.env.WW_WONDERDRAFT_ASSETS ?? path.join(app.getPath('appData'), 'Wonderdraft', 'assets');
-  let entries;
-  try {
-    entries = await fsp.readdir(root, { withFileTypes: true });
-  } catch {
-    return { root: null, packs: [] };
-  }
-  const dirs = entries.filter((e) => e.isDirectory()).map((e) => e.name).sort((a, b) => a.localeCompare(b));
-  const packs = await Promise.all(dirs.map(async (name) => ({ name, path: path.join(root, name), fileCount: await countImages(path.join(root, name)) })));
-  return { root, packs };
+  return listWonderdraftPacks(root);
 }

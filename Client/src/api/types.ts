@@ -1299,3 +1299,57 @@ export interface ApiExportJob {
   /** `timings_ms`: the backend's stages (write, convert, png, pyramid, total) - perf reporting only. */
   result: { asset_id: string; width: number; height: number; pyramid_levels: number; timings_ms?: Record<string, number> } | null;
 }
+
+/** `/editor-assets` (Phase 4 stamp catalogue). URLs are relative to the API root. */
+export type ApiEditorAssetImage =
+  | { kind: 'atlas'; url: string; page_width: number; page_height: number; x: number; y: number; w: number; h: number; trim_x: number; trim_y: number }
+  | { kind: 'single'; url: string };
+
+export interface ApiEditorAsset {
+  id: string;
+  source: string;
+  kind: string;
+  pack: string | null;
+  set_name: string | null;
+  atlas_set: string | null;
+  category: string | null;
+  name: string;
+  tags: string[];
+  width: number;
+  height: number;
+  anchor_x: number;
+  anchor_y: number;
+  default_scale: number;
+  paintable: boolean;
+  custom_colours: number;
+  draw_mode: string | null;
+  radius: number | null;
+  is_favorite: boolean;
+  asset_id: string;
+  colour_mask_asset_id: string | null;
+  image: ApiEditorAssetImage;
+  /** 'self': the sprite itself carries the R/G/B custom-colour keys (mask == image). */
+  mask: ApiEditorAssetImage | null;
+  mask_source: 'self' | 'asset' | null;
+  thumb_url: string;
+}
+
+export interface ApiEditorAssetPage {
+  items: ApiEditorAsset[];
+  total: number;
+  limit: number;
+  offset: number;
+}
+
+export interface ApiPackRescanResult {
+  ok: boolean;
+  root: string | null;
+  packs: Array<{ name: string; source: string; origin: 'folder' | 'zip'; rows: number; skipped: number; problems: number }>;
+  inserted: number;
+  updated: number;
+  unchanged: number;
+  pruned: number;
+  skipped: number;
+  problems: string[];
+  log: string;
+}

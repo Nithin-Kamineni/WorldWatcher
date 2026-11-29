@@ -20,6 +20,8 @@ import { ColourPaintOptions } from './ColourPaintOptions';
 import { isColourTool } from '../../editor/core/paint/colourActions';
 import { TexturePaintOptions } from './TexturePaintOptions';
 import { isTextureTool } from '../../editor/core/tools/textureTools';
+import { ObjectPropertiesPanel } from './ObjectPropertiesPanel';
+import { ScatterToolOptions } from './ScatterToolOptions';
 
 /** Right panel, top: the active tool's options (Plan/06 §1). Values are per tool and remembered
  * across reloads - the page mirrors them into useEditorUiStore. Slider drags update the editor
@@ -92,6 +94,8 @@ export function EditorToolOptions() {
       {isColourTool(tool.id) && <ColourPaintOptions toolId={tool.id} />}
       {tool.id === 'river' && <RiverToolOptions />}
       {isTextureTool(tool.id) && <TexturePaintOptions toolId={tool.id} />}
+      {tool.id === 'select' && <ObjectPropertiesPanel />}
+      {(tool.id === 'scatter' || tool.id === 'areaFill') && <ScatterToolOptions toolId={tool.id} />}
     </Box>
   );
 }

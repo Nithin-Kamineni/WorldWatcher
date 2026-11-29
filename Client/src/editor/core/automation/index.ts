@@ -1,13 +1,17 @@
 /** The automation bridge's editor side (Plan/04 §2.3). `createAutomationRegistry()` is the one
  * registry the renderer host serves; a later phase adds its commands in `registerEditorCommands`
  * or its own `register*Commands(registry)` called from here. */
+import { registerAssetCommands } from './assetCommands';
 import { registerColourPaintCommands } from './colourPaintCommands';
 import { registerEditorCommands } from './editorCommands';
 import { registerFreshwaterCommands } from './freshwaterCommands';
 import { registerLandmassCommands } from './landmassCommands';
 import { registerLookCommands } from './lookCommands';
+import { registerObjectCommands } from './objectCommands';
 import { CommandRegistry } from './registry';
 import { registerRiverCommands } from './riverCommands';
+import { registerScatterCommands } from './scatterCommands';
+import { registerSelectionCommands } from './selectionCommands';
 import { registerTerrainCommands } from './terrainCommands';
 import { registerTexturePaintCommands } from './texturePaintCommands';
 
@@ -29,5 +33,9 @@ export function createAutomationRegistry(): CommandRegistry {
   registerRiverCommands(registry);
   registerColourPaintCommands(registry);
   registerTexturePaintCommands(registry);
+  registerSelectionCommands(registry);
+  registerAssetCommands(registry);
+  registerScatterCommands(registry);
+  registerObjectCommands(registry);
   return registry;
 }

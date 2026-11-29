@@ -12,11 +12,14 @@
  * Format: frames of [u32 frameLen][u32 headerLen][header JSON][payload]. A frame cut short by a
  * crash mid-append is ignored, never fatal. Pure except the stores; `journal.test.ts`. */
 import type { DocWrite } from '../commands/commands';
+import type { ObjectDelta } from '../document/objects';
 
 export type JournalRecord =
   | { t: 'base'; projectId: string; revision: number; at: number }
   | { t: 'doc'; writes: DocWrite[] }
-  | { t: 'raster'; layer: string; tiles: Array<{ key: number; bytes: Uint8Array | null }> };
+  | { t: 'raster'; layer: string; tiles: Array<{ key: number; bytes: Uint8Array | null }> }
+  /** Phase 4: a placed-object delta on one stamps layer (Editor.writeObjects). */
+  | { t: 'objects'; layer: string; delta: ObjectDelta };
 
 const enc = new TextEncoder();
 const dec = new TextDecoder();
@@ -67,7 +70,7 @@ export function decodeJournal(bytes: Uint8Array): JournalRecord[] {
         return { key: x.key, bytes: b };
       });
       out.push({ t: 'raster', layer: String(header.layer), tiles });
-    } else if (header.t === 'doc' || header.t === 'base') {
+    } else if (header.t === 'doc' || header.t === 'base' || header.t === 'objects') {
       out.push(header as unknown as JournalRecord);
     }
     o += frameLen;

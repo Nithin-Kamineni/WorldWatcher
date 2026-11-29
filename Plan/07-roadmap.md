@@ -48,19 +48,19 @@ and Phase 4 needs stamps.
 
 ## Progress (updated 2026-11-28)
 
-✅ done · 🟡 in progress · ⬜ not started. Overall ≈ **49%**, weighting each phase by its size
+✅ done · 🟡 in progress · ⬜ not started. Overall ≈ **61%**, weighting each phase by its size
 (S=1, M=2.5, L=5, XL=8; 0A counted as 6).
 
 | Phase | Status |
 |---|---|
 | 0 · Spike and hardware profile | ✅ done (`194310a`) |
-| 0A · Wonderdraft asset pipeline | ✅ done, signed off (`fe266f2`, `2ede88a`) — community-pack importer still ⬜ |
+| 0A · Wonderdraft asset pipeline | ✅ done, signed off (`fe266f2`, `2ede88a`); community-pack importer done in Phase 4 |
 | 1 · Editor core shell | ✅ done (`9348d33`) |
 | P · Play map on Pixi | ✅ done — Konva retired 2026-11-28 |
 | 1b · Desktop shell + AI bridge | ✅ done 2026-11-28 — follow-ups in `checklist.txt` ED1ba |
 | 2 · Terrain and coastline | ✅ done 2026-11-28 — follow-ups in `checklist.txt` ED2a / ED2L |
 | 3 · Painting and freshwater | ✅ done 2026-11-28 — follow-ups in `checklist.txt` ED3a |
-| 4 · Stamps and scatter | ⬜ |
+| 4 · Stamps and scatter | ✅ done 2026-11-28 — follow-ups in `checklist.txt` ED4a |
 | 5 · Paths, shapes and regions | ⬜ |
 | 6 · Labels and overlays | ⬜ |
 | 7 · Battlemap mode | ⬜ |
@@ -106,7 +106,7 @@ backend, no engine needed). It must be signed off before Phase 2. It also resear
 | ✅ Classify + tag + pair masks | trees ↔ colour masks; paintable and custom-colour flags |
 | ✅ **Review** | HTML contact sheets per category + extraction report, **for your sign-off** |
 | ✅ Atlas packing + seed | Sprite atlases, `editor_assets` rows, idempotent re-seed |
-| ⬜ Community-pack importer | Same pipeline for `%APPDATA%\Wonderdraft\assets\*` and pack zips (source priority 1, R2) |
+| ✅ Community-pack importer | (built in Phase 4) Same pipeline for `%APPDATA%\Wonderdraft\assets\*` and pack zips (source priority 1, R2) |
 
 **Exit:** 100% of the 2,404 entries accounted for, 0 unexplained image entries, contact
 sheets approved.
@@ -207,14 +207,28 @@ colour + river + lake → undo → reload, every raster store equal, pixels matc
 stroke averages 205–210 fps (RTX, WebGPU / WebGL2; budget ≥ 55), brush work p95 2.1–2.6 ms with 2
 texture layers (budget ≤ 16 ms).
 
-## Phase 4 · Stamps and scatter  `XL`
+## ✅ Phase 4 · Stamps and scatter  `XL`
 
-Asset browser with **source priority** (community → yours → generated) then usefulness ·
-stamp tool · scatter brushes (GPU-compute placement, CPU fallback) · area fill · object
-eraser · select/transform · recolour + paintable tint · drop shadows · custom upload.
+| Deliverable | Detail |
+|---|---|
+| ✅ Object model | `PlacedObject` set per stamps layer, edited only as put/remove deltas (`writeObjects`), so the journal and undo stay small at 50k; `ObjectIndex` (rbush) kept in step incrementally |
+| ✅ Asset browser | `/api/editor-assets` + A panel: search, category/pack/set/tag chips, favourites, recent; **per-category source fallback** (community → yours → Wonderdraft → generated, your choice) then usefulness (`rankByUsefulness`) |
+| ✅ Community packs + upload | Importer for `%APPDATA%\Wonderdraftssets` folders and zips (source priority 1), tested on a generated fixture; PNG/WebP upload into **one global library** (your choice) |
+| ✅ ObjectRenderer | Batched bands per (z, row) = Y-sort order; recolour shader only for recoloured objects; drop shadows (off on atlas, on for battlemaps); context-loss rebuild |
+| ✅ Stamp tool / object eraser | S: ghost = the exact next seeded stamp; scale, rotation, mirror, shuffle, random rotate/scale/flip. E on a stamps layer erases the active layer only |
+| ✅ Scatter + area fill | T / Shift+T: integer-hash placement per whole-map cell, Wonderdraft defaults (spray off, Y-sort on); GPU selection rounds byte-identical to the CPU worker; lasso / land / water / patch fills |
+| ✅ Select / transform | V: click, marquee, lasso; move, rotate, scale, flip; align, distribute, order, group, clipboard; right-click menu |
+| ✅ Recolour | 3 Wonderdraft custom colours (keys in the sprite), HSV, tint, outline, per-object shadow |
+| ✅ Automation | `asset.*`, `stamp.place`, `objects.*`, `scatter.*`, `select.*`, `transform.apply`; `demo.mjs` scatters a forest and a mountain ridge |
 
-**Tests:** `editorAssetPriority`, scatter spacing/density, `ObjectIndex`, transforms; flow:
-place 1,000 trees, select 100, rotate, undo; perf: pan with 50k stamps ≥ 55 fps.
+**Tests:** ✅ `editorAssetPriority`, scatter goldens + spacing/density properties, `ObjectIndex`,
+transforms, selection, tools and every command (vitest); ✅ flows `editor-objects` (fill 1,000+
+trees → select 100 → rotate → undo → reload, objects equal and pixels match; GPU == CPU),
+`editor-select`, `editor-assets`; ✅ perf `objects.perf.spec.ts`: pan/zoom with 50,001 stamps at
+102–192 fps on RTX and Iris Xe, WebGPU and WebGL2, shadows on and off (budget ≥ 55).
+
+**Found on the way:** the grade filter had no `filterArea`, so Pixi walked every stamp's bounds
+each frame (27 ms, 28 fps at 50k); fixing it took frame work to 1–3 ms.
 
 ## Phase 5 · Paths, shapes and regions  `L`
 

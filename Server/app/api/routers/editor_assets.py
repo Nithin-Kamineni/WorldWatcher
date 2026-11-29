@@ -1,0 +1,538 @@
+"""The map editor's stamp catalogue (Phase 4; Plan/05 §3 and §4.3).
+
+``editor_assets`` rows come from three places:
+
+* ``source='wonderdraft'`` - the built-in art, seeded by
+  Database/Maintainance/scripts/seed_editor_assets.py. Packed stamps carry
+  ``raw_data.atlas = {pack, set, page, frame}`` into ``<assets>/editor/atlases/<pack>/<set>.json``;
+  the atlas pages are served from that folder (never bundled into the client, never committed).
+* ``source='wd-pack:<name>'`` - community Wonderdraft-format packs, imported by
+  scripts/import_wd_packs.py (``POST /editor-assets/rescan-packs`` runs it). Single images.
+* ``source='custom'`` - the user's own PNG/WebP uploads. ``campaign_id`` NULL: ONE global library
+  shared by every world.
+
+Ordering is source priority first (community < custom < wonderdraft < generated, Plan/05 §4.3),
+then pack / set / name. Usefulness ranking is the client's job (it owns the usage signals).
+"""
+from __future__ import annotations
+
+import asyncio
+import hashlib
+import io
+import json
+import os
+import re
+import subprocess
+import sys
+import uuid
+from typing import Annotated, Any, Optional
+
+from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile
+from fastapi.responses import FileResponse
+from sqlalchemy import and_, case, func, or_, select
+from sqlalchemy.ext.asyncio import AsyncSession
+from starlette.concurrency import run_in_threadpool
+
+from app.core.config import settings
+from app.core.database import get_db
+from app.models import Asset
+from app.models.map_projects import EditorAsset
+from app.schemas.editor_assets import (
+    AtlasImage,
+    EditorAssetFacets,
+    EditorAssetIds,
+    EditorAssetPage,
+    EditorAssetRead,
+    EditorAssetUpdate,
+    FacetCount,
+    PackRescanResult,
+    SingleImage,
+)
+
+router = APIRouter(prefix="/editor-assets", tags=["editor"])
+
+_SLUG = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]*$")
+SOURCE_RANK_SQL = case(
+    (EditorAsset.source.like("wd-pack:%"), 0),
+    (EditorAsset.source == "community", 0),
+    (EditorAsset.source == "custom", 1),
+    (EditorAsset.source == "generated", 3),
+    else_=2,
+)
+THUMB_SIZES = (96, 192)
+#: Custom uploads: raster stamps only (an SVG would be served inline from this origin).
+UPLOAD_MAX_SIDE = 8192
+UPLOAD_MAX_MB = 20
+
+
+# ------------------------------------------------------------------------------ atlases
+
+def _atlas_root() -> str:
+    return os.path.join(os.path.abspath(settings.assets_dir), "editor", "atlases")
+
+
+_ATLAS_CACHE: dict[tuple[str, str], tuple[float, dict, dict]] = {}
+
+
+def _atlas_doc(pack: str, set_slug: str) -> Optional[tuple[dict, dict]]:
+    """(set document, frames by name) for an atlas set, or None. Cached by file mtime."""
+    if not (_SLUG.match(pack or "") and _SLUG.match(set_slug or "")):
+        return None
+    path = os.path.join(_atlas_root(), pack, f"{set_slug}.json")
+    try:
+        mtime = os.path.getmtime(path)
+    except OSError:
+        return None
+    hit = _ATLAS_CACHE.get((pack, set_slug))
+    if hit and hit[0] == mtime:
+        return hit[1], hit[2]
+    try:
+        with open(path, encoding="utf-8") as fh:
+            doc = json.load(fh)
+    except (OSError, ValueError):
+        return None
+    frames = {f["name"]: f for f in doc.get("frames", [])}
+    _ATLAS_CACHE[(pack, set_slug)] = (mtime, doc, frames)
+    return doc, frames
+
+
+def _page_file(doc: dict, page: int) -> Optional[dict]:
+    for p in doc.get("pages", []):
+        if p.get("index") == page:
+            return p
+    return None
+
+
+def _image_for(row: EditorAsset) -> tuple[Any, Optional[dict]]:
+    """(AtlasImage | SingleImage, atlas frame or None)."""
+    atlas = (row.raw_data or {}).get("atlas") if isinstance(row.raw_data, dict) else None
+    if isinstance(atlas, dict):
+        found = _atlas_doc(str(atlas.get("pack")), str(atlas.get("set")))
+        if found:
+            doc, frames = found
+            f = frames.get(atlas.get("frame"))
+            page = _page_file(doc, int(atlas.get("page", 0))) if f else None
+            if f and page:
+                return AtlasImage(
+                    url=f"/editor-assets/atlas/{doc['pack']}/{doc['set']}/{page['index']}",
+                    page_width=page["width"], page_height=page["height"],
+                    x=f["x"], y=f["y"], w=f["w"], h=f["h"],
+                    trim_x=f.get("trim_x", 0), trim_y=f.get("trim_y", 0),
+                ), f
+    # Not packed (or the atlases aren't on this machine): the extracted file itself.
+    return SingleImage(url=f"/assets/{row.asset_id}/file"), None
+
+
+def to_read(row: EditorAsset) -> EditorAssetRead:
+    raw = row.raw_data if isinstance(row.raw_data, dict) else {}
+    image, frame = _image_for(row)
+    mask = None
+    mask_source = None
+    if row.colour_mask_asset_id:
+        mask, mask_source = SingleImage(url=f"/assets/{row.colour_mask_asset_id}/file"), "asset"
+    elif (row.custom_colours or 0) > 0:
+        # Wonderdraft's custom_colors shader reads the R/G/B keys out of the sprite itself.
+        mask, mask_source = image, "self"
+    atlas = raw.get("atlas") if isinstance(raw.get("atlas"), dict) else None
+    radius = (frame or {}).get("radius", raw.get("radius"))
+    return EditorAssetRead(
+        id=row.id, source=row.source, kind=row.kind, pack=row.pack, set_name=row.set_name,
+        atlas_set=(atlas or {}).get("set"), category=row.category, name=row.name,
+        tags=list(row.tags or []), width=row.width or 0, height=row.height or 0,
+        anchor_x=0.5 if row.anchor_x is None else row.anchor_x,
+        anchor_y=1.0 if row.anchor_y is None else row.anchor_y,
+        default_scale=row.default_scale or 1.0, paintable=bool(row.paintable),
+        custom_colours=row.custom_colours or 0, draw_mode=raw.get("draw_mode"),
+        radius=float(radius) if isinstance(radius, (int, float)) else None,
+        is_favorite=bool(row.is_favorite), asset_id=row.asset_id,
+        colour_mask_asset_id=row.colour_mask_asset_id, image=image, mask=mask, mask_source=mask_source,
+        thumb_url=f"/editor-assets/{row.id}/thumb",
+    )
+
+
+# ------------------------------------------------------------------------------ list / search
+
+def _filtered(
+    stmt,
+    *,
+    kind: Optional[str],
+    category: Optional[str],
+    pack: Optional[str],
+    set_name: Optional[str],
+    tags: list[str],
+    q: Optional[str],
+    source: Optional[str],
+    favorites: Optional[bool],
+):
+    if kind:
+        stmt = stmt.where(EditorAsset.kind.in_([k for k in kind.split(",") if k]))
+    if category:
+        stmt = stmt.where(EditorAsset.category.in_([c for c in category.split(",") if c]))
+    if pack:
+        stmt = stmt.where(EditorAsset.pack.in_([p for p in pack.split(",") if p]))
+    if set_name:
+        sets = [s for s in set_name.split(",") if s]
+        stmt = stmt.where(or_(EditorAsset.set_name.in_(sets), EditorAsset.raw_data["atlas"]["set"].astext.in_(sets)))
+    if tags:
+        stmt = stmt.where(EditorAsset.tags.contains(tags))
+    if source:
+        conds = []
+        for s in [s for s in source.split(",") if s]:
+            if s == "community":
+                conds.append(EditorAsset.source.like("wd-pack:%"))
+            else:
+                conds.append(EditorAsset.source == s)
+        stmt = stmt.where(or_(*conds))
+    if favorites is not None:
+        stmt = stmt.where(func.coalesce(EditorAsset.is_favorite, False).is_(favorites))
+    if q:
+        for word in q.split():
+            pattern = f"%{word}%"
+            stmt = stmt.where(or_(
+                EditorAsset.name.ilike(pattern),
+                EditorAsset.set_name.ilike(pattern),
+                EditorAsset.category.ilike(pattern),
+                EditorAsset.pack.ilike(pattern),
+                func.array_to_string(EditorAsset.tags, " ").ilike(pattern),
+            ))
+    return stmt
+
+
+@router.get("", response_model=EditorAssetPage)
+async def list_editor_assets(
+    kind: Optional[str] = None,
+    category: Optional[str] = None,
+    pack: Optional[str] = None,
+    set: Optional[str] = Query(default=None, description="set_name or atlas set slug; comma-separated"),
+    tag: Annotated[list[str], Query()] = [],  # noqa: B006 - FastAPI copies Query defaults
+    q: Optional[str] = None,
+    source: Optional[str] = Query(default=None, description="'wonderdraft', 'custom', 'generated', 'community' or an exact 'wd-pack:<name>'"),
+    favorites: Optional[bool] = None,
+    limit: Annotated[int, Query(ge=1, le=5000)] = 100,
+    offset: Annotated[int, Query(ge=0)] = 0,
+    db: AsyncSession = Depends(get_db),
+):
+    """Browse / search the catalogue. ``limit`` goes to 5000 so the browser can hold the whole
+    stamp catalogue (~1.5k rows) and rank it by usefulness locally."""
+    filters = dict(kind=kind, category=category, pack=pack, set_name=set, tags=[t for t in tag if t], q=q,
+                   source=source, favorites=favorites)
+    total = (await db.execute(_filtered(select(func.count()).select_from(EditorAsset), **filters))).scalar_one()
+    stmt = _filtered(select(EditorAsset), **filters).order_by(
+        SOURCE_RANK_SQL, EditorAsset.pack, EditorAsset.set_name, EditorAsset.name, EditorAsset.id
+    ).limit(limit).offset(offset)
+    rows = (await db.execute(stmt)).scalars().all()
+    return EditorAssetPage(items=[to_read(r) for r in rows], total=total, limit=limit, offset=offset)
+
+
+@router.get("/facets", response_model=EditorAssetFacets)
+async def editor_asset_facets(kind: Optional[str] = "stamp", db: AsyncSession = Depends(get_db)):
+    """Counts per source / category / pack, for filter chips."""
+    base = _filtered(select(EditorAsset), kind=kind, category=None, pack=None, set_name=None, tags=[], q=None,
+                     source=None, favorites=None).subquery()
+
+    async def counts(col) -> list[FacetCount]:
+        res = await db.execute(select(col, func.count()).group_by(col).order_by(func.count().desc()))
+        return [FacetCount(value=v, count=n) for v, n in res.all() if v is not None]
+
+    return EditorAssetFacets(
+        sources=await counts(base.c.source), categories=await counts(base.c.category),
+        packs=await counts(base.c.pack),
+        total=(await db.execute(select(func.count()).select_from(base))).scalar_one(),
+    )
+
+
+@router.post("/batch", response_model=list[EditorAssetRead])
+async def get_editor_assets_batch(payload: EditorAssetIds, db: AsyncSession = Depends(get_db)):
+    """Rows for a set of ids (the client's AssetCatalog.ensure when a document opens). Unknown
+    ids are simply absent from the answer."""
+    if not payload.ids:
+        return []
+    rows = (await db.execute(select(EditorAsset).where(EditorAsset.id.in_(payload.ids)))).scalars().all()
+    return [to_read(r) for r in rows]
+
+
+# ------------------------------------------------------------------------------ files
+
+@router.get("/atlas/{pack}/{set_slug}/{page}")
+async def get_atlas_page(pack: str, set_slug: str, page: int):
+    """One atlas page PNG, straight from ``<assets>/editor/atlases`` (git-ignored WD art)."""
+    found = _atlas_doc(pack, set_slug)
+    p = _page_file(found[0], page) if found else None
+    if not p or not _SLUG.match(str(p.get("file", ""))):
+        raise HTTPException(status_code=404, detail=f"No atlas page {pack}/{set_slug}/{page} (are the atlases built?)")
+    full = os.path.join(_atlas_root(), pack, p["file"])
+    if not os.path.isfile(full):
+        raise HTTPException(status_code=404, detail="Atlas page missing on disk")
+    return FileResponse(full, media_type="image/png", headers={"Cache-Control": "public, max-age=86400"})
+
+
+def _safe(rel: str) -> str:
+    root = os.path.abspath(settings.assets_dir)
+    full = os.path.abspath(os.path.join(root, rel))
+    if os.path.commonpath([root, full]) != root:
+        raise HTTPException(status_code=400, detail="Invalid storage path")
+    return full
+
+
+def _thumb_path(asset_row_id: uuid.UUID, edge: int) -> str:
+    return _safe(os.path.join("_thumbs", "editor", str(edge), f"{asset_row_id}.png"))
+
+
+def _make_thumb(src: str, crop: Optional[tuple[int, int, int, int]], dst: str, edge: int) -> None:
+    from PIL import Image
+
+    with Image.open(src) as im:
+        im = im.convert("RGBA")
+        if crop:
+            x, y, w, h = crop
+            im = im.crop((x, y, x + w, y + h))
+        im.thumbnail((edge, edge), Image.LANCZOS)
+        os.makedirs(os.path.dirname(dst), exist_ok=True)
+        tmp = dst + ".tmp"
+        im.save(tmp, format="PNG", optimize=True)
+    os.replace(tmp, dst)
+
+
+@router.get("/{asset_id}/thumb")
+async def get_editor_asset_thumb(asset_id: uuid.UUID, size: int = 96, db: AsyncSession = Depends(get_db)):
+    """A small PNG (alpha kept, unlike /assets/{id}/thumb's JPEG) for the browser grid; cut out of
+    the atlas page for packed stamps. Disk-cached under ``_thumbs/editor/<edge>/``."""
+    edge = min(THUMB_SIZES, key=lambda s: abs(s - size))
+    row = await db.get(EditorAsset, asset_id)
+    if row is None:
+        raise HTTPException(status_code=404, detail="Editor asset not found")
+    dst = _thumb_path(asset_id, edge)
+    if not os.path.isfile(dst):
+        image, _ = _image_for(row)
+        if isinstance(image, AtlasImage):
+            atlas = row.raw_data["atlas"]
+            doc, _f = _atlas_doc(atlas["pack"], atlas["set"])  # type: ignore[misc]
+            src = os.path.join(_atlas_root(), atlas["pack"], _page_file(doc, image_page(image))["file"])  # type: ignore[index]
+            crop = (image.x, image.y, image.w, image.h)
+        else:
+            asset = await db.get(Asset, row.asset_id)
+            if asset is None:
+                raise HTTPException(status_code=404, detail="Image row missing")
+            src, crop = _safe(asset.storage_path), None
+        if not os.path.isfile(src):
+            raise HTTPException(status_code=404, detail="Image file missing on disk")
+        try:
+            await run_in_threadpool(_make_thumb, src, crop, dst, edge)
+        except Exception as exc:  # noqa: BLE001 - an unreadable image is a 404, not a 500
+            raise HTTPException(status_code=404, detail=f"Could not make a thumbnail: {exc}") from exc
+    return FileResponse(dst, media_type="image/png", headers={"Cache-Control": "public, max-age=604800"})
+
+
+def image_page(image: AtlasImage) -> int:
+    return int(image.url.rsplit("/", 1)[-1])
+
+
+# ------------------------------------------------------------------------------ edits
+
+@router.patch("/{asset_id}", response_model=EditorAssetRead)
+async def update_editor_asset(asset_id: uuid.UUID, payload: EditorAssetUpdate, db: AsyncSession = Depends(get_db)):
+    """Favourite any row; rename / retag / re-anchor only the user's own uploads (catalogue rows
+    are re-seeded, so an edit to them would not stick)."""
+    row = await db.get(EditorAsset, asset_id)
+    if row is None:
+        raise HTTPException(status_code=404, detail="Editor asset not found")
+    data = payload.model_dump(exclude_unset=True)
+    meta = {k: v for k, v in data.items() if k != "is_favorite"}
+    if meta and row.source != "custom" and set(meta) - {"default_scale"}:
+        raise HTTPException(status_code=400, detail="Only your own uploads can be renamed, retagged or re-anchored")
+    for k, v in data.items():
+        if k == "tags" and v is not None:
+            v = _clean_tags(v)
+        setattr(row, k, v)
+    await db.commit()
+    await db.refresh(row)
+    return to_read(row)
+
+
+def _clean_tags(tags: list[str]) -> list[str]:
+    out: list[str] = []
+    for t in tags:
+        t = t.strip().lower()[:40]
+        if t and t not in out:
+            out.append(t)
+    return out[:32]
+
+
+def _sniff(head: bytes) -> Optional[str]:
+    if head.startswith(b"\x89PNG\r\n\x1a\n"):
+        return "png"
+    if head[:4] == b"RIFF" and head[8:12] == b"WEBP":
+        return "webp"
+    return None
+
+
+def _measure(content: bytes) -> tuple[int, int, bool]:
+    """(width, height, has_alpha); raises ValueError if the image does not decode."""
+    from PIL import Image
+
+    with Image.open(io.BytesIO(content)) as im:
+        im.verify()
+    with Image.open(io.BytesIO(content)) as im:
+        im.load()
+        return im.width, im.height, im.mode in ("RGBA", "LA", "PA") or "transparency" in im.info
+
+
+@router.post("/upload", response_model=EditorAssetRead, status_code=201)
+async def upload_custom_asset(
+    file: UploadFile = File(...),
+    name: Optional[str] = Query(default=None, max_length=200),
+    category: Optional[str] = Query(default=None, max_length=64),
+    tags: Optional[str] = Query(default=None, description="comma-separated"),
+    anchor_x: float = Query(default=0.5, ge=0, le=1),
+    anchor_y: float = Query(default=0.5, ge=0, le=1),
+    db: AsyncSession = Depends(get_db),
+):
+    """Add a PNG/WebP to the custom stamp library (source 'custom', one global library for every
+    world). Re-uploading the same bytes returns the existing row. Metadata rides in the query
+    string, like POST /assets/upload (the client's apiUpload)."""
+    max_bytes = UPLOAD_MAX_MB * 1024 * 1024
+    if file.size is not None and file.size > max_bytes:
+        raise HTTPException(status_code=413, detail=f"File exceeds {UPLOAD_MAX_MB} MB")
+    content = await file.read(max_bytes + 1)
+    if not content:
+        raise HTTPException(status_code=400, detail="Uploaded file is empty")
+    if len(content) > max_bytes:
+        raise HTTPException(status_code=413, detail=f"File exceeds {UPLOAD_MAX_MB} MB")
+    fmt = _sniff(content[:16])
+    if fmt is None:
+        raise HTTPException(status_code=415, detail="Stamps must be PNG or WebP")
+    ext = os.path.splitext(file.filename or "")[1].lower()
+    if ext and ext != f".{fmt}":
+        raise HTTPException(status_code=415, detail=f"File extension '{ext}' does not match its {fmt.upper()} content")
+    try:
+        width, height, _alpha = await run_in_threadpool(_measure, content)
+    except Exception as exc:  # noqa: BLE001
+        raise HTTPException(status_code=415, detail=f"Image does not decode: {exc}") from exc
+    if width < 1 or height < 1 or width > UPLOAD_MAX_SIDE or height > UPLOAD_MAX_SIDE:
+        raise HTTPException(status_code=400, detail=f"Stamps must be 1-{UPLOAD_MAX_SIDE} px on each side (got {width}x{height})")
+
+    sha = hashlib.sha256(content).hexdigest()
+    asset = (await db.execute(select(Asset).where(Asset.sha256 == sha))).scalar_one_or_none()
+    if asset is not None:
+        existing = (await db.execute(
+            select(EditorAsset).where(and_(EditorAsset.asset_id == asset.id, EditorAsset.source == "custom"))
+        )).scalars().first()
+        if existing is not None:
+            return to_read(existing)
+    else:
+        storage_path = f"uploads/editor_asset/{sha}.{fmt}"
+        full = _safe(storage_path)
+        os.makedirs(os.path.dirname(full), exist_ok=True)
+        with open(full, "wb") as fh:
+            fh.write(content)
+        asset = Asset(filename=file.filename or f"{sha}.{fmt}", storage_path=storage_path, asset_type="editor_asset",
+                      mime_type=f"image/{fmt}", width=width, height=height, file_size=len(content), sha256=sha,
+                      source="custom")
+        db.add(asset)
+        await db.flush()
+
+    stem = os.path.splitext(os.path.basename(file.filename or ""))[0] or "stamp"
+    clean_name = (name or stem).strip()[:200] or "stamp"
+    cat = (category or "custom").strip().lower()[:64] or "custom"
+    tag_list = _clean_tags([*(tags or "").split(","), "custom", cat])
+    row = EditorAsset(
+        source="custom", kind="stamp", pack="custom", set_name=cat, category=cat, name=clean_name, tags=tag_list,
+        asset_id=asset.id, width=width, height=height, anchor_x=anchor_x, anchor_y=anchor_y, default_scale=1.0,
+        paintable=False, custom_colours=0, campaign_id=None, is_favorite=False,
+        raw_data={"filename": file.filename, "sha256": sha, "format": fmt},
+    )
+    db.add(row)
+    await db.commit()
+    await db.refresh(row)
+    return to_read(row)
+
+
+@router.delete("/{asset_id}", status_code=204)
+async def delete_custom_asset(asset_id: uuid.UUID, db: AsyncSession = Depends(get_db)):
+    """Delete one of the user's uploads (and its image when nothing else uses it). Maps that
+    placed it keep the object; the renderer draws a placeholder for an unknown asset."""
+    row = await db.get(EditorAsset, asset_id)
+    if row is None:
+        raise HTTPException(status_code=404, detail="Editor asset not found")
+    if row.source != "custom":
+        raise HTTPException(status_code=400, detail="Only your own uploads can be deleted")
+    image_id = row.asset_id
+    await db.delete(row)
+    await db.commit()
+    still_used = (await db.execute(
+        select(EditorAsset.id).where(or_(EditorAsset.asset_id == image_id, EditorAsset.colour_mask_asset_id == image_id)).limit(1)
+    )).first()
+    storage_path = None
+    if not still_used:
+        asset = await db.get(Asset, image_id)
+        if asset is not None and asset.source == "custom":
+            storage_path = asset.storage_path
+            try:
+                await db.delete(asset)
+                await db.commit()
+            except Exception:  # noqa: BLE001 - referenced elsewhere (a map token?): keep the image
+                await db.rollback()
+                storage_path = None
+    await run_in_threadpool(_remove_files, asset_id, storage_path)
+
+
+def _remove_files(row_id: uuid.UUID, storage_path: Optional[str]) -> None:
+    for edge in THUMB_SIZES:
+        try:
+            os.remove(_thumb_path(row_id, edge))
+        except FileNotFoundError:
+            pass
+    if storage_path:
+        try:
+            os.remove(_safe(storage_path))
+        except FileNotFoundError:
+            pass
+
+
+# ------------------------------------------------------------------------------ community packs
+
+REPO_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", "..", ".."))
+IMPORT_SCRIPT = os.path.join(REPO_ROOT, "Database", "Maintainance", "scripts", "import_wd_packs.py")
+
+
+def wonderdraft_assets_root() -> str:
+    env = os.environ.get("WW_WONDERDRAFT_ASSETS")
+    if env:
+        return env
+    appdata = os.environ.get("APPDATA") or os.path.join(os.path.expanduser("~"), "AppData", "Roaming")
+    return os.path.join(appdata, "Wonderdraft", "assets")
+
+
+_RESCAN_LOCK = asyncio.Lock()
+
+
+def _run_import(root: str, prune: bool) -> PackRescanResult:
+    args = [sys.executable, IMPORT_SCRIPT, "--root", root, "--assets-dir", os.path.abspath(settings.assets_dir), "--json"]
+    if prune:
+        args.append("--prune")
+    env = dict(os.environ)
+    # The script reads the DB settings the server uses (WW_DB_* or Server/.env).
+    for key in ("ww_db_host", "ww_db_port", "ww_db_name", "ww_db_user", "ww_db_password"):
+        env[key.upper()] = str(getattr(settings, key))
+    proc = subprocess.run(args, capture_output=True, text=True, timeout=1800, env=env, cwd=REPO_ROOT)
+    out = proc.stdout.strip().splitlines()
+    try:
+        data = json.loads(out[-1]) if out else {}
+    except ValueError:
+        data = {}
+    if proc.returncode != 0 or not data:
+        return PackRescanResult(ok=False, root=root, problems=[(proc.stderr or proc.stdout or "import failed")[-2000:]],
+                                log=proc.stdout[-4000:])
+    return PackRescanResult(ok=True, log="\n".join(out[:-1])[-4000:], **{k: v for k, v in data.items() if k in PackRescanResult.model_fields and k not in ("ok", "log")})
+
+
+@router.post("/rescan-packs", response_model=PackRescanResult)
+async def rescan_wonderdraft_packs(prune: bool = True):
+    """Import every community pack (folder or .zip) in the Wonderdraft assets folder
+    (``%APPDATA%\\Wonderdraft\\assets``, or ``WW_WONDERDRAFT_ASSETS``). Idempotent; with ``prune``
+    (default) rows of packs or files that are gone are removed. User state (favourites, scale)
+    survives a rescan."""
+    if _RESCAN_LOCK.locked():
+        raise HTTPException(status_code=409, detail="A pack rescan is already running")
+    async with _RESCAN_LOCK:
+        return await run_in_threadpool(_run_import, wonderdraft_assets_root(), prune)

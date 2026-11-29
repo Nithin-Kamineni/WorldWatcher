@@ -9,6 +9,7 @@
  * Pure; `migrate.test.ts` runs it against stored fixtures. */
 import { createDocument, defaultGrid } from './createDocument';
 import { FRESHWATER_LAYER_ID } from './freshwater';
+import { normalizeObjects, type PlacedObject } from './objects';
 import { rasterOwner } from './rasterIds';
 import {
   GROUP_ORDER,
@@ -143,8 +144,10 @@ export function migrate(raw: unknown): MapProjectDoc {
   const layerIds = new Set(groups.flatMap((g) => g.layers.map((l) => l.id)));
   const rasterRaw = isObj(src.raster) ? src.raster : {};
 
-  const objects: Record<string, unknown[]> = {};
-  if (isObj(src.objects)) for (const [k, v] of Object.entries(src.objects)) if (Array.isArray(v)) objects[k] = v;
+  // Phase 4 typed these (document/objects.ts); a bad entry is dropped, not the whole layer. Kept
+  // for every key, even a layer id that no longer exists - harmless, and a later undo may need it.
+  const objects: Record<string, PlacedObject[]> = {};
+  if (isObj(src.objects)) for (const [k, v] of Object.entries(src.objects)) if (Array.isArray(v)) objects[k] = normalizeObjects(v);
 
   return {
     ...base,

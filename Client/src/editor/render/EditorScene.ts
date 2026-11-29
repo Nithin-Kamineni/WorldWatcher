@@ -11,7 +11,7 @@
  * so a rebuild just makes a new one and recomputes. If the GPU path is unavailable or fails its
  * startup self-test, the exact CPU worker (distanceField.worker.ts) takes over; its lifetime is
  * the scene's, not one Application's, and a rebuild re-uploads its CPU field copy. */
-import { BufferImageSource, Container, Graphics, Matrix, Mesh, MeshGeometry, RenderTexture, Shader, TextureSource, UPDATE_PRIORITY, type Application } from 'pixi.js';
+import { BufferImageSource, Container, Graphics, Matrix, Mesh, MeshGeometry, Rectangle, RenderTexture, Shader, TextureSource, UPDATE_PRIORITY, type Application } from 'pixi.js';
 import { transfer, wrap, type Remote } from 'comlink';
 import { MemoryGovernor, readHeap, type GovernorChange } from '../../engine/MemoryGovernor';
 import { FrameRecorder } from '../../engine/frameStats';
@@ -27,12 +27,14 @@ import { allLayers } from '../core/document/createDocument';
 import type { Layer, MapProjectDoc } from '../core/document/types';
 import { SelectionOverlay } from './selectionOverlay';
 import { RiverOverlay } from './riverOverlay';
+import { ObjectSelectionOverlay } from './objectSelectionOverlay';
 import { TERRAIN_GL_FRAGMENT, TERRAIN_GL_VERTEX, TERRAIN_WGSL } from '../../engine/shaders/terrain';
 import { getLookPreview } from '../core/theme/lookPreview';
 import { TerrainLook } from './TerrainLook';
 import { FreshwaterRenderer } from './FreshwaterRenderer';
 import { ColourPaintRenderer } from './ColourPaintRenderer';
 import { TexturePaintRenderer } from './TexturePaintRenderer';
+import { ObjectRenderer } from './ObjectRenderer';
 import { setScenePicker } from '../core/paint/colourActions';
 import { pixiBlendMode } from './blendModes';
 
@@ -92,10 +94,13 @@ export class EditorScene {
   /** The freshwater mask + lake preview (Phase 3); one per build. */
   private fresh: FreshwaterRenderer | null = null;
   private riverOverlay: RiverOverlay | null = null;
+  private objectSelectionOverlay: ObjectSelectionOverlay | null = null;
   /** RGBA colour-paint layers (Phase 3); their views' containers hold its quads. */
   private readonly colourPaint: ColourPaintRenderer;
   /** Texture-paint layers (Phase 3, render order 4: the splat shader + material atlas). */
   readonly texturePaint: TexturePaintRenderer;
+  /** Placed objects (Phase 4, render order 10) + the object ghost (order 14). */
+  readonly objects: ObjectRenderer;
   private views = new Map<string, LayerView>();
   private geometry: MeshGeometry | null = null;
   private emptySource: BufferImageSource | null = null;
@@ -144,6 +149,7 @@ export class EditorScene {
     this.gpuBudget = gpuBudget;
     this.colourPaint = new ColourPaintRenderer(editor);
     this.texturePaint = new TexturePaintRenderer(editor);
+    this.objects = new ObjectRenderer(editor);
     // The eyedropper reads the real composite: one pixel through the whole pipeline.
     setScenePicker(editor, (x, y) => {
       if (!this.app) return null;
@@ -191,6 +197,7 @@ export class EditorScene {
     this.world.addChild(this.grid);
     this.selectionOverlay = new SelectionOverlay(this.editor, app.stage); // lasso (Phase 2), under the cursor
     this.riverOverlay = new RiverOverlay(this.editor, app.stage); // river tool preview (Phase 3)
+    this.objectSelectionOverlay = new ObjectSelectionOverlay(this.editor, app.stage); // select/transform gizmo (Phase 4)
     this.cursor = new Graphics();
     app.stage.addChild(this.cursor);
 
@@ -208,6 +215,11 @@ export class EditorScene {
     this.fresh = new FreshwaterRenderer({ editor: this.editor, look: this.look, geometry: this.geometry, empty: this.emptySource, landSource: (key) => this.views.get('land')?.tiles.get(key)?.source ?? null });
     this.lookRoot.addChild(this.fresh.container);
     app.stage.addChildAt(this.fresh.preview, app.stage.getChildIndex(this.cursor));
+    // Objects (Phase 4, render order 10): above freshwater, inside the look root; the ghost
+    // (order 14) in world space above the grid.
+    this.objects.build(app);
+    this.lookRoot.addChild(this.objects.container);
+    this.world.addChildAt(this.objects.ghost, this.world.getChildIndex(this.grid) + 1);
     // RGBA colour paint (Phase 3, render order 5): quads per land tile, clipped to land / sea.
     this.colourPaint.build({ lookUniforms: this.look.tileResources().lookUniforms, empty: this.emptySource, landSource: (key) => this.views.get('land')?.tiles.get(key)?.source ?? null });
     // Texture paint (Phase 3, render order 4): splat quads in each texture layer's container.
@@ -230,17 +242,20 @@ export class EditorScene {
     this.fresh = null;
     this.colourPaint.teardown();
     this.texturePaint.teardown();
+    this.objects.teardown();
     this.lookRoot = null;
     this.app = null;
     this.world = null;
     this.cursor = null;
     this.selectionOverlay = null;
     this.riverOverlay = null;
+    this.objectSelectionOverlay = null;
     this.views.clear();
   }
 
   dispose(): void {
     setScenePicker(this.editor, null);
+    this.objects.dispose();
     this.dropGpuField();
     this.worker?.terminate();
     this.worker = null;
@@ -403,8 +418,10 @@ export class EditorScene {
     this.applyCamera();
     this.syncLook();
     this.uploadDirty();
+    this.objects.update();
     this.selectionOverlay?.update(this.frameStart);
     this.riverOverlay?.update();
+    this.objectSelectionOverlay?.update();
   }
 
   /** Theme look: re-resolved only when the doc or the Look panel's live preview changed; the
@@ -416,6 +433,11 @@ export class EditorScene {
     if (!look || !root || !world) return;
     const active = look.sync(this.editor.doc, getLookPreview(this.editor));
     if (active !== !!root.filters?.length) root.filters = active && look.filter ? [look.filter] : null;
+    // A fixed filter area (the canvas, world px): without it Pixi walks every child's bounds each
+    // frame to size the grade pass - 50k stamps made that ~25 ms a frame (Phase 4 perf).
+    const { width, height } = this.editor.doc.canvas;
+    const fa = root.filterArea;
+    if (!fa || fa.width !== width || fa.height !== height) root.filterArea = new Rectangle(0, 0, width, height);
     look.setView(world.position.x, world.position.y, world.scale.x);
   }
 
@@ -507,12 +529,13 @@ export class EditorScene {
     const texels = this.fieldWidth * this.fieldHeight;
     // GPU field: r16float target + R8 coverage + two u32 seed buffers (+ the half-float staging on WebGPU).
     const field = this.gpuField ? texels * (2 + 1 + 8 + (this.gpuField.backend === 'webgpu' ? 2 : 0)) : (this.fieldCpu?.length ?? 0);
-    return this.gpuTileBytes + field + (this.look?.gpuBytes ?? 0) + (this.fresh?.gpuBytes ?? 0) + this.colourPaint.gpuBytes + this.texturePaint.gpuBytes();
+    return this.gpuTileBytes + field + (this.look?.gpuBytes ?? 0) + (this.fresh?.gpuBytes ?? 0) + this.colourPaint.gpuBytes + this.texturePaint.gpuBytes() + this.objects.gpuBytes;
   }
 
   onGovernorChange(change: GovernorChange): void {
     const quality = change.step === 2 || change.step === 3 ? 0 : 1;
     this.texturePaint.setQuality(quality, change.step);
+    this.objects.setQuality(change.step);
     if (quality === this.quality) return;
     this.quality = quality;
     const land = this.views.get('land');
@@ -832,9 +855,11 @@ export class EditorScene {
     const world = this.world;
     if (!app || !world) throw new Error('Graphics are restarting - try the export again in a moment.');
     this.uploadDirty();
+    this.objects.update();
     const rt = RenderTexture.create({ width: w, height: h, resolution: 1 });
     const savedPos = { x: world.position.x, y: world.position.y };
     const savedScale = world.scale.x;
+    const restoreObjects = this.objects.beginRegionRender(); // no ghost; shadows blurred at 1:1
     try {
       world.position.set(-x, -y);
       world.scale.set(1);
@@ -850,6 +875,7 @@ export class EditorScene {
       world.scale.set(savedScale);
       this.syncLook();
       this.lastCameraVersion = -1;
+      restoreObjects();
       rt.destroy(true);
     }
   }

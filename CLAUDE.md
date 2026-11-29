@@ -397,6 +397,62 @@ definition of done, measured by `cd e2e; npm run perf` (discrete GPU) / `npm run
   (V stays Select, Plan/06). Automation: `material.*` + `splat.*`, `colour.*` + `palette.get` +
   `layer.setBlend`, `freshwater.*` + `lake.add`, `river.add/preview`.
 
+**Phase 4 (stamps and scatter, ED4)**, built 2026-11-28:
+
+- **Objects are a delta-edited set.** `doc.objects[layerId]` is `PlacedObject[]`
+  (`document/objects.ts`): unordered, keyed by id; draw order is computed (`compareDrawOrder`: z, then
+  y when the layer Y-sorts - default ON - then id). Optional fields are omitted when default. The ONE
+  write path is `Editor.writeObjects(layer, {put, remove})`, journaled as `{t:'objects'}` - never
+  `writeDoc` on `objects`, which would journal and undo the whole 50k array. One-shot edits:
+  `editObjects(layer, label, delta)`; drags: `beginObjectStroke` / `objectStrokeAdd` (live) /
+  `endObjectStroke` (one undo step). `onObjects(listener)` feeds the incremental consumers
+  (`Editor.objectIndex` = rbush, `ObjectRenderer`). Deleting a stamps layer takes its objects in the
+  same undo step. No schema bump: migrate just normalises objects.
+- **One placement model**, `core/objects/geometry.ts`: anchor at (x, y), scale x `defaultScale`, flip
+  about the anchor, rotate clockwise about the anchor. Hit tests, the renderer, transforms and scatter
+  all use it.
+- **Catalogue** `/api/editor-assets` (`routers/editor_assets.py`): search, `/batch` (for
+  `AssetCatalog.ensure`), `/atlas/{pack}/{set}/{page}` serves the WD atlas pages from disk (never
+  bundled), `/{id}/thumb` alpha PNGs, `/upload` into ONE global custom library (campaign_id NULL),
+  `/rescan-packs` runs `scripts/import_wd_packs.py`. The client loads the stamp catalogue once
+  (`assets/catalog.ts`, ~1.1 MB) and ranks locally (`assets/priority.ts`): **per-category fallback**
+  (the user's call) - the best hit's category leads, inside a category community `wd-pack:*` <
+  custom < wonderdraft < generated, each by `rankByUsefulness` (tableSearch.ts) with favourites as
+  pins. The server list's own order (source only) is not what the browser shows.
+- **WD custom-colour stamps carry their R/G/B keys in the sprite itself** (`mask == image`,
+  `mask_source 'self'`): 0A's 298 "colour masks" were byte-identical tree copies. Only community
+  trees with a distinct mask get `colour_mask_asset_id` (the shader doesn't read those yet).
+- **Community packs**: folders or zips in `%APPDATA%\Wonderdraft\assets` (`WW_WONDERDRAFT_ASSETS`),
+  `importer/wonderdraft/community.py`, source `wd-pack:<name>`, keyed on `raw_data.pack_key`, files
+  in `assets/editor/wd-packs/`; `--prune` never runs on a missing root. Tested on a generated
+  fixture (the folder is empty on this PC).
+- **ObjectRenderer** (`render/ObjectRenderer.ts`, order 10): per layer, render-group **bands** keyed
+  by (z, 512 px row of y) - with Y-sort = (z, y, id) that reproduces `compareDrawOrder`; plain stamps
+  are batched sprites, only recoloured / HSV / tint / outline objects become a recolour-shader mesh
+  (`engine/shaders/objectRecolour.ts`). Shadows: silhouettes per distinct shadow under the layer,
+  ColorMatrix + Blur, Governor steps 2-3 drop the blur. Art pages are kept as CPU bitmaps (context
+  loss rebuilds without refetching). `scene.objects.settled()` for pixel tests; `setHidden(ids)`
+  for previews. **Any filtered container holding stamps needs a fixed `filterArea`**: the grade
+  filter without one walked 50k bounds per frame (27 ms, 28 fps) - `syncLook` sets it to the
+  canvas, which clips anything overhanging the canvas edge while grading is on.
+- **Scatter** (`core/scatter/`) follows the procgen rules: one candidate per whole-map grid cell
+  (C = D/2, D = spacing in 1/16 px), integer hashes only, greedy selection by hashed priority;
+  density thins ACCEPTED points; ids `sc<seed>.<D>.<gx>.<gy>` so re-filling adds nothing. GPU
+  (WebGL2 in the worker) runs only the Luby selection rounds, the CPU always does eligibility and
+  finishes; byte-identical, goldens in `placement.test.ts` - changing hash/salts/cell size changes
+  every saved forest. Self-test per worker; `localStorage['worldwatcher-scatter']='cpu'` forces CPU.
+  Brush dabs run on the main thread with spacing clamped to radius/32; fills > 5,000 apply in
+  5,000-object chunks per frame (still one step), > 250,000 are refused. WD defaults: scale/rate/
+  density 1, **spray off**, Y-sort on.
+- **Selection** is UI state (`objects/objectSelection.ts`, one per editor via WeakMap); every
+  action is in `objects/objectActions.ts` (keys, panel, context menu and automation share it);
+  set maths in `objects/transform.ts` (a mirror = negate rot + toggle flip). Ctrl+G groups only
+  while the select tool has a selection, otherwise it is the landmass wizard.
+- Tools: S stamp (ghost = the exact next seeded stamp, `core/objects/ghost.ts`), T scatter, Shift+T
+  area fill (lasso / land / water / patch), E on a stamps layer = object eraser, V select, A asset
+  browser. Drop shadows default OFF on atlas stamps layers and ON on battlemaps. Automation:
+  `asset.*`, `stamp.place`, `objects.*`, `scatter.*`, `select.*`, `transform.apply`.
+
 ### Play map on Pixi (Phase P, EDP)
 
 Built and made the only renderer 2026-11-28 - **Konva, react-konva and use-image are gone**.

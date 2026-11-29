@@ -12,12 +12,16 @@
  * apply it, journal it (S5) and mark the project dirty for autosave. */
 import { Camera } from '../../engine/Camera';
 import { SparseMaskTiles, type Dab } from '../../engine/maskTiles';
-import { CompositeCommand, DocPatchCommand, RasterCommand, setIn, type DocWrite, type EditorWrites, type Path, type TileWrite } from './commands/commands';
+import { CompositeCommand, DocPatchCommand, ObjectCommand, RasterCommand, setIn, type DocWrite, type EditorWrites, type Path, type TileWrite } from './commands/commands';
 import { History, type Command, type SpillStore } from './commands/History';
 import { MultiRasterEdit } from './commands/multiRaster';
 import { ownsRaster, rasterOwner } from './document/rasterIds';
 import { allLayers, findLayer, makeLayer } from './document/createDocument';
+import { StaticAssetCatalog, type AssetCatalog } from './assets/types';
 import { migrate } from './document/migrate';
+import { ObjectIndex } from './objects/ObjectIndex';
+import { StampPalette } from './objects/palette';
+import { applyObjectDelta, DEFAULT_SHADOW, type ObjectDelta, type PlacedObject } from './document/objects';
 import { RASTER_KINDS, KIND_GROUP, type Layer, type LayerKind, type MapProjectDoc, type TileRef } from './document/types';
 import { Journal, readRecoverable, type JournalStore, type Recoverable } from './io/journal';
 import { rasterStoreFormat } from './paint/colourLayer';
@@ -27,6 +31,8 @@ import { SelectionState } from './selection';
 import type { PointerSample, Tool, ToolOptionValues } from './tools/types';
 
 // ------------------------------------------------------------------------------ persistence API
+
+const EMPTY_OBJECTS: readonly PlacedObject[] = Object.freeze([]);
 
 export class ConflictError extends Error {
   readonly currentRevision: number | null;
@@ -106,8 +112,25 @@ export class Editor implements EditorWrites {
   writeSeq = 0;
   /** Lasso selection, paste ghost and raster clipboard - UI state, never journaled. */
   readonly selection = new SelectionState();
+  /** Phase 4 stamp catalogue (assets/types.ts). EditorPage installs the real one
+   * (assets/catalog.ts); tests keep the empty static one. */
+  get assets(): AssetCatalog {
+    return this.catalog;
+  }
+  set assets(c: AssetCatalog) {
+    this.catalog = c;
+    this.objectIndex.setCatalog(c);
+    this.objectIndex.rebuild(this.doc.objects);
+  }
+  private catalog: AssetCatalog = new StaticAssetCatalog();
+  /** Spatial index of every stamps layer's objects, kept in step from writeObjects deltas. */
+  readonly objectIndex = new ObjectIndex(this.catalog);
+  /** Which assets the object tools place (the asset browser writes it). UI state, not journaled. */
+  readonly palette = new StampPalette();
   /** Layers with an async raster edit in flight (editRasterAsync): no other edit may start. */
   private readonly busyLayers = new Set<string>();
+  private readonly objectListeners = new Set<(layerId: string | null, delta: ObjectDelta | null) => void>();
+  private objectStroke: { layerId: string; label: string; before: readonly PlacedObject[]; put: Map<string, PlacedObject>; remove: Set<string> } | null = null;
 
   private readonly deps: EditorDeps;
   private readonly listeners = new Set<() => void>();
@@ -141,6 +164,7 @@ export class Editor implements EditorWrites {
       },
     });
     this.history.subscribe(() => this.emit());
+    this.objectIndex.attach(this);
     for (const l of allLayers(doc)) if (RASTER_KINDS.has(l.kind)) this.rasterFor(l.id);
     this.activeLayerId = defaultActiveLayer(doc);
   }
@@ -230,6 +254,98 @@ export class Editor implements EditorWrites {
     for (const t of tiles) store.putTile(t.key, t.raw);
     void this.journal.append({ t: 'raster', layer: layerId, tiles: tiles.map((t) => ({ key: t.key, bytes: t.deflated })) });
     this.touched();
+  }
+
+  /** Phase 4: put/remove placed objects on one stamps layer. The ONE way objects change (fresh
+   * edits, undo, redo, journal replay); listeners (`onObjects`: ObjectIndex, ObjectRenderer) get
+   * the delta so they update incrementally instead of diffing a 50k array. */
+  writeObjects(layerId: string, delta: ObjectDelta): void {
+    if (delta.put.length === 0 && delta.remove.length === 0) return;
+    this.doc = setIn(this.doc, ['objects', layerId], applyObjectDelta(this.doc.objects[layerId], delta));
+    void this.journal.append({ t: 'objects', layer: layerId, delta });
+    for (const l of this.objectListeners) l(layerId, delta);
+    this.touched();
+  }
+
+  /** Subscribe to object deltas (after they apply to `doc`). Also called with `null` delta when
+   * the whole document was replaced (load) - rebuild from `doc.objects` then. */
+  onObjects(listener: (layerId: string | null, delta: ObjectDelta | null) => void): () => void {
+    this.objectListeners.add(listener);
+    return () => this.objectListeners.delete(listener);
+  }
+
+  objectsOf(layerId: string): readonly PlacedObject[] {
+    return this.doc.objects[layerId] ?? EMPTY_OBJECTS;
+  }
+
+  /** Why objects on `layerId` can't be edited right now, or null. */
+  objectEditBlocker(layerId: string | null | undefined): string | null {
+    const layer = layerId ? findLayer(this.doc, layerId) : undefined;
+    if (!layer) return 'Pick a stamps layer first.';
+    if (layer.kind !== 'stamps') return `"${layer.name}" is not a stamps layer - pick or add one in the Objects group.`;
+    if (layer.locked) return `"${layer.name}" is locked.`;
+    if (!layer.visible) return `"${layer.name}" is hidden.`;
+    return null;
+  }
+
+  /** GENERIC OBJECT EDIT - one undo step: apply `delta` now, journal it, push it to history.
+   * Resolves false (with a notice) when the layer can't be edited or the delta is empty. Inside
+   * an automation batch it joins the batch's step. Ends an open object stroke first. */
+  editObjects(layerId: string, label: string, delta: ObjectDelta): Promise<boolean> {
+    if (this.objectStroke) void this.endObjectStroke();
+    const blocked = this.objectEditBlocker(layerId);
+    if (blocked) {
+      this.notify(blocked, 'warning');
+      return Promise.resolve(false);
+    }
+    const cmd = ObjectCommand.fromState(label, layerId, this.doc.objects[layerId], delta);
+    if (cmd.empty) return Promise.resolve(false);
+    return this.run(cmd).then(() => true);
+  }
+
+  /** OBJECT STROKE - a scatter/eraser drag: `objectStrokeAdd` applies each delta LIVE (journaled
+   * as it goes, so a crash mid-stroke loses nothing), `endObjectStroke` records the whole drag as
+   * ONE undo step without re-applying it. Returns false (notice) when the layer can't be edited. */
+  beginObjectStroke(layerId: string, label: string): boolean {
+    if (this.objectStroke) void this.endObjectStroke();
+    const blocked = this.objectEditBlocker(layerId);
+    if (blocked) {
+      this.notify(blocked, 'warning');
+      return false;
+    }
+    this.objectStroke = { layerId, label, before: this.doc.objects[layerId] ?? EMPTY_OBJECTS, put: new Map(), remove: new Set() };
+    return true;
+  }
+
+  get objectStroking(): boolean {
+    return !!this.objectStroke;
+  }
+
+  objectStrokeAdd(delta: ObjectDelta): void {
+    const s = this.objectStroke;
+    if (!s) return;
+    for (const o of delta.put) {
+      s.put.set(o.id, o);
+      s.remove.delete(o.id);
+    }
+    for (const id of delta.remove) {
+      s.put.delete(id);
+      s.remove.add(id);
+    }
+    this.writeObjects(s.layerId, delta);
+  }
+
+  /** Seal the stroke as one undo step (nothing recorded if it changed nothing). */
+  endObjectStroke(label?: string): Promise<void> {
+    const s = this.objectStroke;
+    if (!s) return Promise.resolve();
+    this.objectStroke = null;
+    const net: ObjectDelta = { put: [...s.put.values()], remove: [...s.remove] };
+    const cmd = ObjectCommand.fromState(label ?? s.label, s.layerId, s.before, net);
+    if (cmd.empty) return Promise.resolve();
+    const push = this.history.push(cmd);
+    this.commits = this.commits.then(() => push).catch(() => undefined);
+    return push;
   }
 
   inflate(tiles: Array<Uint8Array | null>): Promise<Array<Uint8Array | null>> {
@@ -534,6 +650,8 @@ export class Editor implements EditorWrites {
     if (kind === 'land') return Promise.reject(new Error('A map has exactly one land layer'));
     if (kind === 'freshwater') return Promise.reject(new Error('A map has exactly one freshwater layer (ensureFreshwaterLayer)'));
     const gi = this.doc.groups.findIndex((g) => g.id === KIND_GROUP[kind]);
+    // Stamps layers Y-sort (WD default); drop shadows ON for battlemaps, OFF for atlas (2026-11-28).
+    if (kind === 'stamps') params = { ySort: true, shadow: this.doc.mode === 'battlemap' ? { ...DEFAULT_SHADOW } : null, ...params };
     const layer = makeLayer(kind, name ?? defaultLayerName(kind, this.doc), params);
     const layers = [...this.doc.groups[gi].layers, layer];
     // Plan/04 §3.4: texture paint (4) draws under colour paint (5) - a new one goes below the first
@@ -588,6 +706,13 @@ export class Editor implements EditorWrites {
       cmd.seal(() => undefined);
       const writes = await cmd.compress((raws) => this.deps.codec.deflate(raws));
       void this.journal.append({ t: 'raster', layer: rid, tiles: writes.map((w) => ({ key: w.key, bytes: null })) });
+      parts.push(cmd);
+    }
+    // A stamps layer's objects go with it, in the same undo step.
+    const objs = this.doc.objects[id];
+    if (objs?.length) {
+      const cmd = ObjectCommand.fromState('objects', id, objs, { put: [], remove: objs.map((o) => o.id) });
+      cmd.redo(this);
       parts.push(cmd);
     }
     const layers = this.doc.groups[at.gi].layers.filter((l) => l.id !== id);
@@ -675,6 +800,7 @@ export class Editor implements EditorWrites {
     if (!rec) return 0;
     for (const r of rec.records) {
       if (r.t === 'doc') this.writeDoc(r.writes);
+      else if (r.t === 'objects') this.writeObjects(r.layer, r.delta);
       else {
         const raws = await this.deps.codec.inflate(r.tiles.map((t) => t.bytes));
         this.writeRaster(r.layer, r.tiles.map((t, i) => ({ key: t.key, raw: raws[i], deflated: t.bytes })));

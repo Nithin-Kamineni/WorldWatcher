@@ -21,6 +21,7 @@ import { su } from '../../theme/uiScale';
 import { useEditor, useEditorVersion } from './EditorContext';
 import { LayerPaintControls } from './LayerPaintControls';
 import { LayerMaterials } from './TexturePaintOptions';
+import { StampLayerControls } from './StampLayerControls';
 import { defaultMaterials } from '../../editor/core/paint/materials';
 import { isRgbaColourLayer, rgbaColourParams } from '../../editor/core/paint/colourLayer';
 
@@ -206,6 +207,7 @@ function LayerRow({ layer, index, count }: { layer: Layer; index: number; count:
       )}
       {active && isPaint && <LayerPaintControls layer={layer} />}
       {active && layer.kind === 'texturePaint' && <LayerMaterials layer={layer} />}
+      {active && layer.kind === 'stamps' && <StampLayerControls layer={layer} />}
     </Box>
   );
 }

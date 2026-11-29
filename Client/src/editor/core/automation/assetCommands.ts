@@ -1,0 +1,124 @@
+/** Phase 4 asset-catalogue commands for the automation bridge: search the stamp catalogue the way
+ * the asset browser does (same filters, same source-priority + usefulness ranking), pick stamps
+ * into the palette the stamp / scatter tools place from, and favourite one. They go through
+ * `editor.assets` (the catalogue EditorPage installs) and `editor.palette`, exactly what the
+ * browser panel writes. None of them touches the document, so none records an undo step. Pure. */
+import { isSearchable, type SearchableAssetCatalog } from '../assets/catalog';
+import { searchAssets } from '../assets/priority';
+import type { EditorAssetInfo } from '../assets/types';
+import { AutomationError, type AutomationContext, type CommandRegistry } from './registry';
+import { S } from './schema';
+
+interface SearchArgs {
+  query?: string;
+  kind?: string;
+  categories?: string[];
+  packs?: string[];
+  sets?: string[];
+  tags?: string[];
+  sources?: string[];
+  favoritesOnly?: boolean;
+  ids?: string[];
+  limit?: number;
+  offset?: number;
+}
+
+function catalog(ctx: AutomationContext): SearchableAssetCatalog {
+  const c = ctx.editor().assets;
+  if (!isSearchable(c)) throw new AutomationError('This editor has no searchable asset catalogue.');
+  return c;
+}
+
+export function assetRow(a: EditorAssetInfo) {
+  return {
+    id: a.id,
+    name: a.name,
+    source: a.source,
+    sourceKind: a.sourceKind,
+    kind: a.kind,
+    category: a.category,
+    pack: a.pack,
+    set: a.set,
+    tags: a.tags,
+    width: a.width,
+    height: a.height,
+    paintable: a.paintable,
+    customColours: a.customColours,
+    isFavorite: a.isFavorite,
+  };
+}
+
+function paletteState(ctx: AutomationContext) {
+  const p = ctx.editor().palette;
+  return { assets: [...p.assets], active: p.active, current: p.current };
+}
+
+const strs = (d: string) => S.arr(S.str(), d, { maxItems: 200 });
+
+export function registerAssetCommands(registry: CommandRegistry): void {
+  registry.register<SearchArgs>({
+    name: 'asset.search',
+    description:
+      'Search the stamp catalogue like the asset browser: every query token must match name/set/category/pack/tags (typos fall back to fuzzy). ' +
+      'Ranked by source priority (community packs, your uploads, built-in Wonderdraft, generated), then relevance + usefulness; favourites rank up.',
+    args: S.obj({
+      query: S.str('Free text, e.g. "inked pine".'),
+      kind: S.str('Catalogue kind, default "stamp".'),
+      categories: strs('Any of these categories (trees, mountains, symbols, props, ...).'),
+      packs: strs('Any of these packs ("default", "custom", a community pack slug, ...).'),
+      sets: strs('Any of these sets (set name or atlas set slug).'),
+      tags: strs('All of these tags.'),
+      sources: strs('Any of these source kinds (community, custom, wonderdraft, generated) or raw sources ("wd-pack:<name>").'),
+      favoritesOnly: S.bool('Only favourites.'),
+      ids: strs('Only these asset ids.'),
+      limit: S.int('Rows to return (default 20).', { minimum: 1, maximum: 500 }),
+      offset: S.int('Rows to skip (default 0).', { minimum: 0 }),
+    }),
+    async run(ctx, a) {
+      const c = catalog(ctx);
+      await c.loadAll?.();
+      const signals = c.rankSignals?.() ?? {};
+      const ranked = searchAssets(c.all(), { ...a, kind: a.kind ?? 'stamp' }, signals);
+      const offset = a.offset ?? 0;
+      return { total: ranked.length, offset, items: ranked.slice(offset, offset + (a.limit ?? 20)).map(assetRow) };
+    },
+  });
+
+  registry.register<{ ids: string[]; active?: number; add?: boolean }>({
+    name: 'asset.pick',
+    description:
+      'Put stamps in the palette the stamp tool and scatter brushes place from (what clicking in the asset browser does). One id = a plain stamp; several = a mix. ' +
+      '`add` appends to the current palette instead of replacing it.',
+    args: S.obj(
+      {
+        ids: S.arr(S.str(), 'Asset ids (from asset.search).', { minItems: 1, maxItems: 64 }),
+        active: S.int('Index (into the resulting palette) the stamp tool places next. Default 0.', { minimum: 0 }),
+        add: S.bool('Append instead of replace.'),
+      },
+      ['ids'],
+    ),
+    async run(ctx, a) {
+      const ed = ctx.editor();
+      await ed.assets.ensure(a.ids);
+      const unknown = a.ids.filter((id) => !ed.assets.get(id));
+      if (unknown.length) throw new AutomationError(`Unknown asset id(s): ${unknown.join(', ')}`);
+      const ids = a.add ? [...ed.palette.assets, ...a.ids] : a.ids;
+      ed.palette.set(ids, a.active ?? (a.add ? ed.palette.active : 0));
+      return paletteState(ctx);
+    },
+  });
+
+  registry.register<{ id: string; favorite?: boolean }>({
+    name: 'asset.favorite',
+    description: 'Mark (or with favorite:false, unmark) a stamp as a favourite. Favourites rank up and have their own filter.',
+    args: S.obj({ id: S.str('Asset id.'), favorite: S.bool('Default true.') }, ['id']),
+    async run(ctx, a) {
+      const c = catalog(ctx);
+      if (!c.setFavorite) throw new AutomationError('This catalogue cannot store favourites.');
+      await c.ensure([a.id]);
+      if (!c.get(a.id)) throw new AutomationError(`Unknown asset id: ${a.id}`);
+      const row = await c.setFavorite(a.id, a.favorite ?? true);
+      return assetRow(row ?? c.get(a.id)!);
+    },
+  });
+}

@@ -266,6 +266,8 @@ export const TERRAIN_TOOL_ORDER = ['landBrush', 'landEraser', 'raiseCoast', 'low
 export function brushForKey(editor: Editor, key: 'b' | 'e'): string {
   const land = editor.doc.mode === 'atlas' && editor.tools.has('landBrush');
   const active = editor.activeLayer;
+  // Phase 4: E on a stamps layer is the object eraser (Plan/06); B there stays the paint brush.
+  if (key === 'e' && active?.kind === 'stamps' && editor.tools.has('objectEraser')) return 'objectEraser';
   if (land && (!active || active.kind === 'land')) return key === 'b' ? 'landBrush' : 'landEraser';
   // Phase 3: a texture-paint layer paints materials (tools/textureTools.ts).
   if (active?.kind === 'texturePaint' && editor.tools.has('textureBrush')) return key === 'b' ? 'textureBrush' : 'textureEraser';

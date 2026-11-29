@@ -6,6 +6,7 @@
  * applies it, whether it came from a fresh action, an undo or a redo, so replaying the journal
  * reproduces the state exactly without knowing anything about commands. */
 import { isZero } from '../../../engine/maskTiles';
+import { deltaBytes, invertObjectDelta, type ObjectDelta, type PlacedObject } from '../document/objects';
 import type { Command, SpillStore } from './History';
 
 export type Path = Array<string | number>;
@@ -26,6 +27,8 @@ export interface TileWrite {
 export interface EditorWrites {
   writeDoc(writes: DocWrite[]): void;
   writeRaster(layerId: string, tiles: TileWrite[]): void;
+  /** Phase 4: put/remove placed objects on one stamps layer (document/objects.ts). */
+  writeObjects(layerId: string, delta: ObjectDelta): void;
   /** Inflate deflated tiles off the main thread (the codec worker). */
   inflate(tiles: Array<Uint8Array | null>): Promise<Array<Uint8Array | null>>;
 }
@@ -101,6 +104,45 @@ export class DocPatchCommand implements Command<EditorWrites> {
 
   undo(ctx: EditorWrites): void {
     ctx.writeDoc([...this.ops].reverse().map((o) => ({ path: o.path, value: clone(o.before) })));
+  }
+}
+
+// ------------------------------------------------------------------------------ objects
+
+/** A placed-object edit on one stamps layer: the delta and its inverse (computed against the
+ * state before it applied). Small - a 1,000-tree scatter stroke is ~120 KB of undo. */
+export class ObjectCommand implements Command<EditorWrites> {
+  readonly label: string;
+  readonly layerId: string;
+  readonly forward: ObjectDelta;
+  readonly inverse: ObjectDelta;
+
+  constructor(label: string, layerId: string, forward: ObjectDelta, inverse: ObjectDelta) {
+    this.label = label;
+    this.layerId = layerId;
+    this.forward = forward;
+    this.inverse = inverse;
+  }
+
+  /** Build from the layer's current objects (before applying). */
+  static fromState(label: string, layerId: string, before: readonly PlacedObject[] | undefined, delta: ObjectDelta): ObjectCommand {
+    return new ObjectCommand(label, layerId, delta, invertObjectDelta(before, delta));
+  }
+
+  get empty(): boolean {
+    return this.forward.put.length === 0 && this.forward.remove.length === 0;
+  }
+
+  ramBytes(): number {
+    return deltaBytes(this.forward) + deltaBytes(this.inverse) + 64;
+  }
+
+  redo(ctx: EditorWrites): void {
+    ctx.writeObjects(this.layerId, this.forward);
+  }
+
+  undo(ctx: EditorWrites): void {
+    ctx.writeObjects(this.layerId, this.inverse);
   }
 }
 

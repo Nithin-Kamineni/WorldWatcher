@@ -7,6 +7,7 @@
  * types belong to a later phase (paths, regions, labels...) are typed as `unknown[]` until that
  * phase gives them a real type - `migrate()` keeps whatever is in them. */
 import type { DoorSegment, WallSegment } from '../../../types/fog';
+import type { PlacedObject } from './objects';
 
 /** Bump when the shape changes, and teach `migrate()` the step (tested against fixtures). */
 export const SCHEMA_VERSION = 1;
@@ -108,8 +109,9 @@ export interface MapProjectDoc {
   /** Atlas: the sea. Battlemap: the bare floor under every layer. */
   background: { colour: string };
   groups: LayerGroup[];
-  /** Stamps per layer id (Phase 4). */
-  objects: Record<string, unknown[]>;
+  /** Stamps per `stamps` layer id (Phase 4, document/objects.ts): an unordered set keyed by
+   * object id; edited ONLY through `Editor.writeObjects` deltas (journal + undo stay small). */
+  objects: Record<string, PlacedObject[]>;
   paths: unknown[];
   regions: unknown[];
   labels: unknown[];

@@ -13,6 +13,7 @@ import { EditorCanvas, type EditorCanvasHandle } from '../components/editor/Edit
 import { EditorContext } from '../components/editor/EditorContext';
 import { ConflictDialog, ExportDialog, RecoverDialog } from '../components/editor/EditorDialogs';
 import { LandmassWizardDialog } from '../components/editor/LandmassWizardDialog';
+import { ObjectContextMenu } from '../components/editor/ObjectContextMenu';
 import { openLandmassWizard } from '../store/useLandmassWizardStore';
 import { EditorLayerPanel } from '../components/editor/EditorLayerPanel';
 import { EditorLookPanel } from '../components/editor/EditorLookPanel';
@@ -24,6 +25,11 @@ import { HardwareConsentDialog } from '../components/editor/HardwareConsentDialo
 import { Editor } from '../editor/core/Editor';
 import { createJournalStore, createSpillStore } from '../editor/core/io/opfs';
 import { registerBuiltinTools } from '../editor/core/tools/builtinTools';
+import { ApiAssetCatalog, docAssetIds } from '../editor/core/assets/catalog';
+import { editorAssetsApi } from '../api/resources/editorAssets';
+import { AssetBrowser } from '../components/editor/AssetBrowser';
+import { toggleAssetBrowser } from '../store/useAssetBrowserStore';
+import { useEditorAssetUsageStore } from '../store/useEditorAssetUsageStore';
 import { brushForKey } from '../editor/core/tools/terrainTools';
 import { createWorkerRegionOps } from '../editor/workers/workerRegionOps';
 import { exportMap, type ExportProgress, type ExportResult } from '../editor/io/exporter';
@@ -83,6 +89,12 @@ export function EditorPage() {
           return;
         }
         registerBuiltinTools(ed);
+        // Phase 4 stamp catalogue: the real one, ranked with this user's pick history, and
+        // every stamp the map already places fetched up front (one batched request).
+        const catalog = new ApiAssetCatalog(editorAssetsApi);
+        catalog.rankSignals = () => ({ usage: useEditorAssetUsageStore.getState().usage });
+        ed.assets = catalog;
+        void catalog.ensure(docAssetIds(ed.doc));
         const ui = useEditorUiStore.getState();
         for (const [id, values] of Object.entries(ui.toolOptions)) if (ed.tools.get(id)?.options) ed.setToolOptions(id, values);
         const last = ui.lastToolId ? ed.tools.get(ui.lastToolId) : undefined;
@@ -277,6 +289,10 @@ function EditorWorkspace({ editor, meta }: { editor: Editor; meta: { campaignId:
       else if (k === 'w') pickTool(e.shiftKey ? 'freshwaterEraser' : 'freshwaterBrush');
       else if (k === 'k' && !e.shiftKey) pickTool('lake');
       else if (k === 'k' && e.shiftKey) pickTool('river');
+      else if (k === 'v' && !e.shiftKey) editor.setTool('select');
+      else if (k === 's' && !e.shiftKey) pickTool('stamp');
+      else if (k === 't') pickTool(e.shiftKey ? 'areaFill' : 'scatter');
+      else if (k === 'a' && !e.shiftKey) toggleAssetBrowser();
       else if (k === 'h') editor.setTool('pan');
       else if (k === 'z') editor.setTool('zoom');
       // By physical key: with Shift held a US layout reports '{' / '}', not '[' / ']'.
@@ -335,6 +351,7 @@ function EditorWorkspace({ editor, meta }: { editor: Editor; meta: { campaignId:
             }}
             onGraphicsEvent={show}
           />
+          <AssetBrowser />
           {ready && editorIsEmpty(editor) && (
             <Box sx={{ position: 'absolute', left: '50%', bottom: 24, transform: 'translateX(-50%)', pointerEvents: 'none', bgcolor: 'rgba(0,0,0,0.55)', color: '#fff', px: 2, py: 1, borderRadius: 2 }}>
               <Typography variant="body2">
@@ -353,6 +370,7 @@ function EditorWorkspace({ editor, meta }: { editor: Editor; meta: { campaignId:
       </Box>
       <EditorStatusBar governorLabel={governorLabel} />
       <LandmassWizardDialog />
+      <ObjectContextMenu />
 
       <RecoverDialog
         open={recoverOpen}

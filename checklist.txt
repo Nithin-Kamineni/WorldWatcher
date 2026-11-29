@@ -171,6 +171,8 @@ ED0A ✅ DONE 2026-11-28 (signed off). Wonderdraft extraction 2,404/2,404
         rows, 1,424 assets rows; a second run inserts 0. Phase 0A complete.
         textures/trees/* are byte-identical to the sprites (Wonderdraft
         tints in a shader), so there are no colour masks to pair.
+        Community-pack importer ✅ DONE 2026-11-28 (ED4): scripts/
+        import_wd_packs.py + POST /editor-assets/rescan-packs.
 ED1  ✅ DONE 2026-11-28 (awaiting checkpoint): editor core shell.
         /w/:world/editor/:project (slug kind 'project', editorPath()),
         entry points on Atlas + Maps pages, New-map dialog (8K default).
@@ -225,8 +227,9 @@ ED1ba ❌ Phase 1b follow-ups: (1) ✅ DONE 2026-11-28: `npm run desktop:perf`
         request that lands while the page reloads is dropped (504 after
         15 s) - queue/retry until the renderer re-registers. (4) optional
         MCP wrapper desktop/mcp/ not built. (5) in-app automation log
-        (Plan/06) - file only. (6) Wonderdraft pack listing untested
-        against real packs (folder absent on this PC). (7) a navigation
+        (Plan/06) - file only. (6) ✅ DONE 2026-11-28 (ED4): pack listing
+        covers folders + zips, tested against a generated fixture
+        (desktop/lib/packs.test.js); no real packs on this PC yet. (7) a navigation
         command times out (90 s) if the GPU consent dialog is unanswered -
         the bridge could answer or surface it. (8) a failed batch's undone
         step stays redoable. (9) the packed exe bakes in the repo path.
@@ -313,6 +316,37 @@ ED3a ❌ Phase 3 follow-ups: (1) a water-target colour layer draws OVER the
         looks beaded at fit zoom (~0.22x) in the shell screenshot; the
         coast outline disappears under a land-clipped material near the
         shore (rock in the demo).
+ED4  ✅ DONE 2026-11-28 (awaiting checkpoint): Phase 4 stamps and scatter.
+        Typed PlacedObject set + writeObjects deltas (journal/undo stay
+        small), ObjectIndex (rbush), /api/editor-assets catalogue + browser
+        (A; per-category source fallback, usefulness, favourites, recent,
+        PNG/WebP upload to one global library), community-pack importer
+        (folders + zips, fixture-tested), ObjectRenderer (bands, recolour
+        shader, shadows), stamp (S), object eraser (E), scatter (T) + area
+        fill (Shift+T; integer-hash placement, GPU Luby rounds == CPU,
+        goldens), select/transform (V: click/marquee/lasso, move/rotate/
+        scale/flip, align/distribute, order, group, clipboard), properties
+        panel (3 custom colours, HSV, tint, outline, shadow). Automation
+        asset/stamp/objects/scatter/select/transform. Perf: 50k stamps pan
+        102-192 fps (RTX + Iris Xe, WebGPU + WebGL2, shadows on/off).
+ED4a ❌ Phase 4 follow-ups: (1) community masks with a separate image
+        (mask_source 'asset') are not read by the recolour shader. (2)
+        paintable trees don't pick up the ground colour yet (explicit tint
+        only). (3) no LRU/Governor eviction of stamp art (counted only).
+        (4) ghost stays put when the pointer leaves the canvas (CanvasInput
+        has no leave -> onCancel). (5) shadow sits under the whole layer.
+        (6) grade filterArea clips stamps overhanging the canvas edge.
+        (7) selection is one layer at a time; uniform scale only; no
+        guide/object-edge snapping; nudges aren't merged; no Esc-to-cancel
+        a drag; a live drag journals the whole moving set every frame.
+        (8) no "200 trees/s while dragging" perf spec; density not drawn
+        on the cursor; no hold-still dabs; big fills would gain from rbush
+        bulk-load in ObjectIndex.apply. (9) editor-asset usage is local
+        (localStorage) and placement doesn't count as use; catalogue
+        listing (1.1 MB) not gzipped; no pack-zip upload or anchor/rename
+        UI for uploads (API supports it). (10) document JSON grows ~100 B
+        per object (50k trees ~5 MB per autosave PATCH) - consider a
+        compact encoding or tiles for objects.
 ED2-JFA ✅ DONE 2026-11-28: GPU distance field (jump flooding). engine/jfa.ts
         (TS reference + incremental regions), shaders/jfa.ts (WGSL compute,
         GLSL ping-pong), GpuDistanceField.ts, wired in EditorScene with a

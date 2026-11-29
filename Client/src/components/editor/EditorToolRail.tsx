@@ -7,6 +7,7 @@ import Typography from '@mui/material/Typography';
 import BrushIcon from '@mui/icons-material/Brush';
 import FormatColorResetIcon from '@mui/icons-material/FormatColorReset';
 import PanToolIcon from '@mui/icons-material/PanTool';
+import NearMeIcon from '@mui/icons-material/NearMe';
 import ZoomInIcon from '@mui/icons-material/ZoomIn';
 import AutoAwesomeIcon from '@mui/icons-material/AutoAwesome';
 import { landLayerId } from '../../editor/core/procgen/applyLandmass';
@@ -23,12 +24,17 @@ import FormatColorFillIcon from '@mui/icons-material/FormatColorFill';
 import ColorizeIcon from '@mui/icons-material/Colorize';
 import WaterDropIcon from '@mui/icons-material/WaterDrop';
 import WavesIcon from '@mui/icons-material/Waves';
+import ApprovalIcon from '@mui/icons-material/Approval';
+import DeleteSweepIcon from '@mui/icons-material/DeleteSweep';
+import ParkIcon from '@mui/icons-material/Park';
+import ForestIcon from '@mui/icons-material/Forest';
 import { TOOL_GROUPS } from '../../editor/core/tools/builtinTools';
 import { EDITOR_RAIL_WIDTH } from '../../theme/layout';
 import { su } from '../../theme/uiScale';
 import { useEditor, useEditorVersion } from './EditorContext';
 
 const ICONS: Record<string, ReactElement> = {
+  select: <NearMeIcon fontSize="small" sx={{ transform: 'scaleX(-1)' }} />,
   pan: <PanToolIcon fontSize="small" />,
   zoom: <ZoomInIcon fontSize="small" />,
   brush: <BrushIcon fontSize="small" />,
@@ -46,6 +52,10 @@ const ICONS: Record<string, ReactElement> = {
   freshwaterBrush: <WaterDropIcon fontSize="small" />,
   freshwaterEraser: <FormatColorResetIcon fontSize="small" sx={{ color: 'info.main' }} />,
   lake: <WavesIcon fontSize="small" />,
+  stamp: <ApprovalIcon fontSize="small" />,
+  objectEraser: <DeleteSweepIcon fontSize="small" />,
+  scatter: <ParkIcon fontSize="small" />,
+  areaFill: <ForestIcon fontSize="small" />,
 };
 
 /** Left tool rail (Plan/06 §1). Tooltips carry name, hotkey and one line (U6). Groups come from

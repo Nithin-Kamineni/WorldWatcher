@@ -29,8 +29,10 @@ export interface AssetPackInfo {
   name: string;
   /** Absolute path on disk. */
   path: string;
-  /** Image files found under it (recursive count, capped scan). */
+  /** Image files found under it (recursive count, capped scan); -1 for an unreadable zip. */
   fileCount: number;
+  /** A pack folder, or a `.zip` in the assets root (a folder of the same name wins). */
+  kind?: 'folder' | 'zip';
 }
 
 export interface AutomationSettings {

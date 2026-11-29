@@ -1,0 +1,105 @@
+/** Asset browser ranking (Plan/05 §4.3, R2): per category, source priority first - community
+ * Wonderdraft packs, then the user's own uploads, then the built-in Wonderdraft art, then
+ * generated (see rankAssets) - and within a source, relevance blended with recorded usefulness, exactly like the Play page's
+ * Items sub-windows (`rankByUsefulness` / `usageScore` in tableSearch.ts, reused, not copied).
+ * Favourites count as pins there (+8), so a favourite rises without beating a direct name hit.
+ *
+ * Pure; no React, no Pixi, no fetch. Pinned by editorAssetPriority.test.ts. */
+import { normalizeSearchText, queryTokens, rankByUsefulness, tokenMatchesFuzzy, type UsefulnessSignals } from '../../../components/dm/randomTables/tableSearch';
+import { SOURCE_RANK, type EditorAssetInfo } from './types';
+
+export interface AssetFilters {
+  /** Free text: every token must match name / set / category / pack / tags (fuzzy fallback). */
+  query?: string;
+  kind?: string | null;
+  categories?: readonly string[];
+  packs?: readonly string[];
+  sets?: readonly string[];
+  /** All of these tags (AND). */
+  tags?: readonly string[];
+  /** Source kinds ('community' | 'custom' | 'wonderdraft' | 'generated') or raw sources. */
+  sources?: readonly string[];
+  favoritesOnly?: boolean;
+  /** Only these ids (the "Recent" view). */
+  ids?: readonly string[];
+}
+
+export interface AssetRankSignals {
+  usage?: UsefulnessSignals['usage'];
+  now?: number;
+}
+
+export function assetSearchText(a: EditorAssetInfo): string {
+  return normalizeSearchText([a.name, a.name.replace(/[_-]+/g, ' '), a.set ?? '', a.category ?? '', a.pack ?? '', a.tags.join(' '), a.sourceKind].join(' \u0000 '));
+}
+
+/** Rows passing every structural filter (not the text query). */
+export function filterAssets(rows: readonly EditorAssetInfo[], f: AssetFilters): EditorAssetInfo[] {
+  const ids = f.ids ? new Set(f.ids) : null;
+  return rows.filter((a) => {
+    if (f.kind && a.kind !== f.kind) return false;
+    if (f.categories?.length && !f.categories.includes(a.category ?? '')) return false;
+    if (f.packs?.length && !f.packs.includes(a.pack ?? '')) return false;
+    if (f.sets?.length && !f.sets.includes(a.set ?? '')) return false;
+    if (f.tags?.length && !f.tags.every((t) => a.tags.includes(t))) return false;
+    if (f.sources?.length && !f.sources.includes(a.sourceKind) && !f.sources.includes(a.source)) return false;
+    if (f.favoritesOnly && !a.isFavorite) return false;
+    if (ids && !ids.has(a.id)) return false;
+    return true;
+  });
+}
+
+/** Text match: strict substring on every token first; only if nothing matches, a fuzzy pass. */
+export function matchQuery(rows: readonly EditorAssetInfo[], query: string, text: (a: EditorAssetInfo) => string = assetSearchText): EditorAssetInfo[] {
+  // The haystack holds the name raw and with _ / - as spaces, so "tree_cedar" and "tree cedar" both hit.
+  const tokens = queryTokens(query);
+  if (!tokens.length) return [...rows];
+  const strict = rows.filter((a) => tokens.every((t) => text(a).includes(t)));
+  if (strict.length) return strict;
+  return rows.filter((a) => tokens.every((t) => tokenMatchesFuzzy(t, text(a))));
+}
+
+/** Per-category fallback (Plan/05 §4.3, the user's call 2026-11-28): relevance + usefulness
+ * (favourites as pins) decides which CATEGORY comes first - the category of the best hit leads -
+ * and inside each category the sources fall through in priority order (community, then custom,
+ * then Wonderdraft, then generated), each source in relevance order. So a community stamp that
+ * only matches on a tag no longer outranks an exact name hit in another category, but within
+ * "trees" a community pack's trees still come before the built-in ones. */
+export function rankAssets(rows: readonly EditorAssetInfo[], query: string, signals: AssetRankSignals = {}): EditorAssetInfo[] {
+  const pinnedIds = rows.filter((a) => a.isFavorite).map((a) => a.id);
+  const byRelevance = rankByUsefulness([...rows], query.replace(/[_-]+/g, ' '), { usage: signals.usage, pinnedIds, now: signals.now });
+  const categories = new Map<string, EditorAssetInfo[]>();
+  for (const a of byRelevance) {
+    const key = a.category ?? '';
+    const list = categories.get(key);
+    if (list) list.push(a);
+    else categories.set(key, [a]);
+  }
+  const out: EditorAssetInfo[] = [];
+  for (const list of categories.values()) {
+    // Stable sort: keeps relevance order within each source.
+    out.push(...list.map((a, i) => ({ a, i })).sort((x, y) => (SOURCE_RANK[x.a.sourceKind] ?? 9) - (SOURCE_RANK[y.a.sourceKind] ?? 9) || x.i - y.i).map((x) => x.a));
+  }
+  return out;
+}
+
+/** Filter + match + rank: what the browser grid and `asset.search` show. */
+export function searchAssets(rows: readonly EditorAssetInfo[], filters: AssetFilters, signals: AssetRankSignals = {}): EditorAssetInfo[] {
+  const query = filters.query ?? '';
+  return rankAssets(matchQuery(filterAssets(rows, filters), query), query, signals);
+}
+
+export interface FacetCount {
+  value: string;
+  count: number;
+}
+
+/** Counts for the filter chips, most common first (ties alphabetical). */
+export function assetFacets(rows: readonly EditorAssetInfo[], key: 'category' | 'pack' | 'set' | 'sourceKind' | 'tags'): FacetCount[] {
+  const counts = new Map<string, number>();
+  for (const a of rows) {
+    const vals = key === 'tags' ? a.tags : [a[key]];
+    for (const v of vals) if (v) counts.set(v, (counts.get(v) ?? 0) + 1);
+  }
+  return [...counts].map(([value, count]) => ({ value, count })).sort((a, b) => b.count - a.count || a.value.localeCompare(b.value));
+}

@@ -8,7 +8,7 @@
   "main": "main.js",
   "scripts": {
     "start": "electron .",
-    "test:automation": "node --test automation/automation.test.js",
+    "test:automation": "node --test automation/automation.test.js lib/packs.test.js",
     "pack": "electron-builder --dir --config electron-builder.config.cjs",
     "desktop:pack": "electron-builder --dir --config electron-builder.config.cjs"
   },
