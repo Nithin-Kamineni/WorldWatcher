@@ -188,6 +188,7 @@ try {
   // (seed_editor_assets.py not run) it falls back to the Phase 3 tint.
   const trees = (await command([{ name: 'asset.search', args: { categories: ['trees'], limit: 4 } }])).results[0].result.items.map((t) => t.id);
   const peaks = (await command([{ name: 'asset.search', args: { categories: ['mountains'], limit: 3 } }])).results[0].result.items.map((t) => t.id);
+  let forestLayer = null;
   if (trees.length) {
     const forest = await command(
       [
@@ -198,6 +199,7 @@ try {
       'Plant a forest',
       300_000,
     );
+    forestLayer = forest.results[0].result.layerId;
     const fill = forest.results[1].result;
     step(`forest: stamps layer ${forest.results[0].result.layerId}, ${fill.placed} trees (${fill.backend}, ${fill.computeMs} ms)${peaks.length ? `, ${forest.results[2].result.placed} mountains` : ''} - one undo step`);
   } else {
@@ -212,12 +214,57 @@ try {
     step(`forest: no tree stamps in the catalogue - tinted instead (layer ${forest.results[0].result.layerId})`);
   }
 
+  // Phase 4 stamps: a few big hand-placed mountains and towns (stamp.place, one undo step), then
+  // a selection of trees transformed (select.set + transform.apply) with the select tool showing
+  // its gizmo - screenshots zoomed out and zoomed in.
+  const bigPeaks = (await command([{ name: 'asset.search', args: { query: 'mountain', categories: ['mountains'], limit: 5 } }])).results[0].result.items.map((t) => t.id);
+  const towns = (await command([{ name: 'asset.search', args: { query: 'colored town', categories: ['symbols'], limit: 6 } }])).results[0].result.items.map((t) => t.id);
+  const townSpots = [[0.5, 0.56], [0.45, 0.62], [0.58, 0.52], [0.38, 0.5], [0.55, 0.62]];
+  const placeTowns = towns.length
+    ? await command(
+        [
+          { name: 'objects.layer.add', args: { name: 'Towns' } },
+          ...bigPeaks.slice(0, 4).map((asset, i) => ({ name: 'stamp.place', args: { asset, x: Math.round(W * (0.64 + i * 0.025)), y: Math.round(H * (0.33 + (i % 2) * 0.03)), scale: 1.6 } })),
+          ...townSpots.map(([fx, fy], i) => ({ name: 'stamp.place', args: { asset: towns[i % towns.length], x: Math.round(W * fx), y: Math.round(H * fy), scale: 1.2 } })),
+        ],
+        'Place mountains and towns',
+        120_000,
+      )
+    : null;
+  if (placeTowns) step(`stamps: ${Math.min(4, bigPeaks.length)} mountains + ${townSpots.length} towns placed (layer ${placeTowns.results[0].result.layerId ?? '?'})`);
+
+  const save = async (name) => {
+    const png = await bridge('GET', '/screenshot');
+    const file = path.join(outDir, name);
+    writeFileSync(file, png);
+    step(`screenshot: ${file} (${png.length} bytes)`);
+    return file;
+  };
+  await command([{ name: 'camera.fit', args: {} }]);
+  await new Promise((r) => setTimeout(r, 1500));
+  const shotOut = await save('demo-zoomed-out.png');
+
+  if (forestLayer) {
+    const fx = W * 0.42;
+    const fy = H * 0.45;
+    const box = { x: Math.round(fx - W * 0.04), y: Math.round(fy - H * 0.05), width: Math.round(W * 0.06), height: Math.round(H * 0.08) };
+    const sel = await command([{ name: 'select.set', args: { layerId: forestLayer, bbox: box } }]);
+    const selected = sel.results[0].result;
+    await command([{ name: 'transform.apply', args: { rotate: 25, scale: 1.3, dx: Math.round(W * 0.01) } }], 'Transform the selection', 120_000);
+    await command([{ name: 'tool.set', args: { toolId: 'select' } }, { name: 'camera.fit', args: { ...box, padding: 48 } }]);
+    await new Promise((r) => setTimeout(r, 1500));
+    step(`selection: ${selected.count} trees selected, rotated 25 deg, scaled 1.3x, moved`);
+    await save('demo-selection.png');
+  }
+  const t = townSpots[0];
+  await command([{ name: 'camera.set', args: { centerX: Math.round(W * t[0]), centerY: Math.round(H * t[1]), zoom: 1 } }]);
+  await new Promise((r) => setTimeout(r, 1500));
+  await save('demo-zoomed-in.png');
+  await command([{ name: 'camera.fit', args: {} }]);
+
   step('labels: not built yet (Phase 6) - skipped. When `label.add` exists it is one more command here.');
 
-  const png = await bridge('GET', '/screenshot');
-  const shot = path.join(outDir, 'automation-demo.png');
-  writeFileSync(shot, png);
-  step(`screenshot: ${shot} (${png.length} bytes)`);
+  const shot = shotOut;
 
   const saved = await command([{ name: 'project.save' }], undefined, 300_000);
   step(`saved: revision ${saved.results[0].result.revision}`);
