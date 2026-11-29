@@ -268,9 +268,15 @@ function EditorWorkspace({ editor, meta }: { editor: Editor; meta: { campaignId:
       } else if (e.key === 'Tab') {
         e.preventDefault();
         setPanelsHidden(!useEditorUiStore.getState().panelsHidden);
-      } else if (k === 'b' || k === 'e') pickTool(brushForKey(editor, k));
+      } else if ((k === 'b' || k === 'e') && e.shiftKey) pickTool(k === 'b' ? 'colourBrush' : 'colourEraser');
+      else if (k === 'b' || k === 'e') pickTool(brushForKey(editor, k));
       else if (k === 'r') pickTool(e.shiftKey ? 'lowerCoast' : 'raiseCoast');
       else if (k === 'l') pickTool('lasso');
+      else if (k === 'g') pickTool('colourFill');
+      else if (k === 'i') pickTool('eyedropper');
+      else if (k === 'w') pickTool(e.shiftKey ? 'freshwaterEraser' : 'freshwaterBrush');
+      else if (k === 'k' && !e.shiftKey) pickTool('lake');
+      else if (k === 'k' && e.shiftKey) pickTool('river');
       else if (k === 'h') editor.setTool('pan');
       else if (k === 'z') editor.setTool('zoom');
       // By physical key: with Shift held a US layout reports '{' / '}', not '[' / ']'.

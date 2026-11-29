@@ -18,6 +18,7 @@ import type { Editor } from '../Editor';
 import { terrainNoise } from '../raster/noise';
 import { coastDab } from '../raster/regionOps';
 import type { SelectMode } from '../raster/polygon';
+import { colourBrushForKey } from './colourTools';
 import { beginPastePlacement, lassoClear, lassoCopy, lassoCut, lassoErase, lassoFill, lassoPaste, lassoSelect } from './lassoActions';
 import type { PointerSample, Tool } from './types';
 
@@ -266,5 +267,10 @@ export function brushForKey(editor: Editor, key: 'b' | 'e'): string {
   const land = editor.doc.mode === 'atlas' && editor.tools.has('landBrush');
   const active = editor.activeLayer;
   if (land && (!active || active.kind === 'land')) return key === 'b' ? 'landBrush' : 'landEraser';
+  // Phase 3: a texture-paint layer paints materials (tools/textureTools.ts).
+  if (active?.kind === 'texturePaint' && editor.tools.has('textureBrush')) return key === 'b' ? 'textureBrush' : 'textureEraser';
+  // Phase 3: an RGBA colour layer paints with the colour brush (tools/colourTools.ts).
+  const colour = colourBrushForKey(editor, key);
+  if (colour) return colour;
   return key === 'b' ? 'brush' : 'eraser';
 }

@@ -48,7 +48,7 @@ and Phase 4 needs stamps.
 
 ## Progress (updated 2026-11-28)
 
-✅ done · 🟡 in progress · ⬜ not started. Overall ≈ **41%**, weighting each phase by its size
+✅ done · 🟡 in progress · ⬜ not started. Overall ≈ **49%**, weighting each phase by its size
 (S=1, M=2.5, L=5, XL=8; 0A counted as 6).
 
 | Phase | Status |
@@ -59,7 +59,7 @@ and Phase 4 needs stamps.
 | P · Play map on Pixi | ✅ done — Konva retired 2026-11-28 |
 | 1b · Desktop shell + AI bridge | ✅ done 2026-11-28 — follow-ups in `checklist.txt` ED1ba |
 | 2 · Terrain and coastline | ✅ done 2026-11-28 — follow-ups in `checklist.txt` ED2a / ED2L |
-| 3 · Painting and freshwater | ⬜ |
+| 3 · Painting and freshwater | ✅ done 2026-11-28 — follow-ups in `checklist.txt` ED3a |
 | 4 · Stamps and scatter | ⬜ |
 | 5 · Paths, shapes and regions | ⬜ |
 | 6 · Labels and overlays | ⬜ |
@@ -187,14 +187,25 @@ paint → undo → reload, mask bytes equal and pixels match (≤ 2 levels, ≤ 
 plus a multi-core PNG encoder bring 8K export to **3.0–3.4 s** on both GPUs, pixel-checked
 against `renderRegion`.
 
-## Phase 3 · Painting and freshwater  `L`
+## ✅ Phase 3 · Painting and freshwater  `L`
 
-Atlas needs first: **colour brush** (Wonderdraft ground/water tint), rivers and lakes. Built
-in the same phase, because the battlemap track depends on it: multi-material texture brush
-(splat, 16 materials/layer) · **generated floor materials** (source priority 3) · colour brush · fill · eyedropper · blend modes · freshwater brush/eraser
-· lake tool · river tool (meander, taper, fade-in).
+| Deliverable | Detail |
+|---|---|
+| ✅ Colour brush | Wonderdraft ground/water tint: soft / hard / cloud tips, size, opacity, velocity (speed-sensitive flow), the theme's WD palettes + recent colours. RGBA8 premultiplied at 1:4; tints land, water or everywhere |
+| ✅ Multi-material texture brush | Splat, **16 materials per layer, weight sets added lazily** (your choice); noise-broken edges; anti-repetition tiling (hashed rotation/scale/offset per cell) |
+| ✅ Generated floor materials | **12 procedural materials + the 6 WD parchment grounds** (your choice), integer-hash noise, 1024² seamless, made in a worker; nothing bundled |
+| ✅ Bucket fill, eyedropper, blend modes | Fill within land / water / a region / a lasso selection (big fills in the raster worker); eyedropper reads the rendered scene; normal, multiply, screen, overlay, soft light per layer |
+| ✅ Freshwater brush / eraser | **One map-wide mask** (your choice), shader at order 7 with the theme's freshwater colours, outline and shore glow; a no-op over the sea |
+| ✅ Lake tool | Size, roughness, detail, seed; deterministic; live preview |
+| ✅ River tool | Click points; width, roughness, meander distance, source fade-in, width tapering (WD defaults); big rivers in a worker |
+| ✅ Automation | `material.*`, `splat.*`, `colour.*`, `palette.get`, `layer.setBlend`, `freshwater.*`, `lake.add`, `river.add/preview` - one registry entry each; `demo.mjs` paints ground, tint, a lake and a river |
 
-**Tests:** stroke sampler, meander, lake; perf: a 5 s scripted 8K stroke averages ≥ 55 fps.
+**Tests:** ✅ stroke sampler, meander, taper/fade-in, lake, generated materials (golden hashes),
+splat blending and colour tint/blend maths in node; ✅ flows `editor-phase3.spec.ts` (materials +
+colour + river + lake → undo → reload, every raster store equal, pixels match), plus
+`editor-colour`, `editor-freshwater`, `editor-river`; ✅ perf `paint.perf.spec.ts`: an 8K scripted
+stroke averages 205–210 fps (RTX, WebGPU / WebGL2; budget ≥ 55), brush work p95 2.1–2.6 ms with 2
+texture layers (budget ≤ 16 ms).
 
 ## Phase 4 · Stamps and scatter  `XL`
 

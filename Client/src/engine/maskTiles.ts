@@ -22,6 +22,11 @@ export interface MaskTilesOptions {
   scale: number;
   /** Side of one tile in mask px. */
   tileSize: number;
+  /** Bytes per mask px: 1 (R8 masks - the default, and every land / paint mask before Phase 3)
+   * or 4 (RGBA8 colour paint, premultiplied - editor/core/paint/colourLayer.ts). With 4, tiles
+   * are tileSize² * 4 bytes, interleaved RGBA, and `readRegion` / `writeRegion` move w * h * 4
+   * bytes; `stampDab` and `sample` stay R8-only (a 4-channel store ignores dabs). */
+  channels?: 1 | 4;
 }
 
 export const DEFAULT_MASK_OPTIONS: MaskTilesOptions = { worldSize: 8192, scale: 0.5, tileSize: 512 };
@@ -65,6 +70,10 @@ export class SparseMaskTiles {
   readonly height: number;
   readonly scale: number;
   readonly tileSize: number;
+  /** Bytes per mask px (1 = R8, 4 = RGBA8). */
+  readonly channels: 1 | 4;
+  /** Bytes in one tile: tileSize² * channels. */
+  readonly tileBytes: number;
   /** Tiles across and down. */
   readonly tilesX: number;
   readonly tilesY: number;
@@ -87,6 +96,8 @@ export class SparseMaskTiles {
     this.worldSize = Math.max(this.width, this.height);
     this.scale = opts.scale;
     this.tileSize = opts.tileSize;
+    this.channels = opts.channels ?? 1;
+    this.tileBytes = opts.tileSize * opts.tileSize * this.channels;
     this.tilesX = Math.ceil(Math.ceil(this.width * opts.scale) / opts.tileSize);
     this.tilesY = Math.ceil(Math.ceil(this.height * opts.scale) / opts.tileSize);
     this.tilesPerSide = Math.max(this.tilesX, this.tilesY);
@@ -114,7 +125,7 @@ export class SparseMaskTiles {
   }
 
   get byteSize(): number {
-    return this.tiles.size * this.tileSize * this.tileSize;
+    return this.tiles.size * this.tileBytes;
   }
 
   getTile(tx: number, ty: number): Uint8Array | undefined {
@@ -131,7 +142,7 @@ export class SparseMaskTiles {
 
   /** Install a tile wholesale (document load, undo, worker results). */
   setTile(tx: number, ty: number, data: Uint8Array): void {
-    if (data.length !== this.tileSize * this.tileSize) throw new Error(`tile must be ${this.tileSize}² bytes`);
+    if (data.length !== this.tileBytes) throw new Error(`tile must be ${this.tileSize}² x ${this.channels} bytes`);
     const key = tileKey(tx, ty);
     this.tiles.set(key, data);
     this.markDirty(key);
@@ -175,6 +186,7 @@ export class SparseMaskTiles {
 
   /** Stamp one dab. Returns the keys of the tiles it changed. An erase never creates a tile. */
   stampDab(dab: Dab): number[] {
+    if (this.channels !== 1) return []; // RGBA colour paint dabs through paint/colourBrush.ts
     const s = this.scale;
     const cx = dab.x * s;
     const cy = dab.y * s;
@@ -253,7 +265,7 @@ export class SparseMaskTiles {
     if (mx < 0 || my < 0) return 0;
     const tile = this.tiles.get(tileKey(Math.floor(mx / this.tileSize), Math.floor(my / this.tileSize)));
     if (!tile) return 0;
-    return tile[(my % this.tileSize) * this.tileSize + (mx % this.tileSize)];
+    return tile[((my % this.tileSize) * this.tileSize + (mx % this.tileSize)) * this.channels];
   }
 
   // ---------------------------------------------------------------------------- regions
@@ -271,13 +283,14 @@ export class SparseMaskTiles {
   }
 
   /** Copy a mask-px rectangle out (row-major, w*h). Outside the canvas and empty tiles read 0. */
-  readRegion(mx: number, my: number, w: number, h: number, out = new Uint8Array(w * h)): Uint8Array {
+  readRegion(mx: number, my: number, w: number, h: number, out = new Uint8Array(w * h * this.channels)): Uint8Array {
     const ts = this.tileSize;
+    const c = this.channels;
     const x0 = Math.max(0, mx);
     const y0 = Math.max(0, my);
     const x1 = Math.min(this.maskWidth, mx + w);
     const y1 = Math.min(this.maskHeight, my + h);
-    if (out.length < w * h) throw new Error('readRegion: output too small');
+    if (out.length < w * h * c) throw new Error('readRegion: output too small');
     if (x1 <= x0 || y1 <= y0) return out;
     for (let ty = Math.floor(y0 / ts); ty <= Math.floor((y1 - 1) / ts); ty++) {
       for (let tx = Math.floor(x0 / ts); tx <= Math.floor((x1 - 1) / ts); tx++) {
@@ -290,15 +303,15 @@ export class SparseMaskTiles {
         const ay = Math.max(y0, oy);
         const by = Math.min(y1, oy + ts);
         for (let y = ay; y < by; y++) {
-          const src = (y - oy) * ts + (ax - ox);
-          out.set(tile.subarray(src, src + (bx - ax)), (y - my) * w + (ax - mx));
+          const src = ((y - oy) * ts + (ax - ox)) * c;
+          out.set(tile.subarray(src, src + (bx - ax) * c), ((y - my) * w + (ax - mx)) * c);
         }
       }
     }
     return out;
   }
 
-  /** Write a mask-px rectangle `src` (row-major, w*h) with `op`:
+  /** Write a mask-px rectangle `src` (row-major, w*h*channels) with `op`:
    *   'set' replaces, 'max' only raises (fill / add land), 'min' only lowers (erase).
    * Outside the canvas is clipped. A tile is created only if a non-zero value lands on it, and
    * a tile the write leaves all-zero is removed (nothing painted = no tile). Returns the keys
@@ -327,10 +340,12 @@ export class SparseMaskTiles {
         // A missing tile reads as zeros until the first change makes it real.
         let cur = tile ?? this.zeros();
         const kind = op === 'set' ? 0 : op === 'max' ? 1 : 2;
+        // In bytes: a 4-channel store walks RGBA bytes (ops are byte-wise there).
+        const c = this.channels;
         for (let y = ay; y < by; y++) {
-          const row = (y - oy) * ts - ox;
-          const srow = (y - my) * w - mx;
-          for (let x = ax; x < bx; x++) {
+          const row = ((y - oy) * ts - ox) * c;
+          const srow = ((y - my) * w - mx) * c;
+          for (let x = ax * c, xe = bx * c; x < xe; x++) {
             const v = src[srow + x];
             const i = row + x;
             const old = cur[i];
@@ -339,7 +354,7 @@ export class SparseMaskTiles {
               // First change on this tile: let an open command snapshot it, then make it real.
               this.beforeWrite?.(key, tile);
               if (!tile) {
-                tile = new Uint8Array(ts * ts);
+                tile = new Uint8Array(this.tileBytes);
                 this.tiles.set(key, tile);
               }
               cur = tile;
@@ -361,7 +376,7 @@ export class SparseMaskTiles {
   private zeroTile: Uint8Array | null = null;
   /** A shared all-zero tile to READ missing tiles from (never written). */
   private zeros(): Uint8Array {
-    return (this.zeroTile ??= new Uint8Array(this.tileSize * this.tileSize));
+    return (this.zeroTile ??= new Uint8Array(this.tileBytes));
   }
 
   /** Replace a whole tile (null = remove it) as an EDIT: unlike `putTile` (load / undo), this

@@ -14,10 +14,13 @@ import { Camera } from '../../engine/Camera';
 import { SparseMaskTiles, type Dab } from '../../engine/maskTiles';
 import { CompositeCommand, DocPatchCommand, RasterCommand, setIn, type DocWrite, type EditorWrites, type Path, type TileWrite } from './commands/commands';
 import { History, type Command, type SpillStore } from './commands/History';
+import { MultiRasterEdit } from './commands/multiRaster';
+import { ownsRaster, rasterOwner } from './document/rasterIds';
 import { allLayers, findLayer, makeLayer } from './document/createDocument';
 import { migrate } from './document/migrate';
 import { RASTER_KINDS, KIND_GROUP, type Layer, type LayerKind, type MapProjectDoc, type TileRef } from './document/types';
 import { Journal, readRecoverable, type JournalStore, type Recoverable } from './io/journal';
+import { rasterStoreFormat } from './paint/colourLayer';
 import type { TileCodec } from './raster/codec';
 import { syncRegionOps, type RegionOps } from './raster/regionOps';
 import { SelectionState } from './selection';
@@ -110,6 +113,8 @@ export class Editor implements EditorWrites {
   private readonly listeners = new Set<() => void>();
   private emitScheduled = false;
   private stroke: { cmd: RasterCommand; store: SparseMaskTiles } | null = null;
+  /** An open multi-store stroke (beginMultiStroke): one RasterCommand per raster id touched. */
+  private multi: MultiRasterEdit | null = null;
   private commits: Promise<void> = Promise.resolve();
   private saving: Promise<boolean> | null = null;
   private saveAgain = false;
@@ -137,7 +142,7 @@ export class Editor implements EditorWrites {
     });
     this.history.subscribe(() => this.emit());
     for (const l of allLayers(doc)) if (RASTER_KINDS.has(l.kind)) this.rasterFor(l.id);
-    this.activeLayerId = allLayers(doc).find((l) => RASTER_KINDS.has(l.kind))?.id ?? null;
+    this.activeLayerId = defaultActiveLayer(doc);
   }
 
   /** Load a project: migrate the document, download and inflate its tiles, look for a journal
@@ -203,7 +208,8 @@ export class Editor implements EditorWrites {
   rasterFor(layerId: string): SparseMaskTiles {
     let store = this.raster.get(layerId);
     if (!store) {
-      store = new SparseMaskTiles({ width: this.doc.canvas.width, height: this.doc.canvas.height, scale: this.doc.raster.scale, tileSize: this.doc.raster.tileSize });
+      // RGBA colour layers keep their own scale and channel count (paint/colourLayer.ts).
+      store = new SparseMaskTiles({ width: this.doc.canvas.width, height: this.doc.canvas.height, ...rasterStoreFormat(findLayer(this.doc, layerId), this.doc.raster) });
       this.raster.set(layerId, store);
     }
     return store;
@@ -214,7 +220,7 @@ export class Editor implements EditorWrites {
     for (const w of writes) doc = setIn(doc, w.path, w.value);
     this.doc = doc;
     for (const l of allLayers(doc)) if (RASTER_KINDS.has(l.kind)) this.rasterFor(l.id);
-    if (this.activeLayerId && !findLayer(doc, this.activeLayerId)) this.activeLayerId = allLayers(doc).find((l) => RASTER_KINDS.has(l.kind))?.id ?? null;
+    if (this.activeLayerId && !findLayer(doc, this.activeLayerId)) this.activeLayerId = defaultActiveLayer(doc);
     void this.journal.append({ t: 'doc', writes });
     this.touched();
   }
@@ -251,13 +257,13 @@ export class Editor implements EditorWrites {
   }
 
   async undo(): Promise<void> {
-    if (this.stroke) return;
+    if (this.stroking) return;
     await this.commits;
     await this.history.undo(this);
   }
 
   async redo(): Promise<void> {
-    if (this.stroke) return;
+    if (this.stroking) return;
     await this.commits;
     await this.history.redo(this);
   }
@@ -283,7 +289,7 @@ export class Editor implements EditorWrites {
 
   /** Start a raster edit on a layer. Returns false (with a notice) when it can't be edited. */
   beginStroke(layerId: string, label: string): boolean {
-    if (this.stroke) this.endStroke();
+    if (this.stroking) void this.endStroke();
     const blocked = this.rasterEditBlocker(layerId);
     if (blocked) {
       this.notify(blocked, 'warning');
@@ -297,7 +303,7 @@ export class Editor implements EditorWrites {
   }
 
   get stroking(): boolean {
-    return !!this.stroke;
+    return !!this.stroke || !!this.multi;
   }
 
   strokeDab(dab: Dab): void {
@@ -312,6 +318,11 @@ export class Editor implements EditorWrites {
 
   /** Pointer up: seal the stroke, compress it off-thread, journal it, push it to history. */
   endStroke(): Promise<void> {
+    if (this.multi) {
+      const m = this.multi;
+      this.multi = null;
+      return this.commitMulti(m.close()) ?? Promise.resolve();
+    }
     const s = this.stroke;
     if (!s) return Promise.resolve();
     this.stroke = null;
@@ -360,7 +371,7 @@ export class Editor implements EditorWrites {
    *
    * For work too slow for the main thread (> 4 ms, charter S2) use `editRasterAsync`. */
   editRaster(layerId: string, label: string, edit: (store: SparseMaskTiles) => void): Promise<boolean> {
-    if (this.stroke) void this.endStroke();
+    if (this.stroking) void this.endStroke();
     const blocked = this.rasterEditBlocker(layerId);
     if (blocked) {
       this.notify(blocked, 'warning');
@@ -390,7 +401,7 @@ export class Editor implements EditorWrites {
    * there when its writer runs. `prepare` resolves to the synchronous writer (`editRaster`'s
    * `edit`), or null to cancel. Resolves true when something was recorded. */
   editRasterAsync(layerId: string, label: string, prepare: (store: SparseMaskTiles) => Promise<((store: SparseMaskTiles) => void) | null>): Promise<boolean> {
-    if (this.stroke) void this.endStroke();
+    if (this.stroking) void this.endStroke();
     const blocked = this.rasterEditBlocker(layerId);
     if (blocked) {
       this.notify(blocked, 'warning');
@@ -419,6 +430,91 @@ export class Editor implements EditorWrites {
     return done;
   }
 
+  // ---------------------------------------------------------------------------- multi-store edits
+
+  /** MULTI-STORE RASTER EDITS (Phase 3: texture-paint weights, one R8 store per material slot).
+   * One layer may own several raster ids (document/rasterIds.ts: the layer id plus
+   * `${layerId}~...` sub-stores). A splat dab raises one material's weight and lowers the others,
+   * so one stroke writes several stores - and must still be ONE undo step whose journal replay is
+   * exact. These are the same funnel as the single-store APIs:
+   *
+   *   editor.beginMultiStroke(layerId, 'Paint Floor');          // like beginStroke
+   *   editor.strokeStores((store) => {                          // like strokeEdit, any number of times
+   *     store(splatRasterId(layerId, 2)).writeRegion(...);      // `store(rid)` opens a store lazily
+   *   });
+   *   await editor.endStroke();                                 // seals every touched store
+   *
+   *   await editor.editRasterMulti(layerId, 'Clear slot', (store) => {...});  // like editRaster
+   *
+   * Each touched store gets its own RasterCommand (its `beforeWrite` hook captures first touches,
+   * so write only through the edit primitives - writeRegion / replaceTile / stampDab). At the end
+   * every command is sealed (unchanged tiles dropped), deflated in the codec worker, journaled as
+   * one `raster` record PER raster id, and pushed to history as ONE CompositeCommand (or the bare
+   * command if only one store changed). Undo/redo go through writeRaster per id, so replaying the
+   * journal reproduces every store byte for byte. `store(rid)` throws for a raster id the layer
+   * doesn't own. Refused (notice + false) like a single-store stroke when the layer is missing,
+   * locked, hidden or busy. */
+  beginMultiStroke(layerId: string, label: string): boolean {
+    if (this.stroking) void this.endStroke();
+    const blocked = this.rasterEditBlocker(layerId);
+    if (blocked) {
+      this.notify(blocked, 'warning');
+      return false;
+    }
+    this.multi = new MultiRasterEdit(layerId, label, (rid) => this.rasterFor(rid));
+    return true;
+  }
+
+  /** Write inside the open multi-store stroke. No-op when none is open. */
+  strokeStores(fn: (store: (rasterId: string) => SparseMaskTiles) => void): void {
+    if (this.multi) fn(this.multi.open);
+  }
+
+  /** Raster ids the open multi-store stroke has touched so far (tests / tools). */
+  get multiStrokeIds(): string[] {
+    return this.multi ? this.multi.ids : [];
+  }
+
+  /** `editRaster` over several stores of one layer, as one undo step. Resolves true when
+   * something changed. */
+  editRasterMulti(layerId: string, label: string, edit: (store: (rasterId: string) => SparseMaskTiles) => void): Promise<boolean> {
+    if (this.stroking) void this.endStroke();
+    const blocked = this.rasterEditBlocker(layerId);
+    if (blocked) {
+      this.notify(blocked, 'warning');
+      return Promise.resolve(false);
+    }
+    const m = new MultiRasterEdit(layerId, label, (rid) => this.rasterFor(rid));
+    let failed: { e: unknown } | null = null;
+    try {
+      edit(m.open);
+    } catch (e) {
+      failed = { e };
+    }
+    // Whatever was written before a throw is recorded (so it can be undone), then it rejects.
+    const work = this.commitMulti(m.close());
+    if (failed) {
+      const { e } = failed;
+      return (work ?? Promise.resolve()).then(() => Promise.reject(e));
+    }
+    return work ? work.then(() => true) : Promise.resolve(false);
+  }
+
+  /** Seal, deflate, journal (one record per raster id) and push the parts as ONE step. */
+  private commitMulti(m: { label: string; parts: Array<{ cmd: RasterCommand; store: SparseMaskTiles }> }): Promise<void> | null {
+    const changed = m.parts.filter((p) => p.cmd.seal((k) => p.store.getTileByKey(k)));
+    if (!changed.length) return null;
+    this.writeSeq++;
+    const deflate = (raws: Array<Uint8Array | null>) => this.deps.codec.deflate(raws);
+    const work = Promise.all(changed.map((p) => p.cmd.compress(deflate))).then(async (all) => {
+      all.forEach((writes, i) => void this.journal.append({ t: 'raster', layer: changed[i].cmd.layerId, tiles: writes.map((w) => ({ key: w.key, bytes: w.deflated })) }));
+      await this.history.push(changed.length === 1 ? changed[0].cmd : new CompositeCommand(m.label, changed.map((p) => p.cmd)));
+    });
+    this.commits = this.commits.then(() => work).catch((e: unknown) => this.notify(`Could not record "${m.label}": ${String(e)}`, 'error'));
+    this.touched();
+    return work;
+  }
+
   /** Where big region jobs run (worker in the browser). */
   get regionOps(): RegionOps {
     return this.deps.regionOps ?? syncRegionOps;
@@ -436,9 +532,14 @@ export class Editor implements EditorWrites {
 
   addLayer(kind: LayerKind, name?: string, params: Record<string, unknown> = {}): Promise<string> {
     if (kind === 'land') return Promise.reject(new Error('A map has exactly one land layer'));
+    if (kind === 'freshwater') return Promise.reject(new Error('A map has exactly one freshwater layer (ensureFreshwaterLayer)'));
     const gi = this.doc.groups.findIndex((g) => g.id === KIND_GROUP[kind]);
     const layer = makeLayer(kind, name ?? defaultLayerName(kind, this.doc), params);
     const layers = [...this.doc.groups[gi].layers, layer];
+    // Plan/04 §3.4: texture paint (4) draws under colour paint (5) - a new one goes below the first
+    // colour layer, so the tint still lies over it. The user can move it afterwards.
+    const firstColour = kind === 'texturePaint' ? layers.findIndex((l) => l.kind === 'colourPaint') : -1;
+    if (firstColour >= 0) layers.splice(firstColour, 0, layers.pop()!);
     this.activeLayerId = layer.id;
     return this.patch(`Add layer "${layer.name}"`, [{ path: ['groups', gi, 'layers'], value: layers }]).then(() => layer.id);
   }
@@ -471,17 +572,22 @@ export class Editor implements EditorWrites {
       this.notify('The land layer cannot be deleted - erase it instead.', 'warning');
       return;
     }
+    if (at.layer.kind === 'freshwater') {
+      this.notify('The freshwater layer cannot be deleted - erase it instead.', 'warning');
+      return;
+    }
     await this.commits;
     const parts: Command<EditorWrites>[] = [];
-    const store = this.raster.get(id);
-    if (store && store.tileCount) {
+    // Every store the layer owns (a texture layer has one per material slot, rasterIds.ts).
+    for (const [rid, store] of [...this.raster]) {
+      if (!ownsRaster(id, rid) || !store.tileCount) continue;
       // Its tiles go with it, as part of the same undo step.
-      const cmd = new RasterCommand('tiles', id);
+      const cmd = new RasterCommand('tiles', rid);
       for (const [key, tile] of [...store.entries()]) cmd.captureBefore(key, tile);
       for (const key of cmd.keys) store.deleteTile(key);
       cmd.seal(() => undefined);
       const writes = await cmd.compress((raws) => this.deps.codec.deflate(raws));
-      void this.journal.append({ t: 'raster', layer: id, tiles: writes.map((w) => ({ key: w.key, bytes: null })) });
+      void this.journal.append({ t: 'raster', layer: rid, tiles: writes.map((w) => ({ key: w.key, bytes: null })) });
       parts.push(cmd);
     }
     const layers = this.doc.groups[at.gi].layers.filter((l) => l.id !== id);
@@ -600,7 +706,7 @@ export class Editor implements EditorWrites {
     if (this.autosaveTimer) clearTimeout(this.autosaveTimer);
     this.autosaveTimer = setTimeout(() => {
       this.autosaveTimer = null;
-      if (this.stroke) return this.scheduleAutosave(); // never save half a stroke
+      if (this.stroking) return this.scheduleAutosave(); // never save half a stroke
       void this.save();
     }, wait);
   }
@@ -656,7 +762,8 @@ export class Editor implements EditorWrites {
         } else refs.delete(k);
       });
       const live = new Set(allLayers(docAtStart).map((l) => l.id));
-      const tiles = [...refs.values()].filter((t) => live.has(t.layer)).sort((a, b) => (a.layer === b.layer ? a.key - b.key : a.layer < b.layer ? -1 : 1));
+      // A texture layer's sub-stores (`${id}~m3`) live as long as their layer (rasterIds.ts).
+      const tiles = [...refs.values()].filter((t) => live.has(rasterOwner(t.layer))).sort((a, b) => (a.layer === b.layer ? a.key - b.key : a.layer < b.layer ? -1 : 1));
       if (uploads.size) {
         const missing = await this.deps.api.missingTiles(this.projectId, [...uploads.keys()]);
         await runPool(missing, 4, (h) => this.deps.api.putTile(this.projectId, h, uploads.get(h)!));
@@ -669,7 +776,7 @@ export class Editor implements EditorWrites {
       this.lastSavedAt = Date.now();
       this.lastError = null;
       this.retryMs = 2000;
-      if (this.writeSeq === seqAtStart && !this.stroke) {
+      if (this.writeSeq === seqAtStart && !this.stroking) {
         this.status = 'saved';
         await this.journal.reset(this.projectId, this.revision);
       } else {
@@ -707,7 +814,7 @@ export class Editor implements EditorWrites {
     const raws: Array<Uint8Array | null> = [];
     const live = new Set(allLayers(this.doc).map((l) => l.id));
     for (const [layer, store] of this.raster) {
-      if (!live.has(layer)) continue;
+      if (!live.has(rasterOwner(layer))) continue;
       for (const [key, tile] of store.entries()) {
         meta.push({ layer, key });
         raws.push(tile);
@@ -732,6 +839,13 @@ export class Editor implements EditorWrites {
 }
 
 // ------------------------------------------------------------------------------ helpers
+
+/** The layer a freshly opened map edits: the first raster layer, skipping the freshwater mask
+ * (its group sorts first, but the freshwater tools pick it themselves). */
+function defaultActiveLayer(doc: MapProjectDoc): string | null {
+  const raster = allLayers(doc).filter((l) => RASTER_KINDS.has(l.kind));
+  return (raster.find((l) => l.kind !== 'freshwater') ?? raster[0])?.id ?? null;
+}
 
 function defaultLayerName(kind: LayerKind, doc: MapProjectDoc): string {
   const base = kind === 'colourPaint' ? 'Colour' : kind === 'texturePaint' ? 'Texture' : kind[0].toUpperCase() + kind.slice(1);

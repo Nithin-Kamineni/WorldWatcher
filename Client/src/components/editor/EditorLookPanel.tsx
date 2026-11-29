@@ -122,6 +122,14 @@ export function EditorLookPanel() {
             </Section>
           )}
           {atlas && (
+            <Section title="Freshwater">
+              <ColourField editor={editor} k="freshwaterColour" look={look} />
+              <ColourField editor={editor} k="freshwaterOutlineColour" look={look} />
+              <NumberField editor={editor} k="freshwaterOutlineWidth" look={look} unit="px" />
+              <NumberField editor={editor} k="freshwaterGlow" look={look} />
+            </Section>
+          )}
+          {atlas && (
             <Section title="Ground">
               <EnumField editor={editor} k="groundTexture" look={look} options={GROUND_TEXTURES.map((t) => [t, t === 'none' ? 'Flat colour' : t])} />
               <ColourField editor={editor} k="groundColour" look={look} />

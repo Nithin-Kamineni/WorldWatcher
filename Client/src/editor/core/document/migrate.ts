@@ -8,6 +8,8 @@
  *
  * Pure; `migrate.test.ts` runs it against stored fixtures. */
 import { createDocument, defaultGrid } from './createDocument';
+import { FRESHWATER_LAYER_ID } from './freshwater';
+import { rasterOwner } from './rasterIds';
 import {
   GROUP_ORDER,
   KIND_GROUP,
@@ -41,8 +43,8 @@ const bool = (v: unknown, d: boolean) => (typeof v === 'boolean' ? v : d);
 const arr = (v: unknown): unknown[] => (Array.isArray(v) ? v : []);
 const oneOf = <T extends string>(v: unknown, allowed: readonly T[], d: T): T => (allowed.includes(v as T) ? (v as T) : d);
 
-const KINDS: LayerKind[] = ['land', 'texturePaint', 'colourPaint', 'stamps', 'paths', 'regions', 'labels', 'filter', 'lights', 'grid', 'frame', 'trace'];
-const BLENDS: BlendMode[] = ['normal', 'multiply', 'screen', 'overlay'];
+const KINDS: LayerKind[] = ['land', 'freshwater', 'texturePaint', 'colourPaint', 'stamps', 'paths', 'regions', 'labels', 'filter', 'lights', 'grid', 'frame', 'trace'];
+const BLENDS: BlendMode[] = ['normal', 'multiply', 'screen', 'overlay', 'softLight'];
 const UNITS: UnitName[] = ['mi', 'km', 'ft', 'm'];
 
 function migrateLayer(raw: unknown, seen: Set<string>): Layer | null {
@@ -51,6 +53,7 @@ function migrateLayer(raw: unknown, seen: Set<string>): Layer | null {
   if (!KINDS.includes(raw.kind as LayerKind)) return null; // an unknown kind can't be drawn or edited
   let id = str(raw.id, '');
   if (kind === 'land') id = 'land';
+  if (kind === 'freshwater') id = FRESHWATER_LAYER_ID; // one map-wide mask, fixed id
   if (!id || seen.has(id)) return null;
   seen.add(id);
   return {
@@ -109,7 +112,8 @@ function migrateTiles(raw: unknown, layerIds: Set<string>): TileRef[] {
     const layer = str(t.layer, '');
     const key = t.key;
     const hash = str(t.hash, '');
-    if (!layerIds.has(layer) || typeof key !== 'number' || !Number.isInteger(key) || key < 0 || !/^[0-9a-f]{64}$/.test(hash)) continue;
+    // A texture layer's slot stores (`${id}~m3`, rasterIds.ts) belong to their layer.
+    if (!layerIds.has(rasterOwner(layer)) || typeof key !== 'number' || !Number.isInteger(key) || key < 0 || !/^[0-9a-f]{64}$/.test(hash)) continue;
     const k = `${layer}:${key}`;
     if (seen.has(k)) continue;
     seen.add(k);

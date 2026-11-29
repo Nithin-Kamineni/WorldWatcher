@@ -39,6 +39,9 @@ export type LayerGroupId = 'water' | 'terrain' | 'paths' | 'objects' | 'regions'
  * documents made by later phases load here unchanged. */
 export type LayerKind =
   | 'land'
+  /** The map-wide freshwater mask (Phase 3): one per document, id FRESHWATER_LAYER_ID, not
+   * deletable (document/freshwater.ts `ensureFreshwaterLayer`). Lakes, rivers, the brush. */
+  | 'freshwater'
   | 'texturePaint'
   | 'colourPaint'
   | 'stamps'
@@ -51,7 +54,10 @@ export type LayerKind =
   | 'frame'
   | 'trace';
 
-export type BlendMode = 'normal' | 'multiply' | 'screen' | 'overlay';
+/** Per-layer blend (Plan/03 §3). Drawn by the paint layers (EditorScene; maths in
+ * editor/core/paint/colourBlend.ts). */
+export const BLEND_MODES = ['normal', 'multiply', 'screen', 'overlay', 'softLight'] as const;
+export type BlendMode = (typeof BLEND_MODES)[number];
 
 export interface Layer {
   id: string;
@@ -76,7 +82,7 @@ export interface LayerGroup {
 }
 
 /** Raster kinds whose content is sparse mask tiles. */
-export const RASTER_KINDS: ReadonlySet<LayerKind> = new Set<LayerKind>(['land', 'texturePaint', 'colourPaint']);
+export const RASTER_KINDS: ReadonlySet<LayerKind> = new Set<LayerKind>(['land', 'freshwater', 'texturePaint', 'colourPaint']);
 
 /** One stored tile: which layer, which tile (engine/maskTiles `tileKey`), and the sha256 of its
  * deflated bytes (the server's content address). */
@@ -134,6 +140,10 @@ export const GROUP_LABELS: Record<LayerGroupId, string> = {
 /** Which group a new layer of each kind goes into. */
 export const KIND_GROUP: Record<LayerKind, LayerGroupId> = {
   land: 'terrain',
+  // Its own group (WD files freshwater under its water tools) - and nothing else patches the
+  // water group, so a freshwater layer added outside history by ensureFreshwaterLayer can never
+  // be clobbered by undoing an older 'groups.N.layers' patch.
+  freshwater: 'water',
   texturePaint: 'terrain',
   colourPaint: 'terrain',
   stamps: 'objects',

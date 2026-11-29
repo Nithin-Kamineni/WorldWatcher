@@ -112,6 +112,15 @@ export interface LookSettings {
   gradeStops: string[];
   /** 0..1 paper-fibre overlay. */
   paper: number;
+  /** Freshwater (Phase 3; the theme's WD `freshwater_color`): lake/river fill over the water
+   * texture, `#rrggbbaa` - alpha is how much of the colour covers the water. */
+  freshwaterColour: string;
+  /** WD `freshwater_outline_color`, `#rrggbbaa`. */
+  freshwaterOutlineColour: string;
+  /** World px. */
+  freshwaterOutlineWidth: number;
+  /** 0..1 - the coast colour glowing in from the shore of a lake or river. */
+  freshwaterGlow: number;
 }
 
 export type LookKey = keyof LookSettings;
@@ -146,6 +155,10 @@ export const LOOK_FIELDS: Record<LookKey, LookField> = {
   gradeAmount: { kind: 'number', min: 0, max: 1, step: 0.01, label: 'Colour grading' },
   gradeStops: { kind: 'stops', label: 'Grading gradient' },
   paper: { kind: 'number', min: 0, max: 1, step: 0.01, label: 'Paper texture' },
+  freshwaterColour: { kind: 'colour', alpha: true, label: 'Freshwater colour' },
+  freshwaterOutlineColour: { kind: 'colour', alpha: true, label: 'Freshwater outline colour' },
+  freshwaterOutlineWidth: { kind: 'number', min: 0, max: 12, step: 0.5, label: 'Freshwater outline width' },
+  freshwaterGlow: { kind: 'number', min: 0, max: 1, step: 0.01, label: 'Freshwater shore glow' },
 };
 
 export const LOOK_KEYS = Object.keys(LOOK_FIELDS) as LookKey[];

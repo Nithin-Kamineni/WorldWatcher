@@ -4,7 +4,11 @@
  * turned around: picking the brush selects a layer it can paint. */
 import { StrokeSampler } from '../../../engine/maskTiles';
 import type { Editor } from '../Editor';
+import { FRESHWATER_TOOL_ORDER, registerFreshwaterTools } from './freshwaterTools';
+import { RIVER_TOOL_ID, registerRiverTool } from './riverTool';
 import { TERRAIN_TOOL_ORDER, registerTerrainTools } from './terrainTools';
+import { TEXTURE_TOOL_ORDER, registerTextureTools } from './textureTools';
+import { COLOUR_TOOL_ORDER, registerColourTools } from './colourTools';
 import type { PointerSample, Tool } from './types';
 
 const RASTER_EDIT_KINDS = ['land', 'colourPaint', 'texturePaint'] as const;
@@ -100,8 +104,15 @@ export function registerBuiltinTools(editor: Editor): void {
   editor.registerTool(zoomTool());
   // Phase 2: land brush/eraser, raise/lower coast, lasso (atlas maps show them).
   registerTerrainTools(editor);
+  // Phase 3: multi-material texture brush / eraser (B / E on a texture-paint layer).
+  registerTextureTools(editor);
+  // Phase 3: freshwater brush/eraser (W / Shift+W), lake (K), river (Shift+K) - the freshwater mask.
+  registerFreshwaterTools(editor);
+  registerRiverTool(editor);
+  // Phase 3: colour brush / eraser, bucket fill (G), eyedropper (I) - RGBA colour layers.
+  registerColourTools(editor);
 }
 
 /** The rail's groups, top to bottom. A tool whose `modes` exclude the map's mode is hidden. */
-export const TOOL_GROUPS: ReadonlyArray<ReadonlyArray<string>> = [['pan', 'zoom'], TERRAIN_TOOL_ORDER, ['brush', 'eraser']];
+export const TOOL_GROUPS: ReadonlyArray<ReadonlyArray<string>> = [['pan', 'zoom'], TERRAIN_TOOL_ORDER, [...FRESHWATER_TOOL_ORDER, RIVER_TOOL_ID], ['brush', 'eraser'], TEXTURE_TOOL_ORDER, COLOUR_TOOL_ORDER];
 export const TOOL_ORDER = TOOL_GROUPS.flat();

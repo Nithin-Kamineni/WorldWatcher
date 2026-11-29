@@ -1,0 +1,183 @@
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { Editor, type ProjectApi } from '../Editor';
+import { MemorySpillStore } from '../commands/History';
+import { createDocument } from '../document/createDocument';
+import { FRESHWATER_LAYER_ID } from '../document/freshwater';
+import type { MapProjectDoc } from '../document/types';
+import { MemoryJournalStore } from '../io/journal';
+import { RIVER_UNDO_LABEL, setRiverRunner, syncRiverRunner } from '../procgen/applyRiver';
+import { RIVER_DEFAULTS } from '../procgen/river';
+import { syncCodec } from '../raster/codec';
+import { registerBuiltinTools } from '../tools/builtinTools';
+import { riverDraftOf } from '../tools/riverTool';
+import type { PointerSample } from '../tools/types';
+import { createAutomationRegistry, type AutomationHost } from './index';
+import type { CommandRegistry } from './registry';
+
+const api: ProjectApi = {
+  saveDocument: async () => ({ revision: 2 }),
+  missingTiles: async () => [],
+  putTile: async () => undefined,
+  fetchTiles: async () => new Map(),
+};
+
+let editor: Editor;
+let registry: CommandRegistry;
+let host: AutomationHost;
+
+async function open(doc: MapProjectDoc): Promise<Editor> {
+  const ed = await Editor.open(
+    { id: 'p1', name: 'Map', revision: 1, document: doc },
+    { api, codec: syncCodec, journalStore: new MemoryJournalStore(), spill: new MemorySpillStore(), ramCapBytes: 256 << 20, diskCapBytes: 1 << 30, autosaveMs: 0 },
+  );
+  registerBuiltinTools(ed);
+  return ed;
+}
+
+beforeEach(async () => {
+  editor = await open(createDocument({ mode: 'atlas', width: 4096, height: 2048 }));
+  registry = createAutomationRegistry();
+  host = {
+    editor: () => editor,
+    viewSize: () => ({ width: 800, height: 600 }),
+    listProjects: async () => [],
+    createProject: async () => {
+      throw new Error('n/a');
+    },
+    openProject: async () => editor,
+    navigate: async () => ({ path: '/' }),
+    exportProject: async () => {
+      throw new Error('n/a');
+    },
+  };
+});
+
+afterEach(() => setRiverRunner(null));
+
+const run = async (name: string, args: unknown = {}) => {
+  const res = await registry.runBatch(host, [{ name, args }]);
+  if (!res.ok) throw new Error(res.error);
+  return res.results[0].result as Record<string, unknown>;
+};
+
+const COURSE = [
+  { x: 200, y: 300 },
+  { x: 900, y: 700 },
+  { x: 1800, y: 600 },
+  { x: 3000, y: 1500 },
+];
+
+const fresh = () => editor.rasterFor(FRESHWATER_LAYER_ID);
+
+describe('river commands', () => {
+  it('are registered with JSON-schema args', () => {
+    const names = registry.schema().map((c) => c.name);
+    expect(names).toContain('river.add');
+    expect(names).toContain('river.preview');
+    const add = registry.schema().find((c) => c.name === 'river.add')!;
+    expect((add.args as { required: string[] }).required).toEqual(['points']);
+  });
+
+  it('river.add lays a river into the freshwater mask as one undo step; undo / redo are exact', async () => {
+    const r = await run('river.add', { points: COURSE, seed: 42 });
+    expect(r.changed).toBe(true);
+    expect((r.params as { seed: number }).seed).toBe(42);
+    expect(r.tiles as number).toBeGreaterThan(0);
+    const after = fresh().checksum();
+    expect(fresh().tileCount).toBeGreaterThan(0);
+    const labels = editor.history.snapshot().labels;
+    expect(labels).toHaveLength(1);
+    expect(labels[0].startsWith(RIVER_UNDO_LABEL)).toBe(true);
+    await editor.undo();
+    expect(fresh().tileCount).toBe(0);
+    await editor.redo();
+    expect(fresh().checksum()).toBe(after);
+  });
+
+  it('defaults follow Wonderdraft and the seed derives from the source point', async () => {
+    const a = await run('river.preview', { points: COURSE });
+    const b = await run('river.preview', { points: COURSE });
+    const p = a.params as Record<string, unknown>;
+    expect(p.width).toBe(RIVER_DEFAULTS.width);
+    expect(p.taper).toBe(true);
+    expect(p.fadeIn).toBe(true);
+    expect(p.seed).toBe((b.params as Record<string, unknown>).seed);
+    expect(a.widthAtSource).toBe(0);
+    expect(a.widthAtMouth).toBe(RIVER_DEFAULTS.width);
+  });
+
+  it('the worker path gives the same bytes as the main thread', async () => {
+    await run('river.add', { points: COURSE, seed: 9, width: 60 });
+    const sync = fresh().checksum();
+    await editor.undo();
+    let used = false;
+    // Structured clones, as postMessage would make.
+    setRiverRunner({
+      plan: (pts, p, g) => syncRiverRunner.plan(structuredClone(pts), structuredClone(p), structuredClone(g)).then((r) => structuredClone(r)),
+      run: (input) => {
+        used = true;
+        return syncRiverRunner.run(structuredClone(input)).then((r) => structuredClone(r));
+      },
+    });
+    const r = await run('river.add', { points: COURSE, seed: 9, width: 60 });
+    expect(used).toBe(true);
+    expect(r.worker).toBe(true);
+    expect(fresh().checksum()).toBe(sync);
+  });
+
+  it('a river over existing water only raises it', async () => {
+    await run('river.add', { points: COURSE, seed: 1 });
+    const one = fresh().checksum();
+    await run('river.add', { points: COURSE, seed: 1 });
+    expect(fresh().checksum()).toBe(one); // same river twice: nothing new to record
+  });
+
+  it('refuses a single point, and battlemaps', async () => {
+    await expect(run('river.add', { points: [{ x: 1, y: 1 }] })).rejects.toThrow();
+    await expect(run('river.add', { points: [{ x: 1, y: 1 }, { x: 1.1, y: 1 }] })).rejects.toThrow(/two points/);
+    editor = await open(createDocument({ mode: 'battlemap', width: 2048, height: 2048 }));
+    await expect(run('river.add', { points: COURSE })).rejects.toThrow(/atlas/);
+  });
+});
+
+describe('river tool', () => {
+  const sample = (x: number, y: number, sx = x, sy = y): PointerSample => ({ x, y, sx, sy, pressure: 0.5, time: 0, button: 0, shift: false, alt: false, ctrl: false });
+  const key = (k: string) => editor.activeTool!.onKey!(editor, { key: k, shift: false, alt: false, ctrl: false });
+
+  it('click points, Backspace, Enter lays the same river as river.add', async () => {
+    editor.setTool('river');
+    expect(editor.activeLayerId).toBe(FRESHWATER_LAYER_ID);
+    for (const p of COURSE) {
+      editor.pointerDown(sample(p.x, p.y));
+      editor.pointerUp(sample(p.x, p.y));
+    }
+    editor.pointerDown(sample(50, 50));
+    expect(riverDraftOf(editor).points.length).toBe(5);
+    expect(key('Backspace')).toBe(true);
+    editor.pointerHover(sample(4000, 2000));
+    expect(riverDraftOf(editor).cursor).toEqual({ x: 4000, y: 2000 });
+    expect(key('Enter')).toBe(true);
+    await editor.idle();
+    expect(riverDraftOf(editor).points.length).toBe(0);
+    const viaTool = fresh().checksum();
+    await editor.undo();
+    await run('river.add', { points: COURSE });
+    expect(fresh().checksum()).toBe(viaTool);
+  });
+
+  it('a double-click commits; Esc cancels without writing', async () => {
+    editor.setTool('river');
+    editor.pointerDown(sample(100, 100));
+    editor.pointerDown(sample(800, 400));
+    editor.pointerDown(sample(800, 400)); // double-click on the last point
+    await editor.idle();
+    expect(fresh().tileCount).toBeGreaterThan(0);
+    await editor.undo();
+    editor.pointerDown(sample(100, 100));
+    editor.pointerDown(sample(800, 400));
+    expect(key('Escape')).toBe(true);
+    await editor.idle();
+    expect(fresh().tileCount).toBe(0);
+    expect(key('Escape')).toBe(false); // nothing to cancel: the page's hotkeys get it
+  });
+});

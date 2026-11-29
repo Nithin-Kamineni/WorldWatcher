@@ -1,6 +1,7 @@
 /** Theme + overrides -> the full look, and the look -> shader uniform values. Pure, unit-tested
  * (resolve.test.ts). The renderer (editor/render) only ever reads `lookUniforms(resolveLook())`. */
 import { BUILTIN_THEMES } from './builtins';
+import { FRESHWATER_DEFAULT, FRESHWATER_THEME_COLOURS } from './freshwater';
 import {
   COAST_STYLES,
   LOOK_FIELDS,
@@ -106,6 +107,10 @@ const NEUTRAL_LOOK: LookSettings = {
   gradeAmount: 0,
   gradeStops: ['#2b2418', '#fff8e8'],
   paper: 0,
+  freshwaterColour: toHex(FRESHWATER_DEFAULT.fill, true),
+  freshwaterOutlineColour: toHex(FRESHWATER_DEFAULT.outline, true),
+  freshwaterOutlineWidth: 2,
+  freshwaterGlow: 0.5,
 };
 
 /** A theme's look with no overrides. */
@@ -114,6 +119,7 @@ export function themeLook(theme: ThemeDef): LookSettings {
   // The shallow-water glow is not a Wonderdraft setting: derive it from the coast colour,
   // lifted halfway to white, so every theme gets one that belongs to it.
   const glow: Rgba = [coast[0] + (1 - coast[0]) * 0.5, coast[1] + (1 - coast[1]) * 0.5, coast[2] + (1 - coast[2]) * 0.5, 0.8];
+  const fresh = FRESHWATER_THEME_COLOURS[theme.id] ?? FRESHWATER_DEFAULT;
   return {
     ...NEUTRAL_LOOK,
     waterTexture: theme.waterTexture,
@@ -131,6 +137,8 @@ export function themeLook(theme: ThemeDef): LookSettings {
     outlineColour: toHex(theme.outlineColour, true),
     outlineBlend: theme.outlineBlend,
     vignette: theme.vignetteStrength,
+    freshwaterColour: toHex(fresh.fill, true),
+    freshwaterOutlineColour: toHex(fresh.outline, true),
   };
 }
 

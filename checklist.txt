@@ -186,7 +186,7 @@ ED1  ✅ DONE 2026-11-28 (awaiting checkpoint): editor core shell.
         4.5-5.8 s. Contract: Plan/phase1-api-contract.md.
 ED1a ❌ Phase 1 follow-ups: snapshots API exists but has no UI; rename a
         project from the editor (title is read-only); tile GC only after a
-        document PATCH; texture-paint layers draw flat colour until Phase 3;
+        document PATCH; (texture-paint flat colour: done, ED3 splat 2026-11-28);
         (ripple-ring stair-stepping: done, ED2-JFA); localhost requests take ~200 ms on this PC (IPv6-first resolution?
         try 127.0.0.1 in Client/.env).
 EDP  ✅ DONE 2026-11-28: play map on Pixi, Konva retired (user's go).
@@ -272,9 +272,40 @@ ED2L ⚠️ Phase 2 look (coast styles, water style, themes v1, vignette,
         made each 16 MB PUT ~1.2 s); perf spec pixel-checks PNG vs renderRegion.
         (2) theme textures are 2048² originals (~22 MB VRAM each with mips;
         counted in scene.gpuBytes()) - no low-res-first variant yet, the flat
-        mean colour draws until they land. (3) freshwater colours, label
-        presets, palettes from the theme files unused until ED3/ED6.
+        mean colour draws until they land. (3) ✅ freshwater colours and
+        palettes: done in ED3; label presets still unused until ED6.
         (4) "apply theme partially" / save-as / import theme = Phase 9.
+ED3  ✅ DONE 2026-11-28 (awaiting checkpoint): Phase 3 painting and
+        freshwater. Splat texture brush (16 materials/layer, slot stores
+        `${layer}~m${i}`, multi-store strokes = one undo step), 12 generated
+        materials + 6 WD grounds; RGBA colour brush (1:4, premultiplied,
+        theme palettes), bucket fill, eyedropper, 5 blend modes; one
+        map-wide freshwater mask + shader, brush/eraser, lake tool, river
+        tool. Automation material/splat/colour/palette/freshwater/lake/river.
+        Tests: goldens (materials, lake, river), flows editor-phase3 /
+        -colour / -freshwater / -river, perf paint.perf (8K stroke 205-210
+        fps RTX, brush p95 2.1-2.6 ms with 2 texture layers).
+ED3a ❌ Phase 3 follow-ups: (1) a water-target colour layer draws OVER the
+        coast FX (hatch/ripple) instead of under them - the terrain shader
+        should sample colour paint. (2) texture brush pointer handling at a
+        fast whole-map stroke at fit zoom is 6.6 ms p50 / ~11 ms p95 per
+        move (charter: 4 ms) - merge dabs per move or move to a worker;
+        colour brush at 2048 px unmeasured. (3) lasso on texture layers
+        touches slot 0 only; lasso cut/copy/paste/mirror refused on RGBA
+        colour layers. (4) no "remove material from the middle" (swap
+        only). (5) river parameters not stored - no re-edit (doc.rivers).
+        (6) useBackBuffer on WebGL costs a full-screen blit per frame
+        (overlay/soft light need it) - only enable when such a blend is in
+        use. (7) colour fill copies all land tiles (~8 MB at 8K) on the
+        main thread before the worker. (8) freshwater ignores the Memory
+        Governor quality; faint seams at tiles with no neighbour (land
+        too); lake preview sticks at the canvas edge when the pointer
+        leaves. (9) colour brush hold-still airbrush not built; WD's tint
+        Filter (which symbols) waits for Phase 4. (10) no default water
+        colour layer on new atlas maps (registry.test expects 2 terrain
+        layers). (11) flaky in the shell only, passed on re-run:
+        playmap-parity D10 (door click not registered in 15 s) and
+        field.perf webgpu (0 field recomputes during the stroke).
 ED2-JFA ✅ DONE 2026-11-28: GPU distance field (jump flooding). engine/jfa.ts
         (TS reference + incremental regions), shaders/jfa.ts (WGSL compute,
         GLSL ping-pong), GpuDistanceField.ts, wired in EditorScene with a

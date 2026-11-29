@@ -13,6 +13,11 @@ export function createWorkerRegionOps(): RegionOps {
       // A paste ships its clipboard by copy: it stays on the main thread for the next paste.
       return remote.run(transfer(input, buffers));
     },
+    async fill(input) {
+      // The colour and land tiles are copies made for the job: transfer them.
+      const buffers = [...input.tiles.map(([, t]) => t.buffer as ArrayBuffer), ...(input.land?.tiles.map(([, t]) => t.buffer as ArrayBuffer) ?? [])];
+      return remote.fill(transfer(input, buffers));
+    },
     dispose() {
       worker.terminate();
     },

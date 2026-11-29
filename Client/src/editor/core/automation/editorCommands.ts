@@ -19,7 +19,7 @@ import { AutomationError, type AutomationContext, type CommandRegistry, type Nav
 import { S } from './schema';
 
 const ADDABLE_KINDS: LayerKind[] = ['colourPaint', 'texturePaint', 'stamps', 'paths', 'regions', 'labels', 'filter', 'lights', 'grid', 'frame', 'trace'];
-const BLENDS: BlendMode[] = ['normal', 'multiply', 'screen', 'overlay'];
+const BLENDS: BlendMode[] = ['normal', 'multiply', 'screen', 'overlay', 'softLight'];
 const UNITS: UnitName[] = ['mi', 'km', 'ft', 'm'];
 /** Document keys a doc.patch may not touch: tile refs belong to save, the version to migrate. */
 const PROTECTED_ROOTS = new Set(['raster', 'schemaVersion']);
@@ -199,6 +199,7 @@ export function registerEditorCommands(r: CommandRegistry): void {
     run: async (ctx, a) => {
       const layer = layerOrThrow(ctx, a.layerId);
       if (layer.kind === 'land') throw new AutomationError('The land layer cannot be deleted - erase it instead.');
+      if (layer.kind === 'freshwater') throw new AutomationError('The freshwater layer cannot be deleted - use freshwater.clear instead.');
       await ctx.editor().deleteLayer(a.layerId);
       return null;
     },

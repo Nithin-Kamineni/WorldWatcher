@@ -1,0 +1,141 @@
+/** Phase 3's freshwater tools (Plan/03 §4, Wonderdraft's water tools):
+ *
+ *   Freshwater brush W / Freshwater eraser Shift+W - always the map-wide freshwater mask
+ *     (document/freshwater.ts), whatever layer is active, with the land brush's seeded ragged-edge
+ *     "roughness". Painting over the sea changes nothing visible (the shader masks freshwater to
+ *     land), so a river can run straight into the sea.
+ *   Lake K - click to place a procedural lake (procgen/lake.ts: size, roughness, detail, seed).
+ *     The shoreline it will draw follows the cursor as a live preview; each placement advances
+ *     the seed, so the next click makes a different lake. One undo step per lake.
+ *
+ * All noise is seeded and in world space, so the same samples give the same bytes. */
+import { StrokeSampler } from '../../../engine/maskTiles';
+import { ensureFreshwaterLayer, findFreshwaterLayer } from '../document/freshwater';
+import type { Editor } from '../Editor';
+import { addLake } from '../procgen/applyLake';
+import { LAKE_DEFAULTS, LAKE_SIZE_MAX, LAKE_SIZE_MIN, nextLakeSeed, type LakeParams } from '../procgen/lake';
+import { terrainNoise } from '../raster/noise';
+import type { PointerSample, Tool } from './types';
+
+export const FRESHWATER_TOOL_ORDER = ['freshwaterBrush', 'freshwaterEraser', 'lake'] as const;
+
+/** Its own seed, so freshwater edges don't wobble in step with the land brush's. */
+const FRESHWATER_NOISE_SEED = 0xf7e5;
+
+const pressureOf = (s: PointerSample) => (s.pressure > 0 ? Math.min(1, s.pressure * 1.25) : 1);
+
+function freshwaterBrush(id: 'freshwaterBrush' | 'freshwaterEraser', mode: 'add' | 'erase'): Tool {
+  const noise = terrainNoise(FRESHWATER_NOISE_SEED, 48);
+  let sampler: StrokeSampler | null = null;
+  const dab = (editor: Editor, x: number, y: number, s: PointerSample) => {
+    const o = editor.toolOptions(id);
+    editor.strokeDab({ x, y, radius: o.size / 2, hardness: o.hardness, mode, strength: o.strength * pressureOf(s), roughness: o.roughness ?? 0, noise });
+  };
+  const end = (editor: Editor) => {
+    if (!sampler) return;
+    sampler = null;
+    void editor.endStroke();
+  };
+  return {
+    id,
+    label: mode === 'add' ? 'Freshwater brush' : 'Freshwater eraser',
+    hotkey: mode === 'add' ? 'W' : 'Shift+W',
+    group: 'land',
+    hint: mode === 'add' ? 'Paint lakes and rivers onto the land (always the freshwater mask)' : 'Erase lakes and rivers back to land',
+    cursor: 'brush',
+    layerKinds: ['freshwater'],
+    modes: ['atlas'],
+    options: {
+      size: { min: 4, max: 1024, step: 4, default: 64 },
+      hardness: { default: 0.6 },
+      strength: { default: 1 },
+      extra: [{ key: 'roughness', label: 'Roughness', min: 0, max: 1, step: 0.05, default: 0.3, hint: 'Ragged, noisy banks' }],
+    },
+    onDown(editor, s) {
+      if (s.button !== 0) return;
+      // Older maps get the layer on first use (writeDoc, synchronous in effect).
+      void ensureFreshwaterLayer(editor);
+      const layer = findFreshwaterLayer(editor.doc);
+      if (!layer) return;
+      if (editor.activeLayerId !== layer.id) editor.setActiveLayer(layer.id);
+      if (!editor.beginStroke(layer.id, mode === 'add' ? 'Paint freshwater' : 'Erase freshwater')) return;
+      sampler = new StrokeSampler(editor.toolOptions(id).size / 2, 0.25);
+      for (const p of sampler.begin(s.x, s.y)) dab(editor, p.x, p.y, s);
+    },
+    onMove(editor, s) {
+      if (!sampler || !editor.stroking) return;
+      for (const p of sampler.move(s.x, s.y)) dab(editor, p.x, p.y, s);
+    },
+    onUp: end,
+    onCancel: end,
+  };
+}
+
+// ------------------------------------------------------------------------------ lake
+
+/** The lake tool's live preview: where the pointer is hovering (world px). UI state only (never
+ * journaled). The scene's FreshwaterRenderer draws the shoreline `lakeOutline(lakeParamsAt(...))`
+ * for it, recomputed only when the point or the tool options change. Keyed by editor. */
+export interface LakePreview {
+  point: { x: number; y: number } | null;
+  version: number;
+}
+const previews = new WeakMap<object, LakePreview>();
+
+export function getLakePreview(editor: object): LakePreview {
+  let p = previews.get(editor);
+  if (!p) previews.set(editor, (p = { point: null, version: 0 }));
+  return p;
+}
+
+/** The lake the tool would place at a point with its current options. */
+export function lakeParamsAt(editor: Editor, x: number, y: number): LakeParams {
+  const o = editor.toolOptions('lake');
+  return { x, y, size: o.size, roughness: o.roughness ?? LAKE_DEFAULTS.roughness, detail: o.detail ?? LAKE_DEFAULTS.detail, seed: o.seed ?? 1 };
+}
+
+function lakeTool(): Tool {
+  const setPoint = (editor: Editor, point: { x: number; y: number } | null) => {
+    const st = getLakePreview(editor);
+    if (!point && !st.point) return;
+    st.point = point;
+    st.version++;
+  };
+  return {
+    id: 'lake',
+    label: 'Lake',
+    hotkey: 'K',
+    group: 'land',
+    hint: 'Click to place a lake; each click makes a new shape (size, roughness, detail)',
+    cursor: 'crosshair',
+    layerKinds: ['freshwater'],
+    modes: ['atlas'],
+    options: {
+      size: { min: LAKE_SIZE_MIN, max: LAKE_SIZE_MAX, step: 16, default: LAKE_DEFAULTS.size },
+      extra: [
+        { key: 'roughness', label: 'Roughness', min: 0, max: 1, step: 0.05, default: LAKE_DEFAULTS.roughness, hint: 'How far the shore wanders from a circle' },
+        { key: 'detail', label: 'Detail', min: 0, max: 1, step: 0.05, default: LAKE_DEFAULTS.detail, hint: 'Small wiggles along the shore' },
+        { key: 'seed', label: 'Shape', min: 0, max: 9999, step: 1, default: 1, hint: 'Which lake: advances after every placement' },
+      ],
+    },
+    onDown(editor, s) {
+      if (s.button !== 0) return;
+      const p = lakeParamsAt(editor, s.x, s.y);
+      void addLake(editor, p).then((placed) => {
+        if (placed) editor.setToolOptions('lake', { seed: nextLakeSeed(p.seed) });
+      });
+    },
+    onHover(editor, s) {
+      setPoint(editor, { x: s.x, y: s.y });
+    },
+    onCancel(editor) {
+      setPoint(editor, null);
+    },
+  };
+}
+
+export function registerFreshwaterTools(editor: Editor): void {
+  editor.registerTool(freshwaterBrush('freshwaterBrush', 'add'));
+  editor.registerTool(freshwaterBrush('freshwaterEraser', 'erase'));
+  editor.registerTool(lakeTool());
+}

@@ -36,7 +36,8 @@ export interface ExtraOptionSpec {
 export interface ToolOptionsSpec {
   size?: { min: number; max: number; step: number; default: number };
   hardness?: { default: number };
-  strength?: { default: number };
+  /** `label` renames the slider (the colour brush calls it "Opacity", like Wonderdraft). */
+  strength?: { default: number; label?: string };
   extra?: ExtraOptionSpec[];
 }
 

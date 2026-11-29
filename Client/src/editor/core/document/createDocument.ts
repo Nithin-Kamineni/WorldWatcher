@@ -10,6 +10,8 @@ import {
   type MapProjectDoc,
   type UnitName,
 } from './types';
+import { makeFreshwaterLayer } from './freshwater';
+import { rgbaColourParams } from '../paint/colourLayer';
 
 export interface NewMapOptions {
   mode: MapMode;
@@ -57,7 +59,10 @@ export function createDocument(opts: NewMapOptions): MapProjectDoc {
   const terrain = groups.find((g) => g.id === 'terrain')!;
   if (mode === 'atlas') {
     terrain.layers.push(makeLayer('land', 'Land'));
-    terrain.layers.push(makeLayer('colourPaint', 'Ground colour', { colour: '#7a9a52' }));
+    // Phase 3: per-pixel colour (RGBA at 1:4) tinting the land, like Wonderdraft's ground colour
+    // painter (paint/colourLayer.ts).
+    terrain.layers.push(makeLayer('colourPaint', 'Ground colour', rgbaColourParams('land', '#7a9a52')));
+    groups.find((g) => g.id === 'water')!.layers.push(makeFreshwaterLayer());
   } else {
     terrain.layers.push(makeLayer('texturePaint', 'Floor', { colour: '#8a7f6e' }));
   }

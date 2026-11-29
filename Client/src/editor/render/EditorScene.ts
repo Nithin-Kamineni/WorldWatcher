@@ -26,9 +26,15 @@ import type { Editor } from '../core/Editor';
 import { allLayers } from '../core/document/createDocument';
 import type { Layer, MapProjectDoc } from '../core/document/types';
 import { SelectionOverlay } from './selectionOverlay';
+import { RiverOverlay } from './riverOverlay';
 import { TERRAIN_GL_FRAGMENT, TERRAIN_GL_VERTEX, TERRAIN_WGSL } from '../../engine/shaders/terrain';
 import { getLookPreview } from '../core/theme/lookPreview';
 import { TerrainLook } from './TerrainLook';
+import { FreshwaterRenderer } from './FreshwaterRenderer';
+import { ColourPaintRenderer } from './ColourPaintRenderer';
+import { TexturePaintRenderer } from './TexturePaintRenderer';
+import { setScenePicker } from '../core/paint/colourActions';
+import { pixiBlendMode } from './blendModes';
 
 const FIELD_THROTTLE_MS = 300;
 /** Land mask px per field texel; the mask is 1:2, so 2 = a 1:4 field (Plan/04 §4.1). Both the
@@ -83,6 +89,13 @@ export class EditorScene {
   private grid: Graphics | null = null;
   private cursor: Graphics | null = null;
   private selectionOverlay: SelectionOverlay | null = null;
+  /** The freshwater mask + lake preview (Phase 3); one per build. */
+  private fresh: FreshwaterRenderer | null = null;
+  private riverOverlay: RiverOverlay | null = null;
+  /** RGBA colour-paint layers (Phase 3); their views' containers hold its quads. */
+  private readonly colourPaint: ColourPaintRenderer;
+  /** Texture-paint layers (Phase 3, render order 4: the splat shader + material atlas). */
+  readonly texturePaint: TexturePaintRenderer;
   private views = new Map<string, LayerView>();
   private geometry: MeshGeometry | null = null;
   private emptySource: BufferImageSource | null = null;
@@ -129,6 +142,14 @@ export class EditorScene {
   constructor(editor: Editor, gpuBudget: number) {
     this.editor = editor;
     this.gpuBudget = gpuBudget;
+    this.colourPaint = new ColourPaintRenderer(editor);
+    this.texturePaint = new TexturePaintRenderer(editor);
+    // The eyedropper reads the real composite: one pixel through the whole pipeline.
+    setScenePicker(editor, (x, y) => {
+      if (!this.app) return null;
+      const px = this.renderRegion(Math.floor(x), Math.floor(y), 1, 1);
+      return [px[0], px[1], px[2]];
+    });
     const land = editor.doc.mode === 'atlas' ? editor.rasterFor('land') : null;
     this.fieldWidth = land ? (land.tilesX * land.tileSize) / FIELD_FACTOR : 1;
     this.fieldHeight = land ? (land.tilesY * land.tileSize) / FIELD_FACTOR : 1;
@@ -169,10 +190,13 @@ export class EditorScene {
     this.grid = new Graphics();
     this.world.addChild(this.grid);
     this.selectionOverlay = new SelectionOverlay(this.editor, app.stage); // lasso (Phase 2), under the cursor
+    this.riverOverlay = new RiverOverlay(this.editor, app.stage); // river tool preview (Phase 3)
     this.cursor = new Graphics();
     app.stage.addChild(this.cursor);
 
-    const tws = this.editor.rasterFor(allLayers(doc).find((l) => l.kind !== 'land')?.id ?? 'land').tileWorldSize;
+    // The document raster's tile (1024² world px at 1:2). Not "the first layer's store": an RGBA
+    // colour layer has its own 1:4 scale (2048² world px per tile).
+    const tws = doc.raster.tileSize / doc.raster.scale;
     this.geometry = new MeshGeometry({
       positions: new Float32Array([0, 0, tws, 0, tws, tws, 0, tws]),
       uvs: new Float32Array([0, 0, 1, 0, 1, 1, 0, 1]),
@@ -180,6 +204,14 @@ export class EditorScene {
     });
     this.emptySource = new BufferImageSource({ resource: new Uint8Array(4), width: 2, height: 2, format: 'r8unorm', scaleMode: 'linear' });
     this.buildField(app);
+    // Freshwater (Phase 3, render order 7): above the paint layers, inside the look root.
+    this.fresh = new FreshwaterRenderer({ editor: this.editor, look: this.look, geometry: this.geometry, empty: this.emptySource, landSource: (key) => this.views.get('land')?.tiles.get(key)?.source ?? null });
+    this.lookRoot.addChild(this.fresh.container);
+    app.stage.addChildAt(this.fresh.preview, app.stage.getChildIndex(this.cursor));
+    // RGBA colour paint (Phase 3, render order 5): quads per land tile, clipped to land / sea.
+    this.colourPaint.build({ lookUniforms: this.look.tileResources().lookUniforms, empty: this.emptySource, landSource: (key) => this.views.get('land')?.tiles.get(key)?.source ?? null });
+    // Texture paint (Phase 3, render order 4): splat quads in each texture layer's container.
+    this.texturePaint.build(app, this.geometry);
 
     // After a loss the GPU has nothing: every tile goes up again.
     for (const store of this.editor.raster.values()) store.markAllDirty();
@@ -193,15 +225,21 @@ export class EditorScene {
     app.ticker.remove(this.onFrameEnd, this);
     this.dropGpuField();
     this.look?.teardown();
+    this.fresh?.teardown();
+    this.fresh = null;
+    this.colourPaint.teardown();
+    this.texturePaint.teardown();
     this.lookRoot = null;
     this.app = null;
     this.world = null;
     this.cursor = null;
     this.selectionOverlay = null;
+    this.riverOverlay = null;
     this.views.clear();
   }
 
   dispose(): void {
+    setScenePicker(this.editor, null);
     this.dropGpuField();
     this.worker?.terminate();
     this.worker = null;
@@ -233,6 +271,7 @@ export class EditorScene {
       if (wanted.has(id)) continue;
       view.container.destroy({ children: true });
       for (const t of view.tiles.values()) this.releaseTile(t);
+      this.colourPaint.detach(id);
       this.views.delete(id);
     }
     layers.forEach((layer, index) => {
@@ -243,6 +282,7 @@ export class EditorScene {
         this.views.set(layer.id, view);
         this.layersRoot!.addChild(view.container);
         if (layer.kind === 'land') this.buildLandTiles(view);
+        else if (this.colourPaint.owns(layer)) this.colourPaint.attach(layer, view.container);
         // A layer that (re)appears needs all its tiles uploaded.
         this.editor.rasterFor(layer.id).markAllDirty();
       }
@@ -250,10 +290,18 @@ export class EditorScene {
       view.layer = layer;
       this.layersRoot!.setChildIndex(view.container, index);
     });
+    this.texturePaint.sync(this.views);
   }
 
   private applyLayerProps(view: LayerView, layer: Layer): void {
     view.container.visible = layer.visible;
+    // Per-layer blend mode (Phase 3, Plan/03 §3): the paint layer's container composites onto
+    // everything drawn before it. Overlay / soft light are Pixi's advanced (filter) modes.
+    view.container.blendMode = layer.kind === 'land' ? 'normal' : pixiBlendMode(layer.blend);
+    if (this.colourPaint.owns(layer)) {
+      this.colourPaint.applyProps(layer);
+      return;
+    }
     // Paint opacity goes through the tint uniform (one pass, no container alpha buffer).
     if (layer.kind !== 'land') {
       const [r, g, b] = hexToRgb(layer.params.colour);
@@ -355,6 +403,7 @@ export class EditorScene {
     this.syncLook();
     this.uploadDirty();
     this.selectionOverlay?.update(this.frameStart);
+    this.riverOverlay?.update();
   }
 
   /** Theme look: re-resolved only when the doc or the Look panel's live preview changed; the
@@ -399,11 +448,19 @@ export class EditorScene {
   uploadDirty(): void {
     if (!this.app) return;
     for (const view of this.views.values()) {
+      if (view.layer.kind === 'texturePaint') continue; // its slot stores drain in texturePaint.upload()
       const store = this.editor.rasterFor(view.layer.id);
       const keys = store.drain('render');
       if (!keys.length) continue;
+      if (this.colourPaint.owns(view.layer)) {
+        this.colourPaint.upload(view.layer.id, store, keys);
+        continue;
+      }
       for (const key of keys) this.uploadTile(view, store, key);
     }
+    this.texturePaint.upload();
+    this.colourPaint.syncLand(); // after the land: colour quads bind the land tile under them
+    this.fresh?.update(); // after the land: freshwater tiles bind the land tile under them
     this.stepField();
   }
 
@@ -448,11 +505,12 @@ export class EditorScene {
     const texels = this.fieldWidth * this.fieldHeight;
     // GPU field: r16float target + R8 coverage + two u32 seed buffers (+ the half-float staging on WebGPU).
     const field = this.gpuField ? texels * (2 + 1 + 8 + (this.gpuField.backend === 'webgpu' ? 2 : 0)) : (this.fieldCpu?.length ?? 0);
-    return this.gpuTileBytes + field + (this.look?.gpuBytes ?? 0);
+    return this.gpuTileBytes + field + (this.look?.gpuBytes ?? 0) + (this.fresh?.gpuBytes ?? 0) + this.colourPaint.gpuBytes + this.texturePaint.gpuBytes();
   }
 
   onGovernorChange(change: GovernorChange): void {
     const quality = change.step === 2 || change.step === 3 ? 0 : 1;
+    this.texturePaint.setQuality(quality, change.step);
     if (quality === this.quality) return;
     this.quality = quality;
     const land = this.views.get('land');

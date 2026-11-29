@@ -9,6 +9,8 @@
 import type { SparseMaskTiles } from '../../../engine/maskTiles';
 import { findLayer } from '../document/createDocument';
 import { RASTER_KINDS } from '../document/types';
+import { colourFill } from '../paint/colourActions';
+import { isRgbaColourLayer } from '../paint/colourLayer';
 import type { Editor } from '../Editor';
 import { combineSelection, normalizeLasso, pathsArea, pathsBounds, type Paths, type Pt, type SelectMode } from '../raster/polygon';
 import { jobArea, jobTiles, runRegionJob, type PasteMode, type RegionJob, type RegionJobOutput } from '../raster/regionOps';
@@ -90,11 +92,26 @@ function layerName(editor: Editor, id: string): string {
 
 const NONE: LassoResult = { changed: false, tiles: 0, ms: 0, worker: false };
 
+/** Fill / Erase on an RGBA colour layer (Phase 3): the colour bucket fill in selection mode
+ * with the brush colour (paint/colourActions.ts) - R8 region jobs can't write RGBA tiles. */
+async function rgbaSelectionFill(editor: Editor, id: string, erase: boolean): Promise<LassoResult> {
+  const r = await colourFill(editor, { layerId: id, mode: 'selection', erase });
+  return { changed: r.changed, tiles: r.tiles, ms: r.ms, worker: r.worker };
+}
+
+/** Cut / copy / paste / mirror move R8 masks; per-pixel colour layers refuse them for now. */
+function refuseRgba(editor: Editor, id: string): boolean {
+  if (!isRgbaColourLayer(findLayer(editor.doc, id))) return false;
+  editor.notify('Cut, copy, paste and mirror do not work on colour layers yet - Fill and Erase do.', 'warning');
+  return true;
+}
+
 /** Fill the selection on the layer (land: raise it out of the sea). */
 export async function lassoFill(editor: Editor, layerId?: string): Promise<LassoResult> {
   const paths = needSelection(editor);
   const id = lassoLayer(editor, layerId);
   if (!paths || !id) return NONE;
+  if (isRgbaColourLayer(findLayer(editor.doc, id))) return rgbaSelectionFill(editor, id, false);
   const { out: _o, ...r } = await runJob(editor, id, `Fill selection on ${layerName(editor, id)}`, { op: 'fill', paths });
   void _o;
   return r;
@@ -104,6 +121,7 @@ export async function lassoErase(editor: Editor, layerId?: string): Promise<Lass
   const paths = needSelection(editor);
   const id = lassoLayer(editor, layerId);
   if (!paths || !id) return NONE;
+  if (isRgbaColourLayer(findLayer(editor.doc, id))) return rgbaSelectionFill(editor, id, true);
   const { out: _o, ...r } = await runJob(editor, id, `Erase selection on ${layerName(editor, id)}`, { op: 'erase', paths });
   void _o;
   return r;
@@ -113,7 +131,7 @@ export async function lassoErase(editor: Editor, layerId?: string): Promise<Lass
 export async function lassoCopy(editor: Editor, layerId?: string): Promise<{ copied: boolean; width: number; height: number }> {
   const paths = needSelection(editor);
   const id = lassoLayer(editor, layerId);
-  if (!paths || !id) return { copied: false, width: 0, height: 0 };
+  if (!paths || !id || refuseRgba(editor, id)) return { copied: false, width: 0, height: 0 };
   // A read: allowed on a locked or hidden layer, and never an undo step.
   const out = await computeJob(editor, editor.rasterFor(id), { op: 'copy', paths }).out;
   const clip = out.clipboard ?? null;
@@ -126,7 +144,7 @@ export async function lassoCopy(editor: Editor, layerId?: string): Promise<{ cop
 export async function lassoCut(editor: Editor, layerId?: string): Promise<LassoResult> {
   const paths = needSelection(editor);
   const id = lassoLayer(editor, layerId);
-  if (!paths || !id) return NONE;
+  if (!paths || !id || refuseRgba(editor, id)) return NONE;
   const { out, ...r } = await runJob(editor, id, `Cut from ${layerName(editor, id)}`, { op: 'cut', paths });
   if (out?.clipboard) editor.selection.clipboard = out.clipboard;
   editor.emit();
@@ -142,7 +160,7 @@ export async function lassoPaste(editor: Editor, dx = 0, dy = 0, mode: PasteMode
     editor.notify('The clipboard is empty - copy or cut a selection first.', 'warning');
     return NONE;
   }
-  if (!id) return NONE;
+  if (!id || refuseRgba(editor, id)) return NONE;
   const job: RegionJob = { op: 'paste', clip, dx: Math.round(dx * clip.scale), dy: Math.round(dy * clip.scale), mode };
   const { out, ...r } = await runJob(editor, id, `Paste on ${layerName(editor, id)}`, job);
   editor.selection.ghost = null;
@@ -170,7 +188,7 @@ export function beginPastePlacement(editor: Editor): boolean {
 export async function lassoMirror(editor: Editor, axis: 'h' | 'v', layerId?: string): Promise<LassoResult> {
   const paths = needSelection(editor);
   const id = lassoLayer(editor, layerId);
-  if (!paths || !id) return NONE;
+  if (!paths || !id || refuseRgba(editor, id)) return NONE;
   const { out, ...r } = await runJob(editor, id, `Mirror selection ${axis === 'h' ? 'horizontally' : 'vertically'}`, { op: 'mirror', paths, axis });
   if (out?.paths) editor.selection.set(out.paths);
   editor.emit();

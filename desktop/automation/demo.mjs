@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 // A scripted AI session through the automation bridge alone (Plan/07 "Phase 1b" exit):
 // read the schema -> create a map in a scratch world -> generate a landmass (the Phase 2 wizard)
-// -> add a layer and paint a forest -> (labels: Phase 6, not built yet) -> screenshot -> save ->
+// -> paint ground materials, a colour tint, a lake and a river (Phase 3) -> add a layer and paint
+// a forest -> (labels: Phase 6, not built yet) -> screenshot -> save ->
 // export -> summary. `--seed <n>` picks the continent.
 //
 // Needs WorldWatcher Desktop running with Settings > Automation switched on.
@@ -152,6 +153,32 @@ try {
   const land = await command([{ name: 'landmass.generate', args: { pattern: 'continent', seed: Number(opt('seed') ?? 1291) } }], 'Generate the landmass', 300_000);
   const gen = land.results[0].result;
   step(`landmass: wizard, ${JSON.stringify(gen)}`);
+
+  // Phase 3: ground materials on a texture layer (multi-material splat: grass, dry grass, sand,
+  // rock blend where the strokes cross), a colour tint, then a lake and a river. One batch each.
+  const ground = await command(
+    [
+      { name: 'layer.add', args: { kind: 'texturePaint', name: 'Ground' } },
+      ...[
+        ['grass', 0.5, 0.5, 0.16, 0.7],
+        ['dry-grass', 0.62, 0.42, 0.08, 0.7],
+        ['sand', 0.38, 0.62, 0.07, 0.6],
+        ['rock', 0.56, 0.32, 0.05, 0.9],
+      ].flatMap(([material, cx, cy, r, aspect], i) => fillStrokes(W * cx, H * cy, W * r, aspect, Math.round(brush * 0.5), 90 + i).map((s) => ({ name: 'splat.paint', args: { ...s.args, material, hardness: undefined } }))),
+    ],
+    'Paint the ground',
+    300_000,
+  );
+  step(`ground: texture layer ${ground.results[0].result.layerId}, ${ground.results.length - 1} material strokes`);
+  await command([{ name: 'colour.paint', args: { colour: '#6b8f3e', opacity: 0.35, size: Math.round(brush * 0.8), points: outline(W * 0.47, H * 0.52, W * 0.08, 0.7, 7) } }], 'Tint the lowlands', 120_000);
+  step('colour: lowland tint on the ground-colour layer');
+  const lake = await command([{ name: 'lake.add', args: { x: Math.round(W * 0.53), y: Math.round(H * 0.47), size: Math.round(W * 0.04), seed: 11 } }], 'Add a lake', 120_000);
+  const river = await command(
+    [{ name: 'river.add', args: { points: [{ x: W * 0.53, y: H * 0.47 }, { x: W * 0.47, y: H * 0.58 }, { x: W * 0.4, y: H * 0.7 }, { x: W * 0.3, y: H * 0.86 }].map((p) => ({ x: Math.round(p.x), y: Math.round(p.y) })), seed: 5 } }],
+    'Add a river',
+    120_000,
+  );
+  step(`freshwater: lake ${JSON.stringify(lake.results[0].result)}, river ${river.results[0].result.length} px (worker: ${river.results[0].result.worker})`);
 
   // One batch = one undo step: the new layer becomes the active one, so the strokes after it
   // need no layerId.

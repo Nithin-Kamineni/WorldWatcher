@@ -16,6 +16,13 @@ import WaterIcon from '@mui/icons-material/Water';
 import OpenInFullIcon from '@mui/icons-material/OpenInFull';
 import CloseFullscreenIcon from '@mui/icons-material/CloseFullscreen';
 import GestureIcon from '@mui/icons-material/Gesture';
+import TimelineIcon from '@mui/icons-material/Timeline';
+import FormatPaintIcon from '@mui/icons-material/FormatPaint';
+import AutoFixNormalIcon from '@mui/icons-material/AutoFixNormal';
+import FormatColorFillIcon from '@mui/icons-material/FormatColorFill';
+import ColorizeIcon from '@mui/icons-material/Colorize';
+import WaterDropIcon from '@mui/icons-material/WaterDrop';
+import WavesIcon from '@mui/icons-material/Waves';
 import { TOOL_GROUPS } from '../../editor/core/tools/builtinTools';
 import { EDITOR_RAIL_WIDTH } from '../../theme/layout';
 import { su } from '../../theme/uiScale';
@@ -31,6 +38,14 @@ const ICONS: Record<string, ReactElement> = {
   raiseCoast: <OpenInFullIcon fontSize="small" />,
   lowerCoast: <CloseFullscreenIcon fontSize="small" />,
   lasso: <GestureIcon fontSize="small" />,
+  river: <TimelineIcon fontSize="small" />,
+  colourBrush: <FormatPaintIcon fontSize="small" />,
+  colourEraser: <AutoFixNormalIcon fontSize="small" />,
+  colourFill: <FormatColorFillIcon fontSize="small" />,
+  eyedropper: <ColorizeIcon fontSize="small" />,
+  freshwaterBrush: <WaterDropIcon fontSize="small" />,
+  freshwaterEraser: <FormatColorResetIcon fontSize="small" sx={{ color: 'info.main' }} />,
+  lake: <WavesIcon fontSize="small" />,
 };
 
 /** Left tool rail (Plan/06 §1). Tooltips carry name, hotkey and one line (U6). Groups come from

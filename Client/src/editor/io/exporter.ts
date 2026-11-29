@@ -67,6 +67,7 @@ export async function exportMap(
   report('rendering', 0, 'Preparing…');
   await scene.fieldSettled();
   await scene.look?.settled(); // theme textures, so no chunk captures the flat-colour stand-in
+  await scene.texturePaint.settled(); // material textures, likewise
   const tPrep = performance.now();
   let renderMs = 0;
   let uploadWaitMs = 0;

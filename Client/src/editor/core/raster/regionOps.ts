@@ -7,6 +7,7 @@
  * touches, and hands back finished tiles. Same function both ways = identical bytes. */
 import { SparseMaskTiles, type MaskTilesOptions } from '../../../engine/maskTiles';
 import { mirrorPaths, maskRectOf, rasterizePaths, translatePaths, type Paths, type Rect } from './polygon';
+import { runFillJob, type FillJobInput, type FillJobOutput } from '../paint/colourFill';
 
 /** What Copy / Cut leave behind for Paste. Mask px, so a paste is a byte copy (no resampling). */
 export interface RasterClipboard {
@@ -46,6 +47,8 @@ export interface RegionJobOutput {
 
 export interface RegionOps {
   run(input: RegionJobInput): Promise<RegionJobOutput>;
+  /** Colour-layer bucket fill (paint/colourFill.ts) - same function here and in the worker. */
+  fill?(input: FillJobInput): Promise<FillJobOutput>;
   dispose?(): void;
 }
 
@@ -203,6 +206,9 @@ export function runRegionJob(input: RegionJobInput): RegionJobOutput {
 export const syncRegionOps: RegionOps = {
   async run(input) {
     return runRegionJob(input);
+  },
+  async fill(input) {
+    return runFillJob(input);
   },
 };
 

@@ -351,6 +351,49 @@ definition of done, measured by `cd e2e; npm run perf` (discrete GPU) / `npm run
   brush/eraser on atlas land (generic brush on paint layers), R / Shift+R raise/lower coast,
   L lasso, Ctrl+G wizard.
 
+**Phase 3 (painting and freshwater, ED3)**, built 2026-11-28:
+
+- **One layer can own several raster stores.** A texture layer keeps one R8 weight store per
+  material: slot 0 is the layer id itself (so Phase 1 paint carries over), slot i is
+  `${layerId}~m${i}` (`document/rasterIds.ts`: `rasterOwner`, `ownsRaster`). Edits that touch
+  several stores use `Editor.beginMultiStroke` / `strokeStores` / `endStroke` or
+  `editRasterMulti`: one `RasterCommand` per store, journaled per store, ONE undo step
+  (`commands/multiRaster.ts`). Save, migrate, copy and layer delete keep the sub-stores, so
+  anything that lists a layer's rasters must go through `ownsRaster`, not `=== layer.id`.
+- **Splat** (`engine/shaders/splat.ts`, reference `paint/splat.ts`, `render/TexturePaintRenderer.ts`,
+  order 4): up to 16 materials per layer (`params.materials`), four slot stores packed into one
+  RGBA8 texture at upload; an unused set binds a shared zero texture, so it costs nothing.
+  Noise-broken edges; anti-repetition = hashed rotation/scale/offset per tiling cell, blended only
+  near cell seams. Materials: 12 generated ones (`paint/materialGen.ts`, integer-hash noise, 1024²
+  seamless, made in `workers/materials.worker.ts`, golden hashes) + the 6 WD parchment grounds
+  (`wd:<name>`, served by `/editor-textures/ground`). Flat mean colour until a texture lands, so
+  **pixel tests must also await `scene.texturePaint.settled()`**.
+- **Colour paint** is RGBA8 **premultiplied at 1:4** when the layer has `params.format = 'rgba'`
+  (new layers and the default "Ground colour" layer); a layer without it is the old R8 mask x
+  flat colour and still draws that way - no schema bump. `SparseMaskTiles` takes
+  `channels: 1 | 4` and a per-store scale via `rasterStoreFormat()` (`paint/colourLayer.ts`);
+  `inflateTile` detects R8 vs RGBA from the size. `stampDab` is R8-only - colour strokes write
+  with `writeRegion`. `params.target` = land / water / all clips at draw time, never in the bytes.
+  Blend modes (normal, multiply, screen, overlay, softLight) are per layer on its container;
+  overlay/soft light need `useBackBuffer` on WebGL. Palettes are the theme's WD
+  `groundColours` / `waterColours` plus recent colours.
+- **Freshwater is ONE map-wide R8 mask**, layer kind `freshwater`, fixed id `FRESHWATER_LAYER_ID`
+  in the water group, not deletable (`document/freshwater.ts`). Old documents get it from
+  `ensureFreshwaterLayer(editor)` on first use (a journaled `writeDoc`, not an undo step).
+  Shader order 7 (`engine/shaders/freshwater.ts`) multiplies by the terrain shader's own land
+  edge, so freshwater over the sea draws nothing. Colours: theme keys `freshwaterColour`,
+  `freshwaterOutlineColour`, `freshwaterOutlineWidth`, `freshwaterGlow` (`theme/freshwater.ts`).
+- **Lakes and rivers** (`procgen/lake.ts`, `procgen/river.ts`) follow the landmass rules:
+  integer-hash noise, every pixel from its whole-map position, golden hashes. Big ones run in
+  their own workers (`workers/lake.worker.ts` over 32K mask px, `workers/river.worker.ts` over
+  128K) and land with `replaceTile` inside `editRasterAsync`. A river's parameters are not kept
+  (raster only, like WD): to change one, undo or erase it.
+- Tools: B/E pick the texture or colour brush by the active layer kind, Shift+B / Shift+E the
+  colour brush from anywhere, G bucket fill (land / water / region / lasso selection), I
+  eyedropper (Alt while painting), W / Shift+W freshwater brush/eraser, K lake, Shift+K river
+  (V stays Select, Plan/06). Automation: `material.*` + `splat.*`, `colour.*` + `palette.get` +
+  `layer.setBlend`, `freshwater.*` + `lake.add`, `river.add/preview`.
+
 ### Play map on Pixi (Phase P, EDP)
 
 Built and made the only renderer 2026-11-28 - **Konva, react-konva and use-image are gone**.

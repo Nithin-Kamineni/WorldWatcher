@@ -22,10 +22,26 @@ export function deflateTile(raw: Uint8Array): Uint8Array {
   return deflateSync(raw, { level: 6 });
 }
 
-export function inflateTile(bytes: Uint8Array, expected = TILE_BYTES): Uint8Array {
-  const out = inflateSync(bytes, { out: new Uint8Array(expected) });
-  if (out.length !== expected) throw new Error(`tile inflated to ${out.length} bytes, expected ${expected}`);
-  return out;
+/** RGBA8 colour-paint tiles (Phase 3, SparseMaskTiles channels 4) are 4x an R8 tile. */
+export const RGBA_TILE_BYTES = TILE_BYTES * 4;
+
+/** Inflate one tile. With `expected`, exactly that size. Without, the size is detected: an R8
+ * tile (TILE_BYTES) or an RGBA8 one (RGBA_TILE_BYTES). Raw deflate carries no length, and fflate
+ * silently truncates into a short output buffer, so the R8 attempt gets 4 spare bytes: if it
+ * fills them the stream is longer and is inflated again at RGBA size. An R8 tile costs exactly
+ * one inflate, as before (the returned view sits on a TILE_BYTES + 4 buffer). */
+export function inflateTile(bytes: Uint8Array, expected?: number): Uint8Array {
+  if (expected !== undefined) {
+    const out = inflateSync(bytes, { out: new Uint8Array(expected) });
+    if (out.length !== expected) throw new Error(`tile inflated to ${out.length} bytes, expected ${expected}`);
+    return out;
+  }
+  const r8 = inflateSync(bytes, { out: new Uint8Array(TILE_BYTES + 4) });
+  if (r8.length === TILE_BYTES) return r8;
+  if (r8.length < TILE_BYTES) throw new Error(`tile inflated to ${r8.length} bytes, expected ${TILE_BYTES} or ${RGBA_TILE_BYTES}`);
+  const rgba = inflateSync(bytes, { out: new Uint8Array(RGBA_TILE_BYTES + 4) });
+  if (rgba.length !== RGBA_TILE_BYTES) throw new Error(`tile inflated to ${rgba.length} bytes, expected ${TILE_BYTES} or ${RGBA_TILE_BYTES}`);
+  return rgba;
 }
 
 export async function sha256Hex(bytes: Uint8Array): Promise<string> {

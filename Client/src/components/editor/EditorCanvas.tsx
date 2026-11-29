@@ -48,7 +48,9 @@ export function EditorCanvas({
     let first = true;
     const host = new PixiHost(el, {
       preference: renderer,
-      appOptions: { background: '#1d232b' },
+      // useBackBuffer: overlay / soft-light layer blends read the frame drawn so far (WebGL only;
+      // editor/render/blendModes.ts).
+      appOptions: { background: '#1d232b', useBackBuffer: true },
       build: (app) => {
         scene.build(app);
         detach?.();

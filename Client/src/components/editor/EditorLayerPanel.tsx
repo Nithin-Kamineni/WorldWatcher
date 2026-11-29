@@ -19,6 +19,10 @@ import VisibilityOffIcon from '@mui/icons-material/VisibilityOff';
 import { GROUP_LABELS, type Layer } from '../../editor/core/document/types';
 import { su } from '../../theme/uiScale';
 import { useEditor, useEditorVersion } from './EditorContext';
+import { LayerPaintControls } from './LayerPaintControls';
+import { LayerMaterials } from './TexturePaintOptions';
+import { defaultMaterials } from '../../editor/core/paint/materials';
+import { isRgbaColourLayer, rgbaColourParams } from '../../editor/core/paint/colourLayer';
 
 /** Right panel, bottom: typed layers inside fixed Wonderdraft-style groups (Plan/06 §1,
  * Plan/03 §3). Top of the list draws on top, so groups and layers are listed in reverse draw
@@ -45,18 +49,28 @@ export function EditorLayerPanel() {
           <MenuItem
             onClick={() => {
               setMenu(null);
-              void editor.addLayer('colourPaint', undefined, { colour: '#6b8f47' });
+              void editor.addLayer('colourPaint', undefined, rgbaColourParams('land', '#6b8f47'));
             }}
           >
             Colour paint layer
           </MenuItem>
+          {doc.mode === 'atlas' && (
+            <MenuItem
+              onClick={() => {
+                setMenu(null);
+                void editor.addLayer('colourPaint', 'Water colour', rgbaColourParams('water', '#5d8fa0'));
+              }}
+            >
+              Water colour layer
+            </MenuItem>
+          )}
           <MenuItem
             onClick={() => {
               setMenu(null);
-              void editor.addLayer('texturePaint', undefined, { colour: '#8a7f6e' });
+              void editor.addLayer('texturePaint', undefined, { colour: '#8a7f6e', materials: defaultMaterials(editor.doc.mode) });
             }}
           >
-            Texture paint layer (flat colour until Phase 3)
+            Texture paint layer (materials)
           </MenuItem>
         </Menu>
       </Stack>
@@ -113,7 +127,7 @@ function LayerRow({ layer, index, count }: { layer: Layer; index: number; count:
             {layer.locked ? <LockIcon sx={{ fontSize: su(16) }} /> : <LockOpenIcon sx={{ fontSize: su(16), opacity: 0.5 }} />}
           </IconButton>
         </Tooltip>
-        {isPaint && (
+        {isPaint && !isRgbaColourLayer(layer) && layer.kind !== 'texturePaint' && (
           <Tooltip title="Layer colour">
             <Box
               component="input"
@@ -153,7 +167,7 @@ function LayerRow({ layer, index, count }: { layer: Layer; index: number; count:
             {layer.name}
           </Typography>
         )}
-        {layer.kind !== 'land' && (
+        {layer.kind !== 'land' && layer.kind !== 'freshwater' && (
           <>
             <IconButton size="small" aria-label={`Move ${layer.name} up`} disabled={index === count - 1} onClick={(e) => (e.stopPropagation(), void editor.moveLayer(layer.id, index + 1))}>
               <KeyboardArrowUpIcon sx={{ fontSize: su(16) }} />
@@ -190,6 +204,8 @@ function LayerRow({ layer, index, count }: { layer: Layer; index: number; count:
           />
         </Stack>
       )}
+      {active && isPaint && <LayerPaintControls layer={layer} />}
+      {active && layer.kind === 'texturePaint' && <LayerMaterials layer={layer} />}
     </Box>
   );
 }

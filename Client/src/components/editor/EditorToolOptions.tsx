@@ -15,6 +15,11 @@ import FormatColorResetIcon from '@mui/icons-material/FormatColorReset';
 import { beginPastePlacement, lassoClear, lassoCopy, lassoCut, lassoErase, lassoFill, lassoMirror, selectionInfo } from '../../editor/core/tools/lassoActions';
 import { su } from '../../theme/uiScale';
 import { useEditor, useEditorVersion } from './EditorContext';
+import { RiverToolOptions } from './RiverToolOptions';
+import { ColourPaintOptions } from './ColourPaintOptions';
+import { isColourTool } from '../../editor/core/paint/colourActions';
+import { TexturePaintOptions } from './TexturePaintOptions';
+import { isTextureTool } from '../../editor/core/tools/textureTools';
 
 /** Right panel, top: the active tool's options (Plan/06 §1). Values are per tool and remembered
  * across reloads - the page mirrors them into useEditorUiStore. Slider drags update the editor
@@ -57,8 +62,8 @@ export function EditorToolOptions() {
             </Row>
           )}
           {spec.strength && (
-            <Row label="Strength" value={o.strength.toFixed(2)}>
-              <Slider size="small" aria-label="Brush strength" min={0.05} max={1} step={0.05} value={o.strength} onChange={(_, v) => editor.setToolOptions(tool.id, { strength: v as number })} />
+            <Row label={spec.strength.label ?? 'Strength'} value={o.strength.toFixed(2)}>
+              <Slider size="small" aria-label={`Brush ${(spec.strength.label ?? 'strength').toLowerCase()}`} min={0.05} max={1} step={0.05} value={o.strength} onChange={(_, v) => editor.setToolOptions(tool.id, { strength: v as number })} />
             </Row>
           )}
           {spec.extra?.map((x) => (
@@ -84,6 +89,9 @@ export function EditorToolOptions() {
         </Stack>
       )}
       {tool.id === 'lasso' && <LassoActions />}
+      {isColourTool(tool.id) && <ColourPaintOptions toolId={tool.id} />}
+      {tool.id === 'river' && <RiverToolOptions />}
+      {isTextureTool(tool.id) && <TexturePaintOptions toolId={tool.id} />}
     </Box>
   );
 }
