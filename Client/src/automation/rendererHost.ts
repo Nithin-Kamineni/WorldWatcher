@@ -30,8 +30,13 @@ import {
   type ExportOutcome,
   type NavigateTarget,
   type ProjectRow,
+  type PublishOutcomeInfo,
 } from '../editor/core/automation';
 import { exportMap } from '../editor/io/exporter';
+import { publishMap } from '../editor/io/publisher';
+import { setAtlasHero } from '../api/resources/atlas';
+import { runWonderdraftImport } from '../api/resources/wonderdraft';
+import { createDetailMap, repullTerrain } from '../editor/io/detailMapIo';
 import { campaignPath, editorPath, worldPath } from '../routes/paths';
 import { useMapProjectStore } from '../store/useMapProjectStore';
 import type { MapProjectSummary } from '../types/mapProject';
@@ -205,6 +210,46 @@ class BrowserAutomationHost implements AutomationHost {
     }
     const res = await exportMap(active.scene, editor.projectId, editor.doc.canvas, onProgress, new AbortController().signal);
     return { assetId: res.assetId, url: assetFileUrl(res.assetId), width: res.width, height: res.height, pyramidLevels: res.pyramidLevels, ms: Math.round(res.ms) };
+  }
+
+  /** Phase 8 `project.publish`: the editor's Publish (GM + player renders, editor/io/publisher.ts). */
+  async publishProject(editor: Editor, opts: { wait: boolean; force: boolean }, onProgress: (p: { pass: string | null; phase: string; progress: number; message: string }) => void): Promise<PublishOutcomeInfo> {
+    const active = getActiveEditor();
+    if (!active || active.editor !== editor) throw new AutomationError('The map is not on screen; open it first.');
+    const res = await publishMap(active.scene, editor, (p) => onProgress({ pass: p.pass, phase: p.phase, progress: p.progress, message: p.message }), new AbortController().signal, opts);
+    return { steps: res.steps.map((s) => `${s.kind}:${s.variant}`), renderedAssetId: res.renderedAssetId, playerAssetId: res.playerAssetId, pending: res.pending, revision: res.revision, ms: Math.round(res.ms) };
+  }
+
+  /** Phase 8 `atlas.setHero`. */
+  async setAtlasHero(worldId: string | null, projectId: string | null): Promise<{ worldId: string; heroId: string | null; explicitHeroId: string | null }> {
+    const world = worldId ?? getActiveEditor()?.worldId;
+    if (!world) throw new AutomationError('Pass worldId (no map is open).');
+    const o = await setAtlasHero(world, projectId);
+    return { worldId: o.worldId, heroId: o.heroId, explicitHeroId: o.explicitHeroId };
+  }
+
+  /** `detail.create` (Phase 8): the editor's "Detail map from selection" path, without the dialog. */
+  async createDetailMap(editor: Editor, input: { rect: { x: number; y: number; width: number; height: number }; name: string; resolution: '8k' | '2x' | '4x' }): Promise<{ projectId: string; width: number; height: number }> {
+    const active = getActiveEditor();
+    if (!active || active.editor !== editor) throw new AutomationError('The map is not on screen; open it first.');
+    return createDetailMap(editor, active.scene, { worldId: active.worldId, campaignId: active.campaignId }, input, (p) => this.emit('detail.progress', { projectId: editor.projectId, ...p }));
+  }
+
+  async repullTerrain(editor: Editor): Promise<number> {
+    return repullTerrain(editor, (p) => this.emit('detail.progress', { projectId: editor.projectId, ...p }));
+  }
+
+  /** `project.importWonderdraft` (Phase 8): the server job, polled; the row lands in the store. */
+  async importWonderdraft(input: { path?: string; worldId?: string; campaignId?: string | null; name?: string; onMissing?: string }): Promise<{ projectId: string; report: unknown }> {
+    const worldId = input.worldId ?? getActiveEditor()?.worldId;
+    if (!worldId) throw new AutomationError('Pass worldId (no map is open).');
+    const res = await runWonderdraftImport({ ...input, worldId }, (job) => this.emit('import.progress', { phase: job.phase, progress: job.progress, message: job.message }));
+    try {
+      useMapProjectStore.getState().upsert(apiMapProjectToSummary(await getMapProject(res.projectId)));
+    } catch {
+      /* the store is a nicety (slug URLs); the import itself succeeded */
+    }
+    return res;
   }
 
   /** `trace.add` with a URL: fetch the picture (http(s) or data:), upload it through the normal

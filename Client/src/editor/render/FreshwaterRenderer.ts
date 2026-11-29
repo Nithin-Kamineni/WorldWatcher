@@ -70,6 +70,11 @@ export class FreshwaterRenderer {
     return this.deps.editor.rasterFor(FRESHWATER_LAYER_ID);
   }
 
+  /** Phase 8 player render: this layer's containers, for EditorScene.renderRegion to hide. */
+  containersFor(layerId: string): Container[] {
+    return layerId === FRESHWATER_LAYER_ID ? [this.container] : [];
+  }
+
   /** Once per frame and before every export chunk. */
   update(): void {
     if (this.destroyed) return;

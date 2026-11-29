@@ -131,6 +131,7 @@ mkdirSync(outDir, { recursive: true });
 let world = null;
 let projectId = null;
 let exportAssetId = null;
+const extraAssetIds = [];
 const summary = {};
 try {
   const health = await fetch(`${BRIDGE}/health`).then((r) => r.json()).catch(() => null);
@@ -385,6 +386,84 @@ try {
 
   const shot = shotOut;
 
+  // ---------------------------------------------------------------- Phase 8: atlas mode
+  // Real entities to link to (reference, never duplicate): a campaign with an NPC and a faction,
+  // and world articles for the towns. Pins store links; the names shown are the entities' LIVE names.
+  const campaign = await api('POST', '/campaigns', { world_id: world.id, name: 'Demo campaign' });
+  const faction = await api('POST', '/factions', { campaign_id: campaign.id, name: `Crown of ${kingdomName}`, faction_type: 'kingdom', color: '#2f5d8a' });
+  const npc = await api('POST', '/creatures', { campaign_id: campaign.id, category: 'npc', name: 'Mirela Voss', slug: `mirela-voss-${Date.now().toString(36)}`, profession: 'Spymaster', description: 'Keeps the crown\'s secrets.' });
+  const articles = [];
+  for (const [i, name] of townNames.entries()) {
+    articles.push(await api('POST', '/articles', { world_id: world.id, category: 'location', name, visibility: i === 0 ? 'player' : 'gm', body: `<p>${name}, ${i === 0 ? 'the royal seat' : 'a market town'} of ${kingdomName}.</p>` }));
+  }
+  step(`entities: campaign "${campaign.name}", faction "${faction.name}", NPC "${npc.name}", ${articles.length} town articles`);
+
+  const groups = await command(
+    [
+      { name: 'pinGroup.add', args: { name: 'Cities', colour: '#b23a2a', glyph: 'city' } },
+      { name: 'pinGroup.add', args: { name: 'GM notes', colour: '#2f5d62', glyph: 'note', gmOnly: true } },
+    ],
+    'Pin groups',
+  );
+  const [cities, gmNotes] = groups.results.map((r) => r.result.id);
+  const pinCmds = townSpots.map(([fx, fy], i) => ({ name: 'pin.add', args: { x: Math.round(W * fx), y: Math.round(H * fy), group: cities, link: { type: 'article', id: articles[i].id } } }));
+  pinCmds.push({ name: 'pin.add', args: { x: Math.round(W * 0.52), y: Math.round(H * 0.58), group: cities, link: { type: 'npc', id: npc.id }, gmOnly: true } });
+  pinCmds.push({ name: 'pin.add', args: { x: Math.round(W * 0.62), y: Math.round(H * 0.48), group: gmNotes, link: { type: 'faction', id: faction.id } } });
+  pinCmds.push({ name: 'territory.linkFaction', args: { id: kingdomTerr, factionId: faction.id } });
+  const pins = await command(pinCmds, 'Pins on the towns + the kingdom linked to its faction', 60_000);
+  const linkedColour = pins.results.at(-1).result.colour;
+  const resolved = (await command([{ name: 'link.resolve', args: { refresh: true, timeoutMs: 10000 } }])).results[0].result.links;
+  step(`pins: ${townSpots.length} town pins linked to articles, a GM-only NPC pin, a GM-only "GM notes" group; kingdom -> "${faction.name}" (${linkedColour}); live names: ${resolved.map((l) => l.name ?? l.state).join(', ')}`);
+  summary.atlas = { pins: pinCmds.length - 1, faction: faction.name, territoryColour: linkedColour };
+  await command([{ name: 'camera.fit', args: { x: Math.round(W * 0.3), y: Math.round(H * 0.38), width: Math.round(W * 0.4), height: Math.round(H * 0.32), padding: 32 } }]);
+  await new Promise((r) => setTimeout(r, 2500));
+  await save('demo-pins-and-faction.png');
+  await command([{ name: 'camera.fit', args: {} }]);
+
+  // Detail map of the capital: crop -> child project at 8K, opened, breadcrumb back.
+  const [cx0, cy0] = townSpots[0];
+  const detail = (await command([{ name: 'detail.create', args: { rect: { x: Math.round(W * (cx0 - 0.06)), y: Math.round(H * (cy0 - 0.08)), width: Math.round(W * 0.12), height: Math.round(H * 0.12) }, name: townNames[0], resolution: '8k' } }], 'Detail map', 600_000)).results[0].result;
+  step(`detail map: "${townNames[0]}" ${detail.width}x${detail.height} (project ${detail.projectId})`);
+
+  // Publish (GM render + player render without the GM-only group), then the Atlas page.
+  const pub = (await command([{ name: 'project.publish', args: { wait: true } }], undefined, 900_000)).results[0].result;
+  for (const a of [pub.renderedAssetId, pub.playerAssetId]) if (a && !extraAssetIds.includes(a)) extraAssetIds.push(a);
+  step(`published: ${pub.steps?.join(', ') ?? ''} (gm ${pub.renderedAssetId}, player ${pub.playerAssetId}, ${pub.ms} ms)`);
+  await command([{ name: 'atlas.setHero', args: { worldId: world.id, projectId } }]);
+  await command([{ name: 'project.open', args: { projectId: detail.projectId } }], undefined, 180_000);
+  await command([{ name: 'camera.fit', args: {} }]);
+  await new Promise((r) => setTimeout(r, 2500));
+  await save('demo-detail-map.png');
+  await command([{ name: 'project.save' }], undefined, 300_000);
+  await command([{ name: 'project.open', args: { projectId } }], undefined, 180_000);
+  await command([{ name: 'app.navigate', args: { to: 'atlas', worldId: world.id, rest: '?preview=gm' } }]);
+  await new Promise((r) => setTimeout(r, 4000));
+  await save('demo-atlas-page.png');
+  await command([{ name: 'app.navigate', args: { to: 'atlas', worldId: world.id, rest: '?preview=players' } }]);
+  await new Promise((r) => setTimeout(r, 4000));
+  await save('demo-atlas-players.png');
+  const playerView = await api('GET', `/atlas/projects/${projectId}/view?player=true`);
+  const gmPinGone = !playerView.pins.some((p) => p.link?.id === npc.id || p.layer === gmNotes);
+  step(`player preview: ${playerView.pins.length} pins visible, GM-only NPC pin and "GM notes" group absent: ${gmPinGone}`);
+  if (!gmPinGone) throw new Error('a GM-only pin reached the player view');
+  summary.atlas.playerPins = playerView.pins.length;
+  await command([{ name: 'app.navigate', args: { to: 'atlas', worldId: world.id, rest: '?preview=gm' } }]);
+
+  // Import the user's Wonderdraft backup map, if this PC has one.
+  const wdMaps = await api('GET', '/wonderdraft/maps').catch(() => null);
+  const wdList = Array.isArray(wdMaps) ? wdMaps : (wdMaps?.maps ?? []);
+  const wdFile = wdList.map((m) => m.path).filter(Boolean).sort().at(-1);
+  if (wdFile) {
+    const imp = (await command([{ name: 'project.importWonderdraft', args: { path: wdFile, worldId: world.id } }], undefined, 600_000)).results[0].result;
+    step(`wonderdraft import: ${path.basename(wdFile)} -> project ${imp.projectId}; ${imp.report?.summary ?? JSON.stringify(imp.report?.counts ?? {})}`);
+    await command([{ name: 'project.open', args: { projectId: imp.projectId } }], undefined, 180_000);
+    await command([{ name: 'camera.fit', args: {} }]);
+    await new Promise((r) => setTimeout(r, 3000));
+    await save('demo-wonderdraft-import.png');
+    summary.atlas.wonderdraft = { file: path.basename(wdFile), projectId: imp.projectId };
+    await command([{ name: 'project.open', args: { projectId } }], undefined, 180_000);
+  } else step('wonderdraft import: no .wonderdraft_map found on this PC - skipped');
+
   const saved = await command([{ name: 'project.save' }], undefined, 300_000);
   step(`saved: revision ${saved.results[0].result.revision}`);
 
@@ -412,6 +491,7 @@ try {
     if (projectId) await api('DELETE', `/map-projects/${projectId}`).catch((e) => console.warn(`[demo] cleanup: ${e.message}`));
     // An export is an asset, not part of the world: deleting the world leaves it (and its PNG +
     // pyramid on disk) behind, so delete it explicitly.
+    for (const a of extraAssetIds) if (a !== exportAssetId) await api('DELETE', `/assets/${a}`).catch(() => undefined);
     if (exportAssetId) await api('DELETE', `/assets/${exportAssetId}`).catch((e) => console.warn(`[demo] cleanup: ${e.message}`));
     await api('DELETE', `/worlds/${world.id}`).catch((e) => console.warn(`[demo] cleanup: ${e.message}`));
     step('scratch world, map and export deleted (pass --keep to keep them)');

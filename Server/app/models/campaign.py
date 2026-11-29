@@ -99,6 +99,9 @@ class Faction(Base):
     members: Mapped[Optional[Any]] = mapped_column(JSONB)
     notes: Mapped[Optional[str]] = mapped_column(Text)
     image_asset_id: Mapped[Optional[uuid.UUID]] = mapped_column(UUID(as_uuid=True), ForeignKey("assets.id"))
+    # '#rrggbb' - the colour an atlas territory linked to this faction takes (Phase 8). NULL =
+    # hashed from the id (services/atlas_links.py faction_fallback_colour).
+    color: Mapped[Optional[str]] = mapped_column(Text)
     # Diplomacy graph fields (Bugs.txt: Faction table is now the single source of truth
     # for the Factions diplomacy graph - these back the graph's center-node card and the
     # comparison bars in FactionDetailPanel).

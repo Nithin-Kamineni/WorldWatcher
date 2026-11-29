@@ -84,11 +84,11 @@ async function toolStroke(ctx: AutomationContext, toolId: string, layerId: strin
 }
 
 export function registerTexturePaintCommands(r: CommandRegistry): void {
-  r.register<{ source?: 'generated' | 'wonderdraft' }>({
+  r.register<{ source?: 'generated' | 'wonderdraft' | 'bank' }>({
     name: 'material.list',
     description:
-      'The material library: 12 generated procedural floor materials (grass, dry-grass, dirt, mud, sand, rock, cobble, snow, ice, forest-floor, swamp, lava) and the Wonderdraft parchment grounds ("wd:Paper", ...). Use the ids with splat.paint / splat.setLayerMaterials.',
-    args: S.obj({ source: S.oneOf(['generated', 'wonderdraft'], 'Only this source.') }),
+      'The material library: 12 generated procedural floor materials (grass, dry-grass, dirt, mud, sand, rock, cobble, snow, ice, forest-floor, swamp, lava), the Wonderdraft parchment grounds ("wd:Paper", ...) and 22 CC0 photo textures from the asset bank ("bank:lush-grass", "bank:cobbles", ...). Use the ids with splat.paint / splat.setLayerMaterials.',
+    args: S.obj({ source: S.oneOf(['generated', 'wonderdraft', 'bank'], 'Only this source (bank = the asset bank CC0 photo textures, "bank:<name>").') }),
     run: (_ctx, a) => MATERIALS.filter((m) => !a.source || m.source === a.source).map((m) => ({ id: m.id, name: m.name, source: m.source, group: m.group, flat: m.flat, repeatPx: m.repeatPx })),
   });
 

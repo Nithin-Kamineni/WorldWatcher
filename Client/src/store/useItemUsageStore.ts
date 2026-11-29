@@ -1,6 +1,7 @@
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
-import { clearItemUsage, listItemUsage, recordItemUsage } from '../api/resources/itemUsage';
+import { clearItemUsage, listItemUsage, listWorldItemUsage, recordItemUsage } from '../api/resources/itemUsage';
+import type { ApiItemUsage } from '../api/types';
 import { ITEMS_TAB_KINDS, type ItemsTabKind } from './usePlayItemsStore';
 
 /** What this campaign has actually done with one item - a random table, an encounter, a stat
@@ -30,11 +31,35 @@ interface ItemUsageStoreState {
   clearCampaign: (campaignId: string) => void;
   /** Merges the server's counters into the local ones. Called once per campaign on mount. */
   syncFromServer: (campaignId: string) => Promise<void>;
+  /** World scope (checklist ED6a 13): atlas maps have no campaign, so the editor's name generator
+   * records against the world. Same local-first write-through as the campaign scope; never mixed
+   * with a campaign's rows. */
+  byWorldId: Record<string, CampaignUsage>;
+  recordWorldUse: (worldId: string, kind: ItemsTabKind, itemId: string) => void;
+  syncWorldFromServer: (worldId: string) => Promise<void>;
 }
 
 function bump(map: ItemUsageMap, itemId: string, field: 'rolls' | 'opens'): ItemUsageMap {
   const current = map[itemId] ?? { rolls: 0, opens: 0, lastUsedAt: 0 };
   return { ...map, [itemId]: { ...current, [field]: current[field] + 1, lastUsedAt: Date.now() } };
+}
+
+/** Fold server rows into a scope's local counters (MAX, not sum - see syncFromServer). */
+function mergeRows(scope: CampaignUsage, rows: ApiItemUsage[]): CampaignUsage {
+  const out: CampaignUsage = { ...scope };
+  rows.forEach((row) => {
+    if (!isItemsTabKind(row.kind)) return;
+    const map = { ...(out[row.kind] ?? EMPTY) };
+    const local = map[row.item_id];
+    const serverAt = new Date(row.last_used_at).getTime();
+    map[row.item_id] = {
+      rolls: Math.max(local?.rolls ?? 0, row.rolls),
+      opens: Math.max(local?.opens ?? 0, row.opens),
+      lastUsedAt: Math.max(local?.lastUsedAt ?? 0, Number.isNaN(serverAt) ? 0 : serverAt),
+    };
+    out[row.kind] = map;
+  });
+  return out;
 }
 
 function record(state: ItemUsageStoreState, campaignId: string, kind: ItemsTabKind, itemId: string, field: 'rolls' | 'opens') {
@@ -67,6 +92,8 @@ function record(state: ItemUsageStoreState, campaignId: string, kind: ItemsTabKi
  * write-through cache rather than the source of truth: it is what makes recording a signal
  * instant on the click that opens a stat block mid-combat, and what keeps the ranking working
  * at a table with no internet. */
+const loadedWorlds = new Set<string>();
+
 function isItemsTabKind(value: string): value is ItemsTabKind {
   return (ITEMS_TAB_KINDS as string[]).includes(value);
 }
@@ -99,6 +126,27 @@ export const useItemUsageStore = create<ItemUsageStoreState>()(
       recordOpen: (campaignId, kind, itemId) => {
         set((state) => record(state, campaignId, kind, itemId, 'opens'));
         void push(campaignId, kind, itemId, 'open');
+      },
+
+      byWorldId: {},
+      recordWorldUse: (worldId, kind, itemId) => {
+        set((state) => {
+          const scope = state.byWorldId[worldId] ?? {};
+          return { byWorldId: { ...state.byWorldId, [worldId]: { ...scope, [kind]: bump(scope[kind] ?? EMPTY, itemId, 'rolls') } } };
+        });
+        void recordItemUsage({ world_id: worldId, kind, item_id: itemId, event: 'use' }).catch((err) => console.error('Failed to record item usage', err));
+      },
+      syncWorldFromServer: async (worldId) => {
+        // Per page load (module state, not persisted): another machine's picks arrive next visit.
+        if (!worldId || loadedWorlds.has(worldId)) return;
+        loadedWorlds.add(worldId);
+        try {
+          const rows = await listWorldItemUsage(worldId);
+          set((state) => ({ byWorldId: { ...state.byWorldId, [worldId]: mergeRows(state.byWorldId[worldId] ?? {}, rows) } }));
+        } catch (err) {
+          console.error('Failed to load world item usage', err);
+          loadedWorlds.delete(worldId);
+        }
       },
 
       clearCampaign: (campaignId) => {

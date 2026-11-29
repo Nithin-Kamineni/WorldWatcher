@@ -1617,6 +1617,22 @@ CREATE INDEX IF NOT EXISTS map_projects_world_id_idx ON map_projects (world_id, 
 CREATE INDEX IF NOT EXISTS map_projects_campaign_id_idx ON map_projects (campaign_id);
 CREATE UNIQUE INDEX IF NOT EXISTS map_projects_world_slug_uidx ON map_projects (world_id, slug);
 
+-- Atlas mode (alembic c7d1e4a8f2b6, map editor Phase 8): the player render (an export
+-- without GM-only layers), the world's hero atlas map, faction colours for territories,
+-- and world-level usage rows for atlas maps, which have no campaign (checklist ED6a 13).
+ALTER TABLE map_projects ADD COLUMN IF NOT EXISTS player_asset_id UUID NULL REFERENCES assets (id);
+ALTER TABLE worlds ADD COLUMN IF NOT EXISTS hero_project_id UUID NULL REFERENCES map_projects (id) ON DELETE SET NULL;
+ALTER TABLE factions ADD COLUMN IF NOT EXISTS color TEXT NULL;
+ALTER TABLE item_usage ADD COLUMN IF NOT EXISTS world_id UUID NULL REFERENCES worlds (id) ON DELETE CASCADE;
+ALTER TABLE item_usage ALTER COLUMN campaign_id DROP NOT NULL;
+DO $$
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'ck_item_usage_scope') THEN
+    ALTER TABLE item_usage ADD CONSTRAINT ck_item_usage_scope CHECK (campaign_id IS NOT NULL OR world_id IS NOT NULL);
+  END IF;
+END $$;
+CREATE UNIQUE INDEX IF NOT EXISTS uq_item_usage_world_kind_item ON item_usage (world_id, kind, item_id) WHERE campaign_id IS NULL;
+
 CREATE TABLE IF NOT EXISTS map_project_tiles (
   project_id UUID        NOT NULL REFERENCES map_projects (id) ON DELETE CASCADE,
   hash       TEXT        NOT NULL,

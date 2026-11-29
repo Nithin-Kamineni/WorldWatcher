@@ -1,7 +1,7 @@
 /** Phase 6 automation: the label fonts (read-only). `label.*` (the label tool's commands) take
  * `font` from this list. Atlases load on demand when a label uses a family; until then
  * `font.metrics` answers with the approximate stand-in (`approximate: true`). Pure. */
-import { DEFAULT_FONT, FONT_FAMILIES, canonicalFamily, fallbackMetrics, fontId, fontMetrics, hasRealMetrics } from '../labels/fonts';
+import { DEFAULT_FONT, FONT_INFO, canonicalFamily, fallbackMetrics, fontId, fontMetrics, hasRealMetrics } from '../labels/fonts';
 import { shapeLines } from '../labels/layout';
 import type { CommandRegistry } from './registry';
 import { S } from './schema';
@@ -12,7 +12,8 @@ export function labelFontList(labels: readonly { font: string }[] = []) {
     const f = canonicalFamily(l.font);
     inUse.set(f, (inUse.get(f) ?? 0) + 1);
   }
-  return FONT_FAMILIES.map((family) => ({ family, id: fontId(family), loaded: hasRealMetrics(family), labels: inUse.get(family) ?? 0 }));
+  // Phase 8: Wonderdraft's 15, then the asset bank's, each with its group and style class.
+  return FONT_INFO.map(({ family, id, group, styleClass }) => ({ family, id, group, styleClass, loaded: hasRealMetrics(family), labels: inUse.get(family) ?? 0 }));
 }
 
 export function labelFontMetrics(family: string, text?: string, size = 100) {

@@ -87,6 +87,29 @@ export interface AutomationHost {
   /** Phase 6 (`trace.add`): fetch an image URL / data URL, upload it as an asset (the normal asset
    * upload) and report its natural size. Optional: without it `trace.add` needs an assetId. */
   uploadImage?(source: string, name?: string): Promise<{ assetId: string; width: number | null; height: number | null }>;
+  /** Phase 8 (`project.publish`, publishCommands.ts): save, then publish the open atlas map - the
+   * GM render and the player render (editor/io/publisher.ts). */
+  publishProject?(editor: Editor, opts: { wait: boolean; force: boolean }, onProgress: (p: ExportProgressInfo & { pass: string | null }) => void): Promise<PublishOutcomeInfo>;
+  /** Phase 8 (`atlas.setHero`): the world's hero atlas map; null project = automatic. */
+  setAtlasHero?(worldId: string | null, projectId: string | null): Promise<{ worldId: string; heroId: string | null; explicitHeroId: string | null }>;
+  /** Phase 8 (`detail.create`, detailCommands.ts): crop the open atlas map into a child project
+   * (editor/io/detailMapIo.ts createDetailMap). */
+  createDetailMap?(editor: Editor, input: { rect: { x: number; y: number; width: number; height: number }; name: string; resolution: '8k' | '2x' | '4x' }): Promise<{ projectId: string; width: number; height: number }>;
+  /** Phase 8 (`detail.repullTerrain`): re-resample the child's terrain from its parent, one undo step. */
+  repullTerrain?(editor: Editor): Promise<number>;
+  /** Phase 8 (`project.importWonderdraft`): run the server's import job; resolves the new project. */
+  importWonderdraft?(input: { path?: string; worldId?: string; campaignId?: string | null; name?: string; onMissing?: string }): Promise<{ projectId: string; report: unknown }>;
+}
+
+export interface PublishOutcomeInfo {
+  /** What ran: `render:gm`, `render:player`, `render:both`, `stamp:...`. Empty = already current. */
+  steps: string[];
+  renderedAssetId: string | null;
+  playerAssetId: string | null;
+  /** `wait: false`: renders still encoding on the server (the ids are the previous ones). */
+  pending: boolean;
+  revision: number;
+  ms: number;
 }
 
 export interface AutomationContext {

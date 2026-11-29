@@ -1,0 +1,120 @@
+{
+  "_about": "Shared cases for THE player-visibility filter: Client visibility.test.ts (playerDocument) and Server tests/test_atlas.py (services/atlas_visibility.player_document) both run every case, so the two implementations cannot drift. Compared keys only; see the expect shape.",
+  "cases": [
+    {
+      "name": "gm-only layers, pins, note links, secret territory, trace, raw",
+      "doc": {
+        "schemaVersion": 1,
+        "mode": "atlas",
+        "canvas": { "width": 4096, "height": 2048 },
+        "groups": [
+          { "id": "terrain", "layers": [
+            { "id": "land", "kind": "land", "name": "Land" },
+            { "id": "colourPaint_gm", "kind": "colourPaint", "name": "Secret paint", "gmOnly": true }
+          ] },
+          { "id": "paths", "layers": [
+            { "id": "paths_a", "kind": "paths", "name": "Roads" },
+            { "id": "paths_gm", "kind": "paths", "name": "Smuggler routes", "gmOnly": true }
+          ] },
+          { "id": "objects", "layers": [
+            { "id": "stamps_a", "kind": "stamps", "name": "Towns" },
+            { "id": "stamps_gm", "kind": "stamps", "name": "Hidden lairs", "gmOnly": true }
+          ] },
+          { "id": "regions", "layers": [
+            { "id": "regions_a", "kind": "regions", "name": "Kingdoms" },
+            { "id": "regions_gm", "kind": "regions", "name": "Cult reach", "gmOnly": true }
+          ] },
+          { "id": "labels", "layers": [
+            { "id": "labels_a", "kind": "labels", "name": "Names" },
+            { "id": "labels_gm", "kind": "labels", "name": "GM labels", "gmOnly": true }
+          ] },
+          { "id": "overlay", "layers": [
+            { "id": "overlays_a", "kind": "overlays", "name": "Overlays" },
+            { "id": "pins_cities", "kind": "pins", "name": "Cities", "params": { "colour": "#b23a2a", "glyph": "city" } },
+            { "id": "pins_gm", "kind": "pins", "name": "GM notes", "gmOnly": true }
+          ] }
+        ],
+        "objects": {
+          "stamps_a": [{ "id": "o1", "assetId": "a", "x": 10, "y": 10 }],
+          "stamps_gm": [{ "id": "o2", "assetId": "a", "x": 20, "y": 20 }]
+        },
+        "paths": [
+          { "id": "p1", "layer": "paths_a", "points": [0, 0, 10, 10], "style": "solid", "colour": "#000000", "width": 3 },
+          { "id": "p2", "layer": "paths_gm", "points": [0, 0, 10, 10], "style": "solid", "colour": "#000000", "width": 3 }
+        ],
+        "shapes": [
+          { "id": "s1", "layer": "paths_a", "kind": "polygon", "points": [0, 0, 10, 0, 10, 10], "fill": { "material": null, "colour": "#888888", "opacity": 1 } },
+          { "id": "s2", "layer": "paths_gm", "kind": "polygon", "points": [0, 0, 10, 0, 10, 10], "fill": { "material": null, "colour": "#888888", "opacity": 1 } }
+        ],
+        "regions": [
+          { "id": "r1", "layer": "regions_a", "points": [0, 0, 100, 0, 100, 100], "name": "Aldmark", "factionId": "11111111-1111-4111-8111-111111111111", "colour": "#b03a2e", "borderWidth": 4, "borderStyle": "solid", "innerOpacity": 0.25 },
+          { "id": "r2", "layer": "regions_a", "points": [0, 0, 50, 0, 50, 50], "name": "The Veiled Court", "factionId": "22222222-2222-4222-8222-222222222222", "gmOnly": true, "colour": "#202020", "borderWidth": 4, "borderStyle": "solid", "innerOpacity": 0.25 },
+          { "id": "r3", "layer": "regions_gm", "points": [0, 0, 20, 0, 20, 20], "name": "Cult", "colour": "#202020", "borderWidth": 4, "borderStyle": "solid", "innerOpacity": 0.25 }
+        ],
+        "labels": [
+          { "id": "l1", "layer": "labels_a", "text": "Aldmark", "x": 50, "y": 50 },
+          { "id": "l2", "layer": "labels_gm", "text": "Lair", "x": 60, "y": 60 }
+        ],
+        "overlays": [
+          { "id": "c1", "kind": "compass", "layer": "overlays_a", "x": 100, "y": 100 },
+          { "id": "t1", "kind": "trace", "layer": "overlays_a", "assetId": "trace-asset", "cx": 10, "cy": 10 }
+        ],
+        "pins": [
+          { "id": "n1", "layer": "pins_cities", "x": 10, "y": 10, "link": { "type": "article", "id": "33333333-3333-4333-8333-333333333333" } },
+          { "id": "n2", "layer": "pins_cities", "x": 20, "y": 20, "link": { "type": "npc", "id": "44444444-4444-4444-8444-444444444444" }, "gmOnly": true },
+          { "id": "n3", "layer": "pins_cities", "x": 30, "y": 30, "link": { "type": "note", "id": "55555555-5555-4555-8555-555555555555" } },
+          { "id": "n4", "layer": "pins_gm", "x": 40, "y": 40, "link": { "type": "faction", "id": "66666666-6666-4666-8666-666666666666" } },
+          { "id": "n5", "layer": "pins_cities", "x": 50, "y": 50 },
+          { "id": "n6", "layer": "pins_missing_layer", "x": 60, "y": 60 }
+        ],
+        "raster": { "tileSize": 512, "scale": 0.5, "tiles": [
+          { "layer": "land", "key": 0, "hash": "0000000000000000000000000000000000000000000000000000000000000001" },
+          { "layer": "colourPaint_gm", "key": 0, "hash": "0000000000000000000000000000000000000000000000000000000000000002" }
+        ] },
+        "raw": { "wonderdraft": { "unknown": ["mask.G"] } }
+      },
+      "expect": {
+        "layers": ["land", "paths_a", "stamps_a", "regions_a", "labels_a", "overlays_a", "pins_cities"],
+        "objects": ["stamps_a"],
+        "paths": ["p1"],
+        "shapes": ["s1"],
+        "labels": ["l1"],
+        "overlays": ["c1"],
+        "pins": ["n1", "n5"],
+        "regions": [
+          { "id": "r1", "name": "Aldmark", "factionId": "11111111-1111-4111-8111-111111111111" },
+          { "id": "r2", "name": null, "factionId": null }
+        ],
+        "tiles": ["land:0"],
+        "raw": false,
+        "anyGmOnlyFlag": false
+      }
+    },
+    {
+      "name": "nothing secret: everything stays",
+      "doc": {
+        "schemaVersion": 1,
+        "mode": "atlas",
+        "canvas": { "width": 1024, "height": 1024 },
+        "groups": [
+          { "id": "terrain", "layers": [{ "id": "land", "kind": "land", "name": "Land" }] },
+          { "id": "overlay", "layers": [{ "id": "pins_a", "kind": "pins", "name": "Pins" }] }
+        ],
+        "objects": {},
+        "paths": [], "shapes": [], "labels": [], "overlays": [], "regions": [],
+        "pins": [{ "id": "n1", "layer": "pins_a", "x": 1, "y": 2, "link": { "type": "quest", "id": "77777777-7777-4777-8777-777777777777" } }],
+        "raster": { "tileSize": 512, "scale": 0.5, "tiles": [] }
+      },
+      "expect": {
+        "layers": ["land", "pins_a"],
+        "objects": [],
+        "paths": [], "shapes": [], "labels": [], "overlays": [],
+        "pins": ["n1"],
+        "regions": [],
+        "tiles": [],
+        "raw": false,
+        "anyGmOnlyFlag": false
+      }
+    }
+  ]
+}

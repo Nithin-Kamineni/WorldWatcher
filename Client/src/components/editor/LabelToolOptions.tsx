@@ -17,7 +17,7 @@ import DeleteOutlineIcon from '@mui/icons-material/DeleteOutlined';
 import SaveAsIcon from '@mui/icons-material/SaveAs';
 import SaveIcon from '@mui/icons-material/Save';
 import { DEFAULT_LINE_HEIGHT, type LabelAlign, type LabelShadow, type LabelStroke } from '../../editor/core/document/labels';
-import { FONT_FAMILIES } from '../../editor/core/labels/fonts';
+import { FontPicker } from './FontPicker';
 import {
   activePreset,
   applyPresetToLabel,
@@ -183,13 +183,7 @@ export function LabelToolOptions() {
       )}
 
       <Stack direction="row" sx={{ alignItems: 'center', gap: 1, mt: 1 }}>
-        <Select size="small" value={(FONT_FAMILIES as readonly string[]).includes(st.font) ? st.font : FONT_FAMILIES[0]} onChange={(e) => set({ font: e.target.value })} sx={{ flex: 1, minWidth: 0, fontSize: 'caption.fontSize' }} inputProps={{ 'aria-label': 'Font' }} data-testid="label-font">
-          {FONT_FAMILIES.map((f) => (
-            <MenuItem key={f} value={f} dense sx={{ fontFamily: `"${f}", serif` }}>
-              {f}
-            </MenuItem>
-          ))}
-        </Select>
+        <FontPicker value={st.font} onChange={(font) => set({ font })} testId="label-font" />
         <ColourInput label="Text colour" value={st.colour} onPreview={(c) => preview({ colour: c })} onCommit={commit} testId="label-colour" />
       </Stack>
       <SliderRow label="Size" value={st.size} min={4} max={maxSize} step={1} fmt={(n) => `${n}px`} onPreview={(n) => preview({ size: n })} onCommit={commit} hint="Em size in image px" testId="label-size" />

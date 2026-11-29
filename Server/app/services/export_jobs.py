@@ -75,6 +75,15 @@ class ExportJob:
     finished_at: Optional[float] = None
     task: Optional[asyncio.Task] = None
     timings: dict[str, float] = field(default_factory=dict)
+    #: Which column the render fills (Phase 8 publish, services/map_publish.py): `gm` =
+    #: rendered_asset_id (every plain export), `player` = player_asset_id, `both` = the two
+    #: (a map with no GM-only layer renders once).
+    variant: str = "gm"
+    #: Set by a PUBLISH: the document revision + render key(s) the chunks were rendered from,
+    #: recorded on the asset as "published at revision N". None for a plain export.
+    revision: Optional[int] = None
+    render_key: Optional[str] = None
+    player_render_key: Optional[str] = None
 
     @property
     def cols(self) -> int:
@@ -96,6 +105,7 @@ class ExportJob:
             "progress": round(self.progress, 4),
             "message": self.message,
             "result": self.result,
+            "variant": self.variant,
         }
 
 
@@ -167,8 +177,20 @@ def _sweep_stale_dirs_locked() -> None:
             shutil.rmtree(os.path.join(root, name), ignore_errors=True)
 
 
-def create_job(project_id: uuid.UUID, width: int, height: int, chunk_size: int) -> ExportJob:
-    job = ExportJob(id=uuid.uuid4().hex, project_id=project_id, width=width, height=height, chunk_size=chunk_size)
+def create_job(
+    project_id: uuid.UUID,
+    width: int,
+    height: int,
+    chunk_size: int,
+    variant: str = "gm",
+    revision: Optional[int] = None,
+    render_key: Optional[str] = None,
+    player_render_key: Optional[str] = None,
+) -> ExportJob:
+    job = ExportJob(
+        id=uuid.uuid4().hex, project_id=project_id, width=width, height=height, chunk_size=chunk_size,
+        variant=variant, revision=revision, render_key=render_key, player_render_key=player_render_key,
+    )
     with _registry_lock:
         _prune_locked(time.monotonic())
         _sweep_stale_dirs_locked()
@@ -340,12 +362,31 @@ async def _run(job: ExportJob) -> None:
             if project is not None:
                 # Deliberately NOT a revision bump and not an updated_at touch: the render is
                 # not the document, and a bump would 409 the editor's next autosave.
-                project.rendered_asset_id = asset_id
+                if job.variant in ("gm", "both"):
+                    project.rendered_asset_id = asset_id
+                if job.variant in ("player", "both"):
+                    project.player_asset_id = asset_id
+                if job.revision is not None:
+                    from app.services import map_publish
+
+                    stored = await map_publish.lock_asset(db, asset_id)
+                    if stored is not None:
+                        if job.variant in ("gm", "both"):
+                            map_publish.write_state(stored, job.project_id, "gm", job.revision, job.render_key)
+                        if job.variant in ("player", "both"):
+                            key = job.player_render_key if job.variant == "both" else job.render_key
+                            map_publish.write_state(stored, job.project_id, "player", job.revision, key)
             await db.commit()
+        if project is not None:
+            from app.services import map_publish
+
+            # Ids + revision only (the room is player-safe); viewers refetch their own view.
+            await map_publish.broadcast_published(job.project_id, job.revision, job.variant)
 
         job.timings["total"] = time.perf_counter() - started
         job.result = {
             "asset_id": str(asset_id),
+            "variant": job.variant,
             "width": width,
             "height": height,
             "pyramid_levels": levels,

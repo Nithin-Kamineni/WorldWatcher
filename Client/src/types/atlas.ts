@@ -1,0 +1,86 @@
+/** Atlas page domain types (map editor Phase 8). The resolved-link shape is the editor core's
+ * `ResolvedEntity` (editor/core/atlas/links.ts, pure and light) so the viewer, the editor and
+ * exports share one type. */
+export type { ResolvedEntity } from '../editor/core/atlas/links';
+export type { PinEntityType, PinLink } from '../editor/core/document/pins';
+
+export interface EntitySearchHit {
+  type: import('../editor/core/document/pins').PinEntityType;
+  id: string;
+  name: string;
+  subtitle: string | null;
+  campaignId: string | null;
+  campaignName: string | null;
+}
+
+export interface AtlasProjectCard {
+  id: string;
+  worldId: string;
+  parentProjectId: string | null;
+  name: string;
+  slug: string | null;
+  width: number;
+  height: number;
+  thumbnailAssetId: string | null;
+  renderedAssetId: string | null;
+  playerAssetId: string | null;
+  updatedAt: string;
+  childCount: number;
+  /** Detail maps: the crop rect in the parent's canvas px (the viewer's dashed outline). */
+  parentRect?: { x: number; y: number; width: number; height: number } | null;
+}
+
+export interface AtlasOverview {
+  worldId: string;
+  /** The world's chosen hero map, or null (not chosen). */
+  explicitHeroId: string | null;
+  /** The hero actually shown: the chosen one, else the most recently edited top-level map. */
+  heroId: string | null;
+  /** Top-level atlas maps, most recently edited first. */
+  maps: AtlasProjectCard[];
+}
+
+export interface BreadcrumbItem {
+  id: string;
+  name: string;
+  slug: string | null;
+}
+
+export interface PlayerProject {
+  id: string;
+  worldId: string;
+  name: string;
+  slug: string | null;
+  width: number;
+  height: number;
+  playerAssetId: string | null;
+  revision: number;
+  /** Already through THE player filter server-side; migrate() it before use. */
+  document: unknown;
+}
+
+/** The Atlas viewer's light read (GET /atlas/projects/{id}/view): pins, territories, the pin-group
+ * and territory layers' meta, canvas and renders - never stamps / paths / labels / raster. */
+export interface AtlasView {
+  id: string;
+  worldId: string;
+  parentProjectId: string | null;
+  name: string;
+  slug: string | null;
+  width: number;
+  height: number;
+  revision: number;
+  /** The GM render; null on player reads. */
+  renderedAssetId: string | null;
+  playerAssetId: string | null;
+  /** Normalised with migrate()'s rules on the client (atlas resource). */
+  canvas: import('../editor/core/document/types').CanvasSpec;
+  layers: Array<Pick<import('../editor/core/document/types').Layer, 'id' | 'kind' | 'name' | 'visible' | 'gmOnly' | 'params'>>;
+  pins: import('../editor/core/document/pins').PinItem[];
+  regions: import('../editor/core/document/vector').RegionItem[];
+  parent: { projectId: string; rect: { x: number; y: number; width: number; height: number } } | null;
+  /** Phase 8 publish: the revision the shown render (GM, or the player render on player reads)
+   * was published at - null = never - and whether the map was edited since (the viewer's chip). */
+  publishedRevision: number | null;
+  editedSincePublish: boolean;
+}

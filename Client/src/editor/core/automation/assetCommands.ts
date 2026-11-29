@@ -60,7 +60,7 @@ export function registerAssetCommands(registry: CommandRegistry): void {
     name: 'asset.search',
     description:
       'Search the stamp catalogue like the asset browser: every query token must match name/set/category/pack/tags (typos fall back to fuzzy). ' +
-      'Ranked by source priority (community packs, your uploads, built-in Wonderdraft, generated), then relevance + usefulness; favourites rank up.',
+      'Ranked by source priority (community packs, your uploads, built-in Wonderdraft, generated, then the asset bank game-icons.net icons), then relevance + usefulness; favourites rank up.',
     args: S.obj({
       query: S.str('Free text, e.g. "inked pine".'),
       kind: S.str('Catalogue kind, default "stamp".'),
@@ -68,7 +68,7 @@ export function registerAssetCommands(registry: CommandRegistry): void {
       packs: strs('Any of these packs ("default", "custom", a community pack slug, ...).'),
       sets: strs('Any of these sets (set name or atlas set slug).'),
       tags: strs('All of these tags.'),
-      sources: strs('Any of these source kinds (community, custom, wonderdraft, generated) or raw sources ("wd-pack:<name>").'),
+      sources: strs('Any of these source kinds (community, custom, wonderdraft, generated, bank) or raw sources ("wd-pack:<name>", "bank:game-icons").'),
       favoritesOnly: S.bool('Only favourites.'),
       ids: strs('Only these asset ids.'),
       limit: S.int('Rows to return (default 20).', { minimum: 1, maximum: 500 }),

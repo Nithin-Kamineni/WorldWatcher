@@ -1,0 +1,227 @@
+/** The Atlas viewer's map key (ED8): pin groups as toggleable layers (colour, glyph, count,
+ * GM-only lock in the GM view), the territories toggle, and "search places" (by the pins' live
+ * names; picking one flies to it). Floating, compact, collapsible. */
+import { memo, useMemo, useState } from 'react';
+import Box from '@mui/material/Box';
+import ButtonBase from '@mui/material/ButtonBase';
+import IconButton from '@mui/material/IconButton';
+import InputBase from '@mui/material/InputBase';
+import Paper from '@mui/material/Paper';
+import Tooltip from '@mui/material/Tooltip';
+import Typography from '@mui/material/Typography';
+import { alpha } from '@mui/material/styles';
+import LayersIcon from '@mui/icons-material/Layers';
+import ChevronLeftIcon from '@mui/icons-material/ChevronLeft';
+import SearchIcon from '@mui/icons-material/Search';
+import CloseIcon from '@mui/icons-material/Close';
+import VisibilityIcon from '@mui/icons-material/Visibility';
+import VisibilityOffIcon from '@mui/icons-material/VisibilityOff';
+import LockIcon from '@mui/icons-material/Lock';
+import HexagonOutlinedIcon from '@mui/icons-material/HexagonOutlined';
+import type { PinGlyph } from '../../editor/core/document/pins';
+import { pinMarkerSvg } from '../../editor/core/atlas/pinGlyphPaths';
+import { su } from '../../theme/uiScale';
+import { ATLAS_DISPLAY_FONT } from './PinPreviewCard';
+
+export interface LegendGroup {
+  id: string;
+  name: string;
+  colour: string;
+  glyph: PinGlyph;
+  gmOnly: boolean;
+  count: number;
+  hidden: boolean;
+}
+
+export interface LegendSearchItem {
+  id: string;
+  name: string;
+  state: string;
+  colour: string;
+  glyph: PinGlyph;
+  group: string;
+}
+
+function Marker({ colour, glyph, size }: { colour: string; glyph: PinGlyph; size: number }) {
+  return <Box component="span" aria-hidden sx={{ display: 'inline-flex', width: size, height: size, flexShrink: 0, '& svg': { display: 'block' } }} dangerouslySetInnerHTML={{ __html: pinMarkerSvg(colour, glyph, size) }} />;
+}
+
+interface Props {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  groups: LegendGroup[];
+  player: boolean;
+  onToggleGroup: (id: string) => void;
+  showTerritories: boolean;
+  territoryCount: number;
+  onToggleTerritories: () => void;
+  searchItems: LegendSearchItem[];
+  onPick: (pinId: string) => void;
+}
+
+function AtlasLegendImpl({ open, onOpenChange, groups, player, onToggleGroup, showTerritories, territoryCount, onToggleTerritories, searchItems, onPick }: Props) {
+  const [q, setQ] = useState('');
+  const hits = useMemo(() => {
+    const needle = q.trim().toLowerCase();
+    if (!needle) return [];
+    return searchItems
+      .filter((i) => i.state === 'ok' && i.name.toLowerCase().includes(needle))
+      .sort((a, b) => {
+        const as = a.name.toLowerCase().startsWith(needle) ? 0 : 1;
+        const bs = b.name.toLowerCase().startsWith(needle) ? 0 : 1;
+        return as - bs || a.name.localeCompare(b.name);
+      })
+      .slice(0, 8);
+  }, [q, searchItems]);
+
+  const glass = { bgcolor: (t: { palette: { background: { paper: string } } }) => alpha(t.palette.background.paper, 0.92), backdropFilter: 'blur(8px)' };
+
+  if (!open)
+    return (
+      <Tooltip title="Map key and search" placement="right">
+        <Paper elevation={4} sx={{ position: 'absolute', top: su(12), left: su(12), borderRadius: `${su(10)}px`, ...glass }}>
+          <IconButton onClick={() => onOpenChange(true)} aria-label="Open the map key" data-testid="atlas-legend-open" sx={{ width: su(38), height: su(38) }}>
+            <LayersIcon sx={{ fontSize: su(20) }} />
+          </IconButton>
+        </Paper>
+      </Tooltip>
+    );
+
+  return (
+    <Paper
+      elevation={6}
+      data-testid="atlas-legend"
+      onPointerDown={(e) => e.stopPropagation()}
+      onWheel={(e) => e.stopPropagation()}
+      sx={{ position: 'absolute', top: su(12), left: su(12), width: su(264), maxHeight: `calc(100% - ${su(24)}px)`, display: 'flex', flexDirection: 'column', borderRadius: `${su(12)}px`, overflow: 'hidden', border: 1, borderColor: 'divider', ...glass }}
+    >
+      <Box sx={{ display: 'flex', alignItems: 'center', px: 1.5, pt: 1.1, pb: 0.75 }}>
+        <Typography sx={{ fontFamily: ATLAS_DISPLAY_FONT, fontSize: su(15), fontWeight: 700, letterSpacing: '0.02em', flex: 1 }}>Map key</Typography>
+        <Tooltip title="Collapse">
+          <IconButton size="small" onClick={() => onOpenChange(false)} aria-label="Collapse the map key" sx={{ width: su(26), height: su(26) }}>
+            <ChevronLeftIcon sx={{ fontSize: su(18) }} />
+          </IconButton>
+        </Tooltip>
+      </Box>
+
+      <Box sx={{ mx: 1.25, mb: 1, display: 'flex', alignItems: 'center', gap: 0.75, px: 1, height: su(32), borderRadius: `${su(8)}px`, bgcolor: 'action.hover', border: 1, borderColor: 'transparent', '&:focus-within': { borderColor: 'primary.main', bgcolor: 'background.paper' } }}>
+        <SearchIcon sx={{ fontSize: su(17), color: 'text.secondary' }} />
+        <InputBase
+          value={q}
+          onChange={(e) => setQ(e.target.value)}
+          placeholder="Search places"
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' && hits[0]) {
+              onPick(hits[0].id);
+              setQ('');
+            } else if (e.key === 'Escape') setQ('');
+          }}
+          inputProps={{ 'aria-label': 'Search places', 'data-testid': 'atlas-search' }}
+          sx={{ flex: 1, fontSize: su(13) }}
+        />
+        {q && (
+          <IconButton size="small" onClick={() => setQ('')} aria-label="Clear search" sx={{ p: 0.25 }}>
+            <CloseIcon sx={{ fontSize: su(15) }} />
+          </IconButton>
+        )}
+      </Box>
+
+      <Box sx={{ overflowY: 'auto', pb: 1 }}>
+        {q.trim() ? (
+          hits.length ? (
+            hits.map((h) => (
+              <ButtonBase
+                key={h.id}
+                onClick={() => {
+                  onPick(h.id);
+                  setQ('');
+                }}
+                data-testid="atlas-search-hit"
+                sx={{ width: '100%', justifyContent: 'flex-start', gap: 1, px: 1.5, py: 0.6, textAlign: 'left', '&:hover': { bgcolor: 'action.hover' } }}
+              >
+                <Marker colour={h.colour} glyph={h.glyph} size={Math.max(18, su(24))} />
+                <Box sx={{ minWidth: 0 }}>
+                  <Typography sx={{ fontSize: su(13), fontWeight: 600 }} noWrap>
+                    {h.name}
+                  </Typography>
+                  {h.group && (
+                    <Typography sx={{ fontSize: su(11), color: 'text.secondary' }} noWrap>
+                      {h.group}
+                    </Typography>
+                  )}
+                </Box>
+              </ButtonBase>
+            ))
+          ) : (
+            <Typography sx={{ px: 1.5, py: 1, fontSize: su(12.5), color: 'text.secondary' }}>No place called “{q.trim()}” on this map.</Typography>
+          )
+        ) : (
+          <>
+            <SectionTitle>Pin groups</SectionTitle>
+            {groups.length === 0 && <Typography sx={{ px: 1.5, pb: 0.5, fontSize: su(12), color: 'text.secondary' }}>No pins on this map yet.</Typography>}
+            {groups.map((g) => (
+              <Row
+                key={g.id}
+                testId={`atlas-group-${g.id}`}
+                icon={<Marker colour={g.colour} glyph={g.glyph} size={Math.max(18, su(24))} />}
+                label={g.name}
+                count={g.count}
+                badge={!player && g.gmOnly ? <LockBadge /> : null}
+                on={!g.hidden}
+                onToggle={() => onToggleGroup(g.id)}
+              />
+            ))}
+            {territoryCount > 0 && (
+              <>
+                <SectionTitle>Borders</SectionTitle>
+                <Row
+                  testId="atlas-territories-toggle"
+                  icon={<HexagonOutlinedIcon sx={{ fontSize: su(20), color: 'text.secondary', mx: '1px' }} />}
+                  label="Territories"
+                  count={territoryCount}
+                  on={showTerritories}
+                  onToggle={onToggleTerritories}
+                />
+              </>
+            )}
+          </>
+        )}
+      </Box>
+    </Paper>
+  );
+}
+
+function SectionTitle({ children }: { children: string }) {
+  return <Typography sx={{ px: 1.5, pt: 0.75, pb: 0.25, fontSize: su(10), fontWeight: 700, letterSpacing: '0.1em', textTransform: 'uppercase', color: 'text.secondary' }}>{children}</Typography>;
+}
+
+function LockBadge() {
+  return (
+    <Tooltip title="GM only - hidden from players">
+      <LockIcon sx={{ fontSize: su(13), color: 'warning.main' }} aria-label="GM only" />
+    </Tooltip>
+  );
+}
+
+function Row({ icon, label, count, badge, on, onToggle, testId }: { icon: React.ReactNode; label: string; count: number; badge?: React.ReactNode; on: boolean; onToggle: () => void; testId?: string }) {
+  return (
+    <Box
+      data-testid={testId}
+      sx={{ display: 'flex', alignItems: 'center', gap: 1, px: 1.5, py: 0.35, opacity: on ? 1 : 0.5, transition: 'opacity 140ms ease', '&:hover': { bgcolor: 'action.hover' } }}
+    >
+      {icon}
+      <Typography sx={{ fontSize: su(13), flex: 1, minWidth: 0 }} noWrap>
+        {label}
+      </Typography>
+      {badge}
+      <Typography sx={{ fontSize: su(11), color: 'text.secondary', fontVariantNumeric: 'tabular-nums', minWidth: su(18), textAlign: 'right' }}>{count}</Typography>
+      <Tooltip title={on ? 'Hide' : 'Show'}>
+        <IconButton size="small" onClick={onToggle} aria-label={`${on ? 'Hide' : 'Show'} ${label}`} aria-pressed={on} sx={{ width: su(26), height: su(26) }}>
+          {on ? <VisibilityIcon sx={{ fontSize: su(16) }} /> : <VisibilityOffIcon sx={{ fontSize: su(16) }} />}
+        </IconButton>
+      </Tooltip>
+    </Box>
+  );
+}
+
+export const AtlasLegend = memo(AtlasLegendImpl);

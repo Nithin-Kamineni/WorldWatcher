@@ -21,6 +21,7 @@ import { isAllowedImageFile } from '../../utils/fileValidation';
 import { FACTION_INFLUENCE_OPTIONS, FACTION_TYPE_PRESETS, type Faction, type FactionInfluence } from '../../types/faction';
 import { FactionRelationsField } from './FactionRelationsField';
 import { TagListField } from './TagListField';
+import { FactionColourField } from './FactionColourField';
 import type { FactionRelation } from '../../types/factionRelation';
 import { useArticleStore } from '../../store/useArticleStore';
 import { buildLinkedArticle, type ArticleLinkOutcome } from '../../types/article';
@@ -69,6 +70,7 @@ function emptyState(factionType = '') {
     economy: 30,
     reputation: 30,
     influence: 'regional' as FactionInfluence,
+    color: null as string | null,
   };
 }
 
@@ -93,6 +95,7 @@ function stateFromFaction(faction: Faction) {
     economy: faction.economy,
     reputation: faction.reputation,
     influence: faction.influence,
+    color: faction.color ?? null,
   };
 }
 
@@ -176,6 +179,7 @@ export function FactionFormDialog({
       economy: state.economy,
       reputation: state.reputation,
       influence: state.influence,
+      color: state.color,
       createdAt: initialFaction?.createdAt ?? now,
       updatedAt: now,
     };
@@ -230,6 +234,7 @@ export function FactionFormDialog({
             maxRows={4}
             fullWidth
           />
+          <FactionColourField factionId={initialFaction?.id} value={state.color} onChange={(c) => set('color', c)} />
           <Autocomplete
             freeSolo
             options={FACTION_TYPE_PRESETS}

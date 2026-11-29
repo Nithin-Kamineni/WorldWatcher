@@ -82,9 +82,11 @@ test('editor: create an atlas map, paint, save, reload - the pixels and layers c
   // Undo after reload starts from an empty history; the saved state is the baseline.
   await expect(page.getByRole('button', { name: 'Undo', exact: true })).toBeDisabled();
 
-  // The project shows up on the Atlas page.
+  // The project shows up on the Atlas page: the world's only atlas map is its hero (Phase 8 - the
+  // other top-level maps are cards, `atlas-card-<id>`).
   await page.goto(scratch.worldUrl('/atlas'));
-  await expect(page.getByTestId(`map-project-${projectId}`)).toBeVisible();
+  await expect(page.getByTestId('atlas-hero-name').or(page.getByTestId(`atlas-card-${projectId}`)).first()).toBeVisible();
+  await expect(page.getByTestId('atlas-hero-name')).toHaveText('E2E Northern Reaches');
 });
 
 test('editor: kill the tab mid-stroke, reopen, recover the unsaved work (S5)', async ({ browser, scratch }) => {

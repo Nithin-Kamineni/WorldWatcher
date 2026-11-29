@@ -39,10 +39,36 @@ def _names(kind: str) -> list[str]:
     return sorted(f[:-4] for f in os.listdir(folder) if f.lower().endswith(".png"))
 
 
+# Phase 8: the asset bank's CC0 textures (scripts/fetch_asset_bank.py), 2K JPEGs in
+# ``<assets>/editor/bank/textures/<name>.jpg`` with 128 px previews in ``_thumbs/``. The client
+# registers them as splat materials ``bank:<name>`` and as the themes' ground / water fallback.
+BANK_KIND = "bank"
+
+
+def _bank_dir() -> str:
+    return os.path.join(os.path.abspath(settings.assets_dir), "editor", "bank", "textures")
+
+
+def _bank_names() -> list[str]:
+    folder = _bank_dir()
+    if not os.path.isdir(folder):
+        return []
+    return sorted(f[:-4] for f in os.listdir(folder) if f.lower().endswith(".jpg") and not f.endswith(".part"))
+
+
 @router.get("")
 async def list_textures() -> dict[str, list[str]]:
     """Every theme texture on this machine, by kind (empty lists when the art isn't extracted)."""
-    return {kind: _names(kind) for kind in KINDS}
+    return {**{kind: _names(kind) for kind in KINDS}, BANK_KIND: _bank_names()}
+
+
+@router.get("/bank/{name}/thumb")
+async def get_bank_texture_thumb(name: str):
+    """The 128 px preview of an asset-bank texture (the material picker's swatch)."""
+    if name not in _bank_names() or not os.path.isfile(os.path.join(_bank_dir(), "_thumbs", f"{name}.jpg")):
+        raise HTTPException(status_code=404, detail=f"No bank texture preview {name!r}")
+    return FileResponse(os.path.join(_bank_dir(), "_thumbs", f"{name}.jpg"), media_type="image/jpeg",
+                        headers={"Cache-Control": "public, max-age=86400"})
 
 
 PNG_SIGNATURE = bytes([137, 80, 78, 71, 13, 10, 26, 10])
@@ -91,6 +117,11 @@ async def nine_patch_meta(kind: str) -> Dict[str, dict]:
 
 @router.get("/{kind}/{name}")
 async def get_texture(kind: str, name: str):
+    if kind == BANK_KIND:
+        if name not in _bank_names():
+            raise HTTPException(status_code=404, detail=f"No bank texture named {name!r} (has fetch_asset_bank.py run?)")
+        return FileResponse(os.path.join(_bank_dir(), f"{name}.jpg"), media_type="image/jpeg",
+                            headers={"Cache-Control": "public, max-age=86400"})
     if kind not in KINDS:
         raise HTTPException(status_code=404, detail=f"Unknown texture kind {kind!r}")
     if name not in _names(kind):

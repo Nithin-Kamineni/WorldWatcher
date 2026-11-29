@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { FONT_FAMILIES, kernKey, registerFontMetrics, resetFontRegistry, type GlyphMetrics } from '../labels/fonts';
+import { ALL_FONT_FAMILIES, FONT_FAMILIES, kernKey, registerFontMetrics, resetFontRegistry, type GlyphMetrics } from '../labels/fonts';
 import { createAutomationRegistry, type AutomationHost } from './index';
 import { labelFontList, labelFontMetrics } from './labelFontCommands';
 
@@ -8,8 +8,10 @@ afterEach(() => resetFontRegistry());
 describe('font.* automation', () => {
   it('lists the families with load state and usage', () => {
     const list = labelFontList([{ font: 'Aladin' }, { font: 'aladin' }, { font: 'nonsense' }]);
-    expect(list.map((f) => f.family)).toEqual([...FONT_FAMILIES]);
-    expect(list.find((f) => f.family === 'Aladin')).toEqual({ family: 'Aladin', id: 'aladin', loaded: false, labels: 2 });
+    expect(list.map((f) => f.family)).toEqual([...ALL_FONT_FAMILIES]);
+    expect(list.slice(0, FONT_FAMILIES.length).every((f) => f.group === 'wonderdraft')).toBe(true);
+    expect(list.find((f) => f.family === 'Aladin')).toEqual({ family: 'Aladin', id: 'aladin', group: 'wonderdraft', styleClass: 'display', loaded: false, labels: 2 });
+    expect(list.find((f) => f.family === 'UnifrakturMaguntia')).toMatchObject({ group: 'bank', styleClass: 'blackletter' });
     expect(list[0].labels).toBe(1); // unknown names draw with the default font
   });
 

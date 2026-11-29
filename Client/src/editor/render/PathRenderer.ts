@@ -160,6 +160,12 @@ export class PathRenderer {
   // ---------------------------------------------------------------------------- frame
 
   /** Once per frame (EditorScene.onFrameStart): layers, drafts, strips, dirty layers. */
+  /** Phase 8 player render: this layer's containers, for EditorScene.renderRegion to hide. */
+  containersFor(layerId: string): Container[] {
+    const lv = this.layers.get(layerId);
+    return lv ? [lv.under.c, lv.over.c] : [];
+  }
+
   update(): void {
     if (!this.app) return;
     if (this.rebuildAll) {

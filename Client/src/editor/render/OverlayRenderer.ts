@@ -161,6 +161,12 @@ export class OverlayRenderer {
   }
 
   /** Before an export chunk: bring the scene up to date and leave the placing ghost out. */
+  /** Phase 8 player render: this layer's containers, for EditorScene.renderRegion to hide. */
+  containersFor(layerId: string): Container[] {
+    const l = this.layers.get(layerId);
+    return l ? [l.boxes, l.top] : [];
+  }
+
   beginRegionRender(): () => void {
     this.update();
     const d = this.draft;

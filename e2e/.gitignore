@@ -7,3 +7,5 @@ perf-results/
 report-desktop/
 results-desktop/
 .build-*/
+results-*/
+shots-*/

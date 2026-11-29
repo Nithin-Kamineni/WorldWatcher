@@ -37,6 +37,21 @@ describe('source priority (Plan/05 §4.3)', () => {
     expect(rankAssets(rows2, 'barrel').map((r) => r.id)).toEqual(['fa_barrel_keg', 'barrel', 'crate']);
   });
 
+  it('ranks the asset bank (bank:*) after every other source, even a closer hit in its own category', () => {
+    const rows3 = [
+      a('castle', 'bank:game-icons', { category: 'buildings' }),
+      a('castle_ruins_1', 'wonderdraft', { category: 'symbols' }),
+      a('gen_castle_floor', 'generated', { category: 'floors' }),
+      a('castle-tower', 'bank:game-icons', { category: 'buildings' }),
+    ];
+    expect(rankAssets(rows3, 'castle').map((r) => r.id)).toEqual(['castle_ruins_1', 'gen_castle_floor', 'castle', 'castle-tower']);
+    // A favourite icon ranks with everything else again.
+    const fav = rows3.map((r) => (r.id === 'castle' ? { ...r, isFavorite: true } : r));
+    expect(rankAssets(fav, 'castle')[0].id).toBe('castle');
+    expect(sourceKind('bank:game-icons')).toBe('bank');
+    expect(filterAssets(rows3, { sources: ['bank'] }).map((r) => r.id)).toEqual(['castle', 'castle-tower']);
+  });
+
   it('maps raw sources to kinds', () => {
     expect(sourceKind('wd-pack:x')).toBe('community');
     expect(sourceKind('custom')).toBe('custom');

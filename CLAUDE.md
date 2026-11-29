@@ -559,6 +559,76 @@ definition of done, measured by `cd e2e; npm run perf` (discrete GPU) / `npm run
   `scaleBar.add`, `overlay.*`, `grid.*`, `measure.*`, `trace.*`; `territory.add` `landOnly` keeps
   a rough outline on land.
 
+**Phase 8 (atlas mode, ED8)**, built 2026-11-29:
+
+- **Pins are the `pins` vector collection** (`document/pins.ts`): same `writeVector` deltas, journal,
+  strokes, Esc and layer delete as Phase 5/6; ids start `n` (`VectorIndex` keys on the whole
+  collection name - `paths` and `pins` share a letter). **Pin groups ARE `pins` layers** (group
+  'overlay', top of the stack): `visible` = the toggle, `gmOnly` = a GM-only group, `params
+  {colour, glyph}`; per map, a detail map copies its parent's groups. A pin stores `link {type, id}`
+  only (article / npc / faction / quest / map / note / project) - **never a name**.
+- **Links resolve live** (`editor/core/atlas/links.ts` `createLinkResolver` -> `POST
+  /atlas/links/resolve`, `services/atlas_links.py`): one resolver per page batches per tick and
+  caches; renderers key on `resolver.version`. It searches **every campaign of the world**
+  (campaign chip); a deleted entity resolves `missing` ("missing link" badge). `player: true`
+  redacts: article excerpt only when visibility is player/published, NPC name + portrait only,
+  notes resolve missing. The editor re-resolves on focus and every 15 s (`editorLinks.ts`).
+- **THE player filter is ONE pure function per side**: `editor/core/atlas/visibility.ts`
+  `playerDocument` == `Server/app/services/atlas_visibility.py` `player_document`, both run
+  `atlas/playerFilter.cases.json` (vitest + `tests/test_atlas.py`). GM-only layer -> gone with
+  everything on it (tiles too); GM-only pin and note-linked pins -> gone; GM-only territory
+  (secret faction) keeps its shape but loses `factionId` + `name` and draws in its OWN colour
+  (RegionRenderer); trace images and `raw` -> gone. **Every player-facing read goes through it
+  server-side** (`/atlas/projects/{id}/view?player=true`, `/player`) - never trust the UI.
+- **Territory -> faction**: `RegionItem.factionId / gmOnly / detailProjectId`; colour from
+  `factions.color`, else `factionFallbackColour(id)` (FNV-1a over a 12-colour palette, mirrored in
+  Python, golden-tested on both sides).
+- **Atlas page** (`pages/world/AtlasPage.tsx`, `/w/:w/atlas` and `/w/:w/atlas/:project` via
+  `atlasPath`): hero = `worlds.hero_project_id`, else the newest top-level atlas map
+  (`GET /atlas/worlds/{id}`); other top-level maps as cards; detail maps through outlines + the
+  breadcrumb (`/atlas/projects/{id}/breadcrumb`). `?preview=players|gm` sets the preview toggle.
+- **The light viewer** (`components/atlas/AtlasViewer.tsx` + `render/AtlasScene.ts`, lazy, ~49 kB)
+  must never import the editor bundle - only the pure `editor/core/atlas/*`, `document/pins.ts`,
+  `document/vector.ts` normalisers, `engine/PixiHost` and the play map's `map/render/background.ts`
+  (pyramid streaming). Forced **WebGL2** (WebGPU init was ~600 ms of the first frame). Data from the
+  light read `GET /atlas/projects/{id}/view` (pin/territory layer meta, pins, regions, canvas,
+  renders) - never the whole document. Pins, labels, outlines live in a screen-space layer (a pan
+  moves two containers); marker bitmaps per screen size x DPR (`pinTextures.ts`); glyph art is
+  pure data in `editor/core/atlas/pinGlyphPaths.ts` (the editor's `PinRenderer` uses it too).
+  Perf: `e2e/tests/perf/atlas.perf.spec.ts` (8K, 500 pins).
+- **Publish** (`editor/io/publisher.ts`, `services/map_publish.py`): the GM render
+  (`rendered_asset_id`) and, when any RENDERED layer is GM-only, a player render
+  (`map_projects.player_asset_id`) drawn with `EditorScene.exportHiddenLayers` (each renderer's
+  `containersFor(layerId)`); otherwise one `both` render. Pins are never rendered. A **render key**
+  (`atlas/renderKey.ts`, incremental hash of only what changes the picture) decides render vs
+  **stamp** (`POST /map-projects/{id}/publish/stamp`, refused unless the stored key matches);
+  publish state lives on the asset's `raw_data.publish[projectId]`. WS room `map-project-<id>`:
+  `project-saved` / `project-published` carry ids + revisions only (player-safe); the viewer
+  refetches its own filtered view. Auto-publish runs on the editor's own back button only.
+- **Detail maps** (`atlas/detailRect.ts`, `detailResample.ts` + worker, `io/detailMapIo.ts`): crop ->
+  child project (`parent_project_id`, `document.parent`) at 8K long edge / 2x / 4x; land,
+  freshwater and paint resampled bilinearly with integer weights (golden hash), paths + territories
+  scaled, pin groups copied, stamps/labels replaced by a locked parent-render trace. One-shot;
+  "Re-pull terrain from parent" is one undo step. Same layer ids as the parent, so re-pull maps
+  stores 1:1.
+- **.wonderdraft_map import** (`Server/app/services/wd_import/`, `POST /jobs/wonderdraft-import`,
+  `GET /wonderdraft/maps` lists `%APPDATA%\Wonderdraft\maps` + backup): pure Python + NumPy,
+  tiles written exactly as the client stores them. Missing assets: **auto-substitute** (the user's
+  call; `policy.resolve_missing`: name tokens, WD category, WD before `bank:*`, size, hash tie-break;
+  fonts by registry, else style class), report in `document.raw.wonderdraft`, never silently
+  dropped. `doc.raw` is kept whole by migrate().
+- **Asset bank** (the user's call): `Database/Maintainance/scripts/fetch_asset_bank.py` (idempotent,
+  `--self-test` offline, licence checked per item; manifest + CREDITS.md committed, files
+  git-ignored under `assets/editor/bank/`) -> 41 OFL Google Fonts (built by `build_label_fonts.py`,
+  "More fonts" in `FontPicker`, `styleClass` per font), 4,180 game-icons (CC BY 3.0 - credit in
+  `raw_data.credit`) seeded as `editor_assets` source `bank:game-icons` by `seed_asset_bank.py`
+  (ranked after everything else), 22 CC0 textures as `bank:<name>` materials.
+- `item_usage` is campaign- OR world-scoped (ED6a 13): atlas name rolls record per world.
+- Tools: N pin (ghost, picker on place, drag, Del, right-click). Automation: `pin.*`, `pinGroup.*`,
+  `territory.linkFaction`, `link.resolve`, `project.publish`, `atlas.setHero`, `detail.create`,
+  `detail.repullTerrain`, `project.importWonderdraft`. The full **player view** (login etc.) is its
+  own later phase - checklist "PLAYER VIEW (PV)".
+
 ### Play map on Pixi (Phase P, EDP)
 
 Built and made the only renderer 2026-11-28 - **Konva, react-konva and use-image are gone**.

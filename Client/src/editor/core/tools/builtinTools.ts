@@ -22,6 +22,7 @@ import { LABEL_TOOL_ID, labelTool } from './labelTool';
 import { BOX_TOOL_ID, CARTO_TOOL_ID, boxTool, cartographyTool } from './overlayTools';
 import { MEASURE_TOOL_ID, measureTool } from './measureTool';
 import { TRACE_TOOL_ID, traceTool } from './traceTool';
+import { PIN_TOOL_ID, pinTool } from './pinTool';
 import type { PointerSample, Tool } from './types';
 
 const RASTER_EDIT_KINDS = ['land', 'colourPaint', 'texturePaint'] as const;
@@ -146,7 +147,12 @@ export function registerBuiltinTools(editor: Editor): void {
   // Phase 6: measure (M, view-only) and the trace image tool (opened from the Map menu).
   editor.registerTool(measureTool());
   editor.registerTool(traceTool());
+  // Phase 8: pin tool (N, atlas) - place, link, drag, relink.
+  editor.registerTool(pinTool());
 }
+
+/** Phase 8 atlas tools on the rail (pins). */
+export const ATLAS_TOOL_ORDER: string[] = [PIN_TOOL_ID];
 
 /** Phase 4 object tools on the rail (scatter / area fill join this group). */
 export const OBJECT_TOOL_ORDER: string[] = [STAMP_TOOL_ID, SCATTER_TOOL_ID, AREA_FILL_TOOL_ID, OBJECT_ERASER_ID];
@@ -164,5 +170,5 @@ export const TEXT_TOOL_ORDER: string[] = [LABEL_TOOL_ID, BOX_TOOL_ID];
 export const OVERLAY_TOOL_ORDER: string[] = [CARTO_TOOL_ID, MEASURE_TOOL_ID, TRACE_TOOL_ID];
 
 /** The rail's groups, top to bottom. A tool whose `modes` exclude the map's mode is hidden. */
-export const TOOL_GROUPS: ReadonlyArray<ReadonlyArray<string>> = [[SELECT_TOOL_ID, 'pan', 'zoom'], TERRAIN_TOOL_ORDER, [...FRESHWATER_TOOL_ORDER, RIVER_TOOL_ID], ['brush', 'eraser'], TEXTURE_TOOL_ORDER, COLOUR_TOOL_ORDER, OBJECT_TOOL_ORDER, PATH_TOOL_ORDER, REGION_TOOL_ORDER, TEXT_TOOL_ORDER, OVERLAY_TOOL_ORDER];
+export const TOOL_GROUPS: ReadonlyArray<ReadonlyArray<string>> = [[SELECT_TOOL_ID, 'pan', 'zoom'], TERRAIN_TOOL_ORDER, [...FRESHWATER_TOOL_ORDER, RIVER_TOOL_ID], ['brush', 'eraser'], TEXTURE_TOOL_ORDER, COLOUR_TOOL_ORDER, OBJECT_TOOL_ORDER, PATH_TOOL_ORDER, REGION_TOOL_ORDER, TEXT_TOOL_ORDER, OVERLAY_TOOL_ORDER, ATLAS_TOOL_ORDER];
 export const TOOL_ORDER = TOOL_GROUPS.flat();

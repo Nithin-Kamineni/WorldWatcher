@@ -6,7 +6,7 @@ import { isSearchable } from '../assets/catalog';
 import { findLayer } from '../document/createDocument';
 import { BOX_TEXTURES, FRAME_TEXTURES, frameOf, normalizeOverlay, type OverlayItem, type OverlayKind } from '../document/overlays';
 import type { Editor } from '../Editor';
-import { FONT_FAMILIES } from '../labels/fonts';
+import { ALL_FONT_FAMILIES } from '../labels/fonts';
 import { overlayGeometry } from '../overlay/geometry';
 import { BOX_STYLE_NAMES, CARTO_KINDS, addOverlay, clearFrame, deleteOverlays, orderOverlay, overlayCtx, overlayUi, patched, selectOverlay, setFrame, updateOverlay, type OverlayOrder } from '../overlay/overlayActions';
 import { UNIT_NAMES, scaleBarLength } from '../overlay/scaleBar';
@@ -67,7 +67,7 @@ const scaleBarFields = {
   colours: S.arr(S.str(), '[segment A, segment B, line] as #rrggbb.', { minItems: 3, maxItems: 3 }),
   numbers: S.oneOf(['all', 'ends', 'none']),
   unitLabel: S.str('Text after the last number; "" = the map unit spelled out.'),
-  font: S.oneOf(FONT_FAMILIES, 'Font family.'),
+  font: S.oneOf(ALL_FONT_FAMILIES, 'Font family.'),
   fontSize: S.num('px.', { minimum: 4 }),
   fontColour: colour('Text colour.'),
   outline: S.any('Text outline: { width px, colour #rrggbb, opacity? } or null.'),
@@ -265,7 +265,7 @@ export function registerOverlayCommands(r: CommandRegistry): void {
             .map((x) => ({ id: x.id, name: x.name, customColours: x.customColours }))
         : [];
       const u = ed.doc.canvas.units;
-      return { boxes: [...BOX_TEXTURES], frames: [...FRAME_TEXTURES], compasses, fonts: [...FONT_FAMILIES], units: { name: u.name, label: UNIT_NAMES[u.name], perPixel: u.perPixel } };
+      return { boxes: [...BOX_TEXTURES], frames: [...FRAME_TEXTURES], compasses, fonts: [...ALL_FONT_FAMILIES], units: { name: u.name, label: UNIT_NAMES[u.name], perPixel: u.perPixel } };
     },
   });
 }

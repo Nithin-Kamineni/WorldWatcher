@@ -26,6 +26,7 @@ import {
 import { territoryOverlay } from '../../editor/core/vector/territoryOverlay';
 import { su } from '../../theme/uiScale';
 import { useEditor, useEditorVersion } from './EditorContext';
+import { TerritoryFactionSection } from './TerritoryFactionSection';
 
 const STYLE_LABEL: Record<BorderStyle, string> = { solid: 'Solid', dash: 'Dashed', darkDot: 'Dark dots', gradient: 'Gradient' };
 
@@ -153,6 +154,7 @@ export function TerritoryToolOptions() {
       {slider('innerOpacity', 'Inner opacity', 0, 1, 0.05, 'How strongly the territory is filled with its colour')}
       {slider('smoothing', 'Smoothing', 0, 1, 0.05, 'Rounds the corners of the outline')}
       {slider('sort', 'Sort order', -20, 20, 1, 'A higher territory hides lower ones (fill and border) where they overlap')}
+      {sel && editor.doc.mode === 'atlas' && <TerritoryFactionSection territory={sel} />}
       <Box data-testid="territory-area">
         <Typography variant="caption" sx={{ fontWeight: 600 }}>
           Area

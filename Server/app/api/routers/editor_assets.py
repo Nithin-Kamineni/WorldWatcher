@@ -10,8 +10,10 @@
   scripts/import_wd_packs.py (``POST /editor-assets/rescan-packs`` runs it). Single images.
 * ``source='custom'`` - the user's own PNG/WebP uploads. ``campaign_id`` NULL: ONE global library
   shared by every world.
+* ``source='bank:<name>'`` (Phase 8) - the asset bank, e.g. ``bank:game-icons`` (CC BY 3.0 icons),
+  seeded by scripts/seed_asset_bank.py from scripts/fetch_asset_bank.py's download. Single images.
 
-Ordering is source priority first (community < custom < wonderdraft < generated, Plan/05 §4.3),
+Ordering is source priority first (community < custom < wonderdraft < generated < bank, Plan/05 §4.3),
 then pack / set / name. Usefulness ranking is the client's job (it owns the usage signals).
 """
 from __future__ import annotations
@@ -57,6 +59,7 @@ SOURCE_RANK_SQL = case(
     (EditorAsset.source == "community", 0),
     (EditorAsset.source == "custom", 1),
     (EditorAsset.source == "generated", 3),
+    (EditorAsset.source.like("bank:%"), 4),  # Phase 8 asset bank (seed_asset_bank.py), after everything
     else_=2,
 )
 THUMB_SIZES = (96, 192)
@@ -180,6 +183,8 @@ def _filtered(
         for s in [s for s in source.split(",") if s]:
             if s == "community":
                 conds.append(EditorAsset.source.like("wd-pack:%"))
+            elif s == "bank":
+                conds.append(EditorAsset.source.like("bank:%"))
             else:
                 conds.append(EditorAsset.source == s)
         stmt = stmt.where(or_(*conds))
@@ -206,7 +211,7 @@ async def list_editor_assets(
     set: Optional[str] = Query(default=None, description="set_name or atlas set slug; comma-separated"),
     tag: Annotated[list[str], Query()] = [],  # noqa: B006 - FastAPI copies Query defaults
     q: Optional[str] = None,
-    source: Optional[str] = Query(default=None, description="'wonderdraft', 'custom', 'generated', 'community' or an exact 'wd-pack:<name>'"),
+    source: Optional[str] = Query(default=None, description="'wonderdraft', 'custom', 'generated', 'community', 'bank' or an exact 'wd-pack:<name>' / 'bank:<name>'"),
     favorites: Optional[bool] = None,
     limit: Annotated[int, Query(ge=1, le=5000)] = 100,
     offset: Annotated[int, Query(ge=0)] = 0,

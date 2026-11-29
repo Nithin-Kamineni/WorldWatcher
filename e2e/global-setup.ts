@@ -65,6 +65,8 @@ export default async function globalSetup() {
     article: await first(`${API_URL}/articles?world_id=${world.id}&limit=1`),
     // A map editor project in this world, if one exists (ED1); the smoke route skips without one.
     project: await first(`${API_URL}/map-projects?world_id=${world.id}&limit=1`),
+    // An atlas map in this world, if one exists (ED8 viewer route); skipped without one.
+    atlasProject: await first(`${API_URL}/map-projects?world_id=${world.id}&mode=atlas&limit=1`),
   };
   writeFileSync(path.join(here, 'tests', 'fixtures.json'), JSON.stringify(fixtures, null, 2));
 

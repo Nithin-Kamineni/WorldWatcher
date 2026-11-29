@@ -22,6 +22,8 @@ import {
   territoryAreaText,
 } from '../../editor/core/vector/regionActions';
 import { useEditor } from './EditorContext';
+import { openFactionPicker } from './atlasUi';
+import { linkTerritoryFaction } from '../../editor/core/atlas/territoryFaction';
 
 /** Screen px a right-button press may travel and still be a click (right-drag pans). */
 const CLICK_PX = 4;
@@ -97,6 +99,15 @@ export function TerritoryContextMenu() {
           </MenuItem>,
           item('Rename…', '', () => setRename({ id: t.id, name: t.name ?? '' }), 'rename'),
           item('Properties', '', () => editor.emit(), 'properties'),
+          // Phase 8: territories <-> factions (atlas maps).
+          ...(editor.doc.mode === 'atlas'
+            ? [
+                <Divider key="df" />,
+                item(t.factionId ? 'Change faction…' : 'Link faction…', '', () => menu && openFactionPicker(editor, t.id, { x: menu.x, y: menu.y }), 'link-faction'),
+                item(t.gmOnly ? 'GM-only (secret faction) ✓' : 'GM-only (secret faction)', '', () => linkTerritoryFaction(editor, t.id, undefined, !t.gmOnly), 'gm-only'),
+                item('Clear faction', '', () => linkTerritoryFaction(editor, t.id, null), 'clear-faction', !t.factionId),
+              ]
+            : []),
           <Divider key="d1" />,
           item('Bring to front', '', () => moveTerritory(editor, t.id, 'front'), 'front', sortAfterMove(editor, t, 'front') === null),
           item('Bring forward', ']', () => moveTerritory(editor, t.id, 'forward'), 'forward', sortAfterMove(editor, t, 'forward') === null),

@@ -1,8 +1,8 @@
 import uuid
 from datetime import datetime
-from typing import Any, Literal, Optional
+from typing import Annotated, Any, Literal, Optional
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field
 
 CharacterType = Literal["pc", "companion", "hireling", "other"]
 LocationType = Literal["continent", "country", "region", "city", "district", "building", "room", "dungeon", "other"]
@@ -172,6 +172,9 @@ class LocationUpdate(BaseModel):
 FactionRelationType = Literal["ally", "trade", "peace", "neutral", "war", "enemy"]
 FactionRelationImportance = Literal["primary", "secondary"]
 FactionInfluence = Literal["petty", "local", "minor", "regional", "major"]
+# '#rrggbb': the colour an atlas territory linked to the faction takes (map editor Phase 8, 5R).
+# None = hashed from the id (services/atlas_links.py faction_fallback_colour).
+FactionColor = Annotated[str, Field(pattern=r"^#[0-9a-fA-F]{6}$")]
 
 
 class FactionRead(BaseModel):
@@ -188,6 +191,7 @@ class FactionRead(BaseModel):
     members: Optional[Any] = None
     notes: Optional[str] = None
     image_asset_id: Optional[uuid.UUID] = None
+    color: Optional[str] = None
     governance: Optional[str] = None
     power: int
     power_label: Optional[str] = None
@@ -214,6 +218,7 @@ class FactionCreate(BaseModel):
     members: Optional[Any] = None
     notes: Optional[str] = None
     image_asset_id: Optional[uuid.UUID] = None
+    color: Optional[FactionColor] = None
     governance: Optional[str] = None
     power: int = 1
     power_label: Optional[str] = None
@@ -238,6 +243,7 @@ class FactionUpdate(BaseModel):
     members: Optional[Any] = None
     notes: Optional[str] = None
     image_asset_id: Optional[uuid.UUID] = None
+    color: Optional[FactionColor] = None
     governance: Optional[str] = None
     power: Optional[int] = None
     power_label: Optional[str] = None

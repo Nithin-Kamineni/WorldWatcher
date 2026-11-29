@@ -35,7 +35,7 @@ export default defineConfig({
       // E2E_DESKTOP_FLOWS=all widens it to every flow spec, minus the ones that need a second
       // browser context / page (the crash-recovery reopen and the player-view windows).
       testMatch: process.env.E2E_DESKTOP_FLOWS === 'all' ? [/desktop\/.*\.spec\.ts/, /flows\/.*\.spec\.ts/] : [/desktop\/.*\.spec\.ts/, /flows\/editor\.spec\.ts/],
-      grepInvert: process.env.E2E_DESKTOP_FLOWS === 'all' ? /kill the tab|player view|C2:/ : /kill the tab/,
+      grepInvert: process.env.E2E_DESKTOP_FLOWS === 'all' ? /kill the tab|player view|previewing as players|C2:/ : /kill the tab/,
     },
     {
       // `npm run desktop:perf`: the browser perf specs inside the shell (Plan/07 1b exit: "the 8K

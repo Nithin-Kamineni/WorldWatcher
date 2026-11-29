@@ -36,6 +36,8 @@ import { territoryHiders } from '../core/vector/regionClip';
 import { selectedTerritoryId, TERRITORY_TOOL_ID } from '../core/vector/regionActions';
 import { borderStripBitmap, vectorTexturesSettled, vectorTexturesVersion } from './vectorTextures';
 import { pixiBlendMode } from './blendModes';
+import { editorLinkResolver } from '../core/atlas/editorLinks';
+import { editorTerritoryColour } from '../core/atlas/territoryFaction';
 
 const DRAFT_ID = '__draft';
 
@@ -50,6 +52,8 @@ interface Node {
   flatBorder: boolean;
   /** How many higher territories clip it (for stats). */
   clippers: number;
+  /** The colour it was drawn with (its faction's when linked, Phase 8). */
+  colour: number;
 }
 
 interface LayerView {
@@ -82,6 +86,7 @@ export class RegionRenderer {
   private lastDraftVersion = -1;
   private lastTexVersion = -1;
   private lastOverlayKey = '';
+  private lastResolverVersion = -1;
   private readonly unsub: () => void;
   /** Last update's rebuild time (ms) and count, for the perf report. */
   stats = { ms: 0, rebuilt: 0, masked: 0 };
@@ -129,6 +134,12 @@ export class RegionRenderer {
   }
 
   /** Export / pixel tests: no tool overlay or draft in the render. Returns the restore. */
+  /** Phase 8 player render: this layer's containers, for EditorScene.renderRegion to hide. */
+  containersFor(layerId: string): Container[] {
+    const lv = this.layers.get(layerId);
+    return lv ? [lv.root] : [];
+  }
+
   beginRegionRender(): () => void {
     this.update();
     const o = this.overlay.visible;
@@ -200,6 +211,13 @@ export class RegionRenderer {
       this.lastTexVersion = texV;
       for (const lv of this.layers.values()) for (const n of lv.nodes.values()) if (n.flatBorder && borderStripBitmap(n.item.borderStyle)) this.dirty.add(n.item.id);
       this.lastDraftVersion = -1;
+    }
+    // Phase 8: a linked territory takes its faction's colour - redraw the ones whose colour moved
+    // (a faction recoloured, renamed or deleted; the first resolve after load).
+    const rv = editorLinkResolver(this.editor)?.version ?? 0;
+    if (rv !== this.lastResolverVersion) {
+      this.lastResolverVersion = rv;
+      for (const lv of this.layers.values()) for (const n of lv.nodes.values()) if (n.item.factionId && !n.item.gmOnly && hexNum(editorTerritoryColour(this.editor, n.item)) !== n.colour) this.dirty.add(n.item.id);
     }
     if (this.all) {
       this.all = false;
@@ -322,9 +340,12 @@ export class RegionRenderer {
 
   private makeNode(item: RegionItem, hiders: RegionItem[]): Node {
     const c = new Container({ label: item.id === DRAFT_ID ? 'region-draft' : `region:${item.id}` });
-    const n: Node = { item, c, fill: null, border: null, dots: null, mask: null, flatBorder: false, clippers: hiders.length };
     const g = regionGeometry(item);
-    const colour = hexNum(item.colour);
+    // Phase 8: a territory linked to a faction draws in the faction's colour (5R) - unless it is a
+    // SECRET faction (gmOnly): then its own colour, everywhere, so the art (and the player render)
+    // can't give the faction away by its colour.
+    const colour = hexNum(item.factionId && !item.gmOnly ? editorTerritoryColour(this.editor, item) : item.colour);
+    const n: Node = { item, c, fill: null, border: null, dots: null, mask: null, flatBorder: false, clippers: hiders.length, colour };
     if (g.outline.length < 6) {
       // A 2-point draft: just the line.
       if (g.outline.length === 4) {

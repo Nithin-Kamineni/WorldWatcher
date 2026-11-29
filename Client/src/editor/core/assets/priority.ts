@@ -1,6 +1,6 @@
 /** Asset browser ranking (Plan/05 §4.3, R2): per category, source priority first - community
  * Wonderdraft packs, then the user's own uploads, then the built-in Wonderdraft art, then
- * generated (see rankAssets) - and within a source, relevance blended with recorded usefulness, exactly like the Play page's
+ * generated, then the asset bank's game-icons (`bank:*`, Phase 8) (see rankAssets) - and within a source, relevance blended with recorded usefulness, exactly like the Play page's
  * Items sub-windows (`rankByUsefulness` / `usageScore` in tableSearch.ts, reused, not copied).
  * Favourites count as pins there (+8), so a favourite rises without beating a direct name hit.
  *
@@ -17,7 +17,7 @@ export interface AssetFilters {
   sets?: readonly string[];
   /** All of these tags (AND). */
   tags?: readonly string[];
-  /** Source kinds ('community' | 'custom' | 'wonderdraft' | 'generated') or raw sources. */
+  /** Source kinds ('community' | 'custom' | 'wonderdraft' | 'generated' | 'bank') or raw sources. */
   sources?: readonly string[];
   favoritesOnly?: boolean;
   /** Only these ids (the "Recent" view). */
@@ -66,6 +66,17 @@ export function matchQuery(rows: readonly EditorAssetInfo[], query: string, text
  * only matches on a tag no longer outranks an exact name hit in another category, but within
  * "trees" a community pack's trees still come before the built-in ones. */
 export function rankAssets(rows: readonly EditorAssetInfo[], query: string, signals: AssetRankSignals = {}): EditorAssetInfo[] {
+  // Phase 8: the asset bank's ~4,000 generic icons come after every other source - even after a
+  // category of their own whose best hit is closer - unless the user made one a favourite.
+  const tail = rows.filter((a) => a.sourceKind === 'bank' && !a.isFavorite);
+  if (tail.length && tail.length < rows.length) {
+    const head = rows.filter((a) => a.sourceKind !== 'bank' || a.isFavorite);
+    return [...rankByCategory(head, query, signals), ...rankByCategory(tail, query, signals)];
+  }
+  return rankByCategory(rows, query, signals);
+}
+
+function rankByCategory(rows: readonly EditorAssetInfo[], query: string, signals: AssetRankSignals): EditorAssetInfo[] {
   const pinnedIds = rows.filter((a) => a.isFavorite).map((a) => a.id);
   const byRelevance = rankByUsefulness([...rows], query.replace(/[_-]+/g, ' '), { usage: signals.usage, pinnedIds, now: signals.now });
   const categories = new Map<string, EditorAssetInfo[]>();

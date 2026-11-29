@@ -6,9 +6,11 @@
  * makes new GPU textures from them without fetching again. A texture that fails (art not
  * extracted, offline) resolves to null and the shader keeps drawing the flat colour. */
 import { apiUrl } from '../../api/client';
+import { bankThemeFallback } from '../core/paint/bankMaterials';
 
-/** paths / borders: Wonderdraft's path-style and territory-border strips (Phase 5). */
-export type ThemeTextureKind = 'water' | 'ground' | 'patterns' | 'paths' | 'borders' | 'frames' | 'boxes';
+/** paths / borders: Wonderdraft's path-style and territory-border strips (Phase 5).
+ * bank (Phase 8): the asset bank's CC0 textures (paint/bankMaterials.ts). */
+export type ThemeTextureKind = 'water' | 'ground' | 'patterns' | 'paths' | 'borders' | 'frames' | 'boxes' | 'bank';
 
 const cache = new Map<string, Promise<ImageBitmap | null>>();
 
@@ -16,19 +18,32 @@ export function themeTextureUrl(kind: ThemeTextureKind, name: string): string {
   return apiUrl(`/editor-textures/${kind}/${encodeURIComponent(name)}`);
 }
 
+/** The 128 px preview of a bank texture (material picker swatches). */
+export function bankTextureThumbUrl(name: string): string {
+  return apiUrl(`/editor-textures/bank/${encodeURIComponent(name)}/thumb`);
+}
+
+async function fetchBitmap(kind: ThemeTextureKind, name: string): Promise<ImageBitmap | null> {
+  try {
+    const res = await fetch(themeTextureUrl(kind, name));
+    if (!res.ok) return null;
+    // Straight alpha, no colour management: the shaders read alpha as data (stains, hatching).
+    return await createImageBitmap(await res.blob(), { premultiplyAlpha: 'none', colorSpaceConversion: 'none' });
+  } catch {
+    return null;
+  }
+}
+
 export function loadThemeTexture(kind: ThemeTextureKind, name: string): Promise<ImageBitmap | null> {
   const key = `${kind}/${name}`;
   let p = cache.get(key);
   if (!p) {
     p = (async () => {
-      try {
-        const res = await fetch(themeTextureUrl(kind, name));
-        if (!res.ok) return null;
-        // Straight alpha, no colour management: the shaders read alpha as data (stains, hatching).
-        return await createImageBitmap(await res.blob(), { premultiplyAlpha: 'none', colorSpaceConversion: 'none' });
-      } catch {
-        return null;
-      }
+      const bitmap = await fetchBitmap(kind, name);
+      if (bitmap || (kind !== 'ground' && kind !== 'water')) return bitmap;
+      // Wonderdraft's art isn't on this machine: a bank parchment stands in (Phase 8).
+      const fallback = bankThemeFallback(kind, name);
+      return fallback ? fetchBitmap('bank', fallback) : null;
     })();
     cache.set(key, p);
     // A failure may be transient (backend restarting): let the next ask try again.

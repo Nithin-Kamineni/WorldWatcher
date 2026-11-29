@@ -6,7 +6,7 @@
 import { findLayer } from '../document/createDocument';
 import { NAME_KINDS, normalizeShadow, normalizeStroke, presetStyle, type LabelItem, type NameKind } from '../document/labels';
 import type { Editor } from '../Editor';
-import { FONT_FAMILIES, canonicalFamily } from '../labels/fonts';
+import { ALL_FONT_FAMILIES, resolveFamily } from '../labels/fonts';
 import { addLabel, beginLabelEdit, deleteLabels, endLabelEdit, setLabelEditText, fitLabelToPath, labelUi, orderLabel, patchLabel, savePreset, selectLabel, styleOf, type LabelOrder, type LabelPatch, type LabelStyle } from '../labels/labelActions';
 import { labelLayout } from '../labels/layout';
 import { generateName, nameSource, nextNameSeed } from '../labels/names';
@@ -56,7 +56,7 @@ interface UpdateArgs extends StyleArgs {
 
 const strokeSchema = (what: string) => S.any(`${what}: false for none, or { width (image px), colour #rrggbb, opacity 0..1 }.`);
 const styleProps = {
-  font: S.str(`Font family: ${FONT_FAMILIES.join(', ')}.`),
+  font: S.str(`Font family (font.list has each one's style class): ${ALL_FONT_FAMILIES.join(', ')}.`),
   size: S.num('Em size, image px.', { minimum: 1, maximum: 8192 }),
   colour: S.str('#rrggbb'),
   opacity: S.num('0..1', { minimum: 0, maximum: 1 }),
@@ -72,8 +72,8 @@ const splineSchema = S.arr(S.obj({ x: S.num(), y: S.num() }, ['x', 'y']), 'The l
 function stylePatch(a: StyleArgs): LabelPatch {
   const p: LabelPatch = {};
   if (a.font !== undefined) {
-    const f = canonicalFamily(a.font);
-    if (f.toLowerCase() !== a.font.toLowerCase() && !a.font.toLowerCase().startsWith(f.toLowerCase())) throw new AutomationError(`Unknown font "${a.font}". Fonts: ${FONT_FAMILIES.join(', ')}.`);
+    const f = resolveFamily(a.font);
+    if (!f) throw new AutomationError(`Unknown font "${a.font}". Fonts: ${ALL_FONT_FAMILIES.join(', ')}.`);
     p.font = f;
   }
   if (a.size !== undefined) p.size = a.size;

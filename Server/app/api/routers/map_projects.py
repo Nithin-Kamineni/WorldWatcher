@@ -37,7 +37,7 @@ from app.schemas.map_projects import (
     TileBatchRequest,
     TileHashList,
 )
-from app.services import tile_store
+from app.services import map_publish, tile_store
 
 router = APIRouter(prefix="/map-projects", tags=["map-projects"])
 
@@ -186,8 +186,11 @@ async def update_map_project(
     await db.commit()
     await db.refresh(project)
     response = await _read_response(db, project)
+    revision = project.revision  # before the GC: its commit expires the row
     if "document" in changes:
         await tile_store.gc_project_tiles(db, project_id)
+    # Phase 8 live updates: ids + revision only (player-safe); an open Atlas viewer refetches.
+    await map_publish.broadcast_saved(project_id, revision)
     return response
 
 
@@ -348,4 +351,6 @@ async def restore_snapshot(project_id: uuid.UUID, snapshot_id: uuid.UUID, db: As
     project.updated_at = datetime.now(timezone.utc)
     await db.commit()
     await db.refresh(project)
-    return await _read_response(db, project)
+    response = await _read_response(db, project)
+    await map_publish.broadcast_saved(project_id, project.revision)
+    return response

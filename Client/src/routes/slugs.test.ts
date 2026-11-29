@@ -115,10 +115,14 @@ describe('makePathBuilders', () => {
     expect(p.articlePath(W, 'a1', '?from=npcs')).toBe('/w/eboron/manager/entry/silver-hand?from=npcs');
     expect(p.worldPath(W, '/manager/entry/new')).toBe('/w/eboron/manager/entry/new');
     expect(p.editorPath(W, 'p1')).toBe('/w/eboron/editor/sword-coast');
+    expect(p.atlasPath(W)).toBe('/w/eboron/atlas');
+    expect(p.atlasPath(W, 'p1')).toBe('/w/eboron/atlas/sword-coast');
   });
 
   it('reads the editor project segment as a project, scoped under the world', () => {
     expect(parseRouteSegments('/w/eboron/editor/sword-coast')).toEqual({ world: 'eboron', project: 'sword-coast' });
+    expect(parseRouteSegments('/w/eboron/atlas/sword-coast')).toEqual({ world: 'eboron', project: 'sword-coast' });
+    expect(parseRouteSegments('/w/eboron/atlas')).toEqual({ world: 'eboron' });
   });
 
   it('falls back to the id for anything whose slug is not known yet', () => {

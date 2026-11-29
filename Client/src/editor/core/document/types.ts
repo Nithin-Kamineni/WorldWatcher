@@ -11,6 +11,7 @@ import type { PlacedObject } from './objects';
 import type { PathItem, RegionItem, ShapeItem } from './vector';
 import type { LabelItem, LabelPreset } from './labels';
 import type { OverlayItem } from './overlays';
+import type { PinItem } from './pins';
 
 /** Bump when the shape changes, and teach `migrate()` the step (tested against fixtures). */
 export const SCHEMA_VERSION = 1;
@@ -67,6 +68,9 @@ export type LayerKind =
   | 'lights'
   /** Phase 6: boxes, frame, compass, rhumb lines, scale bar and trace images (document/overlays.ts). */
   | 'overlays'
+  /** Phase 8: a pin GROUP (document/pins.ts). `params` = { colour, glyph }; `gmOnly` hides the
+   * whole group from players; `visible` is the group's toggle. */
+  | 'pins'
   /** Reserved by Plan/05; Phase 6 keeps grid in `canvas.grid` and the rest on `overlays` layers. */
   | 'grid'
   | 'frame'
@@ -143,14 +147,22 @@ export interface MapProjectDoc {
   /** Phase 6: this map's own label presets (added / edited); the theme's come from
    * theme/labelPresets.ts. Edited with writeDoc (`['labelPresets']`). Omitted when empty. */
   labelPresets?: LabelPreset[];
-  pins: unknown[];
+  /** Phase 8 (document/pins.ts): atlas pins, the `pins` vector collection (writeVector), each on
+   * a `pins` layer (= its group). They store links, never names. */
+  pins: PinItem[];
   /** Same shape and image-px space as the play map's walls (types/fog.ts), so "send to map"
    * is a copy (Plan/05 §5.1). */
   walls: WallSegment[];
   doors: DoorSegment[];
   lights: unknown[];
   raster: RasterSpec;
+  /** A detail map (Phase 8, core/atlas/detailRect.ts): the parent project and the crop, in the
+   * PARENT's image px. The breadcrumb walks `map_projects.parent_project_id`; this is for
+   * re-pulling terrain and drawing the child's outline on the parent. */
   parent?: { projectId: string; rect: { x: number; y: number; width: number; height: number } };
+  /** Phase 8: what an import could not map (Plan/05 §5.2b: "kept in `raw`, never silently
+   * dropped") - e.g. `raw.wonderdraft = { report, unknown }`. Kept whole by migrate(). */
+  raw?: Record<string, unknown>;
 }
 
 export const GROUP_ORDER: LayerGroupId[] = ['water', 'terrain', 'paths', 'objects', 'regions', 'effects', 'labels', 'overlay'];
@@ -180,6 +192,8 @@ export const KIND_GROUP: Record<LayerKind, LayerGroupId> = {
   regions: 'regions',
   labels: 'labels',
   overlays: 'overlay',
+  // Top of the stack: pins draw above everything (and are never part of the rendered art).
+  pins: 'overlay',
   filter: 'effects',
   lights: 'effects',
   grid: 'overlay',

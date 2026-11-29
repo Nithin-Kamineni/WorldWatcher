@@ -24,6 +24,7 @@ import { LayerMaterials } from './TexturePaintOptions';
 import { StampLayerControls } from './StampLayerControls';
 import { defaultMaterials } from '../../editor/core/paint/materials';
 import { isRgbaColourLayer, rgbaColourParams } from '../../editor/core/paint/colourLayer';
+import { AddPinGroupMenu, GmOnlyToggle, PinGroupLayerControls } from './PinGroupControls';
 
 /** Right panel, bottom: typed layers inside fixed Wonderdraft-style groups (Plan/06 §1,
  * Plan/03 §3). Top of the list draws on top, so groups and layers are listed in reverse draw
@@ -91,6 +92,8 @@ export function EditorLayerPanel() {
           >
             Overlays layer (boxes, frame, compass, scale bar)
           </MenuItem>
+          {/* Phase 8: pin groups are pins layers (atlas maps). */}
+          {doc.mode === 'atlas' && <AddPinGroupMenu variant="items" onDone={() => setMenu(null)} />}
         </Menu>
       </Stack>
       {groups.map((g) => (
@@ -146,6 +149,8 @@ function LayerRow({ layer, index, count }: { layer: Layer; index: number; count:
             {layer.locked ? <LockIcon sx={{ fontSize: su(16) }} /> : <LockOpenIcon sx={{ fontSize: su(16), opacity: 0.5 }} />}
           </IconButton>
         </Tooltip>
+        {/* Phase 8: every layer can be GM-only on an atlas map (hidden from players). */}
+        {editor.doc.mode === 'atlas' && layer.kind !== 'land' && layer.kind !== 'freshwater' && <GmOnlyToggle layer={layer} />}
         {isPaint && !isRgbaColourLayer(layer) && layer.kind !== 'texturePaint' && (
           <Tooltip title="Layer colour">
             <Box
@@ -226,6 +231,7 @@ function LayerRow({ layer, index, count }: { layer: Layer; index: number; count:
       {active && isPaint && <LayerPaintControls layer={layer} />}
       {active && layer.kind === 'texturePaint' && <LayerMaterials layer={layer} />}
       {active && layer.kind === 'stamps' && <StampLayerControls layer={layer} />}
+      {active && layer.kind === 'pins' && <PinGroupLayerControls layer={layer} />}
     </Box>
   );
 }

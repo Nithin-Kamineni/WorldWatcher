@@ -25,6 +25,8 @@ class MapProjectSummary(BaseModel):
     height: int
     thumbnail_asset_id: Optional[uuid.UUID] = None
     rendered_asset_id: Optional[uuid.UUID] = None
+    #: Phase 8: the render without GM-only layers (players see only this one).
+    player_asset_id: Optional[uuid.UUID] = None
     linked_map_id: Optional[uuid.UUID] = None
     revision: int
     created_at: datetime
@@ -87,6 +89,13 @@ class ExportJobCreate(BaseModel):
     width: int = Field(ge=1, le=MAX_SIDE)
     height: int = Field(ge=1, le=MAX_SIDE)
     chunk_size: int = Field(ge=256, le=4096)
+    #: Phase 8 publish (services/map_publish.py): which column the render fills - `gm`
+    #: rendered_asset_id (the default; every plain export), `player` player_asset_id, `both`.
+    variant: Literal["gm", "player", "both"] = "gm"
+    #: A PUBLISH sends the revision + render key(s) it rendered (recorded as "published at N").
+    revision: Optional[int] = Field(default=None, ge=1)
+    render_key: Optional[str] = Field(default=None, max_length=128)
+    player_render_key: Optional[str] = Field(default=None, max_length=128)
 
 
 class JobCreated(BaseModel):
@@ -103,6 +112,7 @@ class JobRead(BaseModel):
     progress: float
     message: Optional[str] = None
     result: Optional[dict[str, Any]] = None
+    variant: str = "gm"
 
 
 class PyramidRead(BaseModel):
@@ -111,3 +121,31 @@ class PyramidRead(BaseModel):
     tile_size: int
     width: int
     height: int
+
+
+class PublishSide(BaseModel):
+    revision: int
+    key: Optional[str] = None
+    at: Optional[str] = None
+
+
+class PublishStateRead(BaseModel):
+    """GET /map-projects/{id}/publish (services/map_publish.py)."""
+    project_id: uuid.UUID
+    revision: int
+    rendered_asset_id: Optional[uuid.UUID] = None
+    player_asset_id: Optional[uuid.UUID] = None
+    gm: Optional[PublishSide] = None
+    player: Optional[PublishSide] = None
+    edited_since_publish: bool
+    player_edited_since_publish: bool
+
+
+class PublishStamp(BaseModel):
+    """"Revision N still renders exactly like the published render(s)": the editor checked the
+    render key(s) and found them unchanged (a pin-only edit). `both` = no GM-only layer: the GM
+    render is also the player render."""
+    variant: Literal["gm", "player", "both"]
+    revision: int = Field(ge=1)
+    render_key: str = Field(max_length=128)
+    player_render_key: Optional[str] = Field(default=None, max_length=128)

@@ -45,6 +45,8 @@ class MapProject(Base):
     document: Mapped[Any] = mapped_column(JSONB, nullable=False)
     thumbnail_asset_id: Mapped[Optional[uuid.UUID]] = mapped_column(UUID(as_uuid=True), ForeignKey("assets.id"))
     rendered_asset_id: Mapped[Optional[uuid.UUID]] = mapped_column(UUID(as_uuid=True), ForeignKey("assets.id"))
+    # Phase 8: the export players see - rendered without GM-only layers (Plan Q4).
+    player_asset_id: Mapped[Optional[uuid.UUID]] = mapped_column(UUID(as_uuid=True), ForeignKey("assets.id"))
     linked_map_id: Mapped[Optional[uuid.UUID]] = mapped_column(
         UUID(as_uuid=True), ForeignKey("maps.id", ondelete="SET NULL")
     )

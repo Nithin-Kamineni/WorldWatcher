@@ -30,6 +30,7 @@ import { BoxToolOptions } from './BoxToolOptions';
 import { CartographyToolOptions } from './CartographyToolOptions';
 import { MeasureToolOptions } from './MeasureToolOptions';
 import { TraceOptions } from './TraceOptions';
+import { PinToolOptions } from './PinToolOptions';
 
 /** Right panel, top: the active tool's options (Plan/06 §1). Values are per tool and remembered
  * across reloads - the page mirrors them into useEditorUiStore. Slider drags update the editor
@@ -112,6 +113,7 @@ export function EditorToolOptions() {
       {tool.id === 'cartography' && <CartographyToolOptions />}
       {tool.id === 'measure' && <MeasureToolOptions />}
       {tool.id === 'trace' && <TraceOptions />}
+      {tool.id === 'pin' && <PinToolOptions />}
     </Box>
   );
 }

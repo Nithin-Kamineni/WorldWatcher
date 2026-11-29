@@ -14,6 +14,7 @@ whose item has since been deleted is harmless (it ranks nothing, because nothing
 and is cheaper to leave than to cascade five ways.
 """
 import uuid
+from typing import Optional
 from datetime import datetime
 
 from sqlalchemy import BigInteger, DateTime, ForeignKey, Text, UniqueConstraint, text
@@ -33,8 +34,14 @@ class ItemUsage(Base):
     id: Mapped[uuid.UUID] = mapped_column(
         UUID(as_uuid=True), primary_key=True, default=uuid.uuid4, server_default=text("gen_random_uuid()")
     )
-    campaign_id: Mapped[uuid.UUID] = mapped_column(
-        UUID(as_uuid=True), ForeignKey("campaigns.id", ondelete="CASCADE"), nullable=False
+    # Campaign-scoped OR world-scoped (CHECK ck_item_usage_scope, alembic c7d1e4a8f2b6): atlas
+    # maps belong to a world and have no campaign, so their name-table rolls record against the
+    # world (checklist ED6a 13). Campaign rows keep world_id NULL.
+    campaign_id: Mapped[Optional[uuid.UUID]] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("campaigns.id", ondelete="CASCADE"), nullable=True
+    )
+    world_id: Mapped[Optional[uuid.UUID]] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("worlds.id", ondelete="CASCADE"), nullable=True
     )
     # One of the Items window's sub-window kinds: random-tables | encounters | stats | places |
     # factions. Text rather than an enum so adding a sixth sub-window is a client change only.

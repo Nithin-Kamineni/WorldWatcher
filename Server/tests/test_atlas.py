@@ -1,0 +1,204 @@
+"""Atlas mode (map editor Phase 8): THE player filter (shared cases with the client), the link
+resolver (live names, missing links, player redaction), the player endpoint never leaking GM
+content, hero map, breadcrumb, entity search, world-level usage scope."""
+import json
+import uuid
+from pathlib import Path
+
+import psycopg2
+
+from app.core.config import settings
+from app.services.atlas_links import faction_fallback_colour, fnv1a
+from app.services.atlas_visibility import player_document
+
+CASES = Path(__file__).resolve().parents[2] / "Client" / "src" / "editor" / "core" / "atlas" / "playerFilter.cases.json"
+
+
+def _sql(sql, params=()):
+    conn = psycopg2.connect(
+        host=settings.ww_db_host, port=settings.ww_db_port, user=settings.ww_db_user,
+        password=settings.ww_db_password, dbname=settings.ww_db_name,
+    )
+    conn.autocommit = True
+    try:
+        cur = conn.cursor()
+        cur.execute(sql, params)
+        return cur.fetchall() if cur.description else None
+    finally:
+        conn.close()
+
+
+def _layers(doc):
+    return [layer["id"] for g in doc["groups"] for layer in g["layers"]]
+
+
+def test_player_filter_shared_cases():
+    cases = json.loads(CASES.read_text(encoding="utf-8"))["cases"]
+    assert cases
+    for c in cases:
+        before = json.dumps(c["doc"], sort_keys=True)
+        out = player_document(c["doc"])
+        assert json.dumps(c["doc"], sort_keys=True) == before, "never mutates"
+        e = c["expect"]
+        assert _layers(out) == e["layers"], c["name"]
+        assert list(out["objects"].keys()) == e["objects"], c["name"]
+        for coll in ("paths", "shapes", "labels", "overlays", "pins"):
+            assert [it["id"] for it in out[coll]] == e[coll], (c["name"], coll)
+        assert [{"id": r["id"], "name": r.get("name"), "factionId": r.get("factionId")} for r in out["regions"]] == e["regions"]
+        assert [f'{t["layer"]}:{t["key"]}' for t in out["raster"]["tiles"]] == e["tiles"]
+        assert ("raw" in out) == e["raw"]
+        assert ('"gmOnly": true' in json.dumps(out)) == e["anyGmOnlyFlag"]
+
+
+def test_faction_colour_golden_matches_client():
+    assert fnv1a("abc") == 0x1A47E90B
+    assert faction_fallback_colour("11111111-1111-4111-8111-111111111111") == "#8a2f4f"
+
+
+async def _project(client, ok, world, doc, name="Aldmark", **kw):
+    body = {"world_id": world["id"], "mode": "atlas", "name": name, "width": 4096, "height": 2048, "document": doc}
+    body.update(kw)
+    return await ok(await client.post("/map-projects", json=body), 201)
+
+
+def _seed_entities(world_id, campaign_id):
+    art_gm, art_pl, npc, fac, note, quest = (str(uuid.uuid4()) for _ in range(6))
+    _sql(
+        "INSERT INTO articles (id, world_id, category, name, visibility, body) VALUES "
+        "(%s, %s, 'location', 'Highcastle', 'player', '<p>The <b>white</b> city.</p>'),"
+        "(%s, %s, 'location', 'The Hidden Vault', 'gm', '<p>Secret treasure here.</p>')",
+        (art_pl, world_id, art_gm, world_id),
+    )
+    _sql(
+        "INSERT INTO creatures (id, campaign_id, category, name, slug, profession, secrets, description) "
+        "VALUES (%s, %s, 'npc', 'Mirela Voss', %s, 'Spymaster', 'Works for the cult', 'A sharp-eyed woman.')",
+        (npc, campaign_id, f"mirela-{npc[:6]}"),
+    )
+    _sql("INSERT INTO factions (id, campaign_id, name, faction_type, color) VALUES (%s, %s, 'Kingdom of Aldmark', 'kingdom', '#3f7a3a')", (fac, campaign_id))
+    _sql("INSERT INTO notes (id, campaign_id, name, body) VALUES (%s, %s, 'Session prep', 'the twist')", (note, campaign_id))
+    _sql("INSERT INTO quests (id, campaign_id, name, status, notes) VALUES (%s, %s, 'Find the vault', 'active', 'gm only')", (quest, campaign_id))
+    return {"art_pl": art_pl, "art_gm": art_gm, "npc": npc, "fac": fac, "note": note, "quest": quest}
+
+
+async def test_resolve_links_live_names_missing_and_player_redaction(client, ok, world, campaign):
+    e = _seed_entities(world["id"], campaign["id"])
+    gone = str(uuid.uuid4())
+    links = [
+        {"type": "article", "id": e["art_pl"]}, {"type": "article", "id": e["art_gm"]},
+        {"type": "npc", "id": e["npc"]}, {"type": "faction", "id": e["fac"]},
+        {"type": "note", "id": e["note"]}, {"type": "quest", "id": e["quest"]},
+        {"type": "npc", "id": gone},
+    ]
+    gm = await ok(await client.post("/atlas/links/resolve", json={"world_id": world["id"], "links": links}))
+    by = {(r["type"], r["id"]): r for r in gm}
+    assert by[("article", e["art_pl"])]["name"] == "Highcastle"
+    assert by[("article", e["art_pl"])]["excerpt"] == "The white city."
+    assert by[("article", e["art_gm"])]["excerpt"] == "Secret treasure here."
+    assert by[("npc", e["npc"])]["campaign_name"] == "Test Campaign"
+    assert by[("faction", e["fac"])]["colour"] == "#3f7a3a"
+    assert by[("note", e["note"])]["missing"] is False
+    assert by[("npc", gone)]["missing"] is True and by[("npc", gone)]["name"] is None
+
+    # A rename shows up live - nothing was stored in the pin.
+    _sql("UPDATE articles SET name = 'Highcastle-on-Vey' WHERE id = %s", (e["art_pl"],))
+    again = await ok(await client.post("/atlas/links/resolve", json={"world_id": world["id"], "links": links[:1]}))
+    assert again[0]["name"] == "Highcastle-on-Vey"
+
+    pl = await ok(await client.post("/atlas/links/resolve", json={"world_id": world["id"], "links": links, "player": True}))
+    pby = {(r["type"], r["id"]): r for r in pl}
+    assert pby[("article", e["art_gm"])]["excerpt"] == ""  # GM-visibility article: name only
+    assert pby[("article", e["art_gm"])]["player_visible"] is False
+    assert pby[("article", e["art_pl"])]["excerpt"]
+    assert pby[("npc", e["npc"])]["excerpt"] == "" and not pby[("npc", e["npc"])].get("facts")
+    assert pby[("note", e["note"])]["missing"] is True  # notes never reach players
+    dump = json.dumps(pl)
+    for secret in ("Works for the cult", "Secret treasure", "the twist", "gm only"):
+        assert secret not in dump
+
+    # Another world's entities don't resolve here.
+    other = await ok(await client.post("/worlds", json={"name": "Elsewhere"}), 201)
+    foreign = await ok(await client.post("/atlas/links/resolve", json={"world_id": other["id"], "links": links[:3]}))
+    assert all(r["missing"] for r in foreign)
+
+
+async def test_player_endpoint_never_returns_gm_content(client, ok, world):
+    case = json.loads(CASES.read_text(encoding="utf-8"))["cases"][0]
+    doc = dict(case["doc"])
+    doc["raster"] = {"tileSize": 512, "scale": 0.5, "tiles": []}  # tiles must exist on the server
+    p = await _project(client, ok, world, doc)
+    out = await ok(await client.get(f"/atlas/projects/{p['id']}/player"))
+    assert "rendered_asset_id" not in out
+    d = out["document"]
+    assert [n["id"] for n in d["pins"]] == ["n1", "n5"]
+    assert "colourPaint_gm" not in _layers(d) and "pins_gm" not in _layers(d)
+    dump = json.dumps(d)
+    for leak in ("The Veiled Court", "22222222-2222-4222-8222-222222222222", "Smuggler", "Hidden lairs", "trace-asset", "wonderdraft", '"gmOnly": true'):
+        assert leak not in dump, leak
+    view = await ok(await client.get(f"/atlas/projects/{p['id']}/view", params={"player": "true"}))
+    assert view["rendered_asset_id"] is None
+    assert [n["id"] for n in view["pins"]] == ["n1", "n5"]
+    assert [l["id"] for l in view["layers"]] == ["regions_a", "pins_cities"]
+    vdump = json.dumps(view)
+    for leak in ("The Veiled Court", "22222222-2222-4222-8222-222222222222", '"gmOnly": true', "pins_gm"):
+        assert leak not in vdump, leak
+    gm_view = await ok(await client.get(f"/atlas/projects/{p['id']}/view"))
+    assert len(gm_view["pins"]) == 6 and "pins_gm" in [l["id"] for l in gm_view["layers"]]
+    # The GM read still has everything.
+    full = await ok(await client.get(f"/map-projects/{p['id']}"))
+    assert len(full["document"]["pins"]) == 6
+
+
+async def test_overview_hero_breadcrumb_children(client, ok, world):
+    doc = {"schemaVersion": 1, "mode": "atlas", "raster": {"tileSize": 512, "tiles": []}}
+    a = await _project(client, ok, world, doc, name="Continent")
+    b = await _project(client, ok, world, doc, name="Isles")
+    region = await _project(client, ok, world, doc, name="The March", parent_project_id=a["id"])
+    city = await _project(client, ok, world, doc, name="Highcastle", parent_project_id=region["id"])
+
+    ov = await ok(await client.get(f"/atlas/worlds/{world['id']}"))
+    assert [m["name"] for m in ov["maps"]] == ["Isles", "Continent"]  # top-level only, newest first
+    assert ov["hero_id"] == b["id"] and ov["explicit_hero_id"] is None
+    assert {m["name"]: m["child_count"] for m in ov["maps"]} == {"Isles": 0, "Continent": 1}
+
+    ov = await ok(await client.put(f"/atlas/worlds/{world['id']}/hero", json={"project_id": a["id"]}))
+    assert ov["hero_id"] == a["id"] == ov["explicit_hero_id"]
+    other = await ok(await client.post("/worlds", json={"name": "Elsewhere 2"}), 201)
+    r = await client.put(f"/atlas/worlds/{other['id']}/hero", json={"project_id": a["id"]})
+    assert r.status_code == 422
+
+    crumbs = await ok(await client.get(f"/atlas/projects/{city['id']}/breadcrumb"))
+    assert [c["name"] for c in crumbs] == ["Continent", "The March", "Highcastle"]
+    kids = await ok(await client.get(f"/atlas/projects/{a['id']}/children"))
+    assert [k["name"] for k in kids] == ["The March"]
+
+    # Deleting the hero falls back to the newest top-level map - its orphaned child (parent SET
+    # NULL) is top-level now, and newer than "Isles".
+    assert (await client.delete(f"/map-projects/{a['id']}")).status_code == 204
+    ov = await ok(await client.get(f"/atlas/worlds/{world['id']}"))
+    assert ov["explicit_hero_id"] is None and ov["hero_id"] == region["id"]
+
+
+async def test_entity_search_spans_campaigns(client, ok, world, campaign):
+    e = _seed_entities(world["id"], campaign["id"])
+    c2 = await ok(await client.post("/campaigns", json={"world_id": world["id"], "name": "Second Campaign"}), 201)
+    _sql("INSERT INTO factions (id, campaign_id, name) VALUES (%s, %s, 'Aldmark Exiles')", (str(uuid.uuid4()), c2["id"]))
+    hits = await ok(await client.get("/atlas/entities", params={"world_id": world["id"], "q": "ald", "types": "faction"}))
+    assert {h["campaign_name"] for h in hits} == {"Test Campaign", "Second Campaign"}
+    assert hits[0]["name"] == "Aldmark Exiles"  # prefix match first
+    npcs = await ok(await client.get("/atlas/entities", params={"world_id": world["id"], "q": "mirela", "types": "npc"}))
+    assert [h["id"] for h in npcs] == [e["npc"]]
+
+
+def test_item_usage_world_scope_constraint(world):
+    # A row needs a campaign or a world (ED6a 13).
+    _sql("INSERT INTO item_usage (world_id, kind, item_id, rolls) VALUES (%s, 'names', 't1', 1)", (world["id"],))
+    try:
+        _sql("INSERT INTO item_usage (kind, item_id) VALUES ('names', 't2')")
+        raise AssertionError("scope-less usage row accepted")
+    except psycopg2.errors.CheckViolation:
+        pass
+    try:
+        _sql("INSERT INTO item_usage (world_id, kind, item_id) VALUES (%s, 'names', 't1')", (world["id"],))
+        raise AssertionError("duplicate world-scoped row accepted")
+    except psycopg2.errors.UniqueViolation:
+        pass

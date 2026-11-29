@@ -200,6 +200,12 @@ export class LabelRenderer {
 
   /** Export hook (EditorScene.regionRenderHooks): bring every mesh up to date and hide the tool's
    * ghost; returns the restore. */
+  /** Phase 8 player render: this layer's containers, for EditorScene.renderRegion to hide. */
+  containersFor(layerId: string): Container[] {
+    const lv = this.layers.get(layerId);
+    return lv ? [lv.root] : [];
+  }
+
   beginRegionRender(): () => void {
     this.update();
     const d = this.draft?.c;

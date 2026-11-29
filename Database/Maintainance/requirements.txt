@@ -4,3 +4,4 @@ Pillow==11.0.0
 texture2ddecoder==1.0.5
 pytest==8.3.3
 fonttools==4.55.3  # scripts/build_label_fonts.py: GPOS kerning
+resvg-py==0.2.6  # scripts/seed_asset_bank.py: rasterises the asset bank icons (pure wheel, bundles resvg)

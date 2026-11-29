@@ -14,6 +14,8 @@ export interface MapProjectSummary {
   height: number;
   thumbnailAssetId: string | null;
   renderedAssetId: string | null;
+  /** Phase 8: the render players see (no GM-only layers). */
+  playerAssetId: string | null;
   linkedMapId: string | null;
   revision: number;
   createdAt: string;

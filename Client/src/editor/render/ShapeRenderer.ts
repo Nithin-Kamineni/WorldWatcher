@@ -139,6 +139,12 @@ export class ShapeRenderer {
 
   // ---------------------------------------------------------------------------- per frame
 
+  /** Phase 8 player render: this layer's containers, for EditorScene.renderRegion to hide. */
+  containersFor(layerId: string): Container[] {
+    const l = this.layers.get(layerId);
+    return l ? [l.c] : [];
+  }
+
   update(): void {
     if (!this.root) return;
     const doc = this.editor.doc;

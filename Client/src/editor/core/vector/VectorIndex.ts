@@ -6,6 +6,7 @@ import RBush from 'rbush';
 import type { PathItem, RegionItem, ShapeItem, VectorCollection, VectorDelta, VectorItem } from '../document/vector';
 import type { LabelItem } from '../document/labels';
 import type { OverlayItem } from '../document/overlays';
+import { pinBounds, pinHitDistance, type PinItem } from '../document/pins';
 import type { UnitName } from '../document/types';
 import { labelHitDistance, labelLayout } from '../labels/layout';
 import { canonicalFamily, onFontsChanged } from '../labels/fonts';
@@ -28,6 +29,7 @@ export interface VectorSource {
     /** Optional so Phase 5-only sources (tests) still attach. */
     labels?: readonly LabelItem[];
     overlays?: readonly OverlayItem[];
+    pins?: readonly PinItem[];
     canvas?: { width: number; height: number; units: { name: UnitName; perPixel: number } };
   };
   onVector(listener: (coll: VectorCollection | null, delta: VectorDelta | null) => void): () => void;
@@ -40,10 +42,12 @@ export interface VectorHit {
   dist: number;
 }
 
-const COLLS: VectorCollection[] = ['paths', 'regions', 'shapes', 'labels', 'overlays'];
+const COLLS: VectorCollection[] = ['paths', 'regions', 'shapes', 'labels', 'overlays', 'pins'];
 
-/** Bounds of any vector item (labels from their layout, overlays from their geometry). */
+/** Bounds of any vector item (labels from their layout, overlays from their geometry, pins are
+ * their tip - the marker is screen-sized, hit tests add it as tolerance). */
 export function anyItemBounds(coll: VectorCollection, item: VectorItem, ctx: OverlayContext) {
+  if (coll === 'pins') return pinBounds(item as PinItem);
   if (coll === 'labels') return labelLayout(item as LabelItem).bounds;
   if (coll === 'overlays') return overlayGeometry(item as OverlayItem, ctx).bounds;
   return itemBounds(coll, item);
@@ -105,7 +109,8 @@ export class VectorIndex {
   }
 
   private key(coll: VectorCollection, id: string): string {
-    return `${coll[0]}:${id}`;
+    // The whole name: `paths` and `pins` share a first letter.
+    return `${coll}:${id}`;
   }
 
   private entry(coll: VectorCollection, item: VectorItem): IndexedVector {
@@ -168,7 +173,7 @@ export class VectorIndex {
       const d = hitDistance(e.coll, e.item, x, y, tol, this.ctx);
       if (d !== null) hits.push({ coll: e.coll, item: e.item, dist: d });
     }
-    const rank: Record<VectorCollection, number> = { overlays: 4, labels: 3, paths: 2, shapes: 1, regions: 0 };
+    const rank: Record<VectorCollection, number> = { pins: 5, overlays: 4, labels: 3, paths: 2, shapes: 1, regions: 0 };
     hits.sort((a, b) => {
       if (a.coll !== b.coll) return rank[b.coll] - rank[a.coll];
       if (a.coll === 'regions') return compareRegionOrder(b.item as RegionItem, a.item as RegionItem);
@@ -181,6 +186,7 @@ export class VectorIndex {
 /** Distance of (x, y) from the item as drawn (0 inside a filled shape / territory), or null when
  * further than `tol`. */
 export function hitDistance(coll: VectorCollection, item: VectorItem, x: number, y: number, tol: number, ctx?: OverlayContext): number | null {
+  if (coll === 'pins') return pinHitDistance(item as PinItem, x, y, tol);
   if (coll === 'labels') return labelHitDistance(labelLayout(item as LabelItem), x, y, tol);
   if (coll === 'overlays') return ctx ? overlayHitDistance(item as OverlayItem, ctx, x, y, tol) : null;
   if (coll === 'paths') {

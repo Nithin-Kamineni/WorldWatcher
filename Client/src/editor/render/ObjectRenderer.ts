@@ -252,6 +252,12 @@ export class ObjectRenderer {
 
   /** Export / eyedropper (`EditorScene.renderRegion` renders at 1:1): hide the ghost and blur
    * shadows for zoom 1. Returns the restore function. */
+  /** Phase 8 player render: this layer's containers, for EditorScene.renderRegion to hide. */
+  containersFor(layerId: string): Container[] {
+    const lv = this.layers.get(layerId);
+    return lv ? [lv.root] : [];
+  }
+
   beginRegionRender(): () => void {
     const ghostVisible = this.ghost.visible;
     this.ghost.visible = false;

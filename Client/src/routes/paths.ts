@@ -42,5 +42,5 @@ export const storeSlugLookup: SlugLookup = {
   project: (id) => useMapProjectStore.getState().projects.find((p) => p.id === id)?.slug ?? cached('project', id),
 };
 
-export const { worldPath, campaignPath, mapPath, playerViewPath, notePath, chatPath, articlePath, editorPath } =
+export const { worldPath, campaignPath, mapPath, playerViewPath, notePath, chatPath, articlePath, editorPath, atlasPath } =
   makePathBuilders(storeSlugLookup);

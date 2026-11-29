@@ -4,8 +4,9 @@
  *
  * Usage signals: on a campaign's battlemap, the campaign's random-table counters in
  * useItemUsageStore (the Play window's own - accepting a name is a table use, posted to
- * /api/item-usage like a roll). An atlas map has no campaign, so its picks are kept locally only
- * (localStorage, per user; the server's item_usage rows are campaign-scoped).
+ * /api/item-usage like a roll). An atlas map has no campaign: its picks record against the WORLD
+ * (world-scoped item_usage rows, checklist ED6a 13), merged (MAX per table) with the old
+ * localStorage-only rows, which stay as a read fallback (offline / before the first sync).
  *
  * Rows are cached per table for the page's lifetime; the tag lookup once. */
 import { listRandomTables, getRandomTable } from '../../api/resources/randomTables';
@@ -55,13 +56,29 @@ export function toNameRows(t: ApiRandomTableDetail): NameTableRows {
   };
 }
 
-export function createApiNameSource(opts: { campaignId: string | null }): NameSource {
+/** MAX per table of two usage maps (the local fallback never double-counts the server's). */
+export function mergeUsage(a: ItemUsageMap, b: ItemUsageMap): ItemUsageMap {
+  const out: ItemUsageMap = { ...a };
+  for (const [id, u] of Object.entries(b)) {
+    const cur = out[id];
+    out[id] = cur ? { rolls: Math.max(cur.rolls, u.rolls), opens: Math.max(cur.opens, u.opens), lastUsedAt: Math.max(cur.lastUsedAt, u.lastUsedAt) } : u;
+  }
+  return out;
+}
+
+export function createApiNameSource(opts: { campaignId: string | null; worldId?: string | null }): NameSource {
   const { campaignId } = opts;
+  const worldId = campaignId ? null : (opts.worldId ?? null);
   let tagIds: Promise<Map<string, string>> | null = null;
   const lists = new Map<NameKind, Promise<NameTableInfo[]>>();
   const rows = new Map<string, Promise<NameTableRows>>();
 
-  const usage = (): ItemUsageMap => (campaignId ? (useItemUsageStore.getState().byCampaignId[campaignId]?.['random-tables'] ?? {}) : readLocal());
+  const usage = (): ItemUsageMap => {
+    const s = useItemUsageStore.getState();
+    if (campaignId) return s.byCampaignId[campaignId]?.['random-tables'] ?? {};
+    if (worldId) return mergeUsage(s.byWorldId[worldId]?.['random-tables'] ?? {}, readLocal());
+    return readLocal();
+  };
 
   const tagsByKind = () => {
     tagIds ??= listTags({ namespace: 'names' })
@@ -76,6 +93,7 @@ export function createApiNameSource(opts: { campaignId: string | null }): NameSo
   return {
     async tables(kind) {
       if (campaignId) void useItemUsageStore.getState().syncFromServer(campaignId);
+      else if (worldId) void useItemUsageStore.getState().syncWorldFromServer(worldId);
       let p = lists.get(kind);
       if (!p) {
         p = (async () => {
@@ -102,6 +120,10 @@ export function createApiNameSource(opts: { campaignId: string | null }): NameSo
     recordUse(tableId) {
       if (campaignId) {
         useItemUsageStore.getState().recordUse(campaignId, 'random-tables', tableId);
+        return;
+      }
+      if (worldId) {
+        useItemUsageStore.getState().recordWorldUse(worldId, 'random-tables', tableId);
         return;
       }
       const map = readLocal();

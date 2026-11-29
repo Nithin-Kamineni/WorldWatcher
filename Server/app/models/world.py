@@ -27,5 +27,10 @@ class World(Base):
     image_asset_id: Mapped[Optional[uuid.UUID]] = mapped_column(UUID(as_uuid=True), ForeignKey("assets.id"))
     # Wide banner for the World Home page; image_asset_id stays the small logo.
     cover_image_asset_id: Mapped[Optional[uuid.UUID]] = mapped_column(UUID(as_uuid=True), ForeignKey("assets.id"))
+    # The atlas map the Atlas page shows big (map editor Phase 8, alembic c7d1e4a8f2b6). NULL =
+    # the most recently edited top-level atlas map. use_alter: map_projects references worlds too.
+    hero_project_id: Mapped[Optional[uuid.UUID]] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("map_projects.id", ondelete="SET NULL", use_alter=True)
+    )
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())

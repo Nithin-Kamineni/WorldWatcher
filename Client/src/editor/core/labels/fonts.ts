@@ -11,6 +11,9 @@
  * arrive, and the label index / renderer re-lay the labels using that family.
  *
  * Metric units are em (1 = the label's `size` in image px), y DOWN from the baseline. */
+import { BANK_FONTS, WD_FONT_STYLES, type FontStyleClass } from './bankFonts';
+
+export type { FontStyleClass } from './bankFonts';
 
 /** Every family the label tool offers, as the UI shows it. The first is the default. Names match
  * Wonderdraft's `fonts/*.ttf` (WD theme files spell some differently - see `canonicalFamily`). */
@@ -42,18 +45,66 @@ export function fontId(family: string): string {
     .replace(/^-|-$/g, '');
 }
 
-const BY_ID = new Map<string, string>(FONT_FAMILIES.map((f) => [fontId(f), f]));
+/** Phase 8: Wonderdraft's 15 first (the default stays IM Fell DW Pica), then the asset bank's
+ * fonts (bankFonts.ts). The label tool's picker groups them "Wonderdraft" / "More fonts". */
+export const ALL_FONT_FAMILIES: readonly string[] = [...FONT_FAMILIES, ...BANK_FONTS.map((f) => f.family)];
+
+export type FontGroup = 'wonderdraft' | 'bank';
+
+export interface FontInfo {
+  family: string;
+  id: string;
+  group: FontGroup;
+  styleClass: FontStyleClass;
+}
+
+const BY_ID = new Map<string, string>(ALL_FONT_FAMILIES.map((f) => [fontId(f), f]));
+const WD_SET = new Set<string>(FONT_FAMILIES);
+const BANK_CLASS = new Map<string, FontStyleClass>(BANK_FONTS.map((f) => [f.family, f.styleClass]));
+
+/** Every family with its group and style class, in picker order. */
+export const FONT_INFO: readonly FontInfo[] = ALL_FONT_FAMILIES.map((family) => ({
+  family,
+  id: fontId(family),
+  group: WD_SET.has(family) ? 'wonderdraft' : 'bank',
+  styleClass: WD_FONT_STYLES[family] ?? BANK_CLASS.get(family) ?? 'serif',
+}));
+
+/** 'wonderdraft' or 'bank' for a listed family (any spelling; unknown names = the default's). */
+export function fontGroup(family: string): FontGroup {
+  return WD_SET.has(canonicalFamily(family)) ? 'wonderdraft' : 'bank';
+}
+
+/** The style class of a listed family (any spelling; unknown names = the default's). */
+export function fontStyleClass(family: string): FontStyleClass {
+  const fam = canonicalFamily(family);
+  return WD_FONT_STYLES[fam] ?? BANK_CLASS.get(fam) ?? 'serif';
+}
+
+/** The listed family a name refers to, or null when it names none (case / punctuation
+ * insensitive; a WD spelling or a weight suffix like 'Gentium Book Basic Bold' still matches). */
+export function resolveFamily(name: string | undefined | null): string | null {
+  if (!name) return null;
+  const id = fontId(name);
+  const hit = BY_ID.get(id);
+  if (hit) return hit;
+  // 'gentium-book-basic-bold' -> 'gentium-book-basic'; the LONGEST listed prefix wins, so
+  // 'cinzel-decorative-bold' is Cinzel Decorative, not the bank's Cinzel.
+  let best: string | null = null;
+  let bestLen = 0;
+  for (const [fid, fam] of BY_ID) {
+    if (fid.length > bestLen && id.startsWith(`${fid}-`)) {
+      best = fam;
+      bestLen = fid.length;
+    }
+  }
+  return best;
+}
 
 /** The listed family a name refers to (case / punctuation insensitive; WD theme spellings like
  * 'IM FELL DW Pica' or 'Gentium Book Basic Bold' map onto the extracted files), or the default. */
 export function canonicalFamily(name: string | undefined | null): string {
-  if (!name) return DEFAULT_FONT;
-  const id = fontId(name);
-  const hit = BY_ID.get(id);
-  if (hit) return hit;
-  // 'gentium-book-basic-bold' -> 'gentium-book-basic'
-  for (const [fid, fam] of BY_ID) if (id.startsWith(fid)) return fam;
-  return DEFAULT_FONT;
+  return resolveFamily(name) ?? DEFAULT_FONT;
 }
 
 export interface GlyphMetrics {

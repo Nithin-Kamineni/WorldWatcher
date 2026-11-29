@@ -37,7 +37,15 @@ def _error(exc: JobError) -> JSONResponse:
 async def create_export_job(payload: ExportJobCreate, db: AsyncSession = Depends(get_db)):
     await get_or_404(db, MapProject, payload.project_id)
     job = await run_in_threadpool(
-        export_jobs.create_job, payload.project_id, payload.width, payload.height, payload.chunk_size
+        export_jobs.create_job,
+        payload.project_id,
+        payload.width,
+        payload.height,
+        payload.chunk_size,
+        payload.variant,
+        payload.revision,
+        payload.render_key,
+        payload.player_render_key,
     )
     return JobCreated(job_id=job.id)
 

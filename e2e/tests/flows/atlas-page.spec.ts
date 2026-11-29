@@ -1,0 +1,183 @@
+import type { Page } from '@playwright/test';
+import { test, expect } from './scratch';
+import { PIN_GROUPS, REGION_LAYER, atlasDocument, publishGeneratedRender } from '../atlasFixture';
+
+/** ED8 Atlas page + light viewer: the hero map shown big, set as hero, hover a pin -> preview
+ * card with the entity's LIVE name, open a detail map through its dashed outline, breadcrumb
+ * back, a territory hover shows its faction, "preview as players" drops the GM-only group, and a
+ * pin click opens the article. Writes go to a scratch world; the renders are published through
+ * the real export job (atlasFixture.ts). */
+
+const W = 4096;
+const H = 2048;
+const SHOTS = process.env.ATLAS_SHOTS_DIR;
+
+type AtlasHandle = { scene: { view: { scale: number; x: number; y: number }; settled(ms?: number): Promise<boolean>; pinScreenPoint(id: string): { x: number; y: number } | null } };
+declare global {
+  interface Window {
+    __wwAtlas?: AtlasHandle & Record<string, unknown>;
+  }
+}
+
+async function viewerReady(page: Page) {
+  await expect(page.getByTestId('atlas-viewer-canvas')).toBeVisible();
+  await page.waitForFunction(() => !!window.__wwAtlas, null, { timeout: 15_000 });
+  await page.waitForFunction(async () => (await window.__wwAtlas!.scene.settled(200)) === true, null, { timeout: 20_000 });
+}
+
+async function canvasBox(page: Page) {
+  const box = await page.getByTestId('atlas-viewer-canvas').boundingBox();
+  if (!box) throw new Error('no canvas');
+  return box;
+}
+
+async function pinPoint(page: Page, id: string) {
+  const p = await page.evaluate((pid) => window.__wwAtlas!.scene.pinScreenPoint(pid), id);
+  if (!p) throw new Error(`no pin ${id}`);
+  const box = await canvasBox(page);
+  // The marker's head sits above the tip.
+  return { x: box.x + p.x, y: box.y + p.y - 14 };
+}
+
+async function worldPoint(page: Page, wx: number, wy: number) {
+  const v = await page.evaluate(() => window.__wwAtlas!.scene.view);
+  const box = await canvasBox(page);
+  return { x: box.x + wx * v.scale + v.x, y: box.y + wy * v.scale + v.y };
+}
+
+test('atlas page: hero, pins, preview, detail map, breadcrumb, territories, player view', async ({ page, scratch }) => {
+  test.setTimeout(120_000);
+  const worldId = scratch.world.id;
+  const article = await scratch.create('articles', { world_id: worldId, category: 'settlement', name: 'Port Virell', body: '<p>A salt-stained harbour town where the river meets the sea, ruled by a council of ship captains.</p>', visibility: 'player' });
+  const faction = await scratch.create('factions', { campaign_id: scratch.campaign.id, name: 'The Iron Compact', faction_type: 'guild', color: '#2f5d8a' });
+
+  const pins = [
+    { id: 'pin_article', layer: PIN_GROUPS.cities.id, x: 2000, y: 1000, link: { type: 'article', id: article.id } },
+    { id: 'pin_missing', layer: PIN_GROUPS.dungeons.id, x: 2500, y: 1250, link: { type: 'article', id: '00000000-0000-4000-8000-000000000001' } },
+    { id: 'pin_unlinked', layer: PIN_GROUPS.dungeons.id, x: 1500, y: 1300 },
+    { id: 'pin_gm', layer: PIN_GROUPS.gm.id, x: 2300, y: 800, link: { type: 'article', id: article.id } },
+  ];
+  const regions = [{ id: 'reg_compact', layer: REGION_LAYER.id, points: [1200, 600, 1800, 560, 1900, 1100, 1300, 1200], colour: '#888888', borderWidth: 4, borderStyle: 'solid', innerOpacity: 0.2, factionId: faction.id }];
+  const parent = await scratch.create('map-projects', { world_id: worldId, campaign_id: null, mode: 'atlas', name: 'The Shattered Coast', width: W, height: H, document: atlasDocument(W, H, { pins, regions }) });
+  await publishGeneratedRender(scratch.api, parent.id, W, H, { seed: 11 });
+  const rect = { x: 2600, y: 400, width: 800, height: 400 };
+  const child = await scratch.create('map-projects', { world_id: worldId, campaign_id: null, mode: 'atlas', name: 'Virell Harbour', width: 2048, height: 1024, parent_project_id: parent.id, document: atlasDocument(2048, 1024, { parent: { projectId: parent.id, rect } }) });
+  await publishGeneratedRender(scratch.api, child.id, 2048, 1024, { seed: 5 });
+
+  // ---- the Atlas page: the only top-level map is the hero
+  await page.goto(scratch.worldUrl('/atlas'));
+  await expect(page.getByTestId('atlas-hero-name')).toHaveText('The Shattered Coast');
+  await viewerReady(page);
+  await expect(page.getByTestId('atlas-legend')).toContainText('Cities');
+  await expect(page.getByTestId('atlas-legend')).toContainText('GM notes');
+  if (SHOTS) await page.screenshot({ path: `${SHOTS}/atlas-page.png` });
+
+  // ---- hover a pin -> preview card with the article's LIVE name
+  const ap = await pinPoint(page, 'pin_article');
+  await page.mouse.move(ap.x, ap.y);
+  await expect(page.getByTestId('pin-preview-card')).toBeVisible();
+  await expect(page.getByTestId('pin-preview-title')).toHaveText('Port Virell');
+  if (SHOTS) await page.screenshot({ path: `${SHOTS}/atlas-hover-pin.png` });
+
+  // ---- missing link + unlinked states
+  const mp = await pinPoint(page, 'pin_missing');
+  await page.mouse.move(mp.x, mp.y);
+  await expect(page.getByTestId('pin-preview-title')).toHaveText('Missing link');
+  const up = await pinPoint(page, 'pin_unlinked');
+  await page.mouse.move(up.x, up.y);
+  await expect(page.getByTestId('pin-preview-title')).toHaveText('Unlinked pin');
+
+  // ---- territory hover shows the faction
+  const tp = await worldPoint(page, 1500, 850);
+  await page.mouse.move(tp.x, tp.y);
+  await expect(page.getByTestId('territory-card-title')).toHaveText('The Iron Compact');
+  if (SHOTS) await page.screenshot({ path: `${SHOTS}/atlas-hover-territory.png` });
+
+  // ---- set as hero
+  await page.getByTestId('atlas-set-hero').click();
+  await expect(page.getByTestId('atlas-set-hero')).toBeDisabled();
+  const ov = await scratch.api<{ explicit_hero_id: string }>('GET', `/atlas/worlds/${worldId}`);
+  expect(ov.explicit_hero_id).toBe(parent.id);
+
+  // ---- search places -> fly to the pin
+  await page.getByTestId('atlas-search').fill('virell');
+  await page.getByTestId('atlas-search-hit').first().click();
+  await expect(page.getByTestId('pin-preview-title')).toHaveText('Port Virell', { timeout: 5000 });
+
+  // ---- open the detail map through its dashed outline (top edge), breadcrumb back
+  await page.keyboard.press('0');
+  await page.getByTestId('atlas-fit').click();
+  await page.waitForTimeout(500);
+  const ep = await worldPoint(page, rect.x + rect.width / 2, rect.y);
+  await page.mouse.move(ep.x, ep.y);
+  await expect(page.getByTestId('pin-preview-title')).toHaveText('Virell Harbour');
+  await page.mouse.click(ep.x, ep.y);
+  await expect(page).toHaveURL(/\/atlas\/virell-harbour/);
+  await expect(page.getByTestId('atlas-breadcrumb')).toContainText('The Shattered Coast');
+  await expect(page.getByTestId('atlas-crumb-1')).toHaveText('Virell Harbour');
+  await viewerReady(page);
+  if (SHOTS) await page.screenshot({ path: `${SHOTS}/atlas-detail.png` });
+  await page.getByTestId('atlas-crumb-0').click();
+  await expect(page).toHaveURL(/\/atlas\/the-shattered-coast$/);
+  await viewerReady(page);
+
+  // ---- preview as players: the GM-only group and pin are gone
+  await page.getByTestId('atlas-player-toggle').click();
+  await viewerReady(page);
+  await expect(page.getByTestId('atlas-legend')).not.toContainText('GM notes');
+  expect(await page.evaluate(() => (window.__wwAtlas as unknown as { view(): { pins: Array<{ id: string }> } }).view().pins.map((p) => p.id))).not.toContain('pin_gm');
+  if (SHOTS) await page.screenshot({ path: `${SHOTS}/atlas-player.png` });
+  await page.getByTestId('atlas-player-toggle').click();
+  await viewerReady(page);
+
+  // ---- a pin click opens the article
+  const ap2 = await pinPoint(page, 'pin_article');
+  await page.mouse.move(ap2.x, ap2.y);
+  await expect(page.getByTestId('pin-preview-title')).toHaveText('Port Virell');
+  await page.mouse.click(ap2.x, ap2.y);
+  await expect(page).toHaveURL(/\/manager\/entry\/port-virell/);
+});
+
+test('atlas page: empty state and a world-level battlemap', async ({ page, scratch }) => {
+  await page.goto(scratch.worldUrl('/atlas'));
+  await expect(page.getByTestId('atlas-empty')).toBeVisible();
+  if (SHOTS) await page.screenshot({ path: `${SHOTS}/atlas-empty.png` });
+  // A battlemap outside any campaign (Q5), from the Atlas page.
+  await page.getByTestId('atlas-new-battlemap').click();
+  await page.getByTestId('new-map-name').fill('Crossroads Ambush');
+  await page.getByTestId('new-map-create').click();
+  await expect(page).toHaveURL(/\/editor\//);
+  const rows = await scratch.api<{ items: Array<{ id: string; name: string; campaign_id: string | null; mode: string }> }>('GET', `/map-projects?world_id=${scratch.world.id}`);
+  const bm = rows.items.find((r) => r.name === 'Crossroads Ambush');
+  expect(bm?.mode).toBe('battlemap');
+  expect(bm?.campaign_id).toBeNull();
+  if (bm) scratch.track('map-projects', bm.id);
+});
+
+test.describe('dark theme', () => {
+  test.use({ colorScheme: 'dark' });
+  test('atlas viewer: NPC, quest and faction cards in the dark theme', async ({ page, scratch }) => {
+    test.setTimeout(90_000);
+    const cid = scratch.campaign.id;
+    const npc = await scratch.create('creatures', { campaign_id: cid, category: 'npc', name: 'Captain Mirelle Vos', slug: `mirelle-${Date.now()}`, profession: 'Harbour master', description: 'Weathered, sharp-eyed and owed favours by half the docks.' });
+    const quest = await scratch.create('quests', { campaign_id: cid, name: 'The Drowned Bell', status: 'active', description: 'Recover the temple bell from the wreck before the storm season.' });
+    const faction = await scratch.create('factions', { campaign_id: cid, name: 'Salt Wardens', faction_type: 'militia', color: '#3f7a3a', power: 3 });
+    const pins = [
+      { id: 'p_npc', layer: PIN_GROUPS.cities.id, x: 900, y: 500, link: { type: 'npc', id: npc.id } },
+      { id: 'p_quest', layer: PIN_GROUPS.dungeons.id, x: 1200, y: 600, link: { type: 'quest', id: quest.id } },
+      { id: 'p_faction', layer: PIN_GROUPS.cities.id, x: 1050, y: 380, link: { type: 'faction', id: faction.id }, glyph: 'castle' },
+    ];
+    const map = await scratch.create('map-projects', { world_id: scratch.world.id, campaign_id: null, mode: 'atlas', name: 'Saltmarch', width: 2048, height: 1024, document: atlasDocument(2048, 1024, { pins }) });
+    await publishGeneratedRender(scratch.api, map.id, 2048, 1024, { seed: 21 });
+    await page.goto(scratch.worldUrl(`/atlas/${map.slug ?? map.id}`));
+    await viewerReady(page);
+    for (const [id, title] of [['p_npc', 'Captain Mirelle Vos'], ['p_quest', 'The Drowned Bell'], ['p_faction', 'Salt Wardens']] as const) {
+      const p = await pinPoint(page, id);
+      await page.mouse.move(p.x, p.y);
+      await expect(page.getByTestId('pin-preview-title')).toHaveText(title);
+      if (SHOTS) await page.screenshot({ path: `${SHOTS}/atlas-dark-${id}.png` });
+    }
+    // The campaign chip on a campaign-scoped kind.
+    await expect(page.getByTestId('pin-preview-card')).toContainText(String(scratch.campaign.name));
+  });
+});

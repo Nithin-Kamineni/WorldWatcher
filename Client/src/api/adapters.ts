@@ -8,6 +8,11 @@ import { uploadAsset } from './resources/assets';
 import type { FloorFieldGroup } from '../store/sync/floorEchoGuard';
 import type {
   ApiMapProjectSummary,
+  ApiAtlasOverview,
+  ApiAtlasProjectCard,
+  ApiEntitySearchHit,
+  ApiPlayerProject,
+  ApiResolvedLink,
   ApiArticleStockItem,
   ApiArticle,
   ApiCondition,
@@ -77,6 +82,7 @@ import type { Bastion, BastionFacility, BastionFacilityInstance, BastionFacility
 import type { Campaign } from '../types/campaign';
 import type { World } from '../types/world';
 import type { MapProjectSummary } from '../types/mapProject';
+import type { AtlasOverview, AtlasProjectCard, EntitySearchHit, PlayerProject, ResolvedEntity } from '../types/atlas';
 import type { Condition } from '../types/condition';
 import type { AbilityScores, Creature, CreatureCategory } from '../types/creature';
 import type {
@@ -1312,6 +1318,7 @@ export function apiFactionToFaction(f: ApiFaction): Faction {
     economy: f.economy,
     reputation: f.reputation,
     influence: (f.influence as FactionInfluence) ?? 'regional',
+    color: f.color ?? null,
     createdAt: toEpochMs(f.created_at),
     updatedAt: toEpochMs(f.updated_at),
   };
@@ -1340,6 +1347,7 @@ export async function factionToApiPayload(faction: Faction, campaignId: string):
     economy: faction.economy,
     reputation: faction.reputation,
     influence: faction.influence,
+    color: faction.color && /^#[0-9a-fA-F]{6}$/.test(faction.color) ? faction.color : null,
   };
 }
 
@@ -1728,9 +1736,60 @@ export function apiMapProjectToSummary(p: ApiMapProjectSummary): MapProjectSumma
     height: p.height,
     thumbnailAssetId: p.thumbnail_asset_id,
     renderedAssetId: p.rendered_asset_id,
+    playerAssetId: p.player_asset_id ?? null,
     linkedMapId: p.linked_map_id,
     revision: p.revision,
     createdAt: p.created_at,
     updatedAt: p.updated_at,
   };
+}
+
+// ---- Atlas (map editor Phase 8) ----
+
+export function adaptResolvedLink(r: ApiResolvedLink): ResolvedEntity {
+  return {
+    type: r.type,
+    id: r.id,
+    missing: r.missing,
+    name: r.name,
+    campaignId: r.campaign_id ?? null,
+    campaignName: r.campaign_name ?? null,
+    subtitle: r.subtitle ?? null,
+    imageAssetId: r.image_asset_id ?? null,
+    excerpt: r.excerpt ?? null,
+    colour: r.colour ?? null,
+    playerVisible: r.player_visible,
+    slug: r.slug ?? null,
+    ...(r.facts?.length ? { facts: r.facts } : {}),
+  };
+}
+
+export function adaptEntitySearchHit(h: ApiEntitySearchHit): EntitySearchHit {
+  return { type: h.type, id: h.id, name: h.name, subtitle: h.subtitle, campaignId: h.campaign_id, campaignName: h.campaign_name };
+}
+
+export function adaptAtlasProjectCard(c: ApiAtlasProjectCard): AtlasProjectCard {
+  return {
+    id: c.id,
+    worldId: c.world_id,
+    parentProjectId: c.parent_project_id,
+    name: c.name,
+    slug: c.slug,
+    width: c.width,
+    height: c.height,
+    thumbnailAssetId: c.thumbnail_asset_id,
+    renderedAssetId: c.rendered_asset_id,
+    playerAssetId: c.player_asset_id,
+    updatedAt: c.updated_at,
+    childCount: c.child_count,
+    parentRect: c.parent_rect ?? null,
+  };
+}
+
+export function adaptAtlasOverview(o: ApiAtlasOverview): AtlasOverview {
+  return { worldId: o.world_id, explicitHeroId: o.explicit_hero_id, heroId: o.hero_id, maps: o.maps.map(adaptAtlasProjectCard) };
+}
+
+export function adaptPlayerProject(p: ApiPlayerProject): PlayerProject {
+  return { id: p.id, worldId: p.world_id, name: p.name, slug: p.slug, width: p.width, height: p.height, playerAssetId: p.player_asset_id, revision: p.revision, document: p.document };
 }

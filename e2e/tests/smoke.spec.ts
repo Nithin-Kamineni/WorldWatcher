@@ -60,6 +60,8 @@ const ROUTES: RouteCase[] = [
   { name: 'map editor', path: (k) => (fx.world && fx.project ? `/w/${seg(fx.world, k)}/editor/${seg(fx.project, k)}` : null) },
   { name: 'article', path: (k) => (fx.world && fx.article ? `/w/${seg(fx.world, k)}/manager/entry/${seg(fx.article, k)}` : null) },
   worldRoute('atlas', '/atlas'),
+  // One atlas map in the light viewer (ED8). Canvas + overlays; skipped when the world has none.
+  { name: 'atlas map', path: (k) => (fx.world && fx.atlasProject ? `/w/${seg(fx.world, k)}/atlas/${seg(fx.atlasProject, k)}` : null) },
   worldRoute('timeline', '/timeline'),
   worldRoute('compendium', '/compendium'),
   worldRoute('tools', '/tools'),

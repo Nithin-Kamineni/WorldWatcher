@@ -11,10 +11,12 @@
  * costs what a 4-material layer costs. Pure. */
 import type { Layer, MapMode } from '../document/types';
 import { RASTER_SUB_SEPARATOR } from '../document/rasterIds';
+import { BANK_MATERIALS, BANK_MATERIAL_PREFIX } from './bankMaterials';
 
 export const MAX_MATERIALS = 16;
 
-export type MaterialSource = 'generated' | 'wonderdraft';
+/** 'bank' (Phase 8): the asset bank's CC0 textures (bankMaterials.ts), `GET /editor-textures/bank/{name}`. */
+export type MaterialSource = 'generated' | 'wonderdraft' | 'bank';
 
 export interface MaterialDef {
   id: string;
@@ -24,10 +26,10 @@ export interface MaterialDef {
   flat: string;
   /** World px covered by one repeat of the texture (before the per-cell random scale). */
   repeatPx: number;
-  /** Wonderdraft ground texture name (source 'wonderdraft'). */
+  /** Wonderdraft ground texture name (source 'wonderdraft') or bank texture name (source 'bank'). */
   textureName?: string;
   /** Library grouping for the picker. */
-  group: 'Ground' | 'Stone' | 'Cold' | 'Wet' | 'Hot' | 'Parchment';
+  group: 'Ground' | 'Stone' | 'Cold' | 'Wet' | 'Hot' | 'Floors' | 'Parchment';
 }
 
 export const GENERATED_MATERIAL_IDS = ['grass', 'dry-grass', 'dirt', 'mud', 'sand', 'rock', 'cobble', 'snow', 'ice', 'forest-floor', 'swamp', 'lava'] as const;
@@ -57,6 +59,8 @@ export const MATERIALS: readonly MaterialDef[] = [
   wd('Worn', '#d2c9a6'),
   wd('Equirectangular', '#cdb899'),
   wd('Black & White', '#ffffff'),
+  // Phase 8: the asset bank. APPENDED, never interleaved - shapes store a material as its index here.
+  ...BANK_MATERIALS.map((b): MaterialDef => ({ id: `${BANK_MATERIAL_PREFIX}${b.name}`, name: b.title, source: 'bank', flat: b.flat, repeatPx: b.repeatPx, textureName: b.name, group: b.group })),
 ];
 
 const BY_ID = new Map(MATERIALS.map((m) => [m.id, m]));

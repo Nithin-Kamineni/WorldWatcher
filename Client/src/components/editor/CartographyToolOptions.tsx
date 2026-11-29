@@ -13,13 +13,14 @@ import Typography from '@mui/material/Typography';
 import { isSearchable } from '../../editor/core/assets/catalog';
 import type { EditorAssetInfo } from '../../editor/core/assets/types';
 import { FRAME_TEXTURES, frameOf } from '../../editor/core/document/overlays';
-import { FONT_FAMILIES } from '../../editor/core/labels/fonts';
+import { DEFAULT_FONT } from '../../editor/core/labels/fonts';
 import { textureTitle } from '../../editor/core/overlay/nineSlice';
 import { CARTO_MODES, CARTO_MODE_LABEL, clearFrame, commitOverlayField, overlayFieldValue as overlayValue, overlayLayerName, overlayUi, panelTarget, setCartoMode, setFrame, type CartoMode } from '../../editor/core/overlay/overlayActions';
 import { UNIT_NAMES, scaleBarLength } from '../../editor/core/overlay/scaleBar';
 import { su } from '../../theme/uiScale';
 import { useEditor, useEditorVersion } from './EditorContext';
 import { NinePatchPicker, OverlayColour, OverlaySlider, OverlayText } from './OverlayFields';
+import { FontPicker } from './FontPicker';
 
 const MODE_HINT: Record<CartoMode, string> = {
   compass: 'Click to place a compass rose; drag it to move, corners resize, the knob rotates',
@@ -165,7 +166,7 @@ function ScaleBarFields() {
   const editor = useEditor();
   const units = editor.doc.canvas.units;
   const numbers = overlayValue<string>(editor, 'scaleBar', 'numbers', 'all');
-  const font = overlayValue<string>(editor, 'scaleBar', 'font', FONT_FAMILIES[0]);
+  const font = overlayValue<string>(editor, 'scaleBar', 'font', DEFAULT_FONT);
   const segments = overlayValue<number>(editor, 'scaleBar', 'segments', 4);
   const per = overlayValue<number>(editor, 'scaleBar', 'segmentUnits', 10);
   return (
@@ -192,13 +193,7 @@ function ScaleBarFields() {
           <MenuItem value="ends">Ends only</MenuItem>
           <MenuItem value="none">No numbers</MenuItem>
         </Select>
-        <Select size="small" value={(FONT_FAMILIES as readonly string[]).includes(font) ? font : FONT_FAMILIES[0]} onChange={(e) => void commitOverlayField(editor, 'scaleBar', { font: e.target.value }, 'Change scale bar font')} sx={{ flex: 1, fontSize: 'caption.fontSize' }} inputProps={{ 'aria-label': 'Font' }}>
-          {FONT_FAMILIES.map((f) => (
-            <MenuItem key={f} value={f} dense>
-              {f}
-            </MenuItem>
-          ))}
-        </Select>
+        <FontPicker value={font} onChange={(f) => void commitOverlayField(editor, 'scaleBar', { font: f }, 'Change scale bar font')} testId="overlay-scaleBar-font" />
       </Stack>
       <OverlaySlider editor={editor} kind="scaleBar" field="fontSize" label="Font size" min={8} max={400} step={1} fallback={48} hint="Image px" fmt={(v) => `${v}px`} />
       <Stack direction="row" sx={{ alignItems: 'center', gap: 1, mt: 0.5 }}>

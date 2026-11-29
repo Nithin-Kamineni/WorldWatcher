@@ -16,7 +16,7 @@ def _seed(tmp_path, monkeypatch, png_bytes):
 async def test_a_named_texture_is_listed_and_served(client, tmp_path, monkeypatch, png_bytes):
     _seed(tmp_path, monkeypatch, png_bytes)
     listing = (await client.get("/editor-textures")).json()
-    assert listing == {"water": ["Paper"], "ground": [], "patterns": [], "paths": [], "borders": [], "frames": [], "boxes": []}
+    assert listing == {"water": ["Paper"], "ground": [], "patterns": [], "paths": [], "borders": [], "frames": [], "boxes": [], "bank": []}
     res = await client.get("/editor-textures/water/Paper")
     assert res.status_code == 200 and res.content == png_bytes
     assert res.headers["content-type"] == "image/png"

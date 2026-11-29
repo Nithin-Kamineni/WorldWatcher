@@ -4,6 +4,7 @@ from fastapi import APIRouter
 from app.api.routers import (
     articles,
     assets,
+    atlas,
     bastions,
     campaigns,
     categories,
@@ -31,6 +32,7 @@ from app.api.routers import (
     item_usage,
     jobs,
     map_projects,
+    map_publish,
     editor_assets,
     editor_fonts,
     editor_textures,
@@ -41,6 +43,7 @@ from app.api.routers import (
     table_formats,
     tags,
     token_library,
+    wonderdraft,
     worlds,
 )
 
@@ -80,6 +83,10 @@ api_router.include_router(map_tokens.floor_shapes_router)
 api_router.include_router(map_tokens.shapes_router)
 api_router.include_router(token_library.router)
 api_router.include_router(map_projects.router)
+api_router.include_router(map_publish.router)
+api_router.include_router(atlas.router)
+# Before jobs.router: its /jobs/wonderdraft-import paths must win over /jobs/{job_id}.
+api_router.include_router(wonderdraft.router)
 api_router.include_router(jobs.router)
 api_router.include_router(editor_textures.router)
 api_router.include_router(editor_assets.router)

@@ -107,6 +107,84 @@ R16  ⚠️ CI: run test / tsc / oxlint / build / smoke on every push (GitHub
         global-setup needs a seeded world/map + floor images.
 
 
+PLAYER VIEW (PV) - its own phase, after map editor Phase 8 (user's call 2026-11-29)
+-----------
+A separate, logged-in screen for PLAYERS - not the DM's app with things hidden.
+Today "player view" means only the battle map's second-screen page
+(pages/PlayerViewPage.tsx, no login). Phase 8 built the pieces it needs and
+nothing more: THE player filter (editor/core/atlas/visibility.ts, mirrored in
+Server services/atlas_visibility.py, shared cases), the player-redacting link
+resolver (services/atlas_links.py player=True), the player render
+(map_projects.player_asset_id) and GET /atlas/projects/{id}/player. Build the
+rest here, top to bottom.
+
+-- Accounts and access --
+PV1  ❌ Player accounts: a `users` table (or reuse R11's), role per world /
+        campaign (gm | player | spectator), password + session cookie; players
+        invited by the DM (invite link with a one-time token). Ties into R11/R12.
+PV2  ❌ Auth on every player-facing endpoint: a player session can only call
+        /player/* routes and only for worlds/campaigns it belongs to; every
+        GM route refuses a player session. pytest per route.
+PV3  ❌ Character binding: a player account owns one or more PCs (creatures
+        with relation 'player'); their tokens/vision/HP are "theirs".
+PV4  ❌ LAN reach: bind the backend to the LAN on request (Settings > Player
+        access), show the URL + a QR code, firewall hint on Windows; the
+        desktop shell exposes the same. HTTPS question (self-signed vs plain
+        http on a home LAN) - decide before building.
+PV5  ❌ Spectator / table screen mode: no login, read-only, one campaign, for a
+        TV - replaces today's unauthenticated PlayerViewPage route.
+
+-- The player app (its own shell, not SectionLayout) --
+PV6  ❌ Player home: my characters, the campaign's current session, what the
+        DM has shared (handouts, articles marked player, maps), recap.
+PV7  ❌ Player-visible world: articles with visibility player/published only,
+        field-level redaction (article "secret" fields, NPC secrets/notes/
+        history never), backlinks only to visible entities.
+PV8  ❌ Player atlas: the Atlas page through THE player filter - player render
+        pyramid, player-visible pins + groups, faction names unless the
+        territory is GM-only, pin previews redacted (player=True resolver),
+        detail-map breadcrumb limited to maps players may see.
+PV9  ❌ Live atlas over WS: pins / groups / GM-only toggles update live; a
+        Publish swaps the player pyramid live; "Show players this view" from
+        the DM moves every player screen (opt-out toggle per player).
+PV10 ❌ Player battle map: fog from THEIR party's sight (isPartySightSource),
+        their tokens draggable only on their turn (DM setting), others locked;
+        hidden tokens / GM-only layers / walls never sent (server-side filter,
+        not just client hiding - extend services/atlas_visibility.py's idea to
+        map_floors).
+PV11 ❌ Initiative for players: order, whose turn, their own HP exact, others
+        as bands (healthy / bloodied / down), conditions visible on tokens.
+PV12 ❌ Player character sheet: view + limited edits (HP, conditions, spell
+        slots, inventory notes) that the DM sees live; DM can lock fields.
+PV13 ❌ Dice: player rolls (public / to DM only), roll log in the session chat.
+PV14 ❌ Session chat for players: whispers to DM, party channel, DM
+        announcements; ChatComposer reuse; mentions limited to visible entities.
+PV15 ❌ Handouts: DM pushes an article / image / note excerpt to one player or
+        all; players keep a handout inbox.
+PV16 ❌ Player notes: private notes per player (their own TipTap notes),
+        optionally shared with the party.
+PV17 ❌ Quest log for players: quests the DM marked revealed, objectives as the
+        DM ticks them, never `notes`.
+PV18 ❌ Player-facing calendar / timeline: only revealed events.
+
+-- DM side controls --
+PV19 ❌ "Reveal" controls on every entity type (article, NPC, faction, quest,
+        location, map) with an audit of what players can currently see
+        ("preview as player X" across the whole app, not just the atlas).
+PV20 ❌ Per-player visibility overrides (one player knows a secret the others
+        don't) - decide if this is in scope.
+PV21 ❌ Kick / revoke / reset invites; see who is connected right now.
+
+-- Quality --
+PV22 ❌ Every player endpoint has a pytest proving GM-only content never
+        appears (extend tests/test_atlas.py's pattern).
+PV23 ❌ e2e: two browser contexts (DM + player), the DM toggles GM-only and
+        the player screen updates live; player cannot reach a GM URL.
+PV24 ❌ Phone / tablet layout for the player app (su() scale, touch = 1).
+PV25 ❌ Perf: player atlas and battle map hold 60 fps on a mid laptop iGPU;
+        player app's first load stays small (no editor / DM chunks).
+
+
 PLAY
 ----
 PM1  ✅ Play's Map pane is a real DM map. DONE 2026-11-28: live MapCanvas
@@ -433,10 +511,46 @@ ED6a ❌ Phase 6 follow-ups: (1) semi-transparent outlines darken slightly
         the spine) so labels don't collide; longer term an automatic
         label-collision nudge (WD has none). (12) ✅ DONE 2026-11-29:
         user's call - KEEP the 3 original Water / Terrain / Region Name
-        tables seed_name_tags.py creates. (13) atlas
-        maps have no campaign, so name-table usage from them never reaches
-        item_usage - revisit with Phase 8's world-level atlas (a world-level
-        usage scope).
+        tables seed_name_tags.py creates. (13) ✅ DONE 2026-11-29 (ED8):
+        item_usage gained a world scope (world_id, campaign_id nullable,
+        CHECK + partial unique index, alembic c7d1e4a8f2b6); atlas name rolls
+        record into the world and merge with the old localStorage rows.
+ED8  ✅ DONE 2026-11-29 (awaiting checkpoint): Phase 8 atlas mode. Pins = a
+        `pins` vector collection, groups = `pins` layers (per map); links,
+        never names (editor/core/atlas/links.ts + /atlas/links/resolve, live
+        names, missing-link flag, every campaign of the world); THE player
+        filter (atlas/visibility.ts == services/atlas_visibility.py, shared
+        cases); Atlas page (hero map, cards, light viewer streaming the pyramid,
+        map key, place search, preview as players, /w/:w/atlas/:project +
+        breadcrumb); pin tool N + picker + hover card + right-click; territory
+        -> faction (factions.color, hashed fallback, secret faction keeps its
+        own colour); Publish (GM + player renders, render key, stamps, WS room
+        map-project-<id>, auto-publish on the editor's back button); detail maps
+        (crop -> 8K/2x/4x child, terrain resampled, re-pull terrain, parent
+        trace, outlines, breadcrumb); .wonderdraft_map import (server job,
+        auto-substitute, report in document.raw.wonderdraft); free asset bank
+        (41 OFL fonts, 4,180 game-icons CC BY, 22 CC0 textures; scripts/
+        fetch_asset_bank.py + seed_asset_bank.py); world-level battlemaps.
+ED8a ❌ Phase 8 follow-ups: (1) browser Back / non-button navigation doesn't
+        auto-publish (no router blocker) - the chip says "Unpublished changes"
+        next time. (2) editor pin names refresh on focus + every 15 s; entity
+        renames/deletes have no WS push. (3) placing + linking a pin is two
+        undo steps. (4) import: paths, boxes, scale bar, trace, water tint,
+        custom-colour and rotated/mirrored stamps mapped from format notes
+        only - needs a test map with each; grid enum + label size scale are
+        inferred; WD trace images are skipped; substituted stamps have a
+        per-map chip, not a per-stamp badge; a substitute must share a name
+        token or category, else it stays a placeholder; the original file is
+        asset_type 'other' (raw_data.kind 'wonderdraft_map'). (5) CC BY credit
+        for game-icons in shared/exported maps: credits are in raw_data.credit
+        + CREDITS.md but nothing shows them yet. (6) the stamp catalogue grew to
+        5,570 rows (several MB first load, was ~1.1 MB) - lazy-load bank rows
+        on search if the editor's open time suffers; icon PNGs are 174 MB
+        (384 px would halve it). (7) no CC0 top-down water texture in the bank.
+        (8) "straight to the map library" for world-level battlemaps is Phase
+        7's save-to-library. (9) the full PLAYER VIEW is its own phase (PV1-
+        PV25 above). (10) the Atlas viewer forces WebGL2 (WebGPU init cost
+        ~600 ms of first frame for a sprite view).
 ED2-JFA ✅ DONE 2026-11-28: GPU distance field (jump flooding). engine/jfa.ts
         (TS reference + incremental regions), shaders/jfa.ts (WGSL compute,
         GLSL ping-pong), GpuDistanceField.ts, wired in EditorScene with a

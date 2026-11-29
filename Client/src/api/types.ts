@@ -400,7 +400,9 @@ export interface ApiChatMessage {
 
 export interface ApiItemUsage {
   id: string;
-  campaign_id: string;
+  /** One of the two: a campaign's row, or (no campaign - the atlas name generator) a world's. */
+  campaign_id: string | null;
+  world_id?: string | null;
   kind: string;
   item_id: string;
   rolls: number;
@@ -502,6 +504,8 @@ export interface ApiFaction {
   economy: number;
   reputation: number;
   influence: string;
+  /** '#rrggbb' or null (Phase 8: a linked atlas territory's colour). */
+  color?: string | null;
   raw_data: unknown;
   created_at: string;
   updated_at: string;
@@ -1279,10 +1283,105 @@ export interface ApiMapProjectSummary {
   height: number;
   thumbnail_asset_id: string | null;
   rendered_asset_id: string | null;
+  /** Phase 8: the render without GM-only layers. */
+  player_asset_id?: string | null;
   linked_map_id: string | null;
   revision: number;
   created_at: string;
   updated_at: string;
+}
+
+// ---- Atlas (map editor Phase 8, Server routers/atlas.py) ----
+
+export type ApiPinEntityType = 'article' | 'npc' | 'faction' | 'quest' | 'map' | 'note' | 'project';
+
+export interface ApiResolvedLink {
+  type: ApiPinEntityType;
+  id: string;
+  missing: boolean;
+  name: string | null;
+  campaign_id?: string | null;
+  campaign_name?: string | null;
+  subtitle?: string | null;
+  image_asset_id?: string | null;
+  excerpt?: string | null;
+  colour?: string | null;
+  player_visible: boolean;
+  slug?: string | null;
+  facts?: Array<{ label: string; value: string }> | null;
+}
+
+export interface ApiEntitySearchHit {
+  type: ApiPinEntityType;
+  id: string;
+  name: string;
+  subtitle: string | null;
+  campaign_id: string | null;
+  campaign_name: string | null;
+}
+
+export interface ApiAtlasProjectCard {
+  id: string;
+  world_id: string;
+  parent_project_id: string | null;
+  name: string;
+  slug: string | null;
+  width: number;
+  height: number;
+  thumbnail_asset_id: string | null;
+  rendered_asset_id: string | null;
+  player_asset_id: string | null;
+  updated_at: string;
+  child_count: number;
+  /** Detail maps: the crop rect in the parent's canvas px (ED8 viewer outline). */
+  parent_rect?: { x: number; y: number; width: number; height: number } | null;
+}
+
+export interface ApiAtlasOverview {
+  world_id: string;
+  explicit_hero_id: string | null;
+  hero_id: string | null;
+  maps: ApiAtlasProjectCard[];
+}
+
+export interface ApiBreadcrumbItem {
+  id: string;
+  name: string;
+  slug: string | null;
+}
+
+export interface ApiAtlasView {
+  id: string;
+  world_id: string;
+  parent_project_id: string | null;
+  name: string;
+  slug: string | null;
+  width: number;
+  height: number;
+  revision: number;
+  rendered_asset_id: string | null;
+  player_asset_id: string | null;
+  canvas: unknown;
+  layers: unknown[];
+  pins: unknown[];
+  regions: unknown[];
+  parent: unknown;
+  /** Phase 8 publish (services/map_publish.py): the revision the shown render was published at
+   * (null = never) and whether the map was edited since. */
+  published_revision?: number | null;
+  edited_since_publish?: boolean;
+}
+
+export interface ApiPlayerProject {
+  id: string;
+  world_id: string;
+  name: string;
+  slug: string | null;
+  width: number;
+  height: number;
+  player_asset_id: string | null;
+  revision: number;
+  document: unknown;
 }
 
 export interface ApiMapProject extends ApiMapProjectSummary {

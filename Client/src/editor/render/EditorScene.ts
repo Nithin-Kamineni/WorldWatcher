@@ -45,6 +45,7 @@ import { LabelRenderer } from './LabelRenderer';
 import { GridRenderer } from './GridRenderer';
 import { TraceRenderer } from './TraceRenderer';
 import { MeasureRenderer } from './MeasureRenderer';
+import { PinRenderer } from './PinRenderer';
 import { setCoastFieldProvider } from '../core/vector/coastProvider';
 import { setScenePicker } from '../core/paint/colourActions';
 import { pixiBlendMode } from './blendModes';
@@ -105,6 +106,8 @@ export class EditorScene {
   readonly trace: TraceRenderer;
   /** Phase 6: the measure tool's line in overlaySlots.measure (view-only). */
   readonly measure: MeasureRenderer;
+  /** Phase 8: atlas pins in overlaySlots.pins (constant screen size; never exported). */
+  readonly pins: PinRenderer;
   private cursor: Graphics | null = null;
   private selectionOverlay: SelectionOverlay | null = null;
   /** The freshwater mask + lake preview (Phase 3); one per build. */
@@ -157,7 +160,12 @@ export class EditorScene {
     overlays: new Container(),
     traceOver: new Container(),
     measure: new Container(),
+    /** Phase 8: atlas pins (interactive UI, above the labels and overlays; never exported). */
+    pins: new Container(),
   };
+  /** Phase 8 publish: layer ids a region render draws as hidden (the player render hides the
+   * GM-only layers, editor/io/publisher.ts); null = none. Set only for the length of a pass. */
+  exportHiddenLayers: ReadonlySet<string> | null = null;
   /** Phase 6 renderers' export hooks: each runs before a region render (bring its scene up to
    * date, hide its tool UI) and may return a restore function run afterwards. */
   readonly regionRenderHooks: (() => (() => void) | void)[] = [];
@@ -223,6 +231,7 @@ export class EditorScene {
     this.grid = new GridRenderer(editor);
     this.trace = new TraceRenderer(editor);
     this.measure = new MeasureRenderer(editor);
+    this.pins = new PinRenderer(editor);
     // Territory coast snapping reads the live field back on demand (never per frame).
     setCoastFieldProvider(editor, {
       read: async () => {
@@ -310,6 +319,7 @@ export class EditorScene {
     os.overlays = new Container({ label: 'overlays' });
     os.traceOver = new Container({ label: 'trace-over' });
     os.measure = new Container({ label: 'measure' });
+    os.pins = new Container({ label: 'pins' });
     this.lookRoot.addChild(os.gridUnder);
     this.world.addChildAt(os.traceUnder, this.world.getChildIndex(this.lookRoot) + 1);
     this.world.addChildAt(os.gridOver, this.world.getChildIndex(os.traceUnder) + 1);
@@ -334,10 +344,12 @@ export class EditorScene {
     this.vectorSlots.regions.addChild(this.regions.container);
     this.world.addChildAt(this.regions.overlay, this.world.getChildIndex(this.objects.ghost) + 1);
     this.world.addChild(this.overlaySlots.measure); // Phase 6: measure line, above every tool overlay
+    this.world.addChildAt(os.pins, this.world.getChildIndex(os.measure)); // Phase 8: pins, just under the measure line
     this.overlays.build(app, os.boxes, os.overlays, app.stage);
     this.grid.build(os.gridUnder, os.gridOver);
     this.trace.build(os.traceUnder, os.traceOver);
     this.measure.build(os.measure);
+    this.pins.build(app, os.pins);
     // RGBA colour paint (Phase 3, render order 5): quads per land tile, clipped to land / sea.
     this.colourPaint.build({ lookUniforms: this.look.tileResources().lookUniforms, empty: this.emptySource, landSource: (key) => this.views.get('land')?.tiles.get(key)?.source ?? null });
     // Texture paint (Phase 3, render order 4): splat quads in each texture layer's container.
@@ -369,6 +381,7 @@ export class EditorScene {
     this.grid.teardown();
     this.trace.teardown();
     this.measure.teardown();
+    this.pins.teardown();
     this.lookRoot = null;
     this.app = null;
     this.world = null;
@@ -387,6 +400,7 @@ export class EditorScene {
     this.regions.dispose();
     this.labels.dispose();
     this.trace.dispose();
+    this.pins.dispose();
     this.objects.dispose();
     this.paths.dispose();
     this.dropGpuField();
@@ -548,6 +562,7 @@ export class EditorScene {
     this.grid.update();
     this.trace.update();
     this.measure.update();
+    this.pins.update();
     this.selectionOverlay?.update(this.frameStart);
     this.riverOverlay?.update();
     this.objectSelectionOverlay?.update();
@@ -997,14 +1012,24 @@ export class EditorScene {
     const restoreRegions = this.regions.beginRegionRender(); // no territory handles or draft
     // Phase 6: the trace image and the measure line never export; the grid only when asked.
     const os = this.overlaySlots;
-    const savedVis = [os.traceUnder.visible, os.traceOver.visible, os.measure.visible, os.gridUnder.visible, os.gridOver.visible];
-    os.traceUnder.visible = os.traceOver.visible = os.measure.visible = false;
+    const savedVis = [os.traceUnder.visible, os.traceOver.visible, os.measure.visible, os.gridUnder.visible, os.gridOver.visible, os.pins.visible];
+    // Phase 8: pins are live UI on the published map (the viewer draws them), never baked in.
+    os.traceUnder.visible = os.traceOver.visible = os.measure.visible = os.pins.visible = false;
     if (!(this.exportGrid ?? this.editor.doc.canvas.grid.exported)) os.gridUnder.visible = os.gridOver.visible = false;
     const restores: (() => void)[] = [];
     for (const hook of this.regionRenderHooks) {
       const r = hook();
       if (r) restores.push(r);
     }
+    // Phase 8 player render (editor/io/publisher.ts): GM-only layers drawn as if hidden. After
+    // the hooks, which may re-sync a layer's own visibility.
+    const hiddenLayers: Container[] = [];
+    for (const id of this.exportHiddenLayers ?? []) {
+      const view = this.views.get(id);
+      const cs = [view?.container, this.fresh?.containersFor(id), this.objects.containersFor(id), this.paths.containersFor(id), this.shapes.containersFor(id), this.regions.containersFor(id), this.labels.containersFor(id), this.overlays.containersFor(id)].flat();
+      for (const c of cs) if (c?.visible) hiddenLayers.push(c);
+    }
+    for (const c of hiddenLayers) c.visible = false;
     try {
       world.position.set(-x, -y);
       world.scale.set(1);
@@ -1022,7 +1047,8 @@ export class EditorScene {
       this.lastCameraVersion = -1;
       restoreObjects();
       restoreRegions();
-      [os.traceUnder.visible, os.traceOver.visible, os.measure.visible, os.gridUnder.visible, os.gridOver.visible] = savedVis;
+      [os.traceUnder.visible, os.traceOver.visible, os.measure.visible, os.gridUnder.visible, os.gridOver.visible, os.pins.visible] = savedVis;
+      for (const c of hiddenLayers) c.visible = true;
       for (const r of restores) r();
       rt.destroy(true);
     }

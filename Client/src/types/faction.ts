@@ -58,6 +58,9 @@ export interface Faction {
   reputation: number;
   /** Drives node size in the diplomacy graph; 'petty' factions never appear in the graph. */
   influence: FactionInfluence;
+  /** '#rrggbb' an atlas territory linked to this faction takes (map editor Phase 8). Unset/null =
+   * hashed from the id (`factionFallbackColour`, editor/core/atlas/links.ts). */
+  color?: string | null;
   createdAt: number;
   updatedAt: number;
 }

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type MouseEvent, type ReactNode } from 'react';
 import { Link as RouterLink } from 'react-router-dom';
 import Box from '@mui/material/Box';
 import Button from '@mui/material/Button';
@@ -25,7 +25,26 @@ function ago(ms: number): string {
 }
 
 /** Top bar (Plan/06 §1): back, title, mode, undo/redo, save state, export. */
-export function EditorTopBar({ backTo, backLabel, onExport, exportDisabled }: { backTo: string; backLabel: string; onExport: (opts?: { grid?: boolean }) => void; exportDisabled?: string }) {
+export function EditorTopBar({
+  backTo,
+  backLabel,
+  onExport,
+  exportDisabled,
+  onBack,
+  extra,
+  lead,
+}: {
+  backTo: string;
+  backLabel: string;
+  onExport: (opts?: { grid?: boolean }) => void;
+  exportDisabled?: string;
+  /** Phase 8: leaving runs this instead of the plain link (publish on the way out); it navigates. */
+  onBack?: () => void;
+  /** Phase 8: the Publish controls, before Export. */
+  extra?: ReactNode;
+  /** Phase 8: the detail-map breadcrumb (world -> region -> city), before the title. */
+  lead?: ReactNode;
+}) {
   const editor = useEditor();
   useEditorVersion();
   const [, tick] = useState(0);
@@ -56,10 +75,22 @@ export function EditorTopBar({ backTo, backLabel, onExport, exportDisabled }: { 
       sx={{ height: EDITOR_TOPBAR_HEIGHT, flex: '0 0 auto', display: 'flex', alignItems: 'center', gap: 1, px: 1, borderBottom: 1, borderColor: 'divider', bgcolor: 'background.paper' }}
     >
       <Tooltip title={backLabel}>
-        <IconButton component={RouterLink} to={backTo} aria-label={backLabel} size="small">
+        <IconButton
+          component={RouterLink}
+          to={backTo}
+          aria-label={backLabel}
+          size="small"
+          data-testid="editor-back"
+          onClick={(e: MouseEvent) => {
+            if (!onBack || e.ctrlKey || e.metaKey || e.button !== 0) return;
+            e.preventDefault();
+            onBack();
+          }}
+        >
           <ArrowBackIcon fontSize="small" />
         </IconButton>
       </Tooltip>
+      {lead}
       <Typography variant="subtitle1" noWrap sx={{ fontWeight: 600, maxWidth: '30vw' }} data-testid="editor-title">
         {editor.name}
       </Typography>
@@ -83,6 +114,7 @@ export function EditorTopBar({ backTo, backLabel, onExport, exportDisabled }: { 
       <Box data-testid="save-status" data-status={status} sx={{ mx: 1 }}>
         {saveChip}
       </Box>
+      {extra}
       <Tooltip title={exportDisabled ?? 'Render the map at full size to a PNG (Ctrl+E)'}>
         <span>
           <Button size="small" variant="contained" startIcon={<DownloadIcon />} onClick={() => onExport()} disabled={!!exportDisabled}>

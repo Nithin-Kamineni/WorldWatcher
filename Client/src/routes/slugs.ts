@@ -48,8 +48,9 @@ function walk(pathname: string, visit: (index: number, kind: SlugKind) => void):
     }
   } else if (parts[i] === 'manager' && parts[i + 1] === 'entry' && parts[i + 2] && parts[i + 2] !== 'new') {
     visit(i + 2, 'article');
-  } else if (parts[i] === 'editor' && parts[i + 1]) {
-    // /w/:world/editor/:project - a map editor project, slugged per world (ED1).
+  } else if ((parts[i] === 'editor' || parts[i] === 'atlas') && parts[i + 1]) {
+    // /w/:world/editor/:project - a map editor project, slugged per world (ED1);
+    // /w/:world/atlas/:project - the same project in the Atlas viewer (ED8).
     visit(i + 1, 'project');
   }
   return parts;
@@ -130,6 +131,9 @@ export function makePathBuilders(lookup: SlugLookup) {
     articlePath: (worldId: Id, articleId: Id, rest = '') =>
       worldPath(worldId, `/manager/entry/${look(articleId, lookup.article)}${rest}`),
     editorPath: (worldId: Id, projectId: Id, rest = '') => worldPath(worldId, `/editor/${look(projectId, lookup.project)}${rest}`),
+    /** The Atlas page (no project) or one atlas map in its viewer (ED8). */
+    atlasPath: (worldId: Id, projectId?: Id, rest = '') =>
+      worldPath(worldId, projectId ? `/atlas/${look(projectId, lookup.project)}${rest}` : `/atlas${rest}`),
   };
 }
 

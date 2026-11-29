@@ -70,6 +70,7 @@ export function AppRoutes() {
         <Route path="/w/:worldId/manager/entry/new" element={<ArticleDetailPage />} />
         <Route path="/w/:worldId/manager/entry/:entryId" element={<ArticleDetailPage />} />
         <Route path="/w/:worldId/atlas" element={<AtlasPage />} />
+        <Route path="/w/:worldId/atlas/:projectId" element={<AtlasPage />} />
         <Route path="/w/:worldId/timeline" element={<TimelinePage />} />
         <Route path="/w/:worldId/compendium" element={<CompendiumPage />} />
         <Route path="/w/:worldId/tools" element={<ToolsPage />} />

@@ -28,7 +28,7 @@ import { useEditor } from './EditorContext';
 
 const ASSET_BROWSER_WIDTH = su(540);
 const UPLOAD_TYPES = ['image/png', 'image/webp'];
-const SOURCE_LABELS: Record<AssetSourceKind, string> = { community: 'Community packs', custom: 'My uploads', wonderdraft: 'Wonderdraft', generated: 'Generated' };
+const SOURCE_LABELS: Record<AssetSourceKind, string> = { community: 'Community packs', custom: 'My uploads', wonderdraft: 'Wonderdraft', generated: 'Generated', bank: 'Icons (game-icons.net)' };
 const MAX_TAG_OPTIONS = 80;
 
 type FilterKey = 'source' | 'category' | 'pack' | 'set' | 'tag';
@@ -468,7 +468,7 @@ function AssetTile({
       </Stack>
       {asset.sourceKind !== 'wonderdraft' && (
         <Typography variant="caption" sx={{ position: 'absolute', top: 2, left: 4, fontSize: su(9), color: 'text.secondary', bgcolor: 'background.paper', px: 0.5, borderRadius: 0.5 }}>
-          {asset.sourceKind === 'community' ? 'pack' : asset.sourceKind === 'custom' ? 'mine' : 'gen'}
+          {asset.sourceKind === 'community' ? 'pack' : asset.sourceKind === 'custom' ? 'mine' : asset.sourceKind === 'bank' ? 'icon' : 'gen'}
         </Typography>
       )}
     </Box>

@@ -24,9 +24,12 @@ import { registerTexturePaintCommands } from './texturePaintCommands';
 import { registerGridCommands } from './gridCommands';
 import { registerMeasureCommands } from './measureCommands';
 import { registerTraceCommands } from './traceCommands';
+import { registerDetailCommands } from './detailCommands';
+import { registerPinCommands } from './pinCommands';
+import { registerPublishCommands } from './publishCommands';
 
 export { CommandRegistry, AutomationError, NO_EDITOR } from './registry';
-export type { AutomationCommand, AutomationContext, AutomationHost, BatchResult, CommandCall, CommandResult, CreateProjectInput, ExportOutcome, ExportProgressInfo, NavigateTarget, ProjectRow } from './registry';
+export type { AutomationCommand, AutomationContext, AutomationHost, BatchResult, CommandCall, CommandResult, CreateProjectInput, ExportOutcome, ExportProgressInfo, NavigateTarget, ProjectRow, PublishOutcomeInfo } from './registry';
 export { DOCUMENT_KEYS, queryDocument } from './query';
 export { S, validate, type JsonSchema } from './schema';
 
@@ -57,5 +60,8 @@ export function createAutomationRegistry(): CommandRegistry {
   registerGridCommands(registry);
   registerMeasureCommands(registry);
   registerTraceCommands(registry);
+  registerPinCommands(registry); // Phase 8: pins, pin groups, territory factions, link.resolve
+  registerPublishCommands(registry); // Phase 8: project.publish, atlas.setHero
+  registerDetailCommands(registry); // Phase 8: detail.create / detail.repullTerrain, project.importWonderdraft
   return registry;
 }

@@ -20,6 +20,9 @@ import { TerritoryContextMenu } from '../components/editor/TerritoryContextMenu'
 import { OverlayContextMenu } from '../components/editor/OverlayContextMenu';
 import { LabelContextMenu } from '../components/editor/LabelContextMenu';
 import { LabelTextEditor } from '../components/editor/LabelTextEditor';
+import { EditorAtlasHost } from '../components/editor/EditorAtlasHost';
+import { DetailMapControls, EditorBreadcrumb, EditorDetailHost } from '../components/editor/EditorDetailMaps';
+import { WonderdraftImportChip } from '../components/atlas/WonderdraftImportDialog';
 import { setNameSource } from '../editor/core/labels/names';
 import { createApiNameSource } from '../editor/names/apiNameSource';
 import { openLandmassWizard } from '../store/useLandmassWizardStore';
@@ -33,6 +36,8 @@ import { EditorStatusBar } from '../components/editor/EditorStatusBar';
 import { EditorToolOptions } from '../components/editor/EditorToolOptions';
 import { EditorToolRail } from '../components/editor/EditorToolRail';
 import { EditorTopBar } from '../components/editor/EditorTopBar';
+import { LeavePublishOverlay, PublishControls, PublishProgressCard } from '../components/editor/EditorPublish';
+import { usePublisher } from '../components/editor/usePublisher';
 import { HardwareConsentDialog } from '../components/editor/HardwareConsentDialog';
 import { Editor } from '../editor/core/Editor';
 import { createJournalStore, createSpillStore } from '../editor/core/io/opfs';
@@ -102,7 +107,7 @@ export function EditorPage() {
         }
         registerBuiltinTools(ed);
         // Phase 6 label name generator: random tables tagged names:<kind>, ranked by usefulness.
-        setNameSource(ed, createApiNameSource({ campaignId: p.campaign_id }));
+        setNameSource(ed, createApiNameSource({ campaignId: p.campaign_id, worldId: p.world_id }));
         // Phase 4 stamp catalogue: the real one, ranked with this user's pick history, and
         // every stamp the map already places fetched up front (one batched request).
         const catalog = new ApiAssetCatalog(editorAssetsApi);
@@ -246,6 +251,11 @@ function EditorWorkspace({ editor, meta }: { editor: Editor; meta: { campaignId:
     })();
   }, [editor, exporting]);
 
+  // Phase 8: Publish to the Atlas (GM + player renders; components/editor/EditorPublish.tsx).
+  const publisher = usePublisher(editor, () => handleRef.current?.scene, show);
+  const publisherRef = useRef(publisher);
+  publisherRef.current = publisher;
+
   // Hotkeys (Plan/06 §2). Ignored while typing in a field.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -278,6 +288,9 @@ function EditorWorkspace({ editor, meta }: { editor: Editor; meta: { campaignId:
       } else if (ctrl && k === 'g') {
         e.preventDefault();
         openLandmassWizard();
+      } else if (ctrl && k === 'e' && e.shiftKey && publisherRef.current.enabled) {
+        e.preventDefault();
+        publisherRef.current.publish();
       } else if (ctrl && k === 'e') {
         e.preventDefault();
         startExport();
@@ -318,6 +331,7 @@ function EditorWorkspace({ editor, meta }: { editor: Editor; meta: { campaignId:
       else if (k === 'x' && !e.shiftKey) pickTool('label');
       else if (k === 'x' && e.shiftKey) pickTool('box');
       else if (k === 'c' && e.shiftKey) pickTool('cartography');
+      else if (k === 'n' && !e.shiftKey) pickTool('pin');
       else if (k === 'a' && !e.shiftKey) toggleAssetBrowser();
       else if (k === 'h') editor.setTool('pan');
       else if (k === 'z') editor.setTool('zoom');
@@ -360,7 +374,21 @@ function EditorWorkspace({ editor, meta }: { editor: Editor; meta: { campaignId:
 
   return (
     <Box sx={{ position: 'fixed', inset: 0, display: 'flex', flexDirection: 'column', bgcolor: 'background.default' }} data-testid="editor-page">
-      <EditorTopBar backTo={backTo} backLabel={backLabel} onExport={startExport} exportDisabled={!ready ? 'Waiting for the graphics to start' : undefined} />
+      <EditorTopBar
+        backTo={backTo}
+        backLabel={backLabel}
+        onExport={startExport}
+        exportDisabled={!ready ? 'Waiting for the graphics to start' : undefined}
+        onBack={() => publisher.leave(() => navigate(backTo))}
+        lead={<EditorBreadcrumb worldId={meta.worldId} />}
+        extra={
+          <>
+            <WonderdraftImportChip raw={editor.doc.raw} />
+            <DetailMapControls worldId={meta.worldId} onNotice={show} />
+            <PublishControls publisher={publisher} disabled={!ready ? 'Waiting for the graphics to start' : undefined} />
+          </>
+        }
+      />
       <Box sx={{ flex: 1, minHeight: 0, display: 'flex' }}>
         {!panelsHidden && <EditorToolRail />}
         <Box sx={{ position: 'relative', flex: 1, minWidth: 0 }}>
@@ -380,6 +408,11 @@ function EditorWorkspace({ editor, meta }: { editor: Editor; meta: { campaignId:
           <AssetBrowser />
           <MeasureReadout />
           <LabelTextEditor />
+          {/* Phase 8: link resolver, pin picker / hover card / menu, territory faction picker. */}
+          <EditorAtlasHost worldId={meta.worldId} />
+          {/* Phase 8: detail maps - crop overlay, new-detail dialog, child outlines. */}
+          <EditorDetailHost worldId={meta.worldId} campaignId={meta.campaignId} scene={() => handleRef.current?.scene} onNotice={show} />
+          <PublishProgressCard publisher={publisher} />
           {ready && editorIsEmpty(editor) && (
             <Box sx={{ position: 'absolute', left: '50%', bottom: 24, transform: 'translateX(-50%)', pointerEvents: 'none', bgcolor: 'rgba(0,0,0,0.55)', color: '#fff', px: 2, py: 1, borderRadius: 2 }}>
               <Typography variant="body2">
@@ -429,6 +462,7 @@ function EditorWorkspace({ editor, meta }: { editor: Editor; meta: { campaignId:
         onCancel={() => exporting?.abort.abort()}
         onClose={() => setExporting(null)}
       />
+      <LeavePublishOverlay publisher={publisher} onSkip={publisher.cancel} />
       <Snackbar key={toast?.key} open={!!toast} autoHideDuration={3500} onClose={() => setToast(null)} anchorOrigin={{ vertical: 'bottom', horizontal: 'center' }}>
         {toast ? (
           <Alert severity={toast.severity} variant="filled" onClose={() => setToast(null)}>

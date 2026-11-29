@@ -3,6 +3,7 @@
  *
  *   generated  -> workers/materials.worker.ts (one worker, lazily started, jobs queued)
  *   wonderdraft -> GET /editor-textures/ground/{name} via themeTextures.ts (never bundled)
+ *   bank        -> GET /editor-textures/bank/{name} (Phase 8 asset bank, CC0 JPEGs)
  *
  * A material that fails (art not extracted, worker error) resolves to null and the shader keeps
  * drawing its flat colour; a later ask tries again. */
@@ -27,7 +28,9 @@ export function loadMaterialBitmap(id: string): Promise<ImageBitmap | null> {
   p =
     def.source === 'wonderdraft'
       ? loadThemeTexture('ground', def.textureName ?? def.name)
-      : worker()
+      : def.source === 'bank'
+        ? loadThemeTexture('bank', def.textureName ?? def.name)
+        : worker()
           .generate(def.id as GeneratedMaterialId)
           .catch(() => null);
   cache.set(id, p);

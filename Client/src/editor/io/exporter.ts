@@ -27,6 +27,21 @@ export interface ExportResult {
   ms: number;
   /** Where the time went (perf harness): GPU render + readback, chunk uploads, backend encode. */
   timings: { prepareMs: number; renderMs: number; uploadWaitMs: number; serverMs: number; uploadsMs?: number[]; server?: Record<string, number> };
+  /** The backend job (Phase 8: a publish that doesn't wait polls it - or forgets it - itself). */
+  jobId?: string;
+  /** `waitForServer: false`: every chunk is up and the job finishing; `assetId` is '' until it does. */
+  pending?: boolean;
+}
+
+/** Phase 8 publish (editor/io/publisher.ts). A plain export passes none of these. */
+export interface ExportOptions {
+  variant?: 'gm' | 'player' | 'both';
+  publish?: { revision: number; renderKey: string; playerRenderKey?: string };
+  /** Layers drawn as hidden (the player render's GM-only layers, EditorScene.exportHiddenLayers). */
+  hiddenLayers?: ReadonlySet<string>;
+  /** false: resolve once every chunk is uploaded and the job finishing - the backend encodes and
+   * builds the pyramid on its own (leaving the editor must not wait for that). Default true. */
+  waitForServer?: boolean;
 }
 
 const nextFrame = () => new Promise<void>((r) => requestAnimationFrame(() => r()));
@@ -55,6 +70,7 @@ export async function exportMap(
   size: { width: number; height: number },
   onProgress: (p: ExportProgress) => void,
   signal: AbortSignal,
+  opts: ExportOptions = {},
 ): Promise<ExportResult> {
   const t0 = performance.now();
   const { width, height } = size;
@@ -72,7 +88,14 @@ export async function exportMap(
   let renderMs = 0;
   let uploadWaitMs = 0;
   const uploads: number[] = [];
-  const { job_id: jobId } = await createExportJob({ project_id: projectId, width, height, chunk_size: EXPORT_CHUNK });
+  const { job_id: jobId } = await createExportJob({
+    project_id: projectId,
+    width,
+    height,
+    chunk_size: EXPORT_CHUNK,
+    ...(opts.variant ? { variant: opts.variant } : {}),
+    ...(opts.publish ? { revision: opts.publish.revision, render_key: opts.publish.renderKey, player_render_key: opts.publish.playerRenderKey } : {}),
+  });
   const uploader = createUploader();
   const abort = () => {
     void uploader.remote.cancel();
@@ -93,7 +116,14 @@ export async function exportMap(
         // Raw RGBA, transferred to the upload worker (see exportUpload.worker.ts and
         // putExportChunk). No compression - it cost ~14 s of an 8K export to save upload time a
         // local backend never needed.
-        const pixels = ownBuffer(scene.renderRegion(x, y, w, h));
+        scene.exportHiddenLayers = opts.hiddenLayers ?? null;
+        let rendered: Uint8Array;
+        try {
+          rendered = scene.renderRegion(x, y, w, h);
+        } finally {
+          scene.exportHiddenLayers = null;
+        }
+        const pixels = ownBuffer(rendered);
         const r1 = performance.now();
         renderMs += r1 - r0;
         while (inFlight.size >= IN_FLIGHT) await Promise.race(inFlight);
@@ -115,6 +145,19 @@ export async function exportMap(
     uploadWaitMs += performance.now() - u0;
     const s0 = performance.now();
     await finishExportJob(jobId);
+    if (opts.waitForServer === false) {
+      report('done', 1, 'Uploaded - the server is finishing it');
+      return {
+        assetId: '',
+        width,
+        height,
+        pyramidLevels: 0,
+        ms: performance.now() - t0,
+        timings: { prepareMs: tPrep - t0, renderMs, uploadWaitMs, serverMs: 0, uploadsMs: uploads },
+        jobId,
+        pending: true,
+      };
+    }
     for (;;) {
       if (signal.aborted) throw new DOMException('Export cancelled', 'AbortError');
       const job = await getExportJob(jobId);
@@ -127,6 +170,7 @@ export async function exportMap(
           pyramidLevels: job.result.pyramid_levels,
           ms: performance.now() - t0,
           timings: { prepareMs: tPrep - t0, renderMs, uploadWaitMs, serverMs: performance.now() - s0, uploadsMs: uploads, server: job.result.timings_ms },
+          jobId,
         };
       }
       if (job.status === 'failed' || job.status === 'cancelled') throw new Error(job.message || `Export ${job.status}`);

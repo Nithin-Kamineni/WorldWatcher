@@ -21,8 +21,8 @@ const FIXTURES = {
   /** v1 as Phase 1 writes it, with fields a later phase added that v1 doesn't know. */
   v1WithFuture: {
     ...createDocument({ mode: 'battlemap', width: 8120, height: 8120 }),
-    // Pins are still untyped (Phase 8); labels became typed in Phase 6 and are normalised.
-    pins: [{ id: 'l1', text: 'The Crypt', futureField: true }],
+    // Lights are still untyped (Phase 7); labels (Phase 6) and pins (Phase 8) are typed and normalised.
+    lights: [{ id: 'l1', text: 'The Crypt', futureField: true }],
     futureTopLevel: { keep: 'me?' },
   },
 };
@@ -46,7 +46,7 @@ describe('migrate', () => {
 
   it('keeps later-phase content it does not understand inside known collections', () => {
     const doc = migrate(FIXTURES.v1WithFuture);
-    expect(doc.pins).toEqual([{ id: 'l1', text: 'The Crypt', futureField: true }]);
+    expect(doc.lights).toEqual([{ id: 'l1', text: 'The Crypt', futureField: true }]);
     expect(doc.mode).toBe('battlemap');
     expect(doc.canvas.grid.kind).toBe('square');
   });

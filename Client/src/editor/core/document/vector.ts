@@ -13,6 +13,7 @@
 import { applyObjectDelta, invertObjectDelta } from './objects';
 import type { LabelItem } from './labels';
 import type { OverlayItem } from './overlays';
+import type { PinItem } from './pins';
 
 // ------------------------------------------------------------------------------ styles
 
@@ -114,6 +115,15 @@ export interface RegionItem {
   /** WD "sorting adjustment": higher draws on top and HIDES lower territories' fill and border
    * inside itself (decided 2026-11-29); ties break on id. Default 0. */
   sort?: number;
+  /** Phase 8: the faction this territory belongs to (a `factions` uuid - reference, never
+   * duplicate). Colour then comes from the faction (core/atlas/links.ts `territoryColour`), and
+   * a click in the Atlas viewer opens it. */
+  factionId?: string;
+  /** Phase 8 (Q7): a secret faction - the link and the faction's name never reach players. The
+   * shape itself is art; to hide the whole territory put it on a GM-only layer. */
+  gmOnly?: boolean;
+  /** Phase 8: the territory's detail map (a child `map_projects` uuid). */
+  detailProjectId?: string;
 }
 
 export type ShapeKind = 'polygon' | 'rect' | 'ellipse';
@@ -151,8 +161,9 @@ export interface ShapeItem {
 
 /** Phase 6 added `labels` (document/labels.ts) and `overlays` (document/overlays.ts): same delta
  * machinery, same journal record, same undo. Listeners filter on `coll`. */
-export type VectorCollection = 'paths' | 'regions' | 'shapes' | 'labels' | 'overlays';
-export const VECTOR_COLLECTIONS: readonly VectorCollection[] = ['paths', 'regions', 'shapes', 'labels', 'overlays'];
+export type VectorCollection = 'paths' | 'regions' | 'shapes' | 'labels' | 'overlays' | 'pins';
+/** Phase 8 added `pins` (document/pins.ts). */
+export const VECTOR_COLLECTIONS: readonly VectorCollection[] = ['paths', 'regions', 'shapes', 'labels', 'overlays', 'pins'];
 
 export interface VectorItemMap {
   paths: PathItem;
@@ -160,16 +171,17 @@ export interface VectorItemMap {
   shapes: ShapeItem;
   labels: LabelItem;
   overlays: OverlayItem;
+  pins: PinItem;
 }
-export type VectorItem = PathItem | RegionItem | ShapeItem | LabelItem | OverlayItem;
+export type VectorItem = PathItem | RegionItem | ShapeItem | LabelItem | OverlayItem | PinItem;
 
-export type VectorLayerKind = 'paths' | 'regions' | 'labels' | 'overlays';
+export type VectorLayerKind = 'paths' | 'regions' | 'labels' | 'overlays' | 'pins';
 /** The layer kind a collection's items live on. */
-export const COLLECTION_LAYER_KIND: Record<VectorCollection, VectorLayerKind> = { paths: 'paths', regions: 'regions', shapes: 'paths', labels: 'labels', overlays: 'overlays' };
+export const COLLECTION_LAYER_KIND: Record<VectorCollection, VectorLayerKind> = { paths: 'paths', regions: 'regions', shapes: 'paths', labels: 'labels', overlays: 'overlays', pins: 'pins' };
 /** "a paths layer" / "a labels layer" in notices. */
-export const VECTOR_LAYER_NOUN: Record<VectorLayerKind, string> = { paths: 'paths', regions: 'regions', labels: 'labels', overlays: 'overlay' };
+export const VECTOR_LAYER_NOUN: Record<VectorLayerKind, string> = { paths: 'paths', regions: 'regions', labels: 'labels', overlays: 'overlay', pins: 'pin group' };
 /** Default name of the layer the first item of a collection creates. */
-export const VECTOR_LAYER_NAME: Record<VectorLayerKind, string> = { paths: 'Paths', regions: 'Regions', labels: 'Labels', overlays: 'Overlays' };
+export const VECTOR_LAYER_NAME: Record<VectorLayerKind, string> = { paths: 'Paths', regions: 'Regions', labels: 'Labels', overlays: 'Overlays', pins: 'Pins' };
 
 /** One edit of one collection: install `put` (replace by id, or add), then delete `remove`. */
 export interface VectorDelta<T extends { id: string } = VectorItem> {
@@ -200,6 +212,7 @@ export function vectorDeltaBytes(d: VectorDelta<{ id: string }>): number {
 // ------------------------------------------------------------------------------ normalise
 
 const HEX = /^#[0-9a-fA-F]{6}$/;
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const finite = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
 const clamp01 = (v: number) => Math.min(1, Math.max(0, v));
 const isObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
@@ -244,6 +257,9 @@ export function normalizeRegion(raw: unknown): RegionItem | null {
   if (typeof raw.name === 'string' && raw.name) r.name = raw.name;
   if (finite(raw.smoothing) && raw.smoothing > 0) r.smoothing = clamp01(raw.smoothing);
   if (finite(raw.sort) && raw.sort !== 0) r.sort = raw.sort;
+  if (typeof raw.factionId === 'string' && UUID_RE.test(raw.factionId)) r.factionId = raw.factionId.toLowerCase();
+  if (raw.gmOnly === true) r.gmOnly = true;
+  if (typeof raw.detailProjectId === 'string' && UUID_RE.test(raw.detailProjectId)) r.detailProjectId = raw.detailProjectId.toLowerCase();
   return r;
 }
 
@@ -311,9 +327,9 @@ export function compareRegionOrder(a: RegionItem, b: RegionItem): number {
 }
 
 let seq = 0;
-/** A fresh id: `p` path, `r` region, `s` shape, `l` label, `o` overlay. */
+/** A fresh id: `p` path, `r` region, `s` shape, `l` label, `o` overlay, `n` pin. */
 export function newVectorId(coll: VectorCollection): string {
   seq = (seq + 1) % 0x10000;
   const rnd = typeof crypto !== 'undefined' && 'getRandomValues' in crypto ? crypto.getRandomValues(new Uint32Array(2)) : [Math.random() * 2 ** 32, Math.random() * 2 ** 32];
-  return `${coll[0]}${(rnd[0] >>> 0).toString(36)}${(rnd[1] >>> 0).toString(36)}${seq.toString(36)}`;
+  return `${coll === 'pins' ? 'n' : coll[0]}${(rnd[0] >>> 0).toString(36)}${(rnd[1] >>> 0).toString(36)}${seq.toString(36)}`;
 }

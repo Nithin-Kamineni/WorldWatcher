@@ -17,7 +17,10 @@ def _seed(tmp_path, monkeypatch, png_bytes):
 
 async def test_a_built_font_is_listed_and_served(client, tmp_path, monkeypatch, png_bytes):
     _seed(tmp_path, monkeypatch, png_bytes)
-    assert (await client.get("/editor-fonts")).json() == {"fonts": ["aladin"]}
+    listing = (await client.get("/editor-fonts")).json()
+    assert listing["fonts"] == ["aladin"]
+    # index.json from before Phase 8 has no groups: every font counts as Wonderdraft's.
+    assert listing["details"] == [{"id": "aladin", "family": "aladin", "group": "wonderdraft", "styleClass": None, "preview": False}]
     res = await client.get("/editor-fonts/aladin.json")
     assert res.status_code == 200 and res.json() == {"atlas": {"type": "mtsdf"}}
     assert res.headers["content-type"].startswith("application/json")
@@ -39,4 +42,4 @@ async def test_unknown_ids_extensions_and_traversal_are_404(client, tmp_path, mo
 
 async def test_no_fonts_built_is_an_empty_list(client, tmp_path, monkeypatch):
     monkeypatch.setattr(settings, "ww_assets_dir", os.fspath(tmp_path))
-    assert (await client.get("/editor-fonts")).json() == {"fonts": []}
+    assert (await client.get("/editor-fonts")).json() == {"fonts": [], "details": []}

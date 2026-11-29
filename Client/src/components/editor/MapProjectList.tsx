@@ -27,12 +27,15 @@ export function MapProjectList({
   worldId,
   campaignId,
   mode,
+  worldLevelOnly = false,
   emptyText,
 }: {
   worldId: string;
   /** Only this campaign's projects; omit for every project in the world. */
   campaignId?: string;
   mode?: MapProjectMode;
+  /** Only projects outside any campaign (world-level, Q5). */
+  worldLevelOnly?: boolean;
   emptyText: string;
 }) {
   const loadForWorld = useMapProjectStore((s) => s.loadForWorld);
@@ -43,7 +46,7 @@ export function MapProjectList({
     void loadForWorld(worldId, true);
   }, [worldId, loadForWorld]);
   const projects = all
-    .filter((p) => p.worldId === worldId && (!campaignId || p.campaignId === campaignId) && (!mode || p.mode === mode))
+    .filter((p) => p.worldId === worldId && (!campaignId || p.campaignId === campaignId) && (!worldLevelOnly || !p.campaignId) && (!mode || p.mode === mode))
     .sort((a, b) => (a.updatedAt < b.updatedAt ? 1 : -1));
 
   if (!projects.length)

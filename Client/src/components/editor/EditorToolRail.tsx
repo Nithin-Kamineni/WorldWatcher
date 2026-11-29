@@ -37,6 +37,7 @@ import CropDinIcon from '@mui/icons-material/CropDin';
 import TextFieldsIcon from '@mui/icons-material/TextFields';
 import StraightenIcon from '@mui/icons-material/Straighten';
 import WallpaperIcon from '@mui/icons-material/Wallpaper';
+import PlaceIcon from '@mui/icons-material/Place';
 import { TOOL_GROUPS } from '../../editor/core/tools/builtinTools';
 import { EDITOR_RAIL_WIDTH } from '../../theme/layout';
 import { su } from '../../theme/uiScale';
@@ -74,6 +75,7 @@ const ICONS: Record<string, ReactElement> = {
   cartography: <ExploreIcon fontSize="small" />,
   measure: <StraightenIcon fontSize="small" />,
   trace: <WallpaperIcon fontSize="small" />,
+  pin: <PlaceIcon fontSize="small" />,
 };
 
 /** Left tool rail (Plan/06 §1). Tooltips carry name, hotkey and one line (U6). Groups come from

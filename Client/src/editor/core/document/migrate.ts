@@ -13,6 +13,7 @@ import { normalizeObjects, type PlacedObject } from './objects';
 import { normalizePaths, normalizeRegions, normalizeShapes } from './vector';
 import { normalizeLabels, normalizePresets } from './labels';
 import { normalizeOverlays } from './overlays';
+import { normalizePins } from './pins';
 import { rasterOwner } from './rasterIds';
 import {
   GROUP_ORDER,
@@ -47,7 +48,7 @@ const bool = (v: unknown, d: boolean) => (typeof v === 'boolean' ? v : d);
 const arr = (v: unknown): unknown[] => (Array.isArray(v) ? v : []);
 const oneOf = <T extends string>(v: unknown, allowed: readonly T[], d: T): T => (allowed.includes(v as T) ? (v as T) : d);
 
-const KINDS: LayerKind[] = ['land', 'freshwater', 'texturePaint', 'colourPaint', 'stamps', 'paths', 'regions', 'labels', 'overlays', 'filter', 'lights', 'grid', 'frame', 'trace'];
+const KINDS: LayerKind[] = ['land', 'freshwater', 'texturePaint', 'colourPaint', 'stamps', 'paths', 'regions', 'labels', 'overlays', 'pins', 'filter', 'lights', 'grid', 'frame', 'trace'];
 const BLENDS: BlendMode[] = ['normal', 'multiply', 'screen', 'overlay', 'softLight'];
 const UNITS: UnitName[] = ['mi', 'km', 'ft', 'm'];
 
@@ -180,7 +181,9 @@ export function migrate(raw: unknown): MapProjectDoc {
     shapes: normalizeShapes(src.shapes),
     overlays: normalizeOverlays(src.overlays),
     ...(normalizePresets(src.labelPresets).length ? { labelPresets: normalizePresets(src.labelPresets) } : {}),
-    pins: arr(src.pins),
+    // Phase 8 (document/pins.ts): same rule as the vector items; a bad link leaves the pin unlinked.
+    pins: normalizePins(src.pins),
+    ...(isObj(src.raw) ? { raw: src.raw } : {}),
     walls: arr(src.walls) as MapProjectDoc['walls'],
     doors: arr(src.doors) as MapProjectDoc['doors'],
     lights: arr(src.lights),

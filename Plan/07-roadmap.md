@@ -48,7 +48,7 @@ and Phase 4 needs stamps.
 
 ## Progress (updated 2026-11-29)
 
-✅ done · 🟡 in progress · ⬜ not started. Overall ≈ **77%**, weighting each phase by its size
+✅ done · 🟡 in progress · ⬜ not started. Overall ≈ **85%**, weighting each phase by its size
 (S=1, M=2.5, L=5, XL=8; 0A counted as 6).
 
 | Phase | Status |
@@ -64,7 +64,7 @@ and Phase 4 needs stamps.
 | 5 · Paths, shapes and regions | ✅ done 2026-11-29 — follow-ups in `checklist.txt` ED5a |
 | 6 · Labels and overlays | ✅ done 2026-11-29 — follow-ups in `checklist.txt` ED6a |
 | 7 · Battlemap mode | ⬜ |
-| 8 · Atlas mode | ⬜ |
+| 8 · Atlas mode | ✅ done 2026-11-29 — follow-ups in `checklist.txt` ED8a; player view = its own phase (PV) |
 | 9 · Polish, soak and performance | ⬜ |
 
 Size key: **S** ≈ one focused session · **M** ≈ 2–3 · **L** ≈ 4–6 · **XL** ≈ 7+.
@@ -288,23 +288,22 @@ Grid in squares · walls/doors · auto-walls · lights + filter layers with mask
 build a room → send → map page → the wall blocks sight; perf: the 8K battlemap's token
 drag ≤ 8 ms/frame.
 
-## Phase 8 · Atlas mode  `L`  *(the first mode to ship)*
+## ✅ Phase 8 · Atlas mode  `L`  *(the first mode to ship)*
 
 | Deliverable | Detail |
 |---|---|
-| Atlas page | List, hero map, light viewer on the shared engine with pyramid streaming |
-| Pins | Linked to articles, NPCs, factions, quests, maps and notes; hover preview, click to open; pin groups as toggleable layers |
-| **Player-visible pins** (Q4) | Pins and pin groups show in the player view **by default**. A per-pin and per-group **GM-only** switch hides secrets (and GM-only layers stay hidden too). |
-| Territories ↔ factions | Colour from the faction, click opens it |
-| Detail maps | Crop → child project at higher resolution, breadcrumb world → region → city |
-| Player view | Read-only atlas view for a second screen or for players, live over WS like the battle player view |
-| **`.wonderdraft_map` import** (Q6) | Import your existing Wonderdraft maps: landmass, water, ground colour, symbols, paths, regions, labels, theme. Format researched in 0A alongside the pack. Unknown parts are reported, never silently dropped. |
-| **World-level projects** (Q5) | Atlas maps belong to a world; battlemaps can also be made outside any campaign (world-level, or straight to the map library) |
-| Smoke routes | Add the new routes to `ROUTES` in `smoke.spec.ts` |
+| ✅ Atlas page | Hero map big (your choice: an explicit "Set as world's hero map", else the newest top-level map), other top-level maps as cards, detail maps through outlines + breadcrumb; `/w/:w/atlas/:map`; light viewer (~49 kB, never the editor bundle) streaming the export's 512² WebP pyramid |
+| ✅ Pins | `pins` vector collection on the Phase 5 machinery; links to articles, NPCs, factions, quests, maps, notes and detail maps (every campaign of the world, your choice), **live names**, "missing link" flag; pin tool **N** with picker, hover card (per-type preview), right-click; groups = `pins` layers per map, toggleable in the viewer's map key, place search |
+| ✅ Player-visible pins (Q4) | Visible by default; GM-only per pin, per group and per layer; **one player filter** per side (client == server, shared test cases), every player read filtered server-side; "preview as players" in the viewer |
+| ✅ Territories ↔ factions | `factions.color` (+ hashed heraldic fallback), click opens the faction; a secret faction (GM-only territory) hides its name and link and keeps its own colour |
+| ✅ Publish | GM render + player render without GM-only layers; render key decides render vs stamp (pin edits never re-render); live over WS; auto-publish on leaving the editor |
+| ✅ Detail maps | Crop -> child at 8K long edge / 2x / 4x, terrain resampled, paths + territories scaled, parent render as a trace, breadcrumb world -> region -> city, "re-pull terrain from parent" (your choice: both) |
+| ✅ `.wonderdraft_map` import (Q6) | Server job; landmass, freshwater, ground colour, 24/24 symbols, territory, label, grid, frame, rhumb lines, theme from your backup map; **auto-substitute** missing parts (your choice) with a full report, nothing dropped |
+| ✅ Asset bank | Your choice: 41 OFL fonts, 4,180 game-icons (CC BY), 22 CC0 textures, fetched once by a licence-checking script |
+| ✅ World-level projects (Q5) | Atlas maps per world; world-level battlemaps (no campaign); name usage per world (ED6a 13) |
+| ✅ Smoke routes | `/w/:w/atlas/:map` added |
 
-**Tests:** pin link validation and "missing link" handling; player view hides GM-only pins
-and layers; detail-map rect math; `.wonderdraft_map` import of your backup map in
-`%APPDATA%\Wonderdraft\maps\backup\` round-trips into a project that renders.
+**Tests:** ✅ player filter (vitest + pytest, shared cases), link resolver (live rename, missing link, player redaction, cross-world), detail-map rect maths + resample golden, WD import of the backup map, faction colour golden; flows `atlas-page`, `editor-pins`, `editor-publish`, `editor-detail-map`, `editor-wd-import`; perf `atlas.perf.spec.ts` (8K render, 500 pins: first frame 0.8 s, pan at display rate on the RTX). The full **player view** with its own login is a separate phase (checklist PV).
 
 ## Phase 9 · Polish, soak and performance  `L`
 
@@ -323,7 +322,7 @@ the release gate.
 | M2 | + 1b | The **desktop app**, with the discrete GPU forced, higher memory limits, and the **automation bridge** so an AI can drive the app |
 | M3 | + 0A (parallel) + 2 + 3 | Atlas basics: generate a continent, coastlines, ground colour, rivers and lakes, using Wonderdraft textures |
 | M4 | + 4 + 5 + 6 | Atlas parity with Wonderdraft: forests, mountains, towns, roads, borders, labels, frames, compass, scale bar |
-| M5 | + 8 | **The Atlas page goes live**: pins visible to players, nested detail maps, your Wonderdraft maps imported |
+| ✅ M5 | + 8 | **The Atlas page goes live**: pins visible to players, nested detail maps, your Wonderdraft maps imported |
 | M6 | + 7 | Battlemaps: floors, props, walls/doors, lights, send to the campaign map at 8K |
 | M7 | + 9 | Polish, and the soak-test release gate |
 

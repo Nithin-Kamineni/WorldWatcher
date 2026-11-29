@@ -74,8 +74,15 @@ export function toEditorAssetInfo(dto: ApiEditorAsset): EditorAssetInfo {
 /** What `ApiAssetCatalog` needs, over HTTP. */
 export const editorAssetsApi: EditorAssetsApi = {
   async listAll(kind) {
-    const page = await listEditorAssets({ kind, limit: 5000 });
-    return page.items.map(toEditorAssetInfo);
+    // 5000 is the server's page cap; with the asset bank's ~4,200 icons (Phase 8) the stamp
+    // catalogue is bigger than one page, so read pages until `total`.
+    const items: EditorAssetInfo[] = [];
+    for (let offset = 0; ; ) {
+      const page = await listEditorAssets({ kind, limit: 5000, offset });
+      items.push(...page.items.map(toEditorAssetInfo));
+      offset += page.items.length;
+      if (!page.items.length || offset >= page.total) return items;
+    }
   },
   async byIds(ids) {
     return (await getEditorAssetsByIds(ids)).map(toEditorAssetInfo);

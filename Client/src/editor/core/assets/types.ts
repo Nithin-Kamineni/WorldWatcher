@@ -6,16 +6,19 @@
  * Pure; no React, no Pixi. */
 
 /** Source priority (Plan/05 §4.3, R2): community WD packs, then the user's PNGs, then the
- * built-in Wonderdraft set, then generated. Lower rank sorts first. */
-export type AssetSourceKind = 'community' | 'custom' | 'wonderdraft' | 'generated';
+ * built-in Wonderdraft set, then generated, then (Phase 8) the asset bank's icons. Lower rank
+ * sorts first. */
+export type AssetSourceKind = 'community' | 'custom' | 'wonderdraft' | 'generated' | 'bank';
 
-export const SOURCE_RANK: Record<AssetSourceKind, number> = { community: 0, custom: 1, wonderdraft: 2, generated: 3 };
+export const SOURCE_RANK: Record<AssetSourceKind, number> = { community: 0, custom: 1, wonderdraft: 2, generated: 3, bank: 4 };
 
-/** `editor_assets.source` -> kind. 'wd-pack:<name>' is a community pack. */
+/** `editor_assets.source` -> kind. 'wd-pack:<name>' is a community pack, 'bank:<name>' the asset
+ * bank (seed_asset_bank.py, e.g. 'bank:game-icons'). */
 export function sourceKind(source: string): AssetSourceKind {
   if (source.startsWith('wd-pack:') || source === 'community') return 'community';
   if (source === 'custom') return 'custom';
   if (source === 'generated') return 'generated';
+  if (source.startsWith('bank:') || source === 'bank') return 'bank';
   return 'wonderdraft';
 }
 
