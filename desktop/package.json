@@ -1,0 +1,19 @@
+{
+  "name": "worldwatcher-desktop",
+  "productName": "WorldWatcher",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "WorldWatcher Desktop: an Electron shell around Client/dist (Phase 1b, Plan/04 s2.2). Own node_modules on purpose, like e2e/.",
+  "main": "main.js",
+  "scripts": {
+    "start": "electron .",
+    "test:automation": "node --test automation/automation.test.js",
+    "pack": "electron-builder --dir --config electron-builder.config.cjs",
+    "desktop:pack": "electron-builder --dir --config electron-builder.config.cjs"
+  },
+  "devDependencies": {
+    "electron": "45.5.0",
+    "electron-builder": "26.18.0"
+  }
+}

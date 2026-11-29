@@ -119,4 +119,53 @@ describe('History', () => {
     expect(store.data.size).toBeLessThanOrEqual(before);
     expect(h.snapshot().labels).toEqual(['new']);
   });
+
+  it('a group records everything pushed into it as ONE step, tagged with its source', async () => {
+    const { h, ctx } = setup();
+    await apply(h, ctx, new Bump('user', 10));
+    h.beginGroup({ source: 'automation' });
+    expect(h.grouping).toBe(true);
+    await apply(h, ctx, new Bump('a', 10));
+    await apply(h, ctx, new Bump('b', 10));
+    // Undo is refused while the group is half built.
+    expect(await h.undo(ctx)).toBe(false);
+    expect(ctx.n).toBe(3);
+    expect(await h.endGroup()).toBe(true);
+    const snap = h.snapshot();
+    expect(snap.labels).toEqual(['user', 'a, b (via automation)']);
+    expect(snap.sources).toEqual([null, 'automation']);
+    expect(await h.undo(ctx)).toBe(true);
+    expect(ctx.n).toBe(1); // both a and b
+    expect(await h.redo(ctx)).toBe(true);
+    expect(ctx.n).toBe(3);
+  });
+
+  it('an empty group records nothing; an explicit label wins; groups spill and restore', async () => {
+    const { h, ctx, store } = setup(100);
+    h.beginGroup({ source: 'automation' });
+    expect(await h.endGroup()).toBe(false);
+    expect(h.snapshot().labels).toEqual([]);
+    h.beginGroup({ label: 'Paint a forest', source: 'automation' });
+    for (const l of ['x', 'y', 'z', 'w']) await apply(h, ctx, new Bump(l, 400));
+    await h.endGroup();
+    await apply(h, ctx, new Bump('later', 400));
+    expect(h.snapshot().labels[0]).toBe('Paint a forest (via automation)');
+    expect(h.snapshot().spilled).toBeGreaterThan(0);
+    expect(store.data.size).toBeGreaterThan(0);
+    await h.goTo(ctx, 0);
+    expect(ctx.n).toBe(0);
+    await h.goTo(ctx, 2);
+    expect(ctx.n).toBe(5);
+  });
+
+  it('a push queued before endGroup still joins the group (decided at call time)', async () => {
+    const { h, ctx } = setup();
+    h.beginGroup({});
+    const cmd = new Bump('late', 10);
+    cmd.redo(ctx);
+    const pushed = h.push(cmd);
+    const ended = h.endGroup();
+    await Promise.all([pushed, ended]);
+    expect(h.snapshot().labels).toEqual(['late']);
+  });
 });

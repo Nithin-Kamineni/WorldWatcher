@@ -173,4 +173,30 @@ describe('applyApiFloorMetaPatch', () => {
     expect(after.walls).toBe(before.walls);
     expect(after.fog).toBe(before.fog);
   });
+
+  // MP22: the echo of a write made BEFORE a fog toggle lands after it.
+  it('keeps a newer local fog toggle when the raw group is being written locally', () => {
+    const before = assembleMapFloor(apiFloor({ fog: { enabled: true, cols: 2, rows: 2, explored: 'AA==' } }), [], []);
+    const staleEcho = apiFloor({ fog: { enabled: false, cols: 2, rows: 2, explored: 'AA==' }, initiative: null });
+    const kept = applyApiFloorMetaPatch(before, staleEcho, new Set(['raw']));
+    expect(kept.fog).toBe(before.fog);
+    expect(kept.fog.enabled).toBe(true);
+    expect(kept.initiative).toBe(before.initiative);
+    // Without the guard the echo still wins, exactly as before (remote changes must land).
+    expect(applyApiFloorMetaPatch(before, staleEcho).fog.enabled).toBe(false);
+  });
+
+  it('only shields the groups being written: walls/meta from the echo still land', () => {
+    const before = assembleMapFloor(apiFloor({ fog: { enabled: true, cols: 2, rows: 2, explored: 'AA==' } }), [], []);
+    const walls = [{ id: 'w9', points: [1, 2, 3, 4] }];
+    const echo = apiFloor({ fog: { enabled: false, cols: 2, rows: 2, explored: 'AA==' } }, { walls, rotation: 90 });
+    const after = applyApiFloorMetaPatch(before, echo, new Set(['raw']));
+    expect(after.fog.enabled).toBe(true);
+    expect(after.rotation).toBe(90);
+    expect(after.walls).toEqual(walls);
+    const shielded = applyApiFloorMetaPatch(before, echo, new Set(['walls', 'meta']));
+    expect(shielded.walls).toBe(before.walls);
+    expect(shielded.rotation).toBe(before.rotation);
+    expect(shielded.fog.enabled).toBe(false);
+  });
 });

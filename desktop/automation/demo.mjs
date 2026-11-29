@@ -1,0 +1,201 @@
+#!/usr/bin/env node
+// A scripted AI session through the automation bridge alone (Plan/07 "Phase 1b" exit):
+// read the schema -> create a map in a scratch world -> paint a landmass -> add a layer and paint
+// a forest -> (labels: Phase 6, not built yet) -> screenshot -> save -> export -> summary.
+//
+// Needs WorldWatcher Desktop running with Settings > Automation switched on.
+//
+//   node desktop/automation/demo.mjs [--keep] [--size 4096x2048] [--out <dir>]
+//        [--port 17890] [--token <hex> | --token-file <automation.json>] [--api http://localhost:8009/api]
+//
+// The token and port are read from <userData>/automation.json (%APPDATA%\WorldWatcher by default).
+// The scratch world (and the map in it) is deleted afterwards unless --keep.
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const here = path.dirname(fileURLToPath(import.meta.url));
+const argv = process.argv.slice(2);
+const flag = (name) => argv.includes(`--${name}`);
+const opt = (name) => {
+  const i = argv.indexOf(`--${name}`);
+  return i >= 0 ? argv[i + 1] : undefined;
+};
+
+function fail(message) {
+  console.error(`\n[demo] ${message}`);
+  process.exit(1);
+}
+
+// ------------------------------------------------------------------ connection settings
+
+function findSettingsFile() {
+  if (opt('token-file')) return opt('token-file');
+  const appData = process.env.APPDATA ?? path.join(os.homedir(), 'AppData', 'Roaming');
+  const candidates = [process.env.WW_USER_DATA_DIR, path.join(appData, 'WorldWatcher'), path.join(appData, 'WorldWatcher Desktop'), path.join(appData, 'worldwatcher-desktop')]
+    .filter(Boolean)
+    .map((d) => path.join(d, 'automation.json'));
+  return candidates.find((f) => existsSync(f)) ?? null;
+}
+
+const settingsFile = findSettingsFile();
+const stored = settingsFile ? JSON.parse(readFileSync(settingsFile, 'utf8')) : {};
+const token = opt('token') ?? process.env.WW_AUTOMATION_TOKEN ?? stored.token;
+const port = Number(opt('port') ?? stored.port ?? 17890);
+if (!token) fail('No token: start WorldWatcher Desktop once (it writes automation.json), or pass --token / --token-file.');
+const BRIDGE = `http://127.0.0.1:${port}/automation`;
+
+function apiBase() {
+  if (opt('api')) return opt('api').replace(/\/$/, '');
+  try {
+    const env = readFileSync(path.join(here, '..', '..', 'Client', '.env'), 'utf8');
+    const line = env.split(/\r?\n/).find((l) => l.startsWith('VITE_API_BASE_URL='));
+    if (line) return line.slice('VITE_API_BASE_URL='.length).trim().replace(/\/$/, '');
+  } catch {
+    /* fall through */
+  }
+  return 'http://localhost:8009/api';
+}
+const API = apiBase();
+
+// ------------------------------------------------------------------ HTTP helpers
+
+const auth = { Authorization: `Bearer ${token}` };
+
+async function bridge(method, route, body, timeoutMs) {
+  const url = `${BRIDGE}${route}${timeoutMs ? `${route.includes('?') ? '&' : '?'}timeoutMs=${timeoutMs}` : ''}`;
+  const res = await fetch(url, { method, headers: body ? { ...auth, 'Content-Type': 'application/json' } : auth, body: body ? JSON.stringify(body) : undefined });
+  const type = res.headers.get('content-type') ?? '';
+  if (type.startsWith('image/')) {
+    if (!res.ok) throw new Error(`${route} -> ${res.status}`);
+    return Buffer.from(await res.arrayBuffer());
+  }
+  const json = await res.json().catch(() => ({}));
+  if (!res.ok || json.ok === false) throw new Error(`${method} ${route} -> ${res.status}: ${json.error ?? JSON.stringify(json)}`);
+  return json.result;
+}
+
+const command = (commands, label, timeoutMs) => bridge('POST', '/command', { commands, label }, timeoutMs);
+const documentQuery = (select) => bridge('GET', `/document?select=${select.join(',')}`);
+
+async function api(method, route, body) {
+  const res = await fetch(`${API}${route}`, { method, headers: body ? { 'Content-Type': 'application/json' } : undefined, body: body ? JSON.stringify(body) : undefined });
+  if (!res.ok) throw new Error(`${method} ${route} -> ${res.status} ${await res.text()}`);
+  return res.status === 204 ? null : res.json();
+}
+
+// ------------------------------------------------------------------ shapes
+
+/** Small deterministic PRNG, so every run paints the same island. */
+function rng(seed) {
+  let s = seed >>> 0;
+  return () => {
+    s = (s + 0x6d2b79f5) >>> 0;
+    let t = s;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+/** A wobbly closed outline around (cx, cy): radius r, aspect, a few harmonics of noise. */
+function outline(cx, cy, r, aspect, seed, n = 96) {
+  const rand = rng(seed);
+  const harmonics = Array.from({ length: 5 }, (_, i) => ({ k: i + 2, amp: (rand() * 0.18) / (i + 1), phase: rand() * Math.PI * 2 }));
+  return Array.from({ length: n + 1 }, (_, i) => {
+    const a = (i / n) * Math.PI * 2;
+    const wobble = 1 + harmonics.reduce((s, h) => s + h.amp * Math.sin(h.k * a + h.phase), 0);
+    return { x: Math.round(cx + Math.cos(a) * r * wobble), y: Math.round(cy + Math.sin(a) * r * aspect * wobble) };
+  });
+}
+
+/** Fill a blob with concentric strokes of one brush size: what a person does with a big brush. */
+function fillStrokes(cx, cy, r, aspect, brush, seed, layerId) {
+  const strokes = [];
+  for (let rr = r, i = 0; rr > 0; rr -= brush * 0.4, i++) strokes.push({ name: 'stroke', args: { ...(layerId ? { layerId } : {}), points: outline(cx, cy, rr, aspect, seed + i), size: brush, hardness: 0.7 } });
+  strokes.push({ name: 'stroke', args: { ...(layerId ? { layerId } : {}), points: [{ x: cx, y: cy }], size: brush, hardness: 0.7 } });
+  return strokes;
+}
+
+// ------------------------------------------------------------------ the session
+
+const t0 = Date.now();
+const step = (m) => console.log(`[demo ${((Date.now() - t0) / 1000).toFixed(1).padStart(5)} s] ${m}`);
+const [W, H] = (opt('size') ?? '8192x4096').split('x').map(Number);
+const outDir = opt('out') ?? path.join(os.tmpdir(), 'worldwatcher-automation-demo');
+mkdirSync(outDir, { recursive: true });
+
+let world = null;
+let projectId = null;
+const summary = {};
+try {
+  const health = await fetch(`${BRIDGE}/health`).then((r) => r.json()).catch(() => null);
+  if (!health?.ok) fail(`The bridge is not answering at ${BRIDGE}. Start WorldWatcher Desktop and switch on Settings > Automation (settings file: ${settingsFile ?? 'not found'}).`);
+
+  const schema = await bridge('GET', '/schema');
+  step(`schema: API v${schema.version}, ${schema.commands.length} commands (${schema.commands.map((c) => c.name).join(', ')})`);
+
+  world = await api('POST', '/worlds', { name: `Automation demo ${new Date().toISOString().slice(0, 19).replace('T', ' ')}` });
+  step(`scratch world "${world.name}" (${world.id})`);
+
+  const created = await command([{ name: 'project.create', args: { worldId: world.id, name: 'Automation Demo Isle', width: W, height: H } }], undefined, 180_000);
+  projectId = created.results[0].result.projectId;
+  step(`created + opened map ${projectId} (${W}x${H})`);
+  await command([{ name: 'camera.fit', args: {} }]);
+
+  // The atlas land layer already exists (one per map): paint it.
+  const brush = Math.round(Math.max(W, H) / 12);
+  const land = await command(fillStrokes(W / 2, H / 2, W * 0.27, (H / W) * 1.2, brush, 7, 'land'), 'Paint the landmass', 300_000);
+  step(`landmass: ${land.results.length} strokes, one undo step`);
+
+  // One batch = one undo step: the new layer becomes the active one, so the strokes after it
+  // need no layerId.
+  const forest = await command(
+    [{ name: 'layer.add', args: { kind: 'colourPaint', name: 'Forest', params: { colour: '#2f5d34' } } }, ...fillStrokes(W * 0.42, H * 0.45, W * 0.1, 0.8, Math.round(brush * 0.6), 42)],
+    'Plant a forest',
+    300_000,
+  );
+  const forestId = forest.results[0].result.layerId;
+  step(`forest layer ${forestId}: ${forest.results.length - 1} strokes, same undo step as the layer`);
+
+  step('labels: not built yet (Phase 6) - skipped. When `label.add` exists it is one more command here.');
+
+  const png = await bridge('GET', '/screenshot');
+  const shot = path.join(outDir, 'automation-demo.png');
+  writeFileSync(shot, png);
+  step(`screenshot: ${shot} (${png.length} bytes)`);
+
+  const saved = await command([{ name: 'project.save' }], undefined, 300_000);
+  step(`saved: revision ${saved.results[0].result.revision}`);
+
+  const exported = await command([{ name: 'project.export' }], undefined, 900_000);
+  const ex = exported.results[0].result;
+  step(`exported: asset ${ex.assetId} ${ex.width}x${ex.height}, ${ex.pyramidLevels} pyramid levels, ${ex.ms} ms -> ${ex.url}`);
+
+  const doc = await documentQuery(['project', 'layers', 'history', 'save']);
+  Object.assign(summary, {
+    project: doc.project,
+    save: doc.save.status,
+    layers: doc.layers.filter((l) => l.raster).map((l) => `${l.name} (${l.tiles} tiles)`),
+    history: doc.history.labels,
+    screenshot: shot,
+    export: ex.url,
+  });
+} catch (e) {
+  console.error(`\n[demo] FAILED: ${e instanceof Error ? e.message : String(e)}`);
+  process.exitCode = 1;
+} finally {
+  if (!flag('keep') && world) {
+    // Leave the editor first, so it doesn't autosave into a deleted project.
+    await command([{ name: 'app.navigate', args: { to: 'home' } }]).catch(() => undefined);
+    if (projectId) await api('DELETE', `/map-projects/${projectId}`).catch((e) => console.warn(`[demo] cleanup: ${e.message}`));
+    await api('DELETE', `/worlds/${world.id}`).catch((e) => console.warn(`[demo] cleanup: ${e.message}`));
+    step('scratch world deleted (pass --keep to keep it)');
+  } else if (world) step(`kept: world ${world.id}, map ${projectId}`);
+}
+
+if (!process.exitCode) {
+  console.log('\n=== Automation demo summary ===');
+  console.log(JSON.stringify(summary, null, 2));
+}

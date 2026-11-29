@@ -22,10 +22,12 @@ import { Editor } from '../editor/core/Editor';
 import { createJournalStore, createSpillStore } from '../editor/core/io/opfs';
 import { registerBuiltinTools } from '../editor/core/tools/builtinTools';
 import { exportMap, type ExportProgress, type ExportResult } from '../editor/io/exporter';
+import { safeFileName } from '../desktop/shell';
 import { createWorkerCodec } from '../editor/workers/workerCodec';
 import { STEP_LABELS } from '../engine/MemoryGovernor';
 import { campaignPath, editorPath, worldPath } from '../routes/paths';
 import { useRouteIds } from '../routes/useRouteIds';
+import { publishActiveEditor } from '../automation/activeEditor';
 import { useEditorUiStore, useEffectiveHardware } from '../store/useEditorUiStore';
 import { useMapProjectStore } from '../store/useMapProjectStore';
 import { EDITOR_PANEL_WIDTH } from '../theme/layout';
@@ -140,6 +142,15 @@ function EditorWorkspace({ editor, meta }: { editor: Editor; meta: { campaignId:
   const [governorLabel, setGovernorLabel] = useState<string | null>(null);
 
   const show = useCallback((message: string, severity: Toast['severity'] = 'info') => setToast({ message, severity, key: Date.now() }), []);
+
+  const unpublishRef = useRef<(() => void) | null>(null);
+  useEffect(
+    () => () => {
+      unpublishRef.current?.();
+      unpublishRef.current = null;
+    },
+    [editor],
+  );
 
   // Editor -> UI: notices, save status, remembered tool options (U5). Runs per editor
   // notification (batched to one per frame), never per pointer move.
@@ -284,6 +295,9 @@ function EditorWorkspace({ editor, meta }: { editor: Editor; meta: { campaignId:
             onReady={(h) => {
               handleRef.current = h;
               setReady(true);
+              // The automation bridge's handle (Phase 1b): this editor is open and drawing.
+              unpublishRef.current?.();
+              unpublishRef.current = publishActiveEditor({ editor, scene: h.scene, worldId: meta.worldId, campaignId: meta.campaignId });
               h.scene.governor.subscribe((c) => setGovernorLabel(c.step === 2 || c.step === 3 ? STEP_LABELS[c.step] : null));
             }}
             onGraphicsEvent={show}
@@ -324,6 +338,7 @@ function EditorWorkspace({ editor, meta }: { editor: Editor; meta: { campaignId:
         progress={exporting?.progress ?? null}
         result={exporting?.result ?? null}
         error={exporting?.error ?? null}
+        fileName={safeFileName(editor.name, 'png')}
         onCancel={() => exporting?.abort.abort()}
         onClose={() => setExporting(null)}
       />

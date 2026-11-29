@@ -16,6 +16,7 @@
 import * as mapsApi from '../../api/resources/maps';
 import * as tokensApi from '../../api/resources/mapTokens';
 import { resolveImageAsset } from '../../api/adapters';
+import { floorEchoGuard, type FloorFieldGroup } from './floorEchoGuard';
 import type { MapCustomDetail, MapData, MapFloor } from '../../types/map';
 import type { PlacedToken } from '../../types/token';
 import type { AoEShape } from '../../types/shape';
@@ -343,7 +344,19 @@ export async function syncFloorContentChange(floorId: string, oldFloor: MapFloor
         encounterSnapshot: newFloor.encounterSnapshot ?? null,
       };
     }
-    await mapsApi.updateMapFloor(floorId, payload);
+    // MP22: while this PATCH (and its WS echo) is in flight, echoes keep the local value of the
+    // groups it writes - an older write's echo must not revert this newer change.
+    const groups: FloorFieldGroup[] = [];
+    if (metaChanged) groups.push('meta');
+    if (wallsChanged) groups.push('walls');
+    if (doorsChanged) groups.push('doors');
+    if (payload.raw_data) groups.push('raw');
+    floorEchoGuard.begin(floorId, groups);
+    try {
+      await mapsApi.updateMapFloor(floorId, payload);
+    } finally {
+      floorEchoGuard.end(floorId, groups);
+    }
   }
 
   await syncTokens(floorId, oldFloor.placedTokens, newFloor.placedTokens);

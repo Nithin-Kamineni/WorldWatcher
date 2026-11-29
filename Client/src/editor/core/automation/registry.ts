@@ -1,0 +1,242 @@
+/** The automation command registry (Plan/04 §2.3, Phase 1b): the editor's command bus as an AI
+ * client sees it. Each command is a name, a description, a JSON schema for its arguments and a
+ * `run(ctx, args)` that does exactly what the UI does - through the same Editor methods, so the
+ * same writeDoc/writeRaster funnel, journal and undo history.
+ *
+ * Later phases add commands with one line each:
+ *     registry.register({ name: 'landmass.generate', description: '…', args: S.obj({...}), run: … });
+ *
+ * Batches: `runBatch` validates EVERY command first (nothing runs if any is malformed), then
+ * runs them in order as ONE undo step, tagged "via automation". A `barrier` command (undo/redo,
+ * opening or creating a project, navigation) closes the step before it runs and the next
+ * command opens a new one - an undo inside a batch can't rewind a half-built step, and a step
+ * never spans two editors. If a command fails, the step built so far is undone: a batch either
+ * lands whole or not at all (per step).
+ *
+ * Pure TypeScript: no React, no Pixi, no fetch. Anything the browser has to do (routing, the
+ * projects API, the export job) comes in through `AutomationHost`. */
+import type { Editor } from '../Editor';
+import { assertSupported, validate, type JsonSchema } from './schema';
+
+// ------------------------------------------------------------------------------ host
+
+export interface ProjectRow {
+  id: string;
+  worldId: string;
+  campaignId: string | null;
+  name: string;
+  slug: string | null;
+  mode: 'atlas' | 'battlemap';
+  width: number;
+  height: number;
+  revision: number;
+  renderedAssetId?: string | null;
+  updatedAt?: string;
+}
+
+export interface CreateProjectInput {
+  worldId: string;
+  campaignId: string | null;
+  name: string;
+  mode: 'atlas' | 'battlemap';
+  width: number;
+  height: number;
+  units?: { name: 'mi' | 'km' | 'ft' | 'm'; perPixel: number };
+  pxPerSquare?: number;
+  feetPerSquare?: number;
+}
+
+export type NavigateTarget =
+  | { to: 'home' }
+  | { to: 'world' | 'atlas'; worldId: string; rest?: string }
+  | { to: 'campaign' | 'maps' | 'play'; worldId: string; campaignId: string; rest?: string }
+  | { to: 'editor'; worldId?: string; projectId: string };
+
+export interface ExportProgressInfo {
+  phase: string;
+  progress: number;
+  message: string;
+}
+
+export interface ExportOutcome {
+  assetId: string;
+  url: string;
+  width: number;
+  height: number;
+  pyramidLevels: number;
+  ms: number;
+}
+
+/** What the renderer (Client/src/automation) supplies. Tests supply a fake. */
+export interface AutomationHost {
+  /** The editor that is open AND drawing, or null. */
+  editor(): Editor | null;
+  /** The canvas viewport in CSS px (camera commands need it). */
+  viewSize(): { width: number; height: number } | null;
+  listProjects(filter: { worldId?: string; campaignId?: string }): Promise<ProjectRow[]>;
+  createProject(input: CreateProjectInput): Promise<ProjectRow>;
+  /** Route to the project's editor; resolve once it is open and drawing. */
+  openProject(projectId: string, worldId?: string): Promise<Editor>;
+  /** Route somewhere (built with routes/paths.ts); `editor` targets wait like openProject. */
+  navigate(target: NavigateTarget): Promise<{ path: string }>;
+  /** Save, then run the export job for the open editor. */
+  exportProject(editor: Editor, onProgress: (p: ExportProgressInfo) => void): Promise<ExportOutcome>;
+  /** Document keys only the host knows (route, canvasRect). */
+  extras?(): Record<string, unknown>;
+  emit?(type: string, data?: unknown): void;
+}
+
+export interface AutomationContext {
+  host: AutomationHost;
+  /** The open editor; throws a clear error when none is. */
+  editor(): Editor;
+}
+
+// ------------------------------------------------------------------------------ commands
+
+export interface AutomationCommand<A = never> {
+  name: string;
+  description: string;
+  /** An object schema (S.obj). */
+  args: JsonSchema;
+  /** Closes the current undo step before running (see the header). */
+  barrier?: boolean;
+  /** Needs an open editor. Default true. */
+  needsEditor?: boolean;
+  run(ctx: AutomationContext, args: A): unknown;
+}
+
+export interface CommandCall {
+  name: string;
+  args?: unknown;
+}
+
+export interface CommandResult {
+  name: string;
+  ok: boolean;
+  result?: unknown;
+  error?: string;
+}
+
+export interface BatchResult {
+  ok: boolean;
+  results: CommandResult[];
+  /** Index of the command that failed. */
+  failedIndex?: number;
+  error?: string;
+  /** True when the failing step's earlier commands were undone. */
+  rolledBack?: boolean;
+  /** Undo steps the batch recorded. */
+  steps: number;
+}
+
+export class AutomationError extends Error {
+  readonly details?: unknown;
+  constructor(message: string, details?: unknown) {
+    super(message);
+    this.details = details;
+  }
+}
+
+export const NO_EDITOR = 'No map is open in the editor. Run project.open or project.create first.';
+
+export class CommandRegistry {
+  private readonly commands = new Map<string, AutomationCommand<unknown>>();
+
+  register<A>(cmd: AutomationCommand<A>): void {
+    if (this.commands.has(cmd.name)) throw new Error(`Automation command "${cmd.name}" is already registered`);
+    if (cmd.args.type !== 'object') throw new Error(`"${cmd.name}": args must be an object schema`);
+    assertSupported(cmd.args, cmd.name);
+    this.commands.set(cmd.name, cmd as AutomationCommand<unknown>);
+  }
+
+  has(name: string): boolean {
+    return this.commands.has(name);
+  }
+
+  get names(): string[] {
+    return [...this.commands.keys()];
+  }
+
+  /** `GET /automation/schema`. */
+  schema(): Array<{ name: string; description: string; args: JsonSchema; barrier: boolean; needsEditor: boolean }> {
+    return [...this.commands.values()].map((c) => ({ name: c.name, description: c.description, args: c.args, barrier: !!c.barrier, needsEditor: c.needsEditor !== false }));
+  }
+
+  /** Every problem with a batch, before anything runs. */
+  check(calls: CommandCall[]): string[] {
+    const errors: string[] = [];
+    calls.forEach((c, i) => {
+      const cmd = c && typeof c.name === 'string' ? this.commands.get(c.name) : undefined;
+      if (!cmd) {
+        errors.push(`commands[${i}]: unknown command ${JSON.stringify(c?.name)}`);
+        return;
+      }
+      for (const e of validate(cmd.args, c.args ?? {}, `commands[${i}](${c.name})`)) errors.push(e);
+    });
+    return errors;
+  }
+
+  async runBatch(host: AutomationHost, calls: CommandCall[], opts: { label?: string; source?: string } = {}): Promise<BatchResult> {
+    if (!Array.isArray(calls) || !calls.length) throw new AutomationError('Send { "commands": [ { "name": ..., "args": {...} } ] } with at least one command.');
+    const problems = this.check(calls);
+    if (problems.length) throw new AutomationError(`Invalid batch - nothing was run:\n${problems.join('\n')}`, problems);
+
+    const source = opts.source ?? 'automation';
+    const ctx: AutomationContext = {
+      host,
+      editor: () => {
+        const ed = host.editor();
+        if (!ed) throw new AutomationError(NO_EDITOR);
+        return ed;
+      },
+    };
+    let grouped: Editor | null = null;
+    let steps = 0;
+    const close = async (): Promise<boolean> => {
+      const ed = grouped;
+      grouped = null;
+      if (!ed) return false;
+      await ed.idle();
+      const recorded = await ed.history.endGroup();
+      if (recorded) steps++;
+      return recorded;
+    };
+    const results: CommandResult[] = [];
+    for (let i = 0; i < calls.length; i++) {
+      const call = calls[i];
+      const cmd = this.commands.get(call.name)!;
+      try {
+        if (cmd.barrier) await close();
+        else {
+          const ed = host.editor();
+          if (grouped && grouped !== ed) await close();
+          if (ed && !grouped && !ed.history.grouping) {
+            ed.history.beginGroup({ label: opts.label, source });
+            grouped = ed;
+          }
+        }
+        if (cmd.needsEditor !== false) ctx.editor();
+        const result = await cmd.run(ctx, (call.args ?? {}) as never);
+        results.push({ name: call.name, ok: true, result: result === undefined ? null : result });
+      } catch (e) {
+        const error = e instanceof Error ? e.message : String(e);
+        results.push({ name: call.name, ok: false, error });
+        // Roll the unfinished step back: the batch lands whole or not at all.
+        const ed = grouped as Editor | null;
+        let rolledBack = false;
+        if (ed) {
+          const recorded = await close().catch(() => false);
+          if (recorded) {
+            steps--;
+            await ed.undo();
+            rolledBack = true;
+          }
+        }
+        return { ok: false, results, failedIndex: i, error: `${call.name}: ${error}`, rolledBack, steps };
+      }
+    }
+    await close();
+    return { ok: true, results, steps };
+  }
+}

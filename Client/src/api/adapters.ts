@@ -5,6 +5,7 @@
  * stores' data source changes. */
 import { assetFileUrl } from './client';
 import { uploadAsset } from './resources/assets';
+import type { FloorFieldGroup } from '../store/sync/floorEchoGuard';
 import type {
   ApiMapProjectSummary,
   ApiArticleStockItem,
@@ -955,7 +956,15 @@ export function assembleMapFloor(floor: ApiMapFloor, tokens: ApiMapToken[], shap
 /** Merges a WS-pushed `floor:updated` payload (flip/rotation/locked-encounter/initiative) into
  * local floor state, leaving placedTokens/shapes untouched - those broadcast separately via
  * their own token/shape messages. See MapPage's floorRoom WS handler. */
-export function applyApiFloorMetaPatch(floor: MapFloor, data: ApiMapFloor): MapFloor {
+export function applyApiFloorMetaPatch(
+  floor: MapFloor,
+  data: ApiMapFloor,
+  /** Field groups this client is writing right now (MP22, `store/sync/floorEchoGuard.ts`): the
+   * echo keeps the local value for these, because it may be the echo of an OLDER write. */
+  keepLocal: ReadonlySet<FloorFieldGroup> = NO_LOCAL_GROUPS,
+): MapFloor {
+  const keepMeta = keepLocal.has('meta');
+  const keepRaw = keepLocal.has('raw');
   // Walls and fog keep their PREVIOUS references when the incoming content is
   // identical. REST writes broadcast into the floor's WS room with no sender to
   // exclude, so the client receives an echo of its own every save - and a
@@ -971,22 +980,34 @@ export function applyApiFloorMetaPatch(floor: MapFloor, data: ApiMapFloor): MapF
   const doorsUnchanged = JSON.stringify(nextDoors) === JSON.stringify(floor.doors);
   const fogUnchanged = JSON.stringify(nextFog) === JSON.stringify(floor.fog);
 
+  const meta = keepMeta
+    ? {}
+    : {
+        flippedHorizontal: data.flipped_horizontal,
+        flippedVertical: data.flipped_vertical,
+        rotation: data.rotation,
+        lockedEncounterId: data.locked_encounter_id,
+      };
+  const raw = keepRaw
+    ? {}
+    : {
+        resolvedEncounterRoster: resolvedRosterFromRawData(data.raw_data),
+        initiative: initiativeFromRawData(data.raw_data),
+        fog: fogUnchanged ? floor.fog : nextFog,
+        authoredStage: authoredStageFromRawData(data.raw_data) ?? floor.authoredStage,
+        encounterSnapshot: encounterSnapshotFromRawData(data.raw_data),
+        rawDataExtra: floorRawDataExtra(data.raw_data),
+      };
   return {
     ...floor,
-    flippedHorizontal: data.flipped_horizontal,
-    flippedVertical: data.flipped_vertical,
-    rotation: data.rotation,
-    lockedEncounterId: data.locked_encounter_id,
-    resolvedEncounterRoster: resolvedRosterFromRawData(data.raw_data),
-    initiative: initiativeFromRawData(data.raw_data),
-    walls: wallsUnchanged ? floor.walls : nextWalls,
-    doors: doorsUnchanged ? floor.doors : nextDoors,
-    fog: fogUnchanged ? floor.fog : nextFog,
-    authoredStage: authoredStageFromRawData(data.raw_data) ?? floor.authoredStage,
-    encounterSnapshot: encounterSnapshotFromRawData(data.raw_data),
-    rawDataExtra: floorRawDataExtra(data.raw_data),
+    ...meta,
+    ...raw,
+    walls: wallsUnchanged || keepLocal.has('walls') ? floor.walls : nextWalls,
+    doors: doorsUnchanged || keepLocal.has('doors') ? floor.doors : nextDoors,
   };
 }
+
+const NO_LOCAL_GROUPS: ReadonlySet<FloorFieldGroup> = new Set();
 
 // ---------------------------------------------------------------------
 // Encounter

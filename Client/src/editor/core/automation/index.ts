@@ -1,0 +1,19 @@
+/** The automation bridge's editor side (Plan/04 §2.3). `createAutomationRegistry()` is the one
+ * registry the renderer host serves; a later phase adds its commands in `registerEditorCommands`
+ * or its own `register*Commands(registry)` called from here. */
+import { registerEditorCommands } from './editorCommands';
+import { CommandRegistry } from './registry';
+
+export { CommandRegistry, AutomationError, NO_EDITOR } from './registry';
+export type { AutomationCommand, AutomationContext, AutomationHost, BatchResult, CommandCall, CommandResult, CreateProjectInput, ExportOutcome, ExportProgressInfo, NavigateTarget, ProjectRow } from './registry';
+export { DOCUMENT_KEYS, queryDocument } from './query';
+export { S, validate, type JsonSchema } from './schema';
+
+/** Bump when a command's arguments or results change incompatibly. */
+export const AUTOMATION_API_VERSION = 1;
+
+export function createAutomationRegistry(): CommandRegistry {
+  const registry = new CommandRegistry();
+  registerEditorCommands(registry);
+  return registry;
+}

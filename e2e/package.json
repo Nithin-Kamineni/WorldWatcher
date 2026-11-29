@@ -9,7 +9,8 @@
     "flows": "playwright test --project=flows",
     "report": "playwright show-report",
     "perf": "playwright test --project=perf --workers=1",
-    "perf:igpu": "playwright test --project=perf-igpu --workers=1"
+    "perf:igpu": "playwright test --project=perf-igpu --workers=1",
+    "desktop": "playwright test -c playwright.desktop.config.ts"
   },
   "devDependencies": {
     "@playwright/test": "1.62.1"

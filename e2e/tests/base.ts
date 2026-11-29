@@ -1,7 +1,8 @@
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
-import { test as base, expect } from '@playwright/test';
+import { test as base, expect, type ElectronApplication } from '@playwright/test';
+import { launchShell, shellPage } from './desktop/launch';
 
 /** The `test` every spec imports. It stubs the calls that leave this machine (the Home
  * dashboard's GitHub / Docker Hub widgets go through /api/external/*), so a run never fails
@@ -10,8 +11,23 @@ import { test as base, expect } from '@playwright/test';
 const here = path.dirname(fileURLToPath(import.meta.url));
 const stub = (name: string) => readFileSync(path.join(here, 'stubs', name), 'utf8');
 
-export const test = base.extend({
-  page: async ({ page }, use, testInfo) => {
+export const test = base.extend<object, { shellApp: ElectronApplication | null }>({
+  // The `desktop` project (playwright.desktop.config.ts) runs specs inside WorldWatcher Desktop:
+  // one shell per worker, and `page` below becomes its window - so a flow spec runs unchanged.
+  shellApp: [
+    async ({}, use, workerInfo) => {
+      if (workerInfo.project.name !== 'desktop') {
+        await use(null);
+        return;
+      }
+      const app = await launchShell();
+      await use(app);
+      await app.close();
+    },
+    { scope: 'worker', auto: true },
+  ],
+  page: async ({ page: browserPage, shellApp }, use, testInfo) => {
+    const page = shellApp ? await shellPage(shellApp) : browserPage;
     // The play map (Pixi) asks "Use this PC's graphics card?" on first use and the modal would
     // swallow clicks: remember "allowed". Merged, not replaced, so a test's own seeding survives.
     // Not in the perf projects: they seed it themselves, and one of them tests that dialog.
@@ -34,6 +50,8 @@ export const test = base.extend({
       route.fulfill({ status: 200, contentType: 'application/json', body: stub('dockerhub.json') }),
     );
     await use(page);
+    // The shell window outlives the test (one per worker): drop this test's routes.
+    if (shellApp) await page.unrouteAll({ behavior: 'ignoreErrors' });
   },
 });
 

@@ -6,6 +6,7 @@ import { useCreatureStore, getCreaturesForCampaign } from '../store/useCreatureS
 import { useMapUiStore } from '../store/useMapUiStore';
 import { isPartySightSource } from './useVisionPolygons';
 import { apiMapShapeToAoEShape, apiMapTokenToPlacedToken, applyApiFloorMetaPatch } from '../api/adapters';
+import { floorEchoGuard } from '../store/sync/floorEchoGuard';
 import { connectRoom, floorRoom } from '../api/ws';
 import type { ApiMapFloor, ApiMapShape, ApiMapToken } from '../api/types';
 import { getPrimaryFloor, type MapData, type MapFloor } from '../types/map';
@@ -247,7 +248,9 @@ export function useMapSession(campaignId: string | undefined, mapId: string | un
         }
         case 'floor:updated': {
           const data = message.data as ApiMapFloor;
-          applyRemoteFloorPatch(campaignId, roomMapId, floorId, (floor) => applyApiFloorMetaPatch(floor, data));
+          // MP22: groups this client is writing keep their local value (the echo may be stale).
+          const keepLocal = floorEchoGuard.localGroups(floorId);
+          applyRemoteFloorPatch(campaignId, roomMapId, floorId, (floor) => applyApiFloorMetaPatch(floor, data, keepLocal));
           break;
         }
         default:

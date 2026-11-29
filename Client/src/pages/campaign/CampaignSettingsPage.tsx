@@ -3,6 +3,7 @@ import { Navigate } from 'react-router-dom';
 import { useRouteIds } from '../../routes/useRouteIds';
 import Paper from '@mui/material/Paper';
 import List from '@mui/material/List';
+import ListItem from '@mui/material/ListItem';
 import ListItemButton from '@mui/material/ListItemButton';
 import ListItemText from '@mui/material/ListItemText';
 import ListItemIcon from '@mui/material/ListItemIcon';
@@ -16,6 +17,8 @@ import { ShortcutsSettingsDialog } from '../../components/settings/ShortcutsSett
 import { RailLabelsSettingItem } from '../../components/settings/RailLabelsSettingItem';
 import { UiScaleSettingItem } from '../../components/settings/UiScaleSettingItem';
 import { PerformanceSettingItem } from '../../components/settings/PerformanceSettingItem';
+import { DesktopSettingsSection } from '../../components/settings/DesktopSettingsSection';
+import { AutomationSettingsSection } from '../../components/settings/AutomationSettingsSection';
 import { DiceRollSettingItem } from '../../components/settings/DiceRollSettingItem';
 import { useWorldStore, getWorldById } from '../../store/useWorldStore';
 import { useCampaignStore, getCampaignById } from '../../store/useCampaignStore';
@@ -43,6 +46,10 @@ export function CampaignSettingsPage() {
         <List disablePadding>
           <UiScaleSettingItem />
           <PerformanceSettingItem />
+          <DesktopSettingsSection />
+          <ListItem disablePadding sx={{ display: 'block' }}>
+            <AutomationSettingsSection />
+          </ListItem>
           <RailLabelsSettingItem />
           <DiceRollSettingItem />
           <ListItemButton onClick={() => setShortcutsOpen(true)}>

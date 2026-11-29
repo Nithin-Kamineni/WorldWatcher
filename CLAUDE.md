@@ -351,6 +351,55 @@ Status, numbers and traps: `Plan/phaseP-handoff.md`; behaviour-by-behaviour pari
 - `E2E_APP_PORT` / `E2E_API_PORT` / `E2E_BUILD_DIR` let two Playwright suites run side by side
   (5178 is taken on this PC by another app - use 5177).
 
+### Desktop shell and AI automation bridge (Phase 1b, ED1b)
+
+Built 2026-11-28. **WorldWatcher Desktop** (`desktop/`, Electron, own `node_modules` like `e2e/`)
+wraps the same `Client/dist`; nothing in the app requires it.
+
+- **Contract:** `Client/src/desktop/shellApi.ts` is the one global the preload exposes,
+  `window.worldwatcherDesktop`. Read it only through `getDesktopShell()` and handle null.
+  Every shell feature has a browser fallback (`desktop/shell.ts`: save picker / blob download,
+  `showDirectoryPicker`).
+- **Run:** `./scripts/desktop.ps1` (builds `Client/dist` if it is stale, then launches).
+  `cd desktop; npm run desktop:pack` gives `desktop/dist/win-unpacked/WorldWatcher.exe`, which
+  still serves the repo's `Client/dist` and `Server/.venv` (so it bakes in the repo path;
+  override with `WW_REPO_ROOT`). Other overrides: `WW_DIST_DIR`, `WW_SHELL_PORT` (5180),
+  `WW_API_PORT`, `WW_USER_DATA_DIR` (a separate profile), `WW_WONDERDRAFT_ASSETS`. Logs go to
+  `%APPDATA%\WorldWatcher\logs\desktop.log` and `Server/logs/desktop-backend.log`.
+- The app is served over **http://localhost:5180**, not file://, because BrowserRouter and OPFS
+  need an origin. 5180 is inside the backend's CORS range. The shell forces the RTX
+  (`force_high_performance_gpu` plus the WebGPU power preference) and enables WebGPU and an
+  8 GB JS heap. Chromium's GPU-info log marks the Intel iGPU "active" because it drives the
+  display; the WebGPU adapter really is the NVIDIA (tested: `E2E_EXPECT_GPU=nvidia`).
+- **Backend:** if `/health` answers on the `Client/.env` port, the shell **adopts** it and never
+  stops it. Otherwise it spawns uvicorn from the venv (no `--reload`), restarts it with backoff,
+  and `taskkill /T`s it on quit. An adopted backend can be **stale**: on 2026-11-28 a pre-ED1
+  `--reload` child on 8009 rejected deflated export chunks ("Chunk (0, 0) must be 2048x2048").
+  If an export fails like that, restart the backend with `dev-backend.ps1 -Stop` / `-Detached`.
+- **Bridge** (Plan/04 §2.3): `desktop/automation/` runs HTTP + WS on 127.0.0.1:17890. It needs
+  a Bearer token (in `%APPDATA%\WorldWatcher\automation.json`, reset in Settings > Automation),
+  rejects non-loopback Host/Origin, and is **off by default**. The CDP port (9339) opens only if
+  the bridge was on at launch. The routes are `/automation/schema`, `command`, `document`,
+  `screenshot` (main's `capturePage`), `events` (WS) and `health`. Requests go over IPC to
+  `Client/src/automation/rendererHost.ts`, which runs the **command registry** in
+  `editor/core/automation/` (pure TS, JSON-schema args, unit-tested).
+  - **A new editor feature registers its commands there, one entry each**, so the AI can do
+    whatever the UI can.
+  - A batch is one undo step, labelled "(via automation)" (`History.beginGroup/endGroup`). It
+    still writes through `writeDoc`/`writeRaster`, so journal replay is unchanged.
+  - `history.*`, `project.open/create` and `app.navigate` are barriers: each closes the
+    current undo step.
+  - Dev and `VITE_EDITOR_SPIKE=1` builds also expose `window.worldwatcher.automation`, which
+    runs the same code path. `e2e/tests/flows/editor-automation.spec.ts` drives it.
+- **Demo:** with the shell running and the bridge on, run `node desktop/automation/demo.mjs
+  [--keep]`. It creates a scratch world, then a map, landmass, forest, screenshot, save and
+  export, then deletes the world.
+- **Tests:** `cd desktop; npm run test:automation` (node, the server and auth). `cd e2e; npm
+  run desktop` launches the shell with Playwright's `_electron` on 5177/8018, with its own build
+  and profile. `E2E_DESKTOP_FLOWS=all` adds every flow except the ones needing a second
+  browser context or the player view. The harness pins the window's content area to the
+  browser projects' 1600x900, because flows click at fixed positions.
+
 ### The Play page
 
 The most important screen in the app, and the most machinery per pixel. Worth
@@ -526,6 +575,8 @@ cd e2e; npm run flows          # browser flow tests on scratch data
 ./scripts/backup.ps1           # before a session; restore.ps1 -List
 cd e2e; npm run smoke          # browser   — every route loads, ~25 s
 cd e2e; npm run perf           # frame-time/memory budgets, real GPU (perf:igpu = iGPU)
+cd e2e; npm run desktop        # the Electron shell (E2E_DESKTOP_FLOWS=all = flows inside it)
+cd desktop; npm run test:automation   # bridge server: auth, loopback, IPC round trip
 ```
 
 **`e2e/` is the browser gate, and it's how to test UI.** It's a Playwright suite in

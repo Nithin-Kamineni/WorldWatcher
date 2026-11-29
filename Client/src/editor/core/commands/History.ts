@@ -19,6 +19,9 @@ export interface SpillStore {
 
 export interface Command<Ctx> {
   readonly label: string;
+  /** Who made it, when not the user at the keyboard - 'automation' for the AI bridge (Plan/04
+   * §2.3: automated steps show in the history tagged "via automation"). */
+  readonly source?: string;
   /** Bytes this entry holds in RAM right now (undo + redo data). */
   ramBytes(): number;
   undo(ctx: Ctx): void | Promise<void>;
@@ -48,6 +51,8 @@ export interface HistoryOptions {
 
 export interface HistorySnapshot {
   labels: string[];
+  /** Per entry, its `source` (null = the user). Same indexes as `labels`. */
+  sources: Array<string | null>;
   /** Entries [0, cursor) are done; [cursor, end) can be redone. */
   cursor: number;
   ramBytes: number;
@@ -99,21 +104,65 @@ export class History<Ctx> {
         spilled++;
       } else ram += e.cmd.ramBytes();
     }
-    return { labels: this.entries.map((e) => e.cmd.label), cursor: this.cursor, ramBytes: ram, diskBytes: disk, spilled, busy: this.pending > 0 };
+    return {
+      labels: this.entries.map((e) => e.cmd.label),
+      sources: this.entries.map((e) => e.cmd.source ?? null),
+      cursor: this.cursor,
+      ramBytes: ram,
+      diskBytes: disk,
+      spilled,
+      busy: this.pending > 0,
+    };
   }
 
-  /** Record an already-applied command. Discards the redo branch. Resolves once caps are met. */
+  /** Record an already-applied command. Discards the redo branch. Resolves once caps are met.
+   * While a group is open the command joins the group instead (decided now, at call time, so
+   * a push queued before `endGroup` lands in the group even if it runs later). */
   push(cmd: Command<Ctx>): Promise<void> {
+    const group = this.group;
+    if (group) return this.enqueue(async () => void group.parts.push(cmd));
+    return this.enqueue(() => this.record(cmd));
+  }
+
+  private async record(cmd: Command<Ctx>): Promise<void> {
+    const discarded = this.entries.splice(this.cursor);
+    for (const e of discarded) await e.cmd.dispose?.(this.opts.spill, e.key);
+    this.entries.push({ key: `${this.prefix}-${++keySeq}`, cmd, diskBytes: 0 });
+    this.cursor = this.entries.length;
+    await this.enforceCaps();
+  }
+
+  // ---------------------------------------------------------------------------- groups
+
+  private group: { parts: Command<Ctx>[]; label?: string; source?: string } | null = null;
+
+  /** Everything pushed until `endGroup` becomes ONE undo step (an automation batch). Commands
+   * are still applied the moment they are made - only the recording is deferred - so the
+   * writeDoc/writeRaster funnel, and with it the journal, is untouched. Undo/redo are refused
+   * while a group is open: they would rewind steps underneath the half-built group. */
+  beginGroup(opts: { label?: string; source?: string } = {}): void {
+    if (this.group) throw new Error('A history group is already open');
+    this.group = { parts: [], label: opts.label, source: opts.source };
+  }
+
+  get grouping(): boolean {
+    return !!this.group;
+  }
+
+  /** Close the group. Resolves true when it recorded a step (false when nothing was pushed). */
+  endGroup(): Promise<boolean> {
+    const group = this.group;
+    if (!group) return Promise.resolve(false);
+    this.group = null;
     return this.enqueue(async () => {
-      const discarded = this.entries.splice(this.cursor);
-      for (const e of discarded) await e.cmd.dispose?.(this.opts.spill, e.key);
-      this.entries.push({ key: `${this.prefix}-${++keySeq}`, cmd, diskBytes: 0 });
-      this.cursor = this.entries.length;
-      await this.enforceCaps();
+      if (!group.parts.length) return false;
+      await this.record(new GroupCommand<Ctx>(group.label ?? groupLabel(group.parts), group.parts, group.source));
+      return true;
     });
   }
 
   undo(ctx: Ctx): Promise<boolean> {
+    if (this.group) return Promise.resolve(false);
     return this.enqueue(async () => {
       if (this.cursor === 0) return false;
       const e = this.entries[this.cursor - 1];
@@ -126,6 +175,7 @@ export class History<Ctx> {
   }
 
   redo(ctx: Ctx): Promise<boolean> {
+    if (this.group) return Promise.resolve(false);
     return this.enqueue(async () => {
       if (this.cursor >= this.entries.length) return false;
       const e = this.entries[this.cursor];
@@ -196,6 +246,46 @@ export class History<Ctx> {
       this.pending--;
       this.emit();
     });
+  }
+}
+
+/** "Add layer "Forest", Paint Forest and 3 more" - a group's default label. */
+function groupLabel(parts: Array<{ label: string }>): string {
+  const labels = parts.map((p) => p.label);
+  return labels.length <= 3 ? labels.join(', ') : `${labels.slice(0, 2).join(', ')} and ${labels.length - 2} more`;
+}
+
+/** Several recorded commands as one undo step (History groups). Applied in order, undone in
+ * reverse; spills part by part. Generic twin of commands.ts's CompositeCommand, which History
+ * can't import (it doesn't know the editor's context type). */
+export class GroupCommand<Ctx> implements Command<Ctx> {
+  readonly label: string;
+  readonly parts: Command<Ctx>[];
+  readonly source?: string;
+  constructor(label: string, parts: Command<Ctx>[], source?: string) {
+    this.label = source === 'automation' ? `${label} (via automation)` : label;
+    this.parts = parts;
+    this.source = source;
+  }
+  ramBytes(): number {
+    return this.parts.reduce((s, p) => s + p.ramBytes(), 0);
+  }
+  async undo(ctx: Ctx): Promise<void> {
+    for (const p of [...this.parts].reverse()) await p.undo(ctx);
+  }
+  async redo(ctx: Ctx): Promise<void> {
+    for (const p of this.parts) await p.redo(ctx);
+  }
+  async spill(store: SpillStore, key: string): Promise<number> {
+    let n = 0;
+    for (let i = 0; i < this.parts.length; i++) n += (await this.parts[i].spill?.(store, `${key}.${i}`)) ?? 0;
+    return n;
+  }
+  async unspill(store: SpillStore, key: string): Promise<void> {
+    for (let i = 0; i < this.parts.length; i++) await this.parts[i].unspill?.(store, `${key}.${i}`);
+  }
+  async dispose(store: SpillStore, key: string): Promise<void> {
+    for (let i = 0; i < this.parts.length; i++) await this.parts[i].dispose?.(store, `${key}.${i}`);
   }
 }
 

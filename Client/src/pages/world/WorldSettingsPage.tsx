@@ -5,6 +5,7 @@ import Box from '@mui/material/Box';
 import Paper from '@mui/material/Paper';
 import Typography from '@mui/material/Typography';
 import List from '@mui/material/List';
+import ListItem from '@mui/material/ListItem';
 import ListItemButton from '@mui/material/ListItemButton';
 import ListItemText from '@mui/material/ListItemText';
 import ListItemIcon from '@mui/material/ListItemIcon';
@@ -19,6 +20,8 @@ import { ShortcutsSettingsDialog } from '../../components/settings/ShortcutsSett
 import { RailLabelsSettingItem } from '../../components/settings/RailLabelsSettingItem';
 import { UiScaleSettingItem } from '../../components/settings/UiScaleSettingItem';
 import { PerformanceSettingItem } from '../../components/settings/PerformanceSettingItem';
+import { DesktopSettingsSection } from '../../components/settings/DesktopSettingsSection';
+import { AutomationSettingsSection } from '../../components/settings/AutomationSettingsSection';
 import { DiceRollSettingItem } from '../../components/settings/DiceRollSettingItem';
 import { HomeWidgetsSettingItem } from '../../components/settings/HomeWidgetsSettingItem';
 import { useWorldStore, getWorldById } from '../../store/useWorldStore';
@@ -54,6 +57,10 @@ export function WorldSettingsPage() {
           </ListItemButton>
           <UiScaleSettingItem />
           <PerformanceSettingItem />
+          <DesktopSettingsSection />
+          <ListItem disablePadding sx={{ display: 'block' }}>
+            <AutomationSettingsSection />
+          </ListItem>
           <RailLabelsSettingItem />
           <DiceRollSettingItem />
           <HomeWidgetsSettingItem defaultOpen={searchParams.get('section') === 'widgets'} />

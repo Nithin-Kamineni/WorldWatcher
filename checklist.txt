@@ -205,13 +205,38 @@ EDPa ❌ Phase P follow-ups: 27 parity rows are manual-check only (visual
         map right-click, X1 pyramid levels, X3 context-loss rebuild, T7
         double-click have no flow yet). D11 differs on purpose: Pixi keeps
         pointer capture, so a release outside the canvas still commits.
-MP22 ❌ A floor echo can revert a newer local change. REST writes echo back
+ED1b ✅ DONE 2026-11-28 (awaiting checkpoint): desktop shell + AI bridge.
+        desktop/ (Electron 45, electron-builder portable dir), serves
+        Client/dist on localhost:5180, RTX 4070 WebGPU adapter, supervises
+        the backend (adopts a healthy one), native Save-as for exports,
+        %APPDATA%\Wonderdraft\assets listing. Bridge: 19 commands over the
+        editor bus, batch = one undo step "(via automation)", document
+        query, screenshot, events WS, token in %APPDATA%\WorldWatcher\
+        automation.json, off by default. e2e `npm run desktop` (7) and
+        E2E_DESKTOP_FLOWS=all (35, all flows but crash-recovery / player
+        view / C2) pass in the shell; demo.mjs ran create -> landmass ->
+        forest -> screenshot -> save -> export in the real shell.
+ED1ba ❌ Phase 1b follow-ups: (1) perf suite not run INSIDE the shell, so
+        "8K budgets have more headroom than the browser" is unmeasured.
+        (2) labels step of the exit demo waits for ED6. (3) a bridge
+        request that lands while the page reloads is dropped (504 after
+        15 s) - queue/retry until the renderer re-registers. (4) optional
+        MCP wrapper desktop/mcp/ not built. (5) in-app automation log
+        (Plan/06) - file only. (6) Wonderdraft pack listing untested
+        against real packs (folder absent on this PC). (7) a navigation
+        command times out (90 s) if the GPU consent dialog is unanswered -
+        the bridge could answer or surface it. (8) a failed batch's undone
+        step stays redoable. (9) the packed exe bakes in the repo path.
+MP22 ✅ DONE 2026-11-28: store/sync/floorEchoGuard.ts - syncFloorContentChange
+        brackets each floor PATCH per field group (meta/walls/doors/raw);
+        while in flight + 1.5 s, a floor:updated echo keeps the local value
+        of those groups (applyApiFloorMetaPatch keepLocal). Unit tests in
+        floorEchoGuard.test.ts and adapters.test.ts.
+     A floor echo can revert a newer local change. REST writes echo back
         over WS (no sender exclusion) and applyApiFloorMetaPatch takes the
         echo's fog/initiative wholesale, so the echo of a write made BEFORE
         a fog toggle can land after it and switch fog back off (seen in
         playmap.spec under load; the test now waits for network idle).
-        Pre-existing. Fix: ignore echoes older than the last local write
-        (a per-floor revision or a pending-write counter).
 MP20 ✅ DONE 2026-11-28: MapCanvas swallowNextStageClick ref, set when a
         template is committed on mouse-up, cleared on every pointer-down.
      A freshly drawn AoE template is deselected straight away when the

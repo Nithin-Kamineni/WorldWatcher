@@ -4,3 +4,5 @@ results/
 tests/fixtures.json
 .app-build*/
 perf-results/
+report-desktop/
+results-desktop/

@@ -1,9 +1,14 @@
-import { useEffect } from 'react';
+import { lazy, Suspense, useEffect } from 'react';
 import { BrowserRouter } from 'react-router-dom';
 import { ThemeModeProvider } from './theme/ThemeModeContext';
 import { AppRoutes } from './routes/routes';
 import { DiceRollOverlay } from './components/dice/DiceRollOverlay';
 import { FLOATING_SCROLLBAR_CLASS } from './theme/scrollbarSx';
+import { automationAvailable } from './automation/enabled';
+
+/** The AI automation bridge's renderer half (Phase 1b): desktop shell with automation, or a
+ * dev/e2e build. Lazy, so a plain browser session never downloads it. */
+const AutomationBridge = automationAvailable() ? lazy(() => import('./automation/AutomationBridge')) : null;
 
 const SCROLL_IDLE_MS = 650;
 
@@ -37,6 +42,11 @@ function App() {
     <ThemeModeProvider>
       <BrowserRouter>
         <AppRoutes />
+        {AutomationBridge && (
+          <Suspense fallback={null}>
+            <AutomationBridge />
+          </Suspense>
+        )}
       </BrowserRouter>
       {/* OUTSIDE the router, deliberately. The dice table owns a BabylonJS engine, a physics
           worker and a WebGL context, and it keeps a running count of how many throws it has

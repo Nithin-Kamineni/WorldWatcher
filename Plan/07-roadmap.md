@@ -48,7 +48,7 @@ and Phase 4 needs stamps.
 
 ## Progress (updated 2026-11-28)
 
-✅ done · 🟡 in progress · ⬜ not started. Overall ≈ **29%**, weighting each phase by its size
+✅ done · 🟡 in progress · ⬜ not started. Overall ≈ **33%**, weighting each phase by its size
 (S=1, M=2.5, L=5, XL=8; 0A counted as 6).
 
 | Phase | Status |
@@ -57,7 +57,7 @@ and Phase 4 needs stamps.
 | 0A · Wonderdraft asset pipeline | ✅ done, signed off (`fe266f2`, `2ede88a`) — community-pack importer still ⬜ |
 | 1 · Editor core shell | ✅ done (`9348d33`) |
 | P · Play map on Pixi | ✅ done — Konva retired 2026-11-28 |
-| 1b · Desktop shell + AI bridge | ⬜ |
+| 1b · Desktop shell + AI bridge | ✅ done 2026-11-28 — follow-ups in `checklist.txt` ED1ba |
 | 2 · Terrain and coastline | ⬜ |
 | 3 · Painting and freshwater | ⬜ |
 | 4 · Stamps and scatter | ⬜ |
@@ -139,19 +139,27 @@ Detail is in [04 §5](04-engine-and-architecture.md#5-the-play-map-moves-to-pixi
 | ✅ Perf proof | Pixi work ≤ 8 ms/frame while dragging (p95 0.5 ms), and the drop commit beats Konva's (measured on the same run before it was retired): RTX ~11 vs 21.1 ms, Iris Xe ~10 vs 16.3 ms — `e2e/tests/perf/playmap.perf.spec.ts` |
 | ✅ Retire Konva | Done 2026-11-28 on your go: removed `konva`, `react-konva` and `use-image` and the renderer switch; updated the `CLAUDE.md` map sections |
 
-## Phase 1b · Desktop shell and AI automation bridge  `M`
+## ✅ Phase 1b · Desktop shell and AI automation bridge  `M`
 
 | Deliverable | Detail |
 |---|---|
-| Electron shell | Wraps the same `dist/`: forces the high-performance GPU, enables WebGPU, raises memory limits, native save/export dialogs |
-| Backend supervision | Starts and supervises the local backend (`dev-backend.ps1` behaviour: port from `Client/.env`, restart with backoff) so the app is one double-click |
-| Asset folders | Reads `%APPDATA%\Wonderdraft\assets` and pack folders directly (feeds 0A's community-pack importer) |
-| **AI automation bridge** (Q8) | See [04 §2.3](04-engine-and-architecture.md#23-ai-automation-bridge): a localhost-only, token-protected API over the editor's **command bus** (the same commands the UI dispatches); document queries; canvas screenshots; a DevTools debugging port for Playwright / browser-automation tools |
-| Fallbacks | Every shell-only capability has a browser fallback |
+| ✅ Electron shell | Wraps the same `dist/`: forces the high-performance GPU, enables WebGPU, raises memory limits, native save/export dialogs |
+| ✅ Backend supervision | Starts and supervises the local backend (`dev-backend.ps1` behaviour: port from `Client/.env`, restart with backoff) so the app is one double-click |
+| ✅ Asset folders | Reads `%APPDATA%\Wonderdraft\assets` and pack folders directly (feeds 0A's community-pack importer) |
+| ✅ **AI automation bridge** (Q8) | See [04 §2.3](04-engine-and-architecture.md#23-ai-automation-bridge): a localhost-only, token-protected API over the editor's **command bus** (the same commands the UI dispatches); document queries; canvas screenshots; a DevTools debugging port for Playwright / browser-automation tools |
+| ✅ Fallbacks | Every shell-only capability has a browser fallback |
 
 **Exit:** the same e2e suite passes inside the shell; the 8K budgets have more headroom
 than in the browser; a scripted AI session (create a map → generate a landmass → place a
 forest → label it → export) completes through the bridge alone.
+
+**Exit status (2026-11-28):** ✅ the e2e suite inside the shell (`npm run desktop` with
+`E2E_DESKTOP_FLOWS=all`: 35 pass, excluding the crash-recovery, player-view and C2 flows that
+need a second browser context). ✅ the scripted session (`desktop/automation/demo.mjs`) ran in
+the real shell through the bridge alone: create an 8K map → paint a landmass → paint a forest →
+screenshot → save → export. The landmass is painted with scripted brush strokes until Phase 2's
+wizard exists, and labels are skipped until Phase 6. ⬜ the perf suite has not been run *inside*
+the shell, so "more headroom than the browser" is not measured yet (ED1ba).
 
 ## Phase 2 · Terrain and coastline  `L`
 
