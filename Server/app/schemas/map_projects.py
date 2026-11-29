@@ -28,6 +28,8 @@ class MapProjectSummary(BaseModel):
     #: Phase 8: the render without GM-only layers (players see only this one).
     player_asset_id: Optional[uuid.UUID] = None
     linked_map_id: Optional[uuid.UUID] = None
+    #: Phase 7: the library map (campaign_id NULL) "Save to library" made / updates.
+    library_map_id: Optional[uuid.UUID] = None
     revision: int
     created_at: datetime
     updated_at: datetime
@@ -91,7 +93,8 @@ class ExportJobCreate(BaseModel):
     chunk_size: int = Field(ge=256, le=4096)
     #: Phase 8 publish (services/map_publish.py): which column the render fills - `gm`
     #: rendered_asset_id (the default; every plain export), `player` player_asset_id, `both`.
-    variant: Literal["gm", "player", "both"] = "gm"
+    #: `file` (Phase 7 VTT export, routers/vtt.py): just the PNG - no project column, no pyramid.
+    variant: Literal["gm", "player", "both", "file", "floor"] = "gm"
     #: A PUBLISH sends the revision + render key(s) it rendered (recorded as "published at N").
     revision: Optional[int] = Field(default=None, ge=1)
     render_key: Optional[str] = Field(default=None, max_length=128)

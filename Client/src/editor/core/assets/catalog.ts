@@ -16,6 +16,8 @@ import { searchAssets, type AssetFilters, type AssetRankSignals } from './priori
 export interface UploadOptions {
   name?: string;
   category?: string;
+  /** Your PNG pack (Phase 7: a dropped folder's name); default 'custom'. */
+  pack?: string;
   tags?: string[];
   anchorX?: number;
   anchorY?: number;

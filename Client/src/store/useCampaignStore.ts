@@ -24,9 +24,14 @@ interface CampaignStoreState {
   activeMapId: string | null;
 
   fetchCampaigns: () => Promise<void>;
+  /** Reload the campaign list (a campaign made elsewhere - another tab, automation - isn't in it). */
+  refetchCampaigns: () => Promise<void>;
   addCampaign: (worldId: string, name: string, description?: string) => Promise<Campaign>;
   updateCampaign: (id: string, patch: { name?: string; description?: string }) => Promise<void>;
   fetchMapsForCampaign: (campaignId: string) => Promise<void>;
+  /** Forget a campaign's loaded maps so the next fetchMapsForCampaign reloads them - for writes
+   * made outside this store (the map editor's Send to campaign map creates / updates maps). */
+  invalidateCampaignMaps: (campaignId: string) => void;
   addMapToCampaign: (campaignId: string, map: MapData) => void;
   /** Adds a map the SERVER already created (e.g. copied from the map library) - no POST. */
   adoptServerMap: (campaignId: string, apiMap: ApiMap) => Promise<MapData>;
@@ -91,6 +96,12 @@ export const useCampaignStore = create<CampaignStoreState>((set, get) => ({
   activeCampaignId: null,
   activeMapId: null,
 
+  refetchCampaigns: async () => {
+    if (get().campaignsLoading) return;
+    set({ campaignsLoaded: false });
+    await get().fetchCampaigns();
+  },
+
   fetchCampaigns: async () => {
     if (get().campaignsLoaded || get().campaignsLoading) return;
     set({ campaignsLoading: true });
@@ -129,6 +140,10 @@ export const useCampaignStore = create<CampaignStoreState>((set, get) => ({
     } catch (err) {
       console.error(`Failed to load maps for campaign ${campaignId}`, err);
     }
+  },
+
+  invalidateCampaignMaps: (campaignId) => {
+    set((state) => ({ mapsLoadedByCampaignId: { ...state.mapsLoadedByCampaignId, [campaignId]: false } }));
   },
 
   addMapToCampaign: (campaignId, map) => {

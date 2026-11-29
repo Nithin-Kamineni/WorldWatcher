@@ -90,6 +90,10 @@ export function playerDocument(doc: MapProjectDoc): MapProjectDoc {
     regions,
     overlays,
     pins,
+    // Phase 7: battle data reaches players only through battle/floorVisibility.ts.
+    walls: [],
+    doors: [],
+    lights: [],
     raster: { ...doc.raster, tiles: doc.raster.tiles.filter((t) => !gm.has(rasterOwner(t.layer))) },
   };
 }

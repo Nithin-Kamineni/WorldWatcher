@@ -25,6 +25,8 @@ import { BackgroundLayer, type BackgroundSource } from './background';
 import { FogLayer, type FogBrushPreview } from './fog';
 import { OverlayLayer, WallsLayer, type GridSpecInput } from './overlay';
 import { TokenLayer } from './tokens';
+import { LightingLayer } from './lights';
+import { EMPTY_LIGHTING, type FloorLighting } from '../../types/lighting';
 
 export interface PlayMapState {
   background: BackgroundSource | null;
@@ -43,6 +45,11 @@ export interface PlayMapState {
   doors: readonly DoorSegment[];
   showWalls: boolean;
   readOnly: boolean;
+  /** Phase 7: the floor's lights + ambient darkness (image px / feet; the player view passes the
+   * `playerFloor`-filtered one). Omitted = none. */
+  lighting?: FloorLighting;
+  /** The DM's "Lighting" toggle (default on). */
+  lightingEnabled?: boolean;
 }
 
 export class PlayMapView {
@@ -61,6 +68,7 @@ export class PlayMapView {
   private overlay = new OverlayLayer();
   private fogLayer = new FogLayer();
   private walls = new WallsLayer();
+  private lighting = new LightingLayer();
   private state: PlayMapState | null = null;
   private draft: { shape: AoEShape | null; ruler: { start: StagePoint; end: StagePoint } | null } = { shape: null, ruler: null };
   private brush: FogBrushPreview | null = null;
@@ -89,6 +97,8 @@ export class PlayMapView {
     this.fogLayer = new FogLayer();
     this.walls = new WallsLayer();
     this.fogLayer.attach(app.renderer);
+    this.lighting = new LightingLayer();
+    this.lighting.attach(app.renderer);
 
     const stage = new Container();
     stage.eventMode = 'none';
@@ -96,7 +106,8 @@ export class PlayMapView {
     app.stage.addChild(stage);
     this.stage = stage;
     const floorA = new Container();
-    floorA.addChild(this.background.root, this.tokens.root, this.overlay.floor);
+    // Lighting (Phase 7) darkens the background only: tokens, grid and templates stay readable.
+    floorA.addChild(this.background.root, this.lighting.root, this.tokens.root, this.overlay.floor);
     const floorB = new Container();
     floorB.addChild(this.fogLayer.root);
     const floorC = new Container();
@@ -198,6 +209,7 @@ export class PlayMapView {
     this.fogLayer.set(s.fog, s.fit, s.visionPolygons, this.brush, s.playerPreview);
     this.walls.set(s.walls, s.doors, s.fit, !s.readOnly && s.showWalls);
     this.walls.setDraft(s.readOnly ? null : this.wallDraft.points, this.wallDraft.door, s.fit);
+    this.lighting.set({ lighting: s.lighting ?? EMPTY_LIGHTING, walls: s.walls, doors: s.doors, fit: s.fit, gridSize: s.grid.size, enabled: s.lightingEnabled !== false });
   }
 
   private syncShapes(s: PlayMapState): void {
@@ -230,7 +242,10 @@ export class PlayMapView {
       this.stage.position.set(this.view.x, this.view.y);
       if (this.state) this.background.update(this.view, this.viewport, this.state.transform);
     }
+    this.lighting.prepare(t0);
     app.render();
+    // A flickering light keeps frames coming; nothing else does (renders on demand).
+    if (this.lighting.animating) this.invalidate();
     const now = performance.now();
     this.recorder.push(this.lastFrameAt ? now - this.lastFrameAt : 16.7, now - t0);
     this.lastFrameAt = now;
@@ -260,6 +275,20 @@ export class PlayMapView {
   /** True once the background has real pixels on screen (coarse pyramid tile or full image). */
   backgroundReady(): boolean {
     return this.background.ready;
+  }
+
+  /** e2e: an IMAGE-px point (lights, walls) in CSS px relative to the canvas, or null before the
+   * background has a fit. */
+  imageScreenPoint(x: number, y: number): { x: number; y: number } | null {
+    const s = this.state;
+    if (!s?.fit) return null;
+    const vis = toVisualPoint({ x: s.fit.x + x * s.fit.scale, y: s.fit.y + y * s.fit.scale }, s.transform);
+    return { x: vis.x * this.view.scale + this.view.x, y: vis.y * this.view.scale + this.view.y };
+  }
+
+  /** e2e: the lighting layer's state. */
+  lightingStats(): ReturnType<LightingLayer['stats']> {
+    return this.lighting.stats();
   }
 
   get rendererName(): string {

@@ -92,6 +92,7 @@ import { comboFromKeyboardEvent, formatCombo } from "../../../types/shortcut";
 import { isInsideOverlay, isTypingTarget } from "../../../utils/hotkeys";
 import { playerViewPath } from "../../../utils/playerViewChannel";
 import { mapPath } from "../../../routes/paths";
+import { useMapLightingToggle } from "../../../hooks/useMapLightingToggle";
 import { su } from "../../../theme/uiScale";
 import {
   ICON_RAIL_WIDTH,
@@ -214,6 +215,8 @@ export function MapPaneSession({
   const hoveredRef = useRef(false);
   const [bodySize, setBodySize] = useState({ width: 0, height: 0 });
   const [fitResetEpoch, setFitResetEpoch] = useState(0);
+  // Phase 7: the DM's map-page "Lighting" toggle (same stored preference; no switch in the pane).
+  const [lightingEnabled] = useMapLightingToggle();
   const [mapMenu, setMapMenu] = useState<HTMLElement | null>(null);
   const [floorMenu, setFloorMenu] = useState<HTMLElement | null>(null);
   const [tokenMenu, setTokenMenu] = useState<{
@@ -754,6 +757,8 @@ export function MapPaneSession({
               visionPolygons={session.displayedVisionPolygons}
               showWalls={false}
               playerPreview={false}
+              lighting={activeFloor.lighting}
+              lightingEnabled={lightingEnabled}
               fogBrushRadius={FOG_BRUSH_RADIUS}
               onFogPaint={session.handleFogPaint}
               onWallComplete={noopPoints}

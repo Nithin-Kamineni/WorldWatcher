@@ -25,6 +25,7 @@ import { pathSelection, selectPath, setPathHint } from '../vector/pathSelection'
 import { simplifyPolyline } from '../vector/spline';
 import { ensureVectorLayer, vectorTargetLayer } from '../vector/vectorLayers';
 import { pathSelectionKey } from './pathEditTool';
+import { battleGridSnap } from '../battle/battleSnap';
 import type { PointerSample, Tool } from './types';
 
 export { PATH_TOOL_ID };
@@ -86,8 +87,14 @@ export function clearPathDraft(editor: Editor): void {
 }
 
 /** Snap target for an end point at (x, y): another path's end within PATH_SNAP_PX, unless Alt. */
-function snapAt(editor: Editor, x: number, y: number, alt: boolean): SnapEnd | null {
-  return alt ? null : findSnapEnd(editor, x, y, screenToWorldPx(editor, PATH_SNAP_PX));
+function snapAt(editor: Editor, x: number, y: number, alt: boolean): { x: number; y: number } | null {
+  if (alt) return null;
+  const end = findSnapEnd(editor, x, y, screenToWorldPx(editor, PATH_SNAP_PX));
+  if (end) return end;
+  // Phase 7: on a battlemap, points are drawn to the grid (corners, edge midpoints, centres)
+  // within a quarter square.
+  const g = battleGridSnap(editor, x, y, false, 'any', editor.doc.canvas.grid.pxPerSquare / 4);
+  return g.snapped ? { x: g.x, y: g.y } : null;
 }
 
 /** The path ends sitting exactly on the draft's first / last point (they were snapped there). */

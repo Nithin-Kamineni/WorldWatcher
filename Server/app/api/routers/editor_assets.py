@@ -387,6 +387,7 @@ async def upload_custom_asset(
     file: UploadFile = File(...),
     name: Optional[str] = Query(default=None, max_length=200),
     category: Optional[str] = Query(default=None, max_length=64),
+    pack: Optional[str] = Query(default=None, max_length=80, description="Your PNG pack (a dropped folder's name); default 'custom'"),
     tags: Optional[str] = Query(default=None, description="comma-separated"),
     anchor_x: float = Query(default=0.5, ge=0, le=1),
     anchor_y: float = Query(default=0.5, ge=0, le=1),
@@ -439,9 +440,10 @@ async def upload_custom_asset(
     stem = os.path.splitext(os.path.basename(file.filename or ""))[0] or "stamp"
     clean_name = (name or stem).strip()[:200] or "stamp"
     cat = (category or "custom").strip().lower()[:64] or "custom"
-    tag_list = _clean_tags([*(tags or "").split(","), "custom", cat])
+    pack_name = (pack or "").strip()[:80] or "custom"
+    tag_list = _clean_tags([*(tags or "").split(","), "custom", cat, *([pack_name] if pack_name != "custom" else [])])
     row = EditorAsset(
-        source="custom", kind="stamp", pack="custom", set_name=cat, category=cat, name=clean_name, tags=tag_list,
+        source="custom", kind="stamp", pack=pack_name, set_name=cat, category=cat, name=clean_name, tags=tag_list,
         asset_id=asset.id, width=width, height=height, anchor_x=anchor_x, anchor_y=anchor_y, default_scale=1.0,
         paintable=False, custom_colours=0, campaign_id=None, is_favorite=False,
         raw_data={"filename": file.filename, "sha256": sha, "format": fmt},

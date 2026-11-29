@@ -8,6 +8,7 @@ import type { LabelItem } from '../document/labels';
 import type { OverlayItem } from '../document/overlays';
 import { pinBounds, pinHitDistance, type PinItem } from '../document/pins';
 import type { UnitName } from '../document/types';
+import { lightBounds, lightHitDistance, polylineDistance, wallBounds, type DoorItem, type LightItem, type WallItem } from '../document/battle';
 import { labelHitDistance, labelLayout } from '../labels/layout';
 import { canonicalFamily, onFontsChanged } from '../labels/fonts';
 import { overlayContextOf, overlayGeometry, overlayHitDistance, type OverlayContext } from '../overlay/geometry';
@@ -30,6 +31,9 @@ export interface VectorSource {
     labels?: readonly LabelItem[];
     overlays?: readonly OverlayItem[];
     pins?: readonly PinItem[];
+    walls?: readonly WallItem[];
+    doors?: readonly DoorItem[];
+    lights?: readonly LightItem[];
     canvas?: { width: number; height: number; units: { name: UnitName; perPixel: number } };
   };
   onVector(listener: (coll: VectorCollection | null, delta: VectorDelta | null) => void): () => void;
@@ -42,12 +46,20 @@ export interface VectorHit {
   dist: number;
 }
 
-const COLLS: VectorCollection[] = ['paths', 'regions', 'shapes', 'labels', 'overlays', 'pins'];
+const COLLS: VectorCollection[] = ['paths', 'regions', 'shapes', 'labels', 'overlays', 'pins', 'walls', 'doors', 'lights'];
+
+/** Image px per foot from the indexed map's units (battlemaps are in ft; 28 = 140 px / 5 ft). */
+export function ctxPxPerFoot(ctx: OverlayContext): number {
+  const ftPerUnit = ctx.unit === 'ft' ? 1 : ctx.unit === 'm' ? 3.28084 : 0;
+  return ftPerUnit > 0 && ctx.perPixel > 0 ? 1 / (ctx.perPixel * ftPerUnit) : 28;
+}
 
 /** Bounds of any vector item (labels from their layout, overlays from their geometry, pins are
  * their tip - the marker is screen-sized, hit tests add it as tolerance). */
 export function anyItemBounds(coll: VectorCollection, item: VectorItem, ctx: OverlayContext) {
   if (coll === 'pins') return pinBounds(item as PinItem);
+  if (coll === 'walls' || coll === 'doors') return wallBounds(item as WallItem);
+  if (coll === 'lights') return lightBounds(item as LightItem, ctxPxPerFoot(ctx));
   if (coll === 'labels') return labelLayout(item as LabelItem).bounds;
   if (coll === 'overlays') return overlayGeometry(item as OverlayItem, ctx).bounds;
   return itemBounds(coll, item);
@@ -173,7 +185,7 @@ export class VectorIndex {
       const d = hitDistance(e.coll, e.item, x, y, tol, this.ctx);
       if (d !== null) hits.push({ coll: e.coll, item: e.item, dist: d });
     }
-    const rank: Record<VectorCollection, number> = { pins: 5, overlays: 4, labels: 3, paths: 2, shapes: 1, regions: 0 };
+    const rank: Record<VectorCollection, number> = { lights: 8, doors: 7, walls: 6, pins: 5, overlays: 4, labels: 3, paths: 2, shapes: 1, regions: 0 };
     hits.sort((a, b) => {
       if (a.coll !== b.coll) return rank[b.coll] - rank[a.coll];
       if (a.coll === 'regions') return compareRegionOrder(b.item as RegionItem, a.item as RegionItem);
@@ -187,6 +199,8 @@ export class VectorIndex {
  * further than `tol`. */
 export function hitDistance(coll: VectorCollection, item: VectorItem, x: number, y: number, tol: number, ctx?: OverlayContext): number | null {
   if (coll === 'pins') return pinHitDistance(item as PinItem, x, y, tol);
+  if (coll === 'walls' || coll === 'doors') return polylineDistance((item as WallItem).points, x, y, tol);
+  if (coll === 'lights') return lightHitDistance(item as LightItem, x, y, tol);
   if (coll === 'labels') return labelHitDistance(labelLayout(item as LabelItem), x, y, tol);
   if (coll === 'overlays') return ctx ? overlayHitDistance(item as OverlayItem, ctx, x, y, tol) : null;
   if (coll === 'paths') {

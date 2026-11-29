@@ -46,9 +46,14 @@ import { GridRenderer } from './GridRenderer';
 import { TraceRenderer } from './TraceRenderer';
 import { MeasureRenderer } from './MeasureRenderer';
 import { PinRenderer } from './PinRenderer';
+import { WallRenderer } from './WallRenderer';
+import { LightRenderer } from './LightRenderer';
+import { FilterRenderer } from './FilterRenderer';
+import { installWallDetect } from '../io/wallDetect';
 import { setCoastFieldProvider } from '../core/vector/coastProvider';
 import { setScenePicker } from '../core/paint/colourActions';
 import { pixiBlendMode } from './blendModes';
+import { FloorHider } from './floorHider';
 
 const FIELD_THROTTLE_MS = 300;
 /** Land mask px per field texel; the mask is 1:2, so 2 = a 1:4 field (Plan/04 §4.1). Both the
@@ -108,6 +113,13 @@ export class EditorScene {
   readonly measure: MeasureRenderer;
   /** Phase 8: atlas pins in overlaySlots.pins (constant screen size; never exported). */
   readonly pins: PinRenderer;
+  /** Phase 7: walls + doors and the wall / door tools' chrome (editor-only; never exported). */
+  readonly walls: WallRenderer;
+  /** Phase 7: live lighting preview (light map) + the light tool's chrome (editor-only; never exported). */
+  readonly lights: LightRenderer;
+  /** Phase 7: filter layers (night, mist, underwater, vignette, grade) in the look root's effects slot. */
+  readonly filters: FilterRenderer;
+  private uninstallWallDetect: (() => void) | null = null;
   private cursor: Graphics | null = null;
   private selectionOverlay: SelectionOverlay | null = null;
   /** The freshwater mask + lake preview (Phase 3); one per build. */
@@ -166,6 +178,22 @@ export class EditorScene {
   /** Phase 8 publish: layer ids a region render draws as hidden (the player render hides the
    * GM-only layers, editor/io/publisher.ts); null = none. Set only for the length of a pass. */
   exportHiddenLayers: ReadonlySet<string> | null = null;
+  /** Phase 7 send (editor/io/battlemapSend.ts): the floor a region render draws (null = the
+   * active floor). Set only for the length of a pass, like `exportHiddenLayers`. */
+  exportFloorId: string | null = null;
+  /** Phase 7 send: leave night filters out of a region render (they become the floor's ambient
+   * darkness on the play map). Set only for the length of a pass, like `exportHiddenLayers`. */
+  get exportSkipNight(): boolean {
+    return this.filters.skipNight;
+  }
+  set exportSkipNight(v: boolean) {
+    this.filters.skipNight = v;
+  }
+  /** Phase 7: more per-layer container sources (walls / lights / filter renderers register here),
+   * so floor hiding and `exportHiddenLayers` reach them too. */
+  readonly layerContainerSources: ((layerId: string) => readonly (Container | null | undefined)[])[] = [];
+  /** Phase 7: hides every off-floor layer (render/floorHider.ts). */
+  private readonly floorHider = new FloorHider();
   /** Phase 6 renderers' export hooks: each runs before a region render (bring its scene up to
    * date, hide its tool UI) and may return a restore function run afterwards. */
   readonly regionRenderHooks: (() => (() => void) | void)[] = [];
@@ -232,6 +260,14 @@ export class EditorScene {
     this.trace = new TraceRenderer(editor);
     this.measure = new MeasureRenderer(editor);
     this.pins = new PinRenderer(editor);
+    this.walls = new WallRenderer(editor);
+    this.regionRenderHooks.push(() => this.walls.beginRegionRender()); // walls never export
+    this.lights = new LightRenderer(editor);
+    this.filters = new FilterRenderer(editor);
+    this.regionRenderHooks.push(() => this.lights.beginRegionRender()); // lights never export
+    this.regionRenderHooks.push(() => this.filters.beginRegionRender()); // no lights in night, frozen mist
+    this.layerContainerSources.push((id) => this.filters.containersFor(id));
+    this.uninstallWallDetect = installWallDetect(editor, this); // "Detect walls from render"
     // Territory coast snapping reads the live field back on demand (never per frame).
     setCoastFieldProvider(editor, {
       read: async () => {
@@ -333,6 +369,9 @@ export class EditorScene {
     this.objects.build(app);
     this.lookRoot.addChild(this.objects.container);
     this.lookRoot.addChild(this.vectorSlots.pathsOver);
+    // Phase 7: filter layers (the effects group) above the stamps, under the theme grade.
+    this.filters.build(this.lights);
+    this.lookRoot.addChild(this.filters.container);
     this.paths.build(app);
     this.vectorSlots.paths.addChild(this.paths.under);
     this.vectorSlots.pathsOver.addChild(this.paths.over);
@@ -350,6 +389,8 @@ export class EditorScene {
     this.trace.build(os.traceUnder, os.traceOver);
     this.measure.build(os.measure);
     this.pins.build(app, os.pins);
+    this.walls.build(app, os.pins, app.stage); // Phase 7: walls above the pins' slot contents, chrome on the stage
+    this.lights.build(app, os.pins); // Phase 7: light handles / rings above the walls
     // RGBA colour paint (Phase 3, render order 5): quads per land tile, clipped to land / sea.
     this.colourPaint.build({ lookUniforms: this.look.tileResources().lookUniforms, empty: this.emptySource, landSource: (key) => this.views.get('land')?.tiles.get(key)?.source ?? null });
     // Texture paint (Phase 3, render order 4): splat quads in each texture layer's container.
@@ -382,6 +423,9 @@ export class EditorScene {
     this.trace.teardown();
     this.measure.teardown();
     this.pins.teardown();
+    this.walls.teardown();
+    this.lights.teardown();
+    this.filters.teardown();
     this.lookRoot = null;
     this.app = null;
     this.world = null;
@@ -401,6 +445,10 @@ export class EditorScene {
     this.labels.dispose();
     this.trace.dispose();
     this.pins.dispose();
+    this.walls.dispose();
+    this.lights.dispose();
+    this.uninstallWallDetect?.();
+    this.uninstallWallDetect = null;
     this.objects.dispose();
     this.paths.dispose();
     this.dropGpuField();
@@ -563,6 +611,10 @@ export class EditorScene {
     this.trace.update();
     this.measure.update();
     this.pins.update();
+    this.walls.update();
+    this.lights.update(this.frameStart); // before the filters: night binds the light map
+    this.filters.update(this.frameStart);
+    this.applyFloor(null); // Phase 7: after every renderer's own visibility sync
     this.selectionOverlay?.update(this.frameStart);
     this.riverOverlay?.update();
     this.objectSelectionOverlay?.update();
@@ -995,8 +1047,10 @@ export class EditorScene {
   }
 
   /** Render one region of the map at 1:1 and read it back (export, Plan/04 §4.4). The on-screen
-   * camera is untouched: the world renders through an explicit transform into a texture. */
-  renderRegion(x: number, y: number, w: number, h: number): Uint8Array {
+   * camera is untouched: the world renders through an explicit transform into a texture.
+   * `scale` (Phase 7, "Detect walls from render") draws the world scaled; x / y / w / h are then
+   * OUTPUT px. */
+  renderRegion(x: number, y: number, w: number, h: number, scale = 1): Uint8Array {
     const app = this.app;
     const world = this.world;
     if (!app || !world) throw new Error('Graphics are restarting - try the export again in a moment.');
@@ -1023,21 +1077,21 @@ export class EditorScene {
     }
     // Phase 8 player render (editor/io/publisher.ts): GM-only layers drawn as if hidden. After
     // the hooks, which may re-sync a layer's own visibility.
+    // Phase 7: a floor's send renders that floor, whichever one is shown.
+    if (this.exportFloorId) this.applyFloor(this.exportFloorId);
     const hiddenLayers: Container[] = [];
     for (const id of this.exportHiddenLayers ?? []) {
-      const view = this.views.get(id);
-      const cs = [view?.container, this.fresh?.containersFor(id), this.objects.containersFor(id), this.paths.containersFor(id), this.shapes.containersFor(id), this.regions.containersFor(id), this.labels.containersFor(id), this.overlays.containersFor(id)].flat();
-      for (const c of cs) if (c?.visible) hiddenLayers.push(c);
+      for (const c of this.layerContainers(id)) if (c?.visible) hiddenLayers.push(c);
     }
     for (const c of hiddenLayers) c.visible = false;
     try {
       world.position.set(-x, -y);
-      world.scale.set(1);
+      world.scale.set(scale);
       this.syncLook(); // the grade pass reads the chunk's transform: vignette in canvas space
       // An explicit `transform` REPLACES the render group's local transform (Pixi
       // RenderGroupSystem), so it must carry the chunk offset: an identity matrix rendered the
       // canvas's top-left chunk for every chunk.
-      app.renderer.render({ container: world, target: rt, clear: true, transform: new Matrix(1, 0, 0, 1, -x, -y) });
+      app.renderer.render({ container: world, target: rt, clear: true, transform: new Matrix(scale, 0, 0, scale, -x, -y) });
       const { pixels } = app.renderer.extract.pixels(rt);
       return new Uint8Array(pixels.buffer, pixels.byteOffset, pixels.byteLength);
     } finally {
@@ -1050,8 +1104,21 @@ export class EditorScene {
       [os.traceUnder.visible, os.traceOver.visible, os.measure.visible, os.gridUnder.visible, os.gridOver.visible, os.pins.visible] = savedVis;
       for (const c of hiddenLayers) c.visible = true;
       for (const r of restores) r();
+      if (this.exportFloorId) this.applyFloor(null);
       rt.destroy(true);
     }
+  }
+
+  /** Every container drawing layer `id` (each renderer's `containersFor` + registered sources). */
+  layerContainers(id: string): (Container | null | undefined)[] {
+    const out: (Container | null | undefined)[] = [this.views.get(id)?.container, ...(this.fresh?.containersFor(id) ?? []), ...this.objects.containersFor(id), ...this.paths.containersFor(id), ...this.shapes.containersFor(id), ...this.regions.containersFor(id), ...this.labels.containersFor(id), ...this.overlays.containersFor(id)];
+    for (const src of this.layerContainerSources) out.push(...src(id));
+    return out;
+  }
+
+  /** Phase 7: show only `floorId`'s layers (null = the editor's active floor). */
+  private applyFloor(floorId: string | null): void {
+    this.floorHider.apply(this.editor.doc, floorId ?? this.editor.activeFloorId, (id) => this.layerContainers(id));
   }
 }
 

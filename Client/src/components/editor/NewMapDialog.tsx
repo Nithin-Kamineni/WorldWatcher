@@ -23,6 +23,7 @@ import type { MapMode, UnitName } from '../../editor/core/document/types';
 import { editorPath } from '../../routes/paths';
 import { useEffectiveHardware } from '../../store/useEditorUiStore';
 import { useMapProjectStore } from '../../store/useMapProjectStore';
+import { useVttImport } from './useVttImport';
 
 const ATLAS_PRESETS = [
   { label: '8K (8192 × 4096)', width: 8192, height: 4096 },
@@ -62,6 +63,8 @@ export function NewMapDialog({
   const [pxPerSquare, setPxPerSquare] = useState(DEFAULT_PX_PER_SQUARE);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // Phase 7: a .dd2vtt becomes a new battlemap (the picture locked in, walls, doors, lights).
+  const vtt = useVttImport(() => ({ worldId, campaignId }));
 
   const bw = squaresX * pxPerSquare;
   const bh = squaresY * pxPerSquare;
@@ -160,9 +163,16 @@ export function NewMapDialog({
           {tooSmall && <Alert severity="error">The smallest map is {MIN_CANVAS} px on a side.</Alert>}
           {experimental && <Alert severity="info">Over 8K is experimental (Plan R3): it works, with tighter memory headroom.</Alert>}
           {error && <Alert severity="error">{error}</Alert>}
+          {vtt.error && <Alert severity="error">Universal VTT import failed: {vtt.error}</Alert>}
         </Stack>
       </DialogContent>
       <DialogActions>
+        {vtt.element}
+        {mode === 'battlemap' && (
+          <Button onClick={vtt.pick} disabled={busy || vtt.busy} sx={{ mr: 'auto' }} data-testid="new-map-import-vtt">
+            {vtt.busy ? 'Importing…' : 'Import Universal VTT…'}
+          </Button>
+        )}
         <Button onClick={onClose} disabled={busy}>
           Cancel
         </Button>

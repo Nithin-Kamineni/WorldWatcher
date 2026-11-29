@@ -423,4 +423,16 @@ export function registerEditorCommands(r: CommandRegistry): void {
       }
     },
   });
+
+  r.register<Record<string, never>>({
+    name: 'app.location',
+    description:
+      'Where the app is: { path, playMap: { mounted, backgroundReady } } - check it after app.navigate (a page may redirect, e.g. a map it cannot find goes back to the map list).',
+    args: S.obj({}),
+    needsEditor: false,
+    run: (ctx) => {
+      if (!ctx.host.location) throw new AutomationError('This host cannot report its location.');
+      return ctx.host.location();
+    },
+  });
 }

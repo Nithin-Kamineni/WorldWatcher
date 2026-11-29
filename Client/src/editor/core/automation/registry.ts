@@ -79,6 +79,8 @@ export interface AutomationHost {
   openProject(projectId: string, worldId?: string): Promise<Editor>;
   /** Route somewhere (built with routes/paths.ts); `editor` targets wait like openProject. */
   navigate(target: NavigateTarget): Promise<{ path: string }>;
+  /** Where the app is now, and whether a play map is on screen with its background drawn. */
+  location?(): { path: string; playMap: { mounted: boolean; backgroundReady: boolean } };
   /** Save, then run the export job for the open editor. */
   exportProject(editor: Editor, onProgress: (p: ExportProgressInfo) => void): Promise<ExportOutcome>;
   /** Document keys only the host knows (route, canvasRect). */
@@ -99,6 +101,37 @@ export interface AutomationHost {
   repullTerrain?(editor: Editor): Promise<number>;
   /** Phase 8 (`project.importWonderdraft`): run the server's import job; resolves the new project. */
   importWonderdraft?(input: { path?: string; worldId?: string; campaignId?: string | null; name?: string; onMissing?: string }): Promise<{ projectId: string; report: unknown }>;
+  /** Phase 7 (`project.sendToMap`, sendCommands.ts): render every floor and send it to a campaign
+   * map (editor/io/battlemapSend.ts). A conflict resolves `{status: 'conflict', conflicts}`. */
+  sendToMap?(editor: Editor, args: import('./sendCommands').SendToMapArgs, onProgress: (p: ExportProgressInfo) => void): Promise<Record<string, unknown>>;
+  /** Phase 7 (`project.saveToLibrary`): render every floor and create / update the library map. */
+  saveToLibrary?(editor: Editor, args: { name?: string; description?: string; tags?: string[]; addTags?: string[]; gridSize?: number }, onProgress: (p: ExportProgressInfo) => void): Promise<Record<string, unknown>>;
+  /** Phase 7 (`vtt.export`, vttCommands.ts): render one floor and write its .dd2vtt (editor/io/vttIo.ts). */
+  exportVtt?(editor: Editor, opts: { floorId: string; pxPerGrid: number; grid: boolean }, onProgress: (p: ExportProgressInfo) => void): Promise<VttExportInfo>;
+  /** Phase 7 (`vtt.import`): a .dd2vtt (a path on this PC, base64 or a URL) -> a new battlemap project. */
+  importVtt?(input: { path?: string; base64?: string; url?: string; fileName?: string; name?: string; worldId?: string; campaignId?: string | null }): Promise<VttImportInfo>;
+}
+
+/** Phase 7 `vtt.export`, per floor. */
+export interface VttExportInfo {
+  floorId: string;
+  url: string;
+  fileName: string;
+  bytes: number;
+  width: number;
+  height: number;
+  summary: { walls: number; doors: number; secretDoors: number; lights: number; pxPerGrid: number; squares: { x: number; y: number } };
+  /** Where the desktop shell saved it, when the host saved it. */
+  savedTo?: string;
+}
+
+/** Phase 7 `vtt.import`. */
+export interface VttImportInfo {
+  projectId: string;
+  name: string;
+  width: number;
+  height: number;
+  summary: { walls: number; doors: number; lights: number; skipped: number; squares: { x: number; y: number }; pxPerSquare: number; night: number };
 }
 
 export interface PublishOutcomeInfo {

@@ -133,6 +133,8 @@ export function PixiMapCanvas(props: MapCanvasProps) {
     authoredStage,
     onAuthoredStageResolved,
     readOnly = false,
+    lighting,
+    lightingEnabled = true,
   } = props;
   const containerRef = useRef<HTMLDivElement>(null);
   const { width, height } = useResponsiveStageSize(containerRef);
@@ -228,6 +230,8 @@ export function PixiMapCanvas(props: MapCanvasProps) {
     doors,
     showWalls: !readOnly && showWalls,
     readOnly,
+    lighting,
+    lightingEnabled,
   };
   const stateRef = useRef(state);
   stateRef.current = state;

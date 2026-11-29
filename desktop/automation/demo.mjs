@@ -3,7 +3,10 @@
 // read the schema -> create a map in a scratch world -> generate a landmass (the Phase 2 wizard)
 // -> paint ground materials, a colour tint, a lake and a river (Phase 3) -> scatter a forest of
 // tree stamps and a mountain ridge (Phase 4) -> labels, cartouche, frame, compass, scale bar (Phase 6) -> screenshot -> save ->
-// export -> summary. `--seed <n>` picks the continent.
+// export -> then (Phase 7) a two-room battlemap with walls, a door and a torch -> sent to a campaign
+// map -> a token whose sight stops at the wall -> the door opened -> a re-send that keeps the token
+// and the fog -> map library -> Universal VTT export -> summary. `--seed <n>` picks the continent;
+// `--no-battlemap` skips the Phase 7 part.
 //
 // Needs WorldWatcher Desktop running with Settings > Automation switched on.
 //
@@ -131,6 +134,10 @@ mkdirSync(outDir, { recursive: true });
 let world = null;
 let projectId = null;
 let exportAssetId = null;
+// Phase 7 battlemap part.
+let battleProjectId = null;
+let battleMapId = null;
+let libraryMapId = null;
 const extraAssetIds = [];
 const summary = {};
 try {
@@ -482,6 +489,99 @@ try {
     screenshot: shot,
     export: ex.url,
   });
+
+  // ---------------------------------------------------------------------------------------------
+  // Phase 7: a two-room battlemap (walls, a door, a light) -> sent to a campaign map -> a token on
+  // the map page whose sight stops at the wall -> the door opened -> a re-send that keeps the
+  // token and the explored fog -> saved to the map library -> a Universal VTT export.
+  if (!flag('no-battlemap')) {
+    const sq = 140;
+    const bm = await command(
+      [{ name: 'project.create', args: { worldId: world.id, campaignId: campaign.id, name: 'Demo Crypt', mode: 'battlemap', squaresX: 20, squaresY: 10, pxPerSquare: sq } }],
+      undefined,
+      180_000,
+    );
+    battleProjectId = bm.results[0].result.projectId;
+    step(`battlemap: created + opened ${battleProjectId} (20 x 10 squares at ${sq} px)`);
+    // Room A (squares 1-9) and room B (9-18) share the wall at x = 9 squares; a door in the middle
+    // of it, a torch in room A. Corners are on square corners, so they land on the play map's grid.
+    const s = (n) => n * sq;
+    const rooms = await command(
+      [
+        { name: 'wall.add', args: { points: [s(1), s(1), s(9), s(1), s(9), s(9), s(1), s(9)], closed: true } },
+        { name: 'wall.add', args: { points: [s(9), s(1), s(18), s(1), s(18), s(9), s(9), s(9)] } },
+        { name: 'door.add', args: { x: s(9), y: s(5) } },
+        { name: 'light.add', args: { x: s(5) - sq / 2, y: s(5) - sq / 2, bright: 20, dim: 40, colour: '#ffb35c', flicker: 'torch' } },
+        { name: 'camera.fit', args: {} },
+      ],
+      'Two rooms, a door and a torch',
+      60_000,
+    );
+    const door = rooms.results[2].result;
+    step(`battlemap: 2 walls, door ${door.id} at [${door.points.join(', ')}], torch ${rooms.results[3].result.id} - one undo step`);
+    const bmShot = await save('battlemap-editor.png');
+
+    const send1 = (await command([{ name: 'project.sendToMap', args: { campaignId: campaign.id, mapName: 'Demo Crypt' } }], undefined, 900_000)).results[0].result;
+    if (send1.status !== 'ok') throw new Error(`send: ${JSON.stringify(send1)}`);
+    battleMapId = send1.mapId;
+    const floor = send1.floors[0];
+    for (const f of send1.floors) if (f.assetId) extraAssetIds.push(f.assetId);
+    step(`sent: map ${send1.mapId} (created ${send1.createdMap}), floor ${floor.id} <- editor floor ${floor.editorFloorId}`);
+
+    // A token in room A, fog on: its line of sight stops at the shared wall and the closed door.
+    const mapFloor = await api('GET', `/map-floors/${floor.id}`);
+    const stage = mapFloor.raw_data?.authoredStage;
+    const k = stage?.fitScale ?? 18 / sq;
+    const fitX = stage ? (stage.width - mapFloor.width * k) / 2 : 0;
+    const fitY = stage ? (stage.height - mapFloor.height * k) / 2 : 0;
+    const token = await api('POST', `/map-floors/${floor.id}/tokens`, { name: 'Scout', x: fitX + s(3) * k, y: fitY + s(5) * k, size: 18 * 0.9 });
+    const long = Math.max(mapFloor.width, mapFloor.height);
+    const fog = { enabled: true, cols: Math.max(1, Math.round((mapFloor.width / long) * 120)), rows: Math.max(1, Math.round((mapFloor.height / long) * 120)), explored: '' };
+    await api('PATCH', `/map-floors/${floor.id}`, { raw_data: { ...mapFloor.raw_data, fog } });
+    await command([{ name: 'app.navigate', args: { to: 'maps', worldId: world.id, campaignId: campaign.id, rest: `/${send1.mapId}` } }]);
+    // Don't trust the navigate: a page that can't find the map redirects. Wait until the map page is
+    // really up with its background drawn, or fail.
+    let at = null;
+    for (let i = 0; i < 60; i++) {
+      at = (await command([{ name: 'app.location', args: {} }])).results[0].result;
+      if (/\/maps\/[^/]+$/.test(at.path) && at.playMap.backgroundReady) break;
+      await new Promise((r) => setTimeout(r, 500));
+    }
+    if (!(/\/maps\/[^/]+$/.test(at.path) && at.playMap.backgroundReady)) throw new Error(`map page did not open: ${JSON.stringify(at)}`);
+    await new Promise((r) => setTimeout(r, 2500)); // fog sweep + debounce
+    const closedShot = await save('battlemap-map-door-closed.png');
+    step(`map page: token "${token.name}" at stage (${token.x.toFixed(1)}, ${token.y.toFixed(1)}); fog on - sight stops at the wall (${path.basename(closedShot)})`);
+
+    const opened = (mapFloor.doors ?? []).map((d) => (d.id === door.id ? { ...d, open: true } : d));
+    await api('PATCH', `/map-floors/${floor.id}`, { doors: opened });
+    await new Promise((r) => setTimeout(r, 3000));
+    const openShot = await save('battlemap-map-door-open.png');
+    step(`door opened on the map page - sight passes into room B (${path.basename(openShot)})`);
+
+    // Re-send from the editor: tokens and the explored fog stay; the door keeps its open state.
+    await command([{ name: 'app.navigate', args: { to: 'editor', projectId: battleProjectId } }], undefined, 180_000);
+    await command([{ name: 'light.add', args: { x: s(14) - sq / 2, y: s(5) - sq / 2, bright: 10, dim: 20, colour: '#8fb6ff', flicker: 'pulse' } }], 'A second light');
+    const send2 = (await command([{ name: 'project.sendToMap', args: {} }], undefined, 900_000)).results[0].result;
+    if (send2.status !== 'ok') throw new Error(`re-send: ${JSON.stringify(send2)}`);
+    for (const f of send2.floors) if (f.assetId) extraAssetIds.push(f.assetId);
+    const after = await api('GET', `/map-floors/${floor.id}`);
+    const tokensAfter = await api('GET', `/map-floors/${floor.id}/tokens`);
+    const keptToken = tokensAfter.some((t) => t.id === token.id);
+    const keptFog = after.raw_data?.fog?.enabled === true;
+    const doorStill = (after.doors ?? []).find((d) => d.id === door.id)?.open === true;
+    step(`re-sent: same map ${send2.mapId === send1.mapId}, token kept ${keptToken}, fog kept ${keptFog}, door still open ${doorStill}, lights now ${after.lighting?.lights?.length ?? 0}`);
+    if (!keptToken || !keptFog) throw new Error('re-send lost the token or the fog');
+
+    const lib = (await command([{ name: 'project.saveToLibrary', args: { addTags: ['site:crypt', 'encounter:ambush'] } }], undefined, 900_000)).results[0].result;
+    libraryMapId = lib.mapId ?? lib.libraryMapId ?? null;
+    for (const f of lib.floors ?? []) if (f.assetId) extraAssetIds.push(f.assetId);
+    step(`library: saved as ${libraryMapId} (${JSON.stringify(lib.tags ?? [])})`);
+
+    const vtt = (await command([{ name: 'vtt.export', args: { pxPerGrid: 100 } }], undefined, 900_000)).results[0].result.files[0];
+    step(`vtt: ${vtt.fileName} ${vtt.width}x${vtt.height}, ${vtt.bytes} bytes, ${JSON.stringify(vtt.summary)} -> ${vtt.url}`);
+
+    summary.battlemap = { project: battleProjectId, map: send1.mapId, floor: floor.id, token: token.id, keptToken, keptFog, doorStill, library: libraryMapId, vtt: vtt.fileName, screenshots: [bmShot, closedShot, openShot] };
+  }
 } catch (e) {
   console.error(`\n[demo] FAILED: ${e instanceof Error ? e.message : String(e)}`);
   process.exitCode = 1;
@@ -490,6 +590,10 @@ try {
     // Leave the editor first, so it doesn't autosave into a deleted project.
     await command([{ name: 'app.navigate', args: { to: 'home' } }]).catch(() => undefined);
     if (projectId) await api('DELETE', `/map-projects/${projectId}`).catch((e) => console.warn(`[demo] cleanup: ${e.message}`));
+    if (battleProjectId) await api('DELETE', `/map-projects/${battleProjectId}`).catch((e) => console.warn(`[demo] cleanup: ${e.message}`));
+    // The library map has no campaign, so the world delete would leave it behind.
+    if (libraryMapId) await api('DELETE', `/map-library/${libraryMapId}`).catch((e) => console.warn(`[demo] cleanup: ${e.message}`));
+    if (battleMapId) await api('DELETE', `/maps/${battleMapId}`).catch(() => undefined);
     // An export is an asset, not part of the world: deleting the world leaves it (and its PNG +
     // pyramid on disk) behind, so delete it explicitly.
     for (const a of extraAssetIds) if (a !== exportAssetId) await api('DELETE', `/assets/${a}`).catch(() => undefined);

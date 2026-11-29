@@ -38,7 +38,11 @@ import TextFieldsIcon from '@mui/icons-material/TextFields';
 import StraightenIcon from '@mui/icons-material/Straighten';
 import WallpaperIcon from '@mui/icons-material/Wallpaper';
 import PlaceIcon from '@mui/icons-material/Place';
+import BorderOuterIcon from '@mui/icons-material/BorderOuter';
+import FenceIcon from '@mui/icons-material/Fence';
+import DoorFrontIcon from '@mui/icons-material/DoorFront';
 import { TOOL_GROUPS } from '../../editor/core/tools/builtinTools';
+import { toolHotkey } from '../../editor/core/tools/types';
 import { EDITOR_RAIL_WIDTH } from '../../theme/layout';
 import { su } from '../../theme/uiScale';
 import { useEditor, useEditorVersion } from './EditorContext';
@@ -76,6 +80,9 @@ const ICONS: Record<string, ReactElement> = {
   measure: <StraightenIcon fontSize="small" />,
   trace: <WallpaperIcon fontSize="small" />,
   pin: <PlaceIcon fontSize="small" />,
+  wall: <BorderOuterIcon fontSize="small" />,
+  wallEdit: <FenceIcon fontSize="small" />,
+  door: <DoorFrontIcon fontSize="small" />,
 };
 
 /** Left tool rail (Plan/06 §1). Tooltips carry name, hotkey and one line (U6). Groups come from
@@ -105,6 +112,7 @@ export function EditorToolRail() {
             const tool = editor.tools.get(id);
             if (!tool) return null;
             const active = editor.activeToolId === id;
+            const hotkey = toolHotkey(tool, mode);
             return (
               <Tooltip
                 key={id}
@@ -112,14 +120,14 @@ export function EditorToolRail() {
                 title={
                   <Box>
                     <Typography variant="body2" sx={{ fontWeight: 600 }}>
-                      {tool.label} {tool.hotkey && <span style={{ opacity: 0.7 }}>({tool.hotkey})</span>}
+                      {tool.label} {hotkey && <span style={{ opacity: 0.7 }}>({hotkey})</span>}
                     </Typography>
                     <Typography variant="caption">{tool.hint}</Typography>
                   </Box>
                 }
               >
                 <IconButton
-                  aria-label={tool.hotkey ? `${tool.label} (${tool.hotkey})` : tool.label}
+                  aria-label={hotkey ? `${tool.label} (${hotkey})` : tool.label}
                   aria-pressed={active}
                   data-testid={`tool-${id}`}
                   onClick={() => editor.setTool(id)}

@@ -44,9 +44,9 @@ describe('migrate', () => {
     expect(doc.raster.tiles).toEqual([{ layer: 'p1', key: 3, hash: HASH }]);
   });
 
-  it('keeps later-phase content it does not understand inside known collections', () => {
+  it('opens a document with later-phase content; Phase 7 typed `lights`, so a malformed entry is dropped', () => {
     const doc = migrate(FIXTURES.v1WithFuture);
-    expect(doc.lights).toEqual([{ id: 'l1', text: 'The Crypt', futureField: true }]);
+    expect(doc.lights).toEqual([]);
     expect(doc.mode).toBe('battlemap');
     expect(doc.canvas.grid.kind).toBe('square');
   });

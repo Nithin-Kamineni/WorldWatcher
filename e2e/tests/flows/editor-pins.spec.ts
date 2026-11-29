@@ -253,14 +253,19 @@ test('pins: place + link through the picker, groups, GM-only, live rename, missi
   const nh = await pinHead(page, pNpc);
   await page.mouse.click(nh.x, nh.y);
   await expect(page.getByTestId('pin-link-name')).toHaveText(`Mirela Voss ${stamp}`);
-  await page.getByTestId('pin-gm-only').check();
+  // click + poll, not check(): the switch is controlled by the document, which updates after the
+  // (async, undoable) edit lands - check() verifies immediately and races it in the slower shell.
+  await page.getByTestId('pin-gm-only').click();
   await expect.poll(async () => (await pinState(page, pNpc)).gmOnly).toBe(true);
   await page.screenshot({ path: test.info().outputPath('03-pin-panel.png') });
 
   // --- hover card ----------------------------------------------------------------------------
   await page.keyboard.press('Escape');
   const ah = await pinHead(page, pArt);
-  await page.mouse.move(ah.x, ah.y);
+  // Arrive with a couple of moves: one jump straight onto the marker can land before the editor
+  // has a hover target (seen in the desktop shell).
+  await page.mouse.move(ah.x + 40, ah.y + 40);
+  await page.mouse.move(ah.x, ah.y, { steps: 4 });
   await expect(page.getByTestId('pin-hover')).toContainText(`Highcastle ${stamp}`);
   await page.screenshot({ path: test.info().outputPath('04-hover.png') });
 
@@ -305,7 +310,7 @@ test('pins: place + link through the picker, groups, GM-only, live rename, missi
   await expect.poll(probe).toEqual(expect.arrayContaining([expect.any(Number)]));
   const green = await probe();
   expect(green[1], `faction colour (sea green) after linking: ${green}`).toBeGreaterThan(green[0]);
-  await page.getByTestId('territory-gm-only').check();
+  await page.getByTestId('territory-gm-only').click(); // click + poll: see pin-gm-only above
   await expect.poll(() => page.evaluate((id) => !!window.__wwEditor!.editor.vectorItem('regions', id)?.gmOnly, terr.id)).toBe(true);
   await page.screenshot({ path: test.info().outputPath('06-territory-faction.png') });
 

@@ -16,6 +16,7 @@ import type { Editor } from '../Editor';
 import { clearObjectGhost, setObjectGhost } from '../objects/ghost';
 import { nextObjectSeed, seededRng } from '../objects/random';
 import { ensureStampsLayer, findStampsLayer } from '../objects/stampsLayer';
+import { battleGridSnap } from '../battle/battleSnap';
 import type { Tool, ToolOptionValues } from './types';
 
 export const STAMP_TOOL_ID = 'stamp';
@@ -88,11 +89,12 @@ export function stampTool(): Tool {
     },
     onDown(editor, s) {
       if (s.button !== 0) return;
-      void placeStamp(editor, s.x, s.y);
+      // Phase 7: on a battlemap the anchor snaps to square centres (Alt: free).
+      const p = battleGridSnap(editor, s.x, s.y, s.alt, 'centre');
+      void placeStamp(editor, p.x, p.y);
     },
     onHover(editor, s) {
-      const x = s.x;
-      const y = s.y;
+      const { x, y } = battleGridSnap(editor, s.x, s.y, s.alt, 'centre');
       setObjectGhost(editor, findStampsLayer(editor), () => {
         const o = stampAt(editor, x, y);
         return o ? [{ id: 'ghost', ...o }] : [];

@@ -19,6 +19,7 @@ import CollectionsIcon from '@mui/icons-material/Collections';
 import { SectionLayout } from '../../components/shell/SectionLayout';
 import { MapProjectList } from '../../components/editor/MapProjectList';
 import { NewMapDialog } from '../../components/editor/NewMapDialog';
+import { mapEditorHref, useMapSources } from '../../hooks/useMapSources';
 import BrushIcon from '@mui/icons-material/Brush';
 import { Breadcrumbs } from '../../components/layout/Breadcrumbs';
 import { MapsTable } from '../../components/dm/MapsTable';
@@ -116,6 +117,9 @@ export function MapsPage() {
     () => sortMaps(applyMapFilters(filterMapsByQuery(maps, search, searchIndex), filters), sort, search),
     [maps, search, searchIndex, filters, sort],
   );
+  // Phase 7: maps sent from the map editor get "Edit in editor".
+  const mapIds = useMemo(() => maps.map((m) => m.id), [maps]);
+  const mapSources = useMapSources(mapIds);
 
   if (!worldId || !campaignId) return <Navigate to="/dashboard" replace />;
 
@@ -341,6 +345,7 @@ export function MapsPage() {
           onDelete={(map) => setDeleteTarget(map)}
           selectedId={selection?.type === 'map' ? selection.id : undefined}
           onSelect={(map) => select({ type: 'map', id: map.id, campaignId })}
+          editorHref={(map) => mapEditorHref(mapSources, map.id)}
         />
       )}
 

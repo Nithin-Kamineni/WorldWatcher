@@ -17,6 +17,7 @@ import { History, type Command, type SpillStore } from './commands/History';
 import { MultiRasterEdit } from './commands/multiRaster';
 import { ownsRaster, rasterOwner } from './document/rasterIds';
 import { allLayers, findLayer, makeLayer } from './document/createDocument';
+import { docFloors, layerFloor } from './document/battle';
 import { StaticAssetCatalog, type AssetCatalog } from './assets/types';
 import { migrate } from './document/migrate';
 import { ObjectIndex } from './objects/ObjectIndex';
@@ -137,6 +138,10 @@ export class Editor implements EditorWrites {
   readonly vectorIndex = new VectorIndex();
   private readonly vectorListeners = new Set<(coll: VectorCollection | null, delta: VectorDelta | null) => void>();
   private vectorStroke: { coll: VectorCollection; label: string; before: readonly VectorItem[]; put: Map<string, VectorItem>; remove: Set<string> } | null = null;
+  /** Phase 7: the floor the editor shows and edits (UI state, not journaled). New layers go on it;
+   * the scene hides every other floor's layers (document/battle.ts `offFloorLayerIds`). */
+  private activeFloor: string | null = null;
+  private readonly floorListeners = new Set<(floorId: string) => void>();
 
   private readonly deps: EditorDeps;
   private readonly listeners = new Set<() => void>();
@@ -777,6 +782,27 @@ export class Editor implements EditorWrites {
     return null;
   }
 
+  /** Phase 7: the shown / edited floor (the first one until set; always one that exists). */
+  get activeFloorId(): string {
+    const floors = docFloors(this.doc);
+    return this.activeFloor && floors.some((f) => f.id === this.activeFloor) ? this.activeFloor : floors[0].id;
+  }
+
+  setActiveFloor(floorId: string): void {
+    if (!docFloors(this.doc).some((f) => f.id === floorId) || floorId === this.activeFloorId) return;
+    this.activeFloor = floorId;
+    // The active layer must be on the shown floor.
+    const active = this.activeLayerId ? findLayer(this.doc, this.activeLayerId) : undefined;
+    if (active && layerFloor(this.doc, active) !== floorId) this.activeLayerId = null;
+    for (const l of this.floorListeners) l(floorId);
+    this.emit();
+  }
+
+  onFloor(listener: (floorId: string) => void): () => void {
+    this.floorListeners.add(listener);
+    return () => this.floorListeners.delete(listener);
+  }
+
   addLayer(kind: LayerKind, name?: string, params: Record<string, unknown> = {}): Promise<string> {
     if (kind === 'land') return Promise.reject(new Error('A map has exactly one land layer'));
     if (kind === 'freshwater') return Promise.reject(new Error('A map has exactly one freshwater layer (ensureFreshwaterLayer)'));
@@ -784,6 +810,8 @@ export class Editor implements EditorWrites {
     // Stamps layers Y-sort (WD default); drop shadows ON for battlemaps, OFF for atlas (2026-11-28).
     if (kind === 'stamps') params = { ySort: true, shadow: this.doc.mode === 'battlemap' ? { ...DEFAULT_SHADOW } : null, ...params };
     const layer = makeLayer(kind, name ?? defaultLayerName(kind, this.doc), params);
+    // Phase 7: a multi-floor map files the layer on the shown floor.
+    if (this.doc.floors?.length) layer.floor = this.activeFloorId;
     const layers = [...this.doc.groups[gi].layers, layer];
     // Plan/04 §3.4: texture paint (4) draws under colour paint (5) - a new one goes below the first
     // colour layer, so the tint still lies over it. The user can move it afterwards.
@@ -826,6 +854,28 @@ export class Editor implements EditorWrites {
       return;
     }
     await this.commits;
+    const parts = await this.layerContentRemoval(id);
+    const layers = this.doc.groups[at.gi].layers.filter((l) => l.id !== id);
+    const docCmd = DocPatchCommand.fromDoc('layer', this.doc, [{ path: ['groups', at.gi, 'layers'], value: layers }]);
+    docCmd.redo(this);
+    parts.push(docCmd);
+    await this.history.push(new CompositeCommand(`Delete layer "${at.layer.name}"`, parts));
+  }
+
+  /** Phase 7 (a floor delete): remove several layers - their tiles, objects and vector items - and
+   * apply `changes` (which must drop those layers from `groups`), as ONE undo step. */
+  async deleteLayersWith(ids: readonly string[], label: string, changes: Array<{ path: Path; value: unknown }>): Promise<void> {
+    await this.commits;
+    const parts: Command<EditorWrites>[] = [];
+    for (const id of ids) parts.push(...(await this.layerContentRemoval(id)));
+    const docCmd = DocPatchCommand.fromDoc('layers', this.doc, changes);
+    docCmd.redo(this);
+    parts.push(docCmd);
+    await this.history.push(new CompositeCommand(label, parts));
+  }
+
+  /** The commands (already applied + journaled) that empty a layer before it is removed. */
+  private async layerContentRemoval(id: string): Promise<Command<EditorWrites>[]> {
     const parts: Command<EditorWrites>[] = [];
     // Every store the layer owns (a texture layer has one per material slot, rasterIds.ts).
     for (const [rid, store] of [...this.raster]) {
@@ -854,11 +904,7 @@ export class Editor implements EditorWrites {
       cmd.redo(this);
       parts.push(cmd);
     }
-    const layers = this.doc.groups[at.gi].layers.filter((l) => l.id !== id);
-    const docCmd = DocPatchCommand.fromDoc('layer', this.doc, [{ path: ['groups', at.gi, 'layers'], value: layers }]);
-    docCmd.redo(this);
-    parts.push(docCmd);
-    await this.history.push(new CompositeCommand(`Delete layer "${at.layer.name}"`, parts));
+    return parts;
   }
 
   setActiveLayer(id: string | null): void {
@@ -1110,7 +1156,7 @@ export class Editor implements EditorWrites {
  * (its group sorts first, but the freshwater tools pick it themselves). */
 function defaultActiveLayer(doc: MapProjectDoc): string | null {
   const raster = allLayers(doc).filter((l) => RASTER_KINDS.has(l.kind));
-  return (raster.find((l) => l.kind !== 'freshwater') ?? raster[0])?.id ?? null;
+  return (raster.find((l) => l.kind !== 'freshwater' && l.kind !== 'filter') ?? raster.find((l) => l.kind !== 'filter') ?? raster[0])?.id ?? null;
 }
 
 function defaultLayerName(kind: LayerKind, doc: MapProjectDoc): string {

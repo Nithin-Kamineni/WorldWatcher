@@ -94,6 +94,11 @@ interface MapToolbarProps {
   onRemoveSight: () => void;
   showWalls: boolean;
   onToggleShowWalls: () => void;
+  /** Phase 7: the floor's lights (0 and no ambient = the row is hidden) and the DM's toggle. */
+  lightCount?: number;
+  hasAmbient?: boolean;
+  lightingEnabled?: boolean;
+  onToggleLighting?: () => void;
   wallCount: number;
   /** Doors on this floor (FOG6) - shown beside the wall count. */
   doorCount: number;
@@ -174,6 +179,10 @@ export function MapToolbar({
   onRemoveSight,
   showWalls,
   onToggleShowWalls,
+  lightCount = 0,
+  hasAmbient = false,
+  lightingEnabled = true,
+  onToggleLighting,
   wallCount,
   doorCount,
   onClearWalls,
@@ -582,6 +591,19 @@ export function MapToolbar({
               sx={{ mr: 0 }}
             />
           </Stack>
+          {onToggleLighting && (lightCount > 0 || hasAmbient) && (
+            <Stack direction="row" sx={{ alignItems: 'center', justifyContent: 'space-between' }}>
+              <Typography variant="caption" color="text.secondary">
+                Lighting ({lightCount} light{lightCount === 1 ? '' : 's'}{hasAmbient ? ', darkness' : ''})
+              </Typography>
+              <FormControlLabel
+                control={<Switch size="small" checked={lightingEnabled} onChange={onToggleLighting} data-testid="map-lighting-toggle" />}
+                label="Show"
+                slotProps={{ typography: { variant: 'caption' } }}
+                sx={{ mr: 0 }}
+              />
+            </Stack>
+          )}
           <Stack direction="row" spacing={1} sx={{ mt: 0.5 }}>
             <Button
               size="small"

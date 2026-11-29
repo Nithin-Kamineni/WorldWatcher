@@ -32,7 +32,8 @@ export interface MaterialDef {
   group: 'Ground' | 'Stone' | 'Cold' | 'Wet' | 'Hot' | 'Floors' | 'Parchment';
 }
 
-export const GENERATED_MATERIAL_IDS = ['grass', 'dry-grass', 'dirt', 'mud', 'sand', 'rock', 'cobble', 'snow', 'ice', 'forest-floor', 'swamp', 'lava'] as const;
+/** Phase 7 APPENDED the battlemap floors (flagstone, planks, water); never reorder. */
+export const GENERATED_MATERIAL_IDS = ['grass', 'dry-grass', 'dirt', 'mud', 'sand', 'rock', 'cobble', 'snow', 'ice', 'forest-floor', 'swamp', 'lava', 'flagstone', 'planks', 'water'] as const;
 export type GeneratedMaterialId = (typeof GENERATED_MATERIAL_IDS)[number];
 
 const gen = (id: GeneratedMaterialId, name: string, flat: string, group: MaterialDef['group'], repeatPx = 1024): MaterialDef => ({ id, name, source: 'generated', flat, repeatPx, group });
@@ -61,6 +62,10 @@ export const MATERIALS: readonly MaterialDef[] = [
   wd('Black & White', '#ffffff'),
   // Phase 8: the asset bank. APPENDED, never interleaved - shapes store a material as its index here.
   ...BANK_MATERIALS.map((b): MaterialDef => ({ id: `${BANK_MATERIAL_PREFIX}${b.name}`, name: b.title, source: 'bank', flat: b.flat, repeatPx: b.repeatPx, textureName: b.name, group: b.group })),
+  // Phase 7: generated battlemap floors (Plan/05 §4.3 step 3) - also APPENDED, for the same reason.
+  gen('flagstone', 'Flagstones', '#67625a', 'Floors', 1024),
+  gen('planks', 'Wood planks', '#6c4829', 'Floors', 1024),
+  gen('water', 'Water', '#235269', 'Wet'),
 ];
 
 const BY_ID = new Map(MATERIALS.map((m) => [m.id, m]));
@@ -77,6 +82,13 @@ export function isMaterialId(id: unknown): id is string {
  * Phase 1 layers - whose painted tiles become slot 0). */
 export function defaultMaterials(mode: MapMode): string[] {
   return mode === 'battlemap' ? ['cobble', 'dirt', 'grass', 'rock'] : ['grass', 'dirt', 'sand', 'rock'];
+}
+
+/** What a NEW texture layer starts with (Phase 7: a battlemap's brush defaults to a floor - B paints
+ * flagstones). Written into the layer's params, so it never changes a layer made before this;
+ * `defaultMaterials` stays what an older layer without a list falls back to. */
+export function newLayerMaterials(mode: MapMode): string[] {
+  return mode === 'battlemap' ? ['flagstone', 'planks', 'dirt', 'grass', 'cobble', 'water'] : defaultMaterials(mode);
 }
 
 /** The layer's material slots: `params.materials` if valid, else the default for the mode.

@@ -10,3 +10,13 @@
 *add maps
 
 *Add Procegeral generated tables with a LLM prompt.
+
+
+I also want the procegeral map genertion capability where I will input images of maps shapes I like and the things I want in that map. I also want to choose how much size I want the procegeral map created to be having.
+This must be for both battle maps and atlas maps.
+
+In atlas maps I also intially only want the someparts of the maps and remaining parts to be blacked out. I will eventually comeup with the blackedout parts of the maps.
+
+I also want the world map to be rounded out like a 3D globe from a 2D map. Also I want some editing capability in the 3D globe as well.
+While editing the map I want a lo f preocegeral generation capability so I do not have to develop the map manually.
+Also in the procegeral generation I should be able to keep the part I like and remove parts I do not like in the map.

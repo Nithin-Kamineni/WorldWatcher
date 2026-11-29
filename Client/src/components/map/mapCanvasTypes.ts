@@ -3,6 +3,7 @@ import type { PlacedToken } from '../../types/token';
 import type { AoEShape } from '../../types/shape';
 import type { GridType } from '../../types/map';
 import type { DoorSegment, FogState, WallSegment } from '../../types/fog';
+import type { FloorLighting } from '../../types/lighting';
 import type { MapToolMode } from '../../types/tool';
 import type { BackgroundFit } from '../../utils/mapFit';
 import type { StagePoint } from '../../utils/tokenDrag';
@@ -99,4 +100,9 @@ export interface MapCanvasProps {
    * is the whole reason the player view reuses this component instead of drawing its own.
    */
   readOnly?: boolean;
+  /** Phase 7: the floor's lights + ambient darkness (map/render/lights.ts). The player view passes
+   * the `playerFloor`-filtered value (GM-only lights dropped). Omitted = unlit. */
+  lighting?: FloorLighting;
+  /** The DM's "Lighting" toggle; default true. */
+  lightingEnabled?: boolean;
 }

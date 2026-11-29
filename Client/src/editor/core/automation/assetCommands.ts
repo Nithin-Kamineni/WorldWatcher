@@ -77,7 +77,7 @@ export function registerAssetCommands(registry: CommandRegistry): void {
     async run(ctx, a) {
       const c = catalog(ctx);
       await c.loadAll?.();
-      const signals = c.rankSignals?.() ?? {};
+      const signals = { ...(c.rankSignals?.() ?? {}), mode: ctx.host.editor()?.doc.mode };
       const ranked = searchAssets(c.all(), { ...a, kind: a.kind ?? 'stamp' }, signals);
       const offset = a.offset ?? 0;
       return { total: ranked.length, offset, items: ranked.slice(offset, offset + (a.limit ?? 20)).map(assetRow) };

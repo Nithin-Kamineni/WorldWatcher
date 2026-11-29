@@ -34,6 +34,15 @@ describe('player filter (shared cases with pytest)', () => {
     });
   }
 
+  it('battle data never rides in a player document (Phase 7: floors have their own filter)', () => {
+    const doc = migrate({ ...cases.cases[0].doc, mode: 'battlemap' });
+    doc.walls = [{ id: 'w1', layer: 'x', points: [0, 0, 1, 1] }];
+    doc.doors = [{ id: 'd1', layer: 'x', points: [0, 0, 1, 1], secret: true }];
+    doc.lights = [{ id: 'q1', layer: 'y', x: 0, y: 0, bright: 5, dim: 10, colour: '#ffffff', gmOnly: true }];
+    const out = playerDocument(doc);
+    expect([out.walls, out.doors, out.lights]).toEqual([[], [], []]);
+  });
+
   it('isPinPlayerVisible: GM-only pin, GM-only group, note link, missing group', () => {
     const pin = { id: 'n', layer: 'g', x: 0, y: 0 };
     expect(isPinPlayerVisible(pin, { gmOnly: false })).toBe(true);

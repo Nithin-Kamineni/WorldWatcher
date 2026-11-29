@@ -50,6 +50,11 @@ class MapProject(Base):
     linked_map_id: Mapped[Optional[uuid.UUID]] = mapped_column(
         UUID(as_uuid=True), ForeignKey("maps.id", ondelete="SET NULL")
     )
+    # Phase 7: the map-library row (campaign_id NULL) this battlemap was saved to; re-saving
+    # updates it (alembic d8e3f1a6b2c9).
+    library_map_id: Mapped[Optional[uuid.UUID]] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("maps.id", ondelete="SET NULL")
+    )
     # Optimistic concurrency: PATCH needs `If-Match: <revision>` (two tabs, one project).
     revision: Mapped[int] = mapped_column(Integer, nullable=False, default=1, server_default=text("1"))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())

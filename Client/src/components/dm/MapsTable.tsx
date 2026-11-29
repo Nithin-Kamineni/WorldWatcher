@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { Link as RouterLink } from 'react-router-dom';
 import Table from '@mui/material/Table';
 import TableBody from '@mui/material/TableBody';
 import TableCell from '@mui/material/TableCell';
@@ -17,6 +18,7 @@ import OpenInNewIcon from '@mui/icons-material/OpenInNew';
 import InfoOutlinedIcon from '@mui/icons-material/InfoOutlined';
 import EditIcon from '@mui/icons-material/Edit';
 import DeleteOutlineIcon from '@mui/icons-material/DeleteOutlined';
+import BrushIcon from '@mui/icons-material/Brush';
 import { getMapKindOption, getPrimaryFloor, type MapData } from '../../types/map';
 import { MapTagChips } from './MapTagChips';
 import { formatRelativeTime } from '../../utils/formatRelativeTime';
@@ -34,9 +36,11 @@ interface MapsTableProps {
    * background or plain text - not on its buttons - selects it. */
   selectedId?: string;
   onSelect?: (map: MapData) => void;
+  /** Phase 7: the map editor URL of a map drawn there ("Edit in editor"), or null. */
+  editorHref?: (map: MapData) => string | null;
 }
 
-export function MapsTable({ maps, onOpen, onEdit, onDelete, selectedId, onSelect }: MapsTableProps) {
+export function MapsTable({ maps, onOpen, onEdit, onDelete, selectedId, onSelect, editorHref }: MapsTableProps) {
   const [hoveredMap, setHoveredMap] = useState<MapData | null>(null);
   const [anchorEl, setAnchorEl] = useState<HTMLElement | null>(null);
   const [detailsMap, setDetailsMap] = useState<MapData | null>(null);
@@ -68,6 +72,7 @@ export function MapsTable({ maps, onOpen, onEdit, onDelete, selectedId, onSelect
         <TableBody>
           {maps.map((map) => {
             const primaryFloor = getPrimaryFloor(map);
+            const drawnIn = editorHref?.(map) ?? null;
             return (
               <TableRow
                 key={map.id}
@@ -148,6 +153,13 @@ export function MapsTable({ maps, onOpen, onEdit, onDelete, selectedId, onSelect
                       <OpenInNewIcon fontSize="small" />
                     </IconButton>
                   </Tooltip>
+                  {drawnIn && (
+                    <Tooltip title="Edit in the map editor (then Send to map again)">
+                      <IconButton size="small" component={RouterLink} to={drawnIn} aria-label="Edit in editor" data-testid="map-edit-in-editor">
+                        <BrushIcon fontSize="small" />
+                      </IconButton>
+                    </Tooltip>
+                  )}
                   <Tooltip title="More info">
                     <IconButton size="small" onClick={() => setDetailsMap(map)}>
                       <InfoOutlinedIcon fontSize="small" />

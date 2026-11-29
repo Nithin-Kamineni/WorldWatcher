@@ -16,9 +16,11 @@ import { LandmassWizardDialog } from '../components/editor/LandmassWizardDialog'
 import { ObjectContextMenu } from '../components/editor/ObjectContextMenu';
 import { PathContextMenu } from '../components/editor/PathContextMenu';
 import { ShapeContextMenu } from '../components/editor/ShapeContextMenu';
+import { LightContextMenu } from '../components/editor/LightContextMenu';
 import { TerritoryContextMenu } from '../components/editor/TerritoryContextMenu';
 import { OverlayContextMenu } from '../components/editor/OverlayContextMenu';
 import { LabelContextMenu } from '../components/editor/LabelContextMenu';
+import { WallContextMenu } from '../components/editor/WallContextMenu';
 import { LabelTextEditor } from '../components/editor/LabelTextEditor';
 import { EditorAtlasHost } from '../components/editor/EditorAtlasHost';
 import { DetailMapControls, EditorBreadcrumb, EditorDetailHost } from '../components/editor/EditorDetailMaps';
@@ -37,6 +39,7 @@ import { EditorToolOptions } from '../components/editor/EditorToolOptions';
 import { EditorToolRail } from '../components/editor/EditorToolRail';
 import { EditorTopBar } from '../components/editor/EditorTopBar';
 import { LeavePublishOverlay, PublishControls, PublishProgressCard } from '../components/editor/EditorPublish';
+import { BattlemapSendControls } from '../components/editor/EditorBattlemapSend';
 import { usePublisher } from '../components/editor/usePublisher';
 import { HardwareConsentDialog } from '../components/editor/HardwareConsentDialog';
 import { Editor } from '../editor/core/Editor';
@@ -319,7 +322,12 @@ function EditorWorkspace({ editor, meta }: { editor: Editor; meta: { campaignId:
       else if (k === 'l') pickTool('lasso');
       else if (k === 'g') pickTool('colourFill');
       else if (k === 'i') pickTool('eyedropper');
+      // Phase 7: mode-dependent keys - W / Shift+W are the wall tools on a battlemap, freshwater
+      // on an atlas; D is the door tool.
+      else if (k === 'w' && editor.doc.mode === 'battlemap') pickTool(e.shiftKey ? 'wallEdit' : 'wall');
       else if (k === 'w') pickTool(e.shiftKey ? 'freshwaterEraser' : 'freshwaterBrush');
+      else if (k === 'd' && !e.shiftKey) pickTool('door');
+      else if (k === 'o' && editor.doc.mode === 'battlemap') pickTool(e.shiftKey ? 'filterMask' : 'light'); // Phase 7: light / filter-mask brush
       else if (k === 'k' && !e.shiftKey) pickTool('lake');
       else if (k === 'k' && e.shiftKey) pickTool('river');
       else if (k === 'v' && !e.shiftKey) editor.setTool('select');
@@ -386,6 +394,7 @@ function EditorWorkspace({ editor, meta }: { editor: Editor; meta: { campaignId:
             <WonderdraftImportChip raw={editor.doc.raw} />
             <DetailMapControls worldId={meta.worldId} onNotice={show} />
             <PublishControls publisher={publisher} disabled={!ready ? 'Waiting for the graphics to start' : undefined} />
+            <BattlemapSendControls worldId={meta.worldId} campaignId={meta.campaignId} scene={() => handleRef.current?.scene} disabled={!ready ? 'Waiting for the graphics to start' : undefined} onNotice={show} />
           </>
         }
       />
@@ -435,9 +444,11 @@ function EditorWorkspace({ editor, meta }: { editor: Editor; meta: { campaignId:
       <ObjectContextMenu />
       <PathContextMenu />
       <ShapeContextMenu />
+      <LightContextMenu />
       <TerritoryContextMenu />
       <OverlayContextMenu />
       <LabelContextMenu />
+      <WallContextMenu />
 
       <RecoverDialog
         open={recoverOpen}

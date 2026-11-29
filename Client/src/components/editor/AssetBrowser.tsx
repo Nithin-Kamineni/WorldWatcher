@@ -14,6 +14,7 @@ import RefreshIcon from '@mui/icons-material/Refresh';
 import StarIcon from '@mui/icons-material/Star';
 import StarBorderIcon from '@mui/icons-material/StarBorder';
 import UploadFileIcon from '@mui/icons-material/UploadFile';
+import DriveFolderUploadIcon from '@mui/icons-material/DriveFolderUpload';
 import { BROWSE_PAGE, ItemsBrowseSection } from '../play/items/ItemsBrowseSection';
 import { ItemsSearchFilterBar, type FilterGroupDef } from '../play/items/ItemsSearchFilterBar';
 import { ApiAssetCatalog, isSearchable } from '../../editor/core/assets/catalog';
@@ -25,9 +26,10 @@ import { useEditorAssetUsageStore } from '../../store/useEditorAssetUsageStore';
 import { thinScrollbarSx } from '../../theme/scrollbarSx';
 import { su } from '../../theme/uiScale';
 import { useEditor } from './EditorContext';
+import { planPackUpload, type PackFile } from '../../editor/core/assets/packUpload';
+import { filesFromDrop, filesFromInput } from './packDrop';
 
 const ASSET_BROWSER_WIDTH = su(540);
-const UPLOAD_TYPES = ['image/png', 'image/webp'];
 const SOURCE_LABELS: Record<AssetSourceKind, string> = { community: 'Community packs', custom: 'My uploads', wonderdraft: 'Wonderdraft', generated: 'Generated', bank: 'Icons (game-icons.net)' };
 const MAX_TAG_OPTIONS = 80;
 
@@ -68,6 +70,7 @@ function AssetBrowserDrawer({ editor }: { editor: Editor }) {
   const usage = useEditorAssetUsageStore((s) => s.usage);
   const recent = useEditorAssetUsageStore((s) => s.recent);
   const catalog = editor.assets;
+  const mode = editor.doc.mode;
   const api = catalog instanceof ApiAssetCatalog ? catalog : null;
   const version = useSyncExternalStore(
     (cb) => catalog.subscribe(cb),
@@ -84,6 +87,11 @@ function AssetBrowserDrawer({ editor }: { editor: Editor }) {
   const [message, setMessage] = useState<{ text: string; severity: 'success' | 'error' | 'info' } | null>(null);
   const [dragging, setDragging] = useState(false);
   const fileRef = useRef<HTMLInputElement | null>(null);
+  const folderRef = useRef<HTMLInputElement | null>(null);
+  // React has no prop for it: a folder picker ("your PNG packs", Plan/05 §4.3).
+  useEffect(() => {
+    folderRef.current?.setAttribute('webkitdirectory', '');
+  }, []);
 
   useEffect(() => {
     void api?.loadAll();
@@ -112,8 +120,9 @@ function AssetBrowserDrawer({ editor }: { editor: Editor }) {
       const byId = new Map(filterAssets(rows, baseFilters).map((a) => [a.id, a]));
       return recent.map((id) => byId.get(id)).filter((a): a is EditorAssetInfo => !!a);
     }
-    return searchAssets(rows, { ...baseFilters, query }, { usage });
-  }, [rows, baseFilters, query, usage, view, recent]);
+    // Phase 7: a battlemap ranks community -> your packs -> generated -> built-in (priority.ts).
+    return searchAssets(rows, { ...baseFilters, query }, { usage, mode });
+  }, [rows, baseFilters, query, usage, view, recent, mode]);
 
   const groups: FilterGroupDef[] = useMemo(() => {
     const scoped = filterAssets(rows, { sources: filters.source, categories: filters.category, packs: filters.pack });
@@ -158,20 +167,22 @@ function AssetBrowserDrawer({ editor }: { editor: Editor }) {
     [api, editor],
   );
 
+  // Files or whole folders: a folder becomes a pack (its name) with categories guessed from the
+  // folder / file names (editor/core/assets/packUpload.ts).
   const upload = useCallback(
-    async (files: File[]) => {
+    async (files: PackFile[]) => {
       if (!api) return;
-      const ok = files.filter((f) => UPLOAD_TYPES.includes(f.type) || /\.(png|webp)$/i.test(f.name));
-      if (ok.length < files.length) setMessage({ text: 'Only PNG and WebP images can be stamps.', severity: 'error' });
+      const { uploads: ok, skipped } = planPackUpload(files.filter((f) => !/(^|[\\/])\./.test(f.path))); // no dotfiles (._x.png, .DS_Store)
+      if (skipped.length && !ok.length) setMessage({ text: 'Only PNG and WebP images can be stamps.', severity: 'error' });
       if (!ok.length) return;
       const added: EditorAssetInfo[] = [];
       const failed: string[] = [];
       for (let i = 0; i < ok.length; i++) {
-        setBusy(`Uploading ${i + 1} / ${ok.length}…`);
+        setBusy(`Uploading ${i + 1} / ${ok.length}${ok[i].pack ? ` to ${ok[i].pack}` : ''}…`);
         try {
-          added.push(await api.upload(ok[i]));
+          added.push(await api.upload(ok[i].file, { name: ok[i].name, category: ok[i].category, ...(ok[i].pack ? { pack: ok[i].pack! } : {}) }));
         } catch (e) {
-          failed.push(`${ok[i].name}: ${errorText(e)}`);
+          failed.push(`${ok[i].file.name}: ${errorText(e)}`);
         }
       }
       setBusy(null);
@@ -182,7 +193,7 @@ function AssetBrowserDrawer({ editor }: { editor: Editor }) {
       setMessage(
         failed.length
           ? { text: `${added.length} added; ${failed.length} failed - ${failed.join('; ')}`, severity: 'error' }
-          : { text: `${added.length} stamp${added.length === 1 ? '' : 's'} added to your uploads and picked.`, severity: 'success' },
+          : { text: `${added.length} stamp${added.length === 1 ? '' : 's'} added to your uploads and picked${skipped.length ? ` (${skipped.length} other file${skipped.length === 1 ? '' : 's'} skipped)` : ''}.`, severity: 'success' },
       );
     },
     [api, editor],
@@ -227,7 +238,7 @@ function AssetBrowserDrawer({ editor }: { editor: Editor }) {
         if (!api) return;
         e.preventDefault();
         setDragging(false);
-        void upload([...e.dataTransfer.files]);
+        void filesFromDrop(e.dataTransfer).then(upload);
       }}
       sx={{
         position: 'absolute',
@@ -286,6 +297,11 @@ function AssetBrowserDrawer({ editor }: { editor: Editor }) {
                   <UploadFileIcon fontSize="small" />
                 </IconButton>
               </Tooltip>
+              <Tooltip title="Upload a folder as one of your PNG packs (categories guessed from folder and file names)">
+                <IconButton size="small" onClick={() => folderRef.current?.click()} disabled={!!busy} aria-label="Upload a folder" data-testid="asset-upload-folder">
+                  <DriveFolderUploadIcon fontSize="small" />
+                </IconButton>
+              </Tooltip>
               <Tooltip title="Rescan Wonderdraft packs (%APPDATA%\Wonderdraft\assets)">
                 <IconButton size="small" onClick={() => void rescan()} disabled={!!busy} aria-label="Rescan Wonderdraft packs">
                   <RefreshIcon fontSize="small" />
@@ -303,7 +319,19 @@ function AssetBrowserDrawer({ editor }: { editor: Editor }) {
         hidden
         data-testid="asset-upload-input"
         onChange={(e) => {
-          const files = [...(e.target.files ?? [])];
+          const files = filesFromInput(e.target.files);
+          e.target.value = '';
+          void upload(files);
+        }}
+      />
+      <input
+        ref={folderRef}
+        type="file"
+        multiple
+        hidden
+        data-testid="asset-upload-folder-input"
+        onChange={(e) => {
+          const files = filesFromInput(e.target.files);
           e.target.value = '';
           void upload(files);
         }}

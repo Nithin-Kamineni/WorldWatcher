@@ -128,7 +128,9 @@ async def seed(prune: bool) -> None:
     try:
         rows = await conn.fetch(
             "SELECT id, raw_data->'library'->>'key' AS key, raw_data->'library'->>'editedAt' AS edited_at "
-            "FROM maps WHERE campaign_id IS NULL AND raw_data ? 'library'"
+            # Only manifest maps (they have a key): maps saved from the editor (Phase 7,
+            # raw_data.library.source = 'editor') are not the manifest's to update or prune.
+            "FROM maps WHERE campaign_id IS NULL AND raw_data->'library' ? 'key'"
         )
         existing = {r["key"]: r["id"] for r in rows}
         # Maps renamed / re-described / re-tagged in the Map library dialog (ML4) keep those edits:

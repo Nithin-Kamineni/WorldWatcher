@@ -1,0 +1,64 @@
+[
+  {
+    "name": "empty floor",
+    "input": {},
+    "expected": { "walls": [], "doors": [], "lighting": { "ambient": 0, "lights": [] } }
+  },
+  {
+    "name": "null columns (a floor saved before Phase 7)",
+    "input": { "walls": null, "doors": null, "lighting": null },
+    "expected": { "walls": [], "doors": [], "lighting": { "ambient": 0, "lights": [] } }
+  },
+  {
+    "name": "walls pass, extra fields dropped",
+    "input": { "walls": [{ "id": "w1", "points": [0, 0, 140, 0], "candidate": "opencv" }] },
+    "expected": { "walls": [{ "id": "w1", "points": [0, 0, 140, 0] }], "doors": [], "lighting": { "ambient": 0, "lights": [] } }
+  },
+  {
+    "name": "closed secret door becomes an opaque wall; open secret door is a plain door; normal door loses nothing",
+    "input": {
+      "doors": [
+        { "id": "dsecret1", "points": [140, 0, 280, 0], "open": false, "secret": true },
+        { "id": "dsecret2", "points": [280, 0, 420, 0], "open": true, "secret": true },
+        { "id": "dplain", "points": [420, 0, 560, 0], "open": false }
+      ]
+    },
+    "expected": {
+      "walls": [{ "id": "wc8c12666", "points": [140, 0, 280, 0] }],
+      "doors": [
+        { "id": "dsecret2", "points": [280, 0, 420, 0], "open": true },
+        { "id": "dplain", "points": [420, 0, 560, 0], "open": false }
+      ],
+      "lighting": { "ambient": 0, "lights": [] }
+    }
+  },
+  {
+    "name": "GM-only lights dropped, flag stripped from the rest, ambient kept",
+    "input": {
+      "lighting": {
+        "ambient": 0.7,
+        "lights": [
+          { "id": "q1", "x": 70, "y": 70, "bright": 20, "dim": 40, "colour": "#ffb35c", "flicker": "torch" },
+          { "id": "q2", "x": 210, "y": 70, "bright": 10, "dim": 20, "colour": "#8fb6ff", "gmOnly": true },
+          { "id": "q3", "x": 350, "y": 70, "bright": 5, "dim": 10, "colour": "#ffffff", "gmOnly": false }
+        ]
+      }
+    },
+    "expected": {
+      "walls": [],
+      "doors": [],
+      "lighting": {
+        "ambient": 0.7,
+        "lights": [
+          { "id": "q1", "x": 70, "y": 70, "bright": 20, "dim": 40, "colour": "#ffb35c", "flicker": "torch" },
+          { "id": "q3", "x": 350, "y": 70, "bright": 5, "dim": 10, "colour": "#ffffff" }
+        ]
+      }
+    }
+  },
+  {
+    "name": "junk entries are skipped",
+    "input": { "walls": [null, 3, { "points": [0, 0, 1, 1] }], "doors": ["x", { "id": "d1" }], "lighting": { "ambient": "dark", "lights": [null, { "id": "q", "gmOnly": true }] } },
+    "expected": { "walls": [], "doors": [], "lighting": { "ambient": 0, "lights": [] } }
+  }
+]

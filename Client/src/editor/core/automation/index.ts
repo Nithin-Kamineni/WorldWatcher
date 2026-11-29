@@ -27,9 +27,14 @@ import { registerTraceCommands } from './traceCommands';
 import { registerDetailCommands } from './detailCommands';
 import { registerPinCommands } from './pinCommands';
 import { registerPublishCommands } from './publishCommands';
+import { registerVttCommands } from './vttCommands';
+import { registerFloorCommands } from './floorCommands';
+import { registerSendCommands } from './sendCommands';
+import { registerWallCommands } from './wallCommands';
+import { registerLightCommands } from './lightCommands';
 
 export { CommandRegistry, AutomationError, NO_EDITOR } from './registry';
-export type { AutomationCommand, AutomationContext, AutomationHost, BatchResult, CommandCall, CommandResult, CreateProjectInput, ExportOutcome, ExportProgressInfo, NavigateTarget, ProjectRow, PublishOutcomeInfo } from './registry';
+export type { AutomationCommand, AutomationContext, AutomationHost, BatchResult, CommandCall, CommandResult, CreateProjectInput, ExportOutcome, ExportProgressInfo, NavigateTarget, ProjectRow, PublishOutcomeInfo, VttExportInfo, VttImportInfo } from './registry';
 export { DOCUMENT_KEYS, queryDocument } from './query';
 export { S, validate, type JsonSchema } from './schema';
 
@@ -63,5 +68,10 @@ export function createAutomationRegistry(): CommandRegistry {
   registerPinCommands(registry); // Phase 8: pins, pin groups, territory factions, link.resolve
   registerPublishCommands(registry); // Phase 8: project.publish, atlas.setHero
   registerDetailCommands(registry); // Phase 8: detail.create / detail.repullTerrain, project.importWonderdraft
+  registerVttCommands(registry); // Phase 7: vtt.preview / vtt.export / vtt.import (Universal VTT .dd2vtt)
+  registerFloorCommands(registry); // Phase 7: floor.list / add / rename / move / remove / setActive
+  registerSendCommands(registry); // Phase 7: project.sendToMap / project.saveToLibrary
+  registerWallCommands(registry); // Phase 7: wall.* / door.* / autoWalls.*
+  registerLightCommands(registry); // Phase 7: light.* / lights.preview / filter.*
   return registry;
 }

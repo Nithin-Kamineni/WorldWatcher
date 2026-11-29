@@ -48,7 +48,7 @@ and Phase 4 needs stamps.
 
 ## Progress (updated 2026-11-29)
 
-✅ done · 🟡 in progress · ⬜ not started. Overall ≈ **85%**, weighting each phase by its size
+✅ done · 🟡 in progress · ⬜ not started. Overall ≈ **93%**, weighting each phase by its size
 (S=1, M=2.5, L=5, XL=8; 0A counted as 6).
 
 | Phase | Status |
@@ -63,7 +63,7 @@ and Phase 4 needs stamps.
 | 4 · Stamps and scatter | ✅ done 2026-11-28 — follow-ups in `checklist.txt` ED4a |
 | 5 · Paths, shapes and regions | ✅ done 2026-11-29 — follow-ups in `checklist.txt` ED5a |
 | 6 · Labels and overlays | ✅ done 2026-11-29 — follow-ups in `checklist.txt` ED6a |
-| 7 · Battlemap mode | ⬜ |
+| 7 · Battlemap mode | ✅ done 2026-11-29 — follow-ups in `checklist.txt` ED7a |
 | 8 · Atlas mode | ✅ done 2026-11-29 — follow-ups in `checklist.txt` ED8a; player view = its own phase (PV) |
 | 9 · Polish, soak and performance | ⬜ |
 
@@ -279,14 +279,32 @@ overflowed WebGPU's uniform buffer on export, hence several atlases per mesh. Th
 tool rail taller than a 900 px window (the desktop perf run couldn't reach the landmass wizard), so
 the rail scrolls now.
 
-## Phase 7 · Battlemap mode  `L`  *(after the atlas track)*
+## ✅ Phase 7 · Battlemap mode  `L`  *(after the atlas track)*
 
-Grid in squares · walls/doors · auto-walls · lights + filter layers with masks · multi-floor
-· **Send to campaign map at 8K with tile pyramid** · save to library · VTT export.
+| Deliverable | Detail |
+|---|---|
+| ✅ Grid in squares | 5 ft / 140 px default; one snap helper for every battle tool (corners, edge midpoints, centres; Alt off, Shift 45°); squares only (hex battlemaps: ED7a, your choice) |
+| ✅ Walls / doors | Vector collections in **image px**, the play map's own shape, so send is a copy; W wall (rooms, rectangle rooms), Shift+W edit, D door cuts the wall in one step, open / secret, right-click; keys per mode (your choice: atlas W stays freshwater) |
+| ✅ Auto-walls | From the editor's geometry (blocks-sight paths / shapes, wall stamps, painted floor edges) or OpenCV on the render; both **append candidates**, never doors (your choice) |
+| ✅ Lights + filter layers | Bright / dim in ft, colour, intensity, torch / pulse flicker, walls block; live in the editor and on the play map (`map_floors.lighting`), never baked; night / mist / underwater / vignette / grade with paintable masks, baked on send except night → ambient darkness (your choice) |
+| ✅ Multi-floor | One project, `doc.floors`, layers per floor; floor N → its map floor by `editorFloorId` |
+| ✅ Send to campaign map at 8K | Full-size floor renders + 512² pyramid; authoredStage pinned so every editor square edge lands on a play-map grid line; re-send keeps tokens, initiative, fog and door state; a map-page edit asks Replace / Keep / Merge (your choice) |
+| ✅ Save to library | Linked library row (re-save updates it), tags pre-filled, world-level battlemaps too; Add to campaign copies walls / doors / lights |
+| ✅ VTT | Universal VTT `.dd2vtt` export per floor and import into a new battlemap |
+| ✅ Art priority | Community packs → your PNG packs (folder upload) → generated (flagstone, planks, water added) |
+| ✅ Player filter | `playerFloor` == `player_floor` (secret doors → walls, GM-only lights gone), shared cases |
 
-**Tests:** grid-alignment proof, walls round-trip, re-send keeps tokens and fog; flow:
-build a room → send → map page → the wall blocks sight; perf: the 8K battlemap's token
-drag ≤ 8 ms/frame.
+**Tests:** ✅ grid-alignment proof (every size / grid / offset / rotation / flip), walls + doors +
+lights round-trip and journal replay, merge rule (pytest), floor player filter (vitest + pytest,
+shared cases), send API (create, re-send keeps tokens / initiative / fog, conflict + each choice,
+multi-floor, library), dd2vtt schema + golden round trip; flows `editor-walls`, `editor-lights`,
+`playmap-lighting`, `editor-floors`, `editor-send` (room → walls + door → send → map page → sight
+stops at the wall → open the door → re-send keeps the token and fog → library), `editor-vtt`; perf
+`battlemap.perf.spec.ts`: lit 8K floor (300 walls, 20 doors, 12 lights, ambient, 20 tokens) token
+drag work p95 0.7 ms (RTX) / 0.8 ms (Iris Xe), editor light drag 0 dropped frames (p95 1.7 / 1.8 ms).
+`playmap.perf`'s drop-commit bar (Konva 21.1 / 16.3 ms) fails on this PC at 60 Hz (Parsec display)
+at 25-27 ms - HEAD before Phase 7 measured 24.8 ms on the same setup; recheck at native refresh
+(ED7a 14).
 
 ## ✅ Phase 8 · Atlas mode  `L`  *(the first mode to ship)*
 
@@ -319,11 +337,11 @@ the release gate.
 | # | After phases | You get |
 |---|---|---|
 | ✅ M1 | **0 → 1 → P** | **Smoother sessions right away**: the play map on Pixi with 8K backgrounds, faster token drag, fog in one shader pass, lights. Konva is retired after a real session. |
-| M2 | + 1b | The **desktop app**, with the discrete GPU forced, higher memory limits, and the **automation bridge** so an AI can drive the app |
-| M3 | + 0A (parallel) + 2 + 3 | Atlas basics: generate a continent, coastlines, ground colour, rivers and lakes, using Wonderdraft textures |
-| M4 | + 4 + 5 + 6 | Atlas parity with Wonderdraft: forests, mountains, towns, roads, borders, labels, frames, compass, scale bar |
+| ✅ M2 | + 1b | The **desktop app**, with the discrete GPU forced, higher memory limits, and the **automation bridge** so an AI can drive the app |
+| ✅ M3 | + 0A (parallel) + 2 + 3 | Atlas basics: generate a continent, coastlines, ground colour, rivers and lakes, using Wonderdraft textures |
+| ✅ M4 | + 4 + 5 + 6 | Atlas parity with Wonderdraft: forests, mountains, towns, roads, borders, labels, frames, compass, scale bar |
 | ✅ M5 | + 8 | **The Atlas page goes live**: pins visible to players, nested detail maps, your Wonderdraft maps imported |
-| M6 | + 7 | Battlemaps: floors, props, walls/doors, lights, send to the campaign map at 8K |
+| ✅ M6 | + 7 | Battlemaps: floors, props, walls/doors, lights, send to the campaign map at 8K |
 | M7 | + 9 | Polish, and the soak-test release gate |
 
 Each phase updates `checklist.txt` (item `ED`, sub-items `ED0`…`ED9`, `EDP`) and the

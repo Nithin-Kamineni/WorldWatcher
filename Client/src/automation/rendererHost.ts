@@ -31,12 +31,17 @@ import {
   type NavigateTarget,
   type ProjectRow,
   type PublishOutcomeInfo,
+  type VttExportInfo,
+  type VttImportInfo,
 } from '../editor/core/automation';
 import { exportMap } from '../editor/io/exporter';
 import { publishMap } from '../editor/io/publisher';
 import { setAtlasHero } from '../api/resources/atlas';
 import { runWonderdraftImport } from '../api/resources/wonderdraft';
 import { createDetailMap, repullTerrain } from '../editor/io/detailMapIo';
+import { exportVttFloor, importVttSource } from '../editor/io/vttIo';
+import { libraryForAutomation, sendForAutomation } from '../editor/io/battlemapSend';
+import type { SendToMapArgs } from '../editor/core/automation/sendCommands';
 import { campaignPath, editorPath, worldPath } from '../routes/paths';
 import { useMapProjectStore } from '../store/useMapProjectStore';
 import type { MapProjectSummary } from '../types/mapProject';
@@ -166,6 +171,11 @@ class BrowserAutomationHost implements AutomationHost {
     return waiting;
   }
 
+  location(): { path: string; playMap: { mounted: boolean; backgroundReady: boolean } } {
+    const pm = window.__wwPlayMap;
+    return { path: window.location.pathname, playMap: { mounted: !!pm, backgroundReady: !!pm && pm.view.backgroundReady() } };
+  }
+
   async navigate(target: NavigateTarget): Promise<{ path: string }> {
     if (target.to === 'editor') {
       await this.openProject(target.projectId, target.worldId);
@@ -250,6 +260,43 @@ class BrowserAutomationHost implements AutomationHost {
       /* the store is a nicety (slug URLs); the import itself succeeded */
     }
     return res;
+  }
+
+  /** Phase 7 `vtt.export`: one floor's .dd2vtt (editor/io/vttIo.ts). */
+  /** Phase 7 `project.sendToMap`: the editor's "Send to map" without the dialog. */
+  async sendToMap(editor: Editor, args: SendToMapArgs, onProgress: (p: { phase: string; progress: number; message: string }) => void): Promise<Record<string, unknown>> {
+    const active = getActiveEditor();
+    if (!active || active.editor !== editor) throw new AutomationError('The map is not on screen; open it first.');
+    try {
+      return await sendForAutomation(active.scene, editor, active.campaignId, args, onProgress);
+    } catch (e) {
+      throw e instanceof AutomationError ? e : new AutomationError(e instanceof Error ? e.message : String(e));
+    }
+  }
+
+  /** Phase 7 `project.saveToLibrary`. */
+  async saveToLibrary(editor: Editor, args: { name?: string; description?: string; tags?: string[]; addTags?: string[]; gridSize?: number }, onProgress: (p: { phase: string; progress: number; message: string }) => void): Promise<Record<string, unknown>> {
+    const active = getActiveEditor();
+    if (!active || active.editor !== editor) throw new AutomationError('The map is not on screen; open it first.');
+    try {
+      return await libraryForAutomation(active.scene, editor, args, onProgress);
+    } catch (e) {
+      throw e instanceof AutomationError ? e : new AutomationError(e instanceof Error ? e.message : String(e));
+    }
+  }
+
+  async exportVtt(editor: Editor, opts: { floorId: string; pxPerGrid: number; grid: boolean }, onProgress: (p: { phase: string; progress: number; message: string }) => void): Promise<VttExportInfo> {
+    const active = getActiveEditor();
+    if (!active || active.editor !== editor) throw new AutomationError('The map is not on screen; open it first.');
+    return exportVttFloor(editor, active.scene, opts, onProgress, new AbortController().signal);
+  }
+
+  /** Phase 7 `vtt.import`: a new battlemap from a .dd2vtt; defaults to the open map's world / campaign. */
+  async importVtt(input: { path?: string; base64?: string; url?: string; fileName?: string; name?: string; worldId?: string; campaignId?: string | null }): Promise<VttImportInfo> {
+    const active = getActiveEditor();
+    const worldId = input.worldId ?? active?.worldId;
+    if (!worldId) throw new AutomationError('Pass worldId (no map is open).');
+    return importVttSource(input, { worldId, campaignId: input.campaignId !== undefined ? input.campaignId : (active?.campaignId ?? null), name: input.name });
   }
 
   /** `trace.add` with a URL: fetch the picture (http(s) or data:), upload it through the normal

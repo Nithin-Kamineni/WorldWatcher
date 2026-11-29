@@ -14,6 +14,7 @@ import { applyObjectDelta, invertObjectDelta } from './objects';
 import type { LabelItem } from './labels';
 import type { OverlayItem } from './overlays';
 import type { PinItem } from './pins';
+import type { DoorItem, LightItem, WallItem } from './battle';
 
 // ------------------------------------------------------------------------------ styles
 
@@ -95,6 +96,9 @@ export interface PathItem {
   z?: number;
   /** Straight segments between control points instead of the spline. */
   sharp?: boolean;
+  /** Phase 7: "Auto-walls from map" makes walls along it. Default: ON for the wall and cliff
+   * styles, off otherwise - stored only when it differs (`pathBlocksSight`). */
+  blocksSight?: boolean;
 }
 
 export interface RegionItem {
@@ -157,13 +161,29 @@ export interface ShapeItem {
   fill: ShapeFill;
   border?: ShapeBorder | null;
   z?: number;
+  /** Phase 7: "Auto-walls from map" makes walls along the outline. Default: ON when the border
+   * is the wall or cliff style, off otherwise - stored only when it differs (`shapeBlocksSight`). */
+  blocksSight?: boolean;
+}
+
+/** Phase 7: the path / shape styles that block sight unless told otherwise. */
+const SIGHT_STYLES: ReadonlySet<PathStyle> = new Set<PathStyle>(['wall', 'cliff']);
+
+/** Does this path make walls ("Auto-walls from map")? */
+export function pathBlocksSight(p: Pick<PathItem, 'style' | 'blocksSight'>): boolean {
+  return p.blocksSight ?? SIGHT_STYLES.has(p.style);
+}
+
+/** Does this shape's outline make walls? */
+export function shapeBlocksSight(s: Pick<ShapeItem, 'border' | 'blocksSight'>): boolean {
+  return s.blocksSight ?? (!!s.border && SIGHT_STYLES.has(s.border.style));
 }
 
 /** Phase 6 added `labels` (document/labels.ts) and `overlays` (document/overlays.ts): same delta
  * machinery, same journal record, same undo. Listeners filter on `coll`. */
-export type VectorCollection = 'paths' | 'regions' | 'shapes' | 'labels' | 'overlays' | 'pins';
-/** Phase 8 added `pins` (document/pins.ts). */
-export const VECTOR_COLLECTIONS: readonly VectorCollection[] = ['paths', 'regions', 'shapes', 'labels', 'overlays', 'pins'];
+export type VectorCollection = 'paths' | 'regions' | 'shapes' | 'labels' | 'overlays' | 'pins' | 'walls' | 'doors' | 'lights';
+/** Phase 8 added `pins` (document/pins.ts); Phase 7 `walls`, `doors`, `lights` (document/battle.ts). */
+export const VECTOR_COLLECTIONS: readonly VectorCollection[] = ['paths', 'regions', 'shapes', 'labels', 'overlays', 'pins', 'walls', 'doors', 'lights'];
 
 export interface VectorItemMap {
   paths: PathItem;
@@ -172,16 +192,29 @@ export interface VectorItemMap {
   labels: LabelItem;
   overlays: OverlayItem;
   pins: PinItem;
+  walls: WallItem;
+  doors: DoorItem;
+  lights: LightItem;
 }
-export type VectorItem = PathItem | RegionItem | ShapeItem | LabelItem | OverlayItem | PinItem;
+export type VectorItem = PathItem | RegionItem | ShapeItem | LabelItem | OverlayItem | PinItem | WallItem | DoorItem | LightItem;
 
-export type VectorLayerKind = 'paths' | 'regions' | 'labels' | 'overlays' | 'pins';
+export type VectorLayerKind = 'paths' | 'regions' | 'labels' | 'overlays' | 'pins' | 'walls' | 'lights';
 /** The layer kind a collection's items live on. */
-export const COLLECTION_LAYER_KIND: Record<VectorCollection, VectorLayerKind> = { paths: 'paths', regions: 'regions', shapes: 'paths', labels: 'labels', overlays: 'overlays', pins: 'pins' };
+export const COLLECTION_LAYER_KIND: Record<VectorCollection, VectorLayerKind> = {
+  paths: 'paths',
+  regions: 'regions',
+  shapes: 'paths',
+  labels: 'labels',
+  overlays: 'overlays',
+  pins: 'pins',
+  walls: 'walls',
+  doors: 'walls',
+  lights: 'lights',
+};
 /** "a paths layer" / "a labels layer" in notices. */
-export const VECTOR_LAYER_NOUN: Record<VectorLayerKind, string> = { paths: 'paths', regions: 'regions', labels: 'labels', overlays: 'overlay', pins: 'pin group' };
+export const VECTOR_LAYER_NOUN: Record<VectorLayerKind, string> = { paths: 'paths', regions: 'regions', labels: 'labels', overlays: 'overlay', pins: 'pin group', walls: 'walls', lights: 'lights' };
 /** Default name of the layer the first item of a collection creates. */
-export const VECTOR_LAYER_NAME: Record<VectorLayerKind, string> = { paths: 'Paths', regions: 'Regions', labels: 'Labels', overlays: 'Overlays', pins: 'Pins' };
+export const VECTOR_LAYER_NAME: Record<VectorLayerKind, string> = { paths: 'Paths', regions: 'Regions', labels: 'Labels', overlays: 'Overlays', pins: 'Pins', walls: 'Walls', lights: 'Lights' };
 
 /** One edit of one collection: install `put` (replace by id, or add), then delete `remove`. */
 export interface VectorDelta<T extends { id: string } = VectorItem> {
@@ -238,6 +271,7 @@ export function normalizePath(raw: unknown): PathItem | null {
   if (raw.overObjects === true) p.overObjects = true;
   if (finite(raw.z) && raw.z !== 0) p.z = raw.z;
   if (raw.sharp === true) p.sharp = true;
+  if (typeof raw.blocksSight === 'boolean' && raw.blocksSight !== SIGHT_STYLES.has(style)) p.blocksSight = raw.blocksSight;
   return p;
 }
 
@@ -289,6 +323,7 @@ export function normalizeShape(raw: unknown): ShapeItem | null {
     if ((PATH_STYLES as readonly string[]).includes(br.style as string) && finite(br.width) && br.width > 0) s.border = { style: br.style as PathStyle, colour: colour(br.colour, '#3b2a1a'), width: br.width };
   }
   if (finite(raw.z) && raw.z !== 0) s.z = raw.z;
+  if (typeof raw.blocksSight === 'boolean' && raw.blocksSight !== (!!s.border && SIGHT_STYLES.has(s.border.style))) s.blocksSight = raw.blocksSight;
   return s;
 }
 
@@ -327,9 +362,12 @@ export function compareRegionOrder(a: RegionItem, b: RegionItem): number {
 }
 
 let seq = 0;
-/** A fresh id: `p` path, `r` region, `s` shape, `l` label, `o` overlay, `n` pin. */
+const ID_PREFIX: Record<VectorCollection, string> = { paths: 'p', regions: 'r', shapes: 's', labels: 'l', overlays: 'o', pins: 'n', walls: 'w', doors: 'd', lights: 'q' };
+
+/** A fresh id: `p` path, `r` region, `s` shape, `l` label, `o` overlay, `n` pin, `w` wall, `d` door,
+ * `q` light. */
 export function newVectorId(coll: VectorCollection): string {
   seq = (seq + 1) % 0x10000;
   const rnd = typeof crypto !== 'undefined' && 'getRandomValues' in crypto ? crypto.getRandomValues(new Uint32Array(2)) : [Math.random() * 2 ** 32, Math.random() * 2 ** 32];
-  return `${coll === 'pins' ? 'n' : coll[0]}${(rnd[0] >>> 0).toString(36)}${(rnd[1] >>> 0).toString(36)}${seq.toString(36)}`;
+  return `${ID_PREFIX[coll]}${(rnd[0] >>> 0).toString(36)}${(rnd[1] >>> 0).toString(36)}${seq.toString(36)}`;
 }

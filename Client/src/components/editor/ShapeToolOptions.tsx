@@ -35,6 +35,7 @@ import {
 } from '../../editor/core/vector/shapeActions';
 import { su } from '../../theme/uiScale';
 import { useEditor, useEditorVersion } from './EditorContext';
+import { BlocksSightSwitch } from './BlocksSightSwitch';
 import { MaterialSwatch } from './TexturePaintOptions';
 
 const MODE_HINT: Record<string, string> = {
@@ -66,6 +67,7 @@ export function ShapeToolOptions() {
 
   return (
     <Box sx={{ mt: 1 }} data-testid="shape-options">
+      <BlocksSightSwitch coll="shapes" item={sel} />
       <ToggleButtonGroup size="small" exclusive value={mode} onChange={(_, v: string | null) => v && editor.setToolOptions(SHAPE_TOOL_ID, { mode: SHAPE_MODES.indexOf(v as never) })} aria-label="Shape kind">
         {SHAPE_MODES.map((m) => (
           <Tooltip key={m} title={MODE_HINT[m]}>

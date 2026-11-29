@@ -14,6 +14,8 @@ Rules (decided 2026-11-29):
  4. Trace images (overlay kind 'trace') are gone.
  5. `raw` (import reports, unknown parts) is gone.
  6. The `gmOnly` flags themselves are dropped from what remains.
+ 7. (Phase 7) walls, doors and lights are emptied: battle data reaches players only through
+    services/floor_visibility.py.
 
 Works on the raw JSON dict (missing collections are treated as empty) and never mutates it.
 """
@@ -95,6 +97,9 @@ def player_document(doc: dict[str, Any]) -> dict[str, Any]:
     out["regions"] = regions
 
     out["pins"] = [_without(p, "gmOnly") for p in (doc.get("pins") or []) if isinstance(p, dict) and is_pin_player_visible(p, gm, all_layers)]
+    # Phase 7: battle data never rides in a player DOCUMENT - players get a floor's walls, doors
+    # and lights only through services/floor_visibility.py (secret doors, GM-only lights).
+    out["walls"], out["doors"], out["lights"] = [], [], []
 
     raster = doc.get("raster") or {}
     out["raster"] = {

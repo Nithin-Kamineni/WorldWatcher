@@ -6,6 +6,7 @@ from app.api.routers import (
     assets,
     atlas,
     bastions,
+    battlemap_send,
     campaigns,
     categories,
     characters,
@@ -43,6 +44,8 @@ from app.api.routers import (
     table_formats,
     tags,
     token_library,
+    vtt,
+    wall_detect,
     wonderdraft,
     worlds,
 )
@@ -77,6 +80,7 @@ api_router.include_router(random_bank.router)
 api_router.include_router(maps.router)
 api_router.include_router(maps.floors_router)
 api_router.include_router(map_library.router)
+api_router.include_router(battlemap_send.router)
 api_router.include_router(map_tokens.floor_tokens_router)
 api_router.include_router(map_tokens.tokens_router)
 api_router.include_router(map_tokens.floor_shapes_router)
@@ -91,6 +95,8 @@ api_router.include_router(jobs.router)
 api_router.include_router(editor_textures.router)
 api_router.include_router(editor_assets.router)
 api_router.include_router(editor_fonts.router)
+api_router.include_router(vtt.router)  # Phase 7: Universal VTT (.dd2vtt) export / import
+api_router.include_router(wall_detect.router)  # Phase 7: OpenCV walls from an uploaded editor render
 
 api_router.include_router(encounters.router)
 api_router.include_router(combats.router)

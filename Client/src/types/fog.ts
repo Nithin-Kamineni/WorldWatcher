@@ -27,6 +27,10 @@ export interface DoorSegment {
   /** [x1, y1, x2, y2] in image-pixel space */
   points: number[];
   open: boolean;
+  /** Phase 7: a secret door. The DM sees it as a door; the floor player filter
+   * (editor/core/battle/floorVisibility.ts == services/floor_visibility.py) sends it to players
+   * as a plain wall while it is closed. Omitted = false. */
+  secret?: boolean;
 }
 
 export const DOOR_CLOSED_COLOR = '#f97316';

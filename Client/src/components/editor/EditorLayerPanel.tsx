@@ -22,9 +22,12 @@ import { useEditor, useEditorVersion } from './EditorContext';
 import { LayerPaintControls } from './LayerPaintControls';
 import { LayerMaterials } from './TexturePaintOptions';
 import { StampLayerControls } from './StampLayerControls';
-import { defaultMaterials } from '../../editor/core/paint/materials';
+import { AddFilterMenuItems, FilterLayerControls, LightPreviewToggle } from './LightToolOptions';
+import { newLayerMaterials } from '../../editor/core/paint/materials';
 import { isRgbaColourLayer, rgbaColourParams } from '../../editor/core/paint/colourLayer';
 import { AddPinGroupMenu, GmOnlyToggle, PinGroupLayerControls } from './PinGroupControls';
+import { EditorFloorSwitcher } from './EditorFloorSwitcher';
+import { layersOnActiveFloor } from '../../editor/core/battle/floors';
 
 /** Right panel, bottom: typed layers inside fixed Wonderdraft-style groups (Plan/06 §1,
  * Plan/03 §3). Top of the list draws on top, so groups and layers are listed in reverse draw
@@ -34,10 +37,12 @@ export function EditorLayerPanel() {
   useEditorVersion();
   const [menu, setMenu] = useState<HTMLElement | null>(null);
   const doc = editor.doc;
-  const groups = [...doc.groups].reverse().filter((g) => g.layers.length > 0);
+  // Phase 7: a battlemap lists the shown floor's layers only (EditorFloorSwitcher above).
+  const groups = [...doc.groups].reverse().map((g) => ({ g, shown: layersOnActiveFloor(editor, g.layers) })).filter((e) => e.shown.length > 0);
 
   return (
     <Box sx={{ flex: 1, minHeight: 0, overflow: 'auto' }} data-testid="layer-panel">
+      {doc.mode === 'battlemap' && <EditorFloorSwitcher />}
       <Stack direction="row" sx={{ alignItems: 'center', px: 1.5, pt: 1 }}>
         <Typography variant="overline" color="text.secondary" sx={{ flex: 1 }}>
           Layers
@@ -69,7 +74,7 @@ export function EditorLayerPanel() {
           <MenuItem
             onClick={() => {
               setMenu(null);
-              void editor.addLayer('texturePaint', undefined, { colour: '#8a7f6e', materials: defaultMaterials(editor.doc.mode) });
+              void editor.addLayer('texturePaint', undefined, { colour: '#8a7f6e', materials: newLayerMaterials(editor.doc.mode) });
             }}
           >
             Texture paint layer (materials)
@@ -94,14 +99,16 @@ export function EditorLayerPanel() {
           </MenuItem>
           {/* Phase 8: pin groups are pins layers (atlas maps). */}
           {doc.mode === 'atlas' && <AddPinGroupMenu variant="items" onDone={() => setMenu(null)} />}
+          {/* Phase 7: filter layers (night, mist, underwater, vignette, grade) on battlemaps. */}
+          {doc.mode === 'battlemap' && <AddFilterMenuItems onDone={() => setMenu(null)} />}
         </Menu>
       </Stack>
-      {groups.map((g) => (
+      {groups.map(({ g, shown }) => (
         <Box key={g.id} sx={{ px: 1, pb: 1 }}>
           <Typography variant="caption" color="text.secondary" sx={{ px: 0.5, fontWeight: 600 }}>
             {GROUP_LABELS[g.id]}
           </Typography>
-          {[...g.layers].reverse().map((layer) => (
+          {[...shown].reverse().map((layer) => (
             <LayerRow key={layer.id} layer={layer} index={g.layers.indexOf(layer)} count={g.layers.length} />
           ))}
         </Box>
@@ -232,6 +239,8 @@ function LayerRow({ layer, index, count }: { layer: Layer; index: number; count:
       {active && layer.kind === 'texturePaint' && <LayerMaterials layer={layer} />}
       {active && layer.kind === 'stamps' && <StampLayerControls layer={layer} />}
       {active && layer.kind === 'pins' && <PinGroupLayerControls layer={layer} />}
+      {active && layer.kind === 'filter' && <FilterLayerControls layer={layer} />}
+      {active && layer.kind === 'lights' && <LightPreviewToggle />}
     </Box>
   );
 }

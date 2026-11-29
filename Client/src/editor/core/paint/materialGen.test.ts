@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { bytesHash, fbm, generateMaterial, meanColour, vnoise, worley } from './materialGen';
-import { GENERATED_MATERIAL_IDS, MATERIALS, defaultMaterials, flatRgb, getMaterial, layerMaterials } from './materials';
+import { GENERATED_MATERIAL_IDS, MATERIALS, defaultMaterials, flatRgb, getMaterial, layerMaterials, newLayerMaterials } from './materials';
+import { createDocument } from '../document/createDocument';
 
 /** Golden hashes at 256² (the generators are resolution-relative, so this pins the algorithm;
  * 1024² is pinned for one material below). Changing a generator changes every map painted with
@@ -18,11 +19,15 @@ const GOLDEN_256: Record<string, string> = {
   'forest-floor': 'cb2642ab',
   swamp: 'd4062461',
   lava: 'db2f56b1',
+  // Phase 7 battlemap floors - new goldens, added on purpose; the twelve above are unchanged.
+  flagstone: '392ea293',
+  planks: '20605ad9',
+  water: 'f5a9407c',
 };
 
 describe('generated materials', () => {
-  it('there are 12, each with a library entry', () => {
-    expect(GENERATED_MATERIAL_IDS).toHaveLength(12);
+  it('there are 15, each with a library entry', () => {
+    expect(GENERATED_MATERIAL_IDS).toHaveLength(15);
     for (const id of GENERATED_MATERIAL_IDS) expect(getMaterial(id)?.source).toBe('generated');
     expect(MATERIALS.filter((m) => m.source === 'wonderdraft').map((m) => m.textureName)).toEqual(['Paper', 'Feudal', 'Vintage', 'Worn', 'Equirectangular', 'Black & White']);
   });
@@ -55,7 +60,7 @@ describe('generated materials', () => {
   });
 
   it('flat colours are the textures\' means (what draws before the texture loads)', () => {
-    for (const id of ['grass', 'sand', 'lava'] as const) {
+    for (const id of ['grass', 'sand', 'lava', 'flagstone', 'planks', 'water'] as const) {
       const want = flatRgb(getMaterial(id)!.flat);
       const got = flatRgb(meanColour(generateMaterial(id, 256)));
       for (let c = 0; c < 3; c++) expect(Math.abs(want[c] - got[c])).toBeLessThanOrEqual(8);
@@ -80,5 +85,18 @@ describe('generated materials', () => {
   it('a layer without a material list gets the mode default; a list is capped at 16', () => {
     expect(layerMaterials({ params: {} }, 'battlemap')).toEqual(defaultMaterials('battlemap'));
     expect(layerMaterials({ params: { materials: Array(20).fill('sand') } }, 'atlas')).toHaveLength(16);
+  });
+
+  it('battlemap floors: appended after every older material (shapes store the index), new battlemap layers start on flagstone', () => {
+    const ids = MATERIALS.map((m) => m.id);
+    expect(ids.slice(-3)).toEqual(['flagstone', 'planks', 'water']);
+    expect(ids.indexOf('cobble')).toBe(6);
+    expect(newLayerMaterials('battlemap')[0]).toBe('flagstone');
+    expect(newLayerMaterials('atlas')).toEqual(defaultMaterials('atlas'));
+    // A battlemap created now names its materials, so the brush starts on a floor...
+    const floor = createDocument({ mode: 'battlemap', width: 1400, height: 1400 }).groups.flatMap((g) => g.layers).find((l) => l.kind === 'texturePaint')!;
+    expect(layerMaterials(floor, 'battlemap')[0]).toBe('flagstone');
+    // ...while an older layer without a list keeps its old default.
+    expect(defaultMaterials('battlemap')[0]).toBe('cobble');
   });
 });

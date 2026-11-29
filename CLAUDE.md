@@ -160,7 +160,12 @@ See `I-FOG` in `checklist.txt`.
   translucent for itself, with its "preview as players see it" toggle.
 - Walls persist to `map_floors.walls`, doors to `map_floors.doors` (JSONB,
   image pixels; closed doors block sight via `sightBlockingSegments`).
-  `terrain` is still unused.
+  `terrain` is still unused. Since Phase 7 a door may be `secret` (players get a wall while it is
+  closed, `playerFloor`), and `map_floors.lighting` holds `{ambient, lights}` (`types/lighting.ts`),
+  drawn by `map/render/lights.ts` between the background and the tokens - on demand, a frame loop
+  only while a flickering light is on screen; DM "Lighting" toggle (`useMapLightingToggle`). Lights
+  are visual only; fog stays the only sight rule. A map sent from the editor is updated on re-send
+  by the rule in `services/battlemap_send.py` (see "Map editor" Phase 7).
 - `Server/app/services/wall_detect.py` — OpenCV, server-side because the asset
   file is already on the server's disk. It **appends** candidates for the DM to
   correct, never overwrites. Control output volume by dropping short contours,
@@ -197,7 +202,10 @@ Built 2026-11-28 (`ML` in `checklist.txt`).
 - **"Add to campaign" copies the map row and its floors, not the images.** The
   copy's floors point at the same `assets` rows. It starts with no tokens, walls
   or fog, and carries the library map's tags.
-  `raw_data.librarySourceMapId` records where it came from.
+  `raw_data.librarySourceMapId` records where it came from. Since Phase 7 the copy also carries
+  walls, doors and lighting; a library map saved from the editor is linked by
+  `map_projects.library_map_id` (re-saving updates it), and `seed_map_library.py --prune` only
+  touches maps with a manifest key.
 - **Tags** use the shared `tag` vocabulary through `map_tag`, the same shape as
   `random_table_tag`. The namespaces are `env`, `site`, `encounter` ("good
   for"), `theme`, `light`, `season`, `feature`, `size` and `floors`. The order
@@ -628,6 +636,82 @@ definition of done, measured by `cd e2e; npm run perf` (discrete GPU) / `npm run
   `territory.linkFaction`, `link.resolve`, `project.publish`, `atlas.setHero`, `detail.create`,
   `detail.repullTerrain`, `project.importWonderdraft`. The full **player view** (login etc.) is its
   own later phase - checklist "PLAYER VIEW (PV)".
+
+**Phase 7 (battlemap mode, ED7)**, built 2026-11-29:
+
+- **Walls, doors and lights are three more vector collections** (`document/battle.ts`): `walls` and
+  `doors` on `walls` layers (group overlay, editor-only, never in the art), `lights` on `lights`
+  layers; same `writeVector` deltas, journal, strokes, Esc, layer delete, VectorIndex (ids w / d / q).
+  Walls/doors are the play map's `types/fog.ts` shape in **IMAGE px** plus `layer`, so send is a copy
+  (`battle/toMapFloor.ts` `floorBattleData` strips `layer` / `candidate`). Edits touching both walls
+  and doors (a door cutting a wall) go through `editWallsAndDoors` - one composite step. Lights: x/y
+  image px, radii in **FEET** (5e bright / dim); the play map converts with `(grid_size / fit.scale) / 5`.
+- **Floors** (the user's call): one project, `doc.floors[]`, every layer has `layer.floor` (omitted =
+  the first floor). `Editor.activeFloorId` / `setActiveFloor` / `onFloor`; `addLayer` files new layers
+  on the shown floor. `render/floorHider.ts` hides off-floor layers through
+  `EditorScene.layerContainerSources` - **a renderer with per-layer containers must register there**,
+  or floor hiding, `exportHiddenLayers` and `exportFloorId` miss it. Floor ops: `battle/floors.ts`
+  (delete = one step via `Editor.deleteLayersWith`); switcher atop the layers panel, Alt+PgUp/PgDn.
+- **Grid snapping for every battle tool** is `battle/snap.ts` (`vertex` / `edge` / `centre` / `any`,
+  Alt off, Shift 45 deg); generic tools snap through `battle/battleSnap.ts` on battlemaps only.
+  Squares only; hex battlemaps are ED7a.
+- **Keys depend on the mode** (`Tool.hotkeyByMode`, `toolHotkey()`): battlemap W wall, Shift+W edit
+  walls, D door, O light, Shift+O filter-mask brush; atlas W / Shift+W stay freshwater (rail-only on
+  battlemaps).
+- **Auto-walls APPEND candidates** (`WallItem.candidate` 'geometry' | 'opencv', dashed amber / violet
+  until accepted, never doors): from the editor's geometry (`battle/autoWalls.ts`: paths / shapes
+  with `blocksSight` - default on for the wall and cliff styles -, wall-category stamps, painted
+  floor edges by marching squares) or from the render via `POST /api/wall-detect` (multipart, reuses
+  `services/wall_detect.py`). Deduped against existing walls.
+- **Lights** (`battle/lightMath.ts`, shared by editor and play map): `computeVisibilityPolygon`
+  reused unchanged for occlusion (walls + closed doors, unless `ignoreWalls`), cached per light by
+  position/reach + a hash of nearby walls; `starOrder` re-orders its ring (it mixes 0..2pi filler
+  rays with atan2 rays, which a triangle fan lit twice). Flicker is integer-hash. Editor:
+  `render/LightRenderer.ts` (light map render texture, `engine/lightMap.ts`, `shaders/light.ts`).
+  **Lights are never baked into any render** - the play map draws them live. Visual only: they do
+  not gate sight (PV10).
+- **Filter layers** (kind `filter`, in `RASTER_KINDS` so the mask is saved/journaled but never drawn
+  as paint): night / mist / underwater / vignette / grade as blend-state quads (`shaders/filterFx.ts`,
+  no Pixi filters). The R8 mask = layer id marks where the filter is REMOVED (empty = whole map).
+  Night composites with the live light map. On send `scene.exportSkipNight` drops night - the floor's
+  night strength becomes `lighting.ambient` (`floorAmbient`) so play-map lights cut through it.
+- **Send to campaign map** (`io/battlemapSend.ts`, `POST /map-projects/{id}/send`,
+  `routers/battlemap_send.py`): each floor rendered full size through the export job's `floor`
+  variant (pyramid, no project column); `sendGeometry` pins `authoredStage` = image x k (+ offset
+  shift) with `fitScale` k = grid_size / pxPerSquare - the grid-alignment proof is in
+  `battle/battle.test.ts`. Floors match `map_floors.raw_data.editorFloorId`. **The re-send rule is
+  `services/battlemap_send.py`**: image / size / grid / authoredStage replaced; tokens, initiative,
+  fog and other raw_data kept; walls / doors / lighting replaced silently when the map page has not
+  changed them since the last send (hashes in `raw_data.editorSend`, door `open` excluded), else 409
+  and the dialog asks Replace / Keep / Merge per floor; door open state kept by id. A floor deleted in
+  the editor stays on the map. Broadcasts `floor:updated` + `map:updated`.
+- **Library** (`POST /map-projects/{id}/library`): a `maps` row with campaign_id NULL linked by
+  `map_projects.library_map_id` (alembic `d8e3f1a6b2c9`) - re-save UPDATES it (and drops library
+  floors deleted in the editor). World-level battlemaps too. `GET /map-sources?map_ids=` tells the
+  Maps page / encounter dialog which maps came from a project ("Edit in editor").
+- **Player-safe floor data is ONE pure function per side**: `battle/floorVisibility.ts` `playerFloor`
+  == `services/floor_visibility.py` `player_floor`, shared `floorFilter.cases.json`. A closed secret
+  door becomes a wall with an opaque id (FNV-1a), GM-only lights go. `GET /maps/{m}/floors/{f}/player`
+  and `PlayerViewPage` use it. `player_document` (atlas) empties walls / doors / lights.
+- **Universal VTT** (`battle/dd2vtt.ts`, `io/vttIo.ts`, `routers/vtt.py`): `.dd2vtt` per floor at a
+  chosen px per grid (default 100), picture via the export job's `file` variant, written server-side
+  in streamed base64 under `assets/_vtt/` (swept after 1 h). Import makes a new battlemap with the
+  picture as a locked stamps object (editor asset kind `map-image`, kept out of the stamp browser)
+  plus walls / doors / lights. Format losses (secret doors, bright radius, flicker) are listed in
+  dd2vtt.ts.
+- **Art priority on battlemaps** (`assets/priority.ts` `BATTLEMAP_SOURCE_RANK`): community packs ->
+  your PNG packs (folder drop / "Upload a folder", category guessed by `assets/packUpload.ts`) ->
+  generated -> WD overland -> icon bank, per category. New generated materials flagstone, planks,
+  water (appended - existing ids and goldens unchanged); a battlemap's floor layer starts with them.
+- Automation: `wall.*`, `door.*`, `autoWalls.*`, `light.*`, `lights.preview`, `filter.*`, `floor.*`,
+  `project.sendToMap` (returns `{status:'conflict'}` rather than failing), `project.saveToLibrary`,
+  `vtt.preview` / `vtt.export` / `vtt.import`, `app.location` (path + whether a play map is up with
+  its background drawn - check it after `app.navigate`, pages redirect). `renderRegion` takes an
+  optional scale.
+- **Stale stores bite after outside writes.** A send invalidates the campaign's maps
+  (`invalidateCampaignMaps`, else "Open map" fell back to the list), and MapPage reloads the campaign
+  list once (`refetchCampaigns`) before calling a resolved campaign "not found" - found in the shell,
+  which keeps one window (and its stores) across tests.
 
 ### Play map on Pixi (Phase P, EDP)
 

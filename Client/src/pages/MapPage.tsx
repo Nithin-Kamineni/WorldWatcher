@@ -59,6 +59,7 @@ import { SHORTCUT_ACTIONS, comboFromKeyboardEvent, formatCombo } from '../types/
 import { playerViewPath } from '../utils/playerViewChannel';
 import { su } from '../theme/uiScale';
 import { usePaletteCommands } from '../hooks/usePaletteCommands';
+import { useMapLightingToggle } from '../hooks/useMapLightingToggle';
 import type { PaletteRegistration } from '../store/usePaletteCommandStore';
 import { campaignPath, mapPath, worldPath } from '../routes/paths';
 import { withStableHandlers } from '../utils/withStableHandlers';
@@ -117,6 +118,7 @@ export function MapPage() {
   const [fogBrushRadius, setFogBrushRadius] = useState(FOG_BRUSH_RADIUS);
   const [playerPreview, setPlayerPreview] = useState(false);
   const [showWalls, setShowWalls] = useState(false);
+  const [lightingEnabled, toggleLighting] = useMapLightingToggle();
   const [detectingWalls, setDetectingWalls] = useState(false);
   const [fogToast, setFogToast] = useState<string | null>(null);
   /** Grid size when the current grid-slider drag began - see handleGridSizeCommit. */
@@ -255,6 +257,15 @@ export function MapPage() {
 
   const campaign = getCampaignById(campaigns, campaignId);
   const mapsLoaded = campaignId ? !!mapsLoadedByCampaignId[campaignId] : false;
+  // The route resolved to a campaign the loaded list doesn't have (made in another tab or by
+  // automation after the list loaded): reload the list once before calling it "not found".
+  const [campaignRefetchedFor, setCampaignRefetchedFor] = useState<string | null>(null);
+  const needsCampaignRefetch = campaignsLoaded && !!campaignId && !campaign && campaignRefetchedFor !== campaignId;
+  useEffect(() => {
+    if (!needsCampaignRefetch || !campaignId) return;
+    setCampaignRefetchedFor(campaignId);
+    void useCampaignStore.getState().refetchCampaigns();
+  }, [needsCampaignRefetch, campaignId]);
   const worlds = useWorldStore((state) => state.worlds);
   const setLastVisitedMap = useNavMemoryStore((state) => state.setLastVisitedMap);
   const setLastLocation = useNavMemoryStore((state) => state.setLastLocation);
@@ -424,7 +435,7 @@ export function MapPage() {
     return <Navigate to="/dashboard" replace />;
   }
 
-  if (!campaignsLoaded || !mapsLoaded) {
+  if (!campaignsLoaded || !mapsLoaded || needsCampaignRefetch) {
     return (
       <SectionLayout worldId={worldId} campaignId={campaignId}>
         <Box sx={{ display: 'flex', justifyContent: 'center', py: 8 }}>
@@ -1072,6 +1083,8 @@ export function MapPage() {
               onFitChange={handleFitChange}
               authoredStage={activeFloor.authoredStage}
               onAuthoredStageResolved={handleAuthoredStageResolved}
+              lighting={activeFloor.lighting}
+              lightingEnabled={lightingEnabled}
               onCanvasContextMenu={(clientX, clientY) => setMapMenuAt({ top: clientY, left: clientX })}
             />
           )}
@@ -1167,6 +1180,10 @@ export function MapPage() {
               onRemoveSight={() => handleSetSelectedVision(0)}
               showWalls={showWalls}
               onToggleShowWalls={() => setShowWalls((s) => !s)}
+              lightCount={activeFloor?.lighting?.lights.length ?? 0}
+              hasAmbient={(activeFloor?.lighting?.ambient ?? 0) > 0}
+              lightingEnabled={lightingEnabled}
+              onToggleLighting={toggleLighting}
               wallCount={activeFloor?.walls.length ?? 0}
               doorCount={activeFloor?.doors.length ?? 0}
               onClearWalls={handleClearWalls}

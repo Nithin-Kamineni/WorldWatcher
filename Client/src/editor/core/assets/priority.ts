@@ -6,7 +6,8 @@
  *
  * Pure; no React, no Pixi, no fetch. Pinned by editorAssetPriority.test.ts. */
 import { normalizeSearchText, queryTokens, rankByUsefulness, tokenMatchesFuzzy, type UsefulnessSignals } from '../../../components/dm/randomTables/tableSearch';
-import { SOURCE_RANK, type EditorAssetInfo } from './types';
+import { SOURCE_RANK, type AssetSourceKind, type EditorAssetInfo } from './types';
+import type { MapMode } from '../document/types';
 
 export interface AssetFilters {
   /** Free text: every token must match name / set / category / pack / tags (fuzzy fallback). */
@@ -27,6 +28,18 @@ export interface AssetFilters {
 export interface AssetRankSignals {
   usage?: UsefulnessSignals['usage'];
   now?: number;
+  /** The open map's mode: a battlemap ranks generated art before the built-in (overland)
+   * Wonderdraft set (`BATTLEMAP_SOURCE_RANK`). Default atlas. */
+  mode?: MapMode;
+}
+
+/** Battlemap order (Plan/05 §4.3, decision Q2): community WD packs -> your own PNG packs ->
+ * generated, falling through per category; the built-in Wonderdraft art is overland art, so it
+ * comes after those, and the asset bank's icons last as always. */
+export const BATTLEMAP_SOURCE_RANK: Record<AssetSourceKind, number> = { community: 0, custom: 1, generated: 2, wonderdraft: 3, bank: 4 };
+
+export function sourceRankFor(mode: MapMode | undefined): Record<AssetSourceKind, number> {
+  return mode === 'battlemap' ? BATTLEMAP_SOURCE_RANK : SOURCE_RANK;
 }
 
 export function assetSearchText(a: EditorAssetInfo): string {
@@ -87,9 +100,10 @@ function rankByCategory(rows: readonly EditorAssetInfo[], query: string, signals
     else categories.set(key, [a]);
   }
   const out: EditorAssetInfo[] = [];
+  const rank = sourceRankFor(signals.mode);
   for (const list of categories.values()) {
     // Stable sort: keeps relevance order within each source.
-    out.push(...list.map((a, i) => ({ a, i })).sort((x, y) => (SOURCE_RANK[x.a.sourceKind] ?? 9) - (SOURCE_RANK[y.a.sourceKind] ?? 9) || x.i - y.i).map((x) => x.a));
+    out.push(...list.map((a, i) => ({ a, i })).sort((x, y) => (rank[x.a.sourceKind] ?? 9) - (rank[y.a.sourceKind] ?? 9) || x.i - y.i).map((x) => x.a));
   }
   return out;
 }

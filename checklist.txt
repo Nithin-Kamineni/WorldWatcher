@@ -515,6 +515,54 @@ ED6a ❌ Phase 6 follow-ups: (1) semi-transparent outlines darken slightly
         item_usage gained a world scope (world_id, campaign_id nullable,
         CHECK + partial unique index, alembic c7d1e4a8f2b6); atlas name rolls
         record into the world and merge with the old localStorage rows.
+ED7  ✅ DONE 2026-11-29 (awaiting checkpoint): Phase 7 battlemap mode. Walls,
+        doors, lights = vector collections (document/battle.ts) in image px;
+        floors in the document (layer.floor, switcher, floorHider); grid snap
+        for every battle tool (battle/snap.ts); W wall / Shift+W edit / D door
+        (cuts the wall) / O light / Shift+O filter mask on battlemaps, atlas W =
+        freshwater; auto-walls append candidates from geometry or OpenCV
+        (/api/wall-detect); lights (shared lightMath, sweep reused, flicker)
+        live in the editor and on the play map (map_floors.lighting, ambient
+        from night filters, DM Lighting toggle), never baked; filter layers
+        night / mist / underwater / vignette / grade with masks; Send to
+        campaign map (floor export variant + pyramid, sendGeometry grid proof,
+        merge rule services/battlemap_send.py, 409 -> Replace / Keep / Merge,
+        tokens + initiative + fog kept); Save to library (library_map_id,
+        alembic d8e3f1a6b2c9, world-level too); THE floor player filter
+        (floorVisibility.ts == floor_visibility.py, secret doors -> walls);
+        .dd2vtt export + import; battlemap art priority + folder upload;
+        flagstone / planks / water materials; Edit in editor from Maps page
+        and encounters; demo.mjs battlemap part. Flows editor-walls,
+        editor-lights, playmap-lighting, editor-floors, editor-send,
+        editor-vtt; perf battlemap.perf.spec.ts.
+ED7a ❌ Phase 7 follow-ups: (1) V select can't pick walls, doors or lights
+        (Shift+W / O / right-click only). (2) hex battlemaps (snap, auto-walls,
+        send treat the grid as square). (3) lights don't gate sight; darkvision
+        vs darkness -> with PV10. (4) an open map page doesn't pick up a NEW
+        floor or a grid-size change from a send until reopened (useMapSession
+        ignores map:updated). (5) sends are always full size (no export scale
+        option). (6) no e2e for the send-conflict dialog or Alt+PgUp (rule is
+        pytest-covered). (7) floor-edge auto-walls see a texture layer's
+        combined coverage - two materials on one layer give no wall between
+        them. (8) on-canvas wall length readout in ft; welding a new wall onto
+        an existing end. (9) grade filter is a per-channel duotone, not a
+        luminance gradient map; night masks aren't carried to the play map.
+        (10) light-map memory not reported to the Memory Governor. (11) VTT:
+        fractional map_size / map_origin when the canvas isn't whole squares
+        or the grid is offset; secret doors / bright radius / flicker lost by
+        the format; import error shows only as menu secondary text. (12) pack
+        category guessing is name-based only. (13) no top-bar "Preview
+        lighting" button (it lives in the light / filter panels). (14)
+        playmap.perf drop-commit fails at 60 Hz (this PC over Parsec): 27 ms
+        vs Konva's 21.1 (RTX) / 25.7 vs 16.3 (Iris) / 23.1 shell - HEAD before
+        Phase 7 measured 24.8 on the same setup, Pixi work p95 still 0.4 ms;
+        recheck at the panel's native refresh before trusting either number.
+        (15) Phase 8 flows are load-flaky in the 8-way run: atlas-page (2,
+        pin not resolved yet) in one full run, editor-publish (60 s publish
+        wait) in the next; each passes 3/3 alone - harden their waits. (16)
+        deleting a world/campaign 409s when creatures reference the campaign
+        (creatures_campaign_id_fkey) - demo and e2e scratch cleanup leave
+        worlds behind.
 ED8  ✅ DONE 2026-11-29 (awaiting checkpoint): Phase 8 atlas mode. Pins = a
         `pins` vector collection, groups = `pins` layers (per map); links,
         never names (editor/core/atlas/links.ts + /atlas/links/resolve, live
@@ -547,8 +595,8 @@ ED8a ❌ Phase 8 follow-ups: (1) browser Back / non-button navigation doesn't
         5,570 rows (several MB first load, was ~1.1 MB) - lazy-load bank rows
         on search if the editor's open time suffers; icon PNGs are 174 MB
         (384 px would halve it). (7) no CC0 top-down water texture in the bank.
-        (8) "straight to the map library" for world-level battlemaps is Phase
-        7's save-to-library. (9) the full PLAYER VIEW is its own phase (PV1-
+        (8) ✅ DONE 2026-11-29 (ED7): world-level battlemaps save straight to
+        the map library (POST /map-projects/{id}/library). (9) the full PLAYER VIEW is its own phase (PV1-
         PV25 above). (10) the Atlas viewer forces WebGL2 (WebGPU init cost
         ~600 ms of first frame for a sprite view).
 ED2-JFA ✅ DONE 2026-11-28: GPU distance field (jump flooding). engine/jfa.ts

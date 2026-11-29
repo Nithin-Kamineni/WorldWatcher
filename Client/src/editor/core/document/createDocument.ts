@@ -12,6 +12,8 @@ import {
 } from './types';
 import { makeFreshwaterLayer } from './freshwater';
 import { rgbaColourParams } from '../paint/colourLayer';
+import { DEFAULT_FLOOR } from './battle';
+import { newLayerMaterials } from '../paint/materials';
 
 export interface NewMapOptions {
   mode: MapMode;
@@ -64,7 +66,11 @@ export function createDocument(opts: NewMapOptions): MapProjectDoc {
     terrain.layers.push(makeLayer('colourPaint', 'Ground colour', rgbaColourParams('land', '#7a9a52')));
     groups.find((g) => g.id === 'water')!.layers.push(makeFreshwaterLayer());
   } else {
-    terrain.layers.push(makeLayer('texturePaint', 'Floor', { colour: '#8a7f6e' }));
+    // Phase 7: the texture brush starts on a floor material (flagstone), not cobble.
+    terrain.layers.push(makeLayer('texturePaint', 'Floor', { colour: '#8a7f6e', materials: newLayerMaterials('battlemap') }));
+    // Phase 7 (Plan/06 battlemap groups): walls/doors and lights are ready from the start.
+    groups.find((g) => g.id === 'effects')!.layers.push(makeLayer('lights', 'Lights'));
+    groups.find((g) => g.id === 'overlay')!.layers.push(makeLayer('walls', 'Walls'));
   }
   return {
     schemaVersion: SCHEMA_VERSION,
@@ -87,6 +93,7 @@ export function createDocument(opts: NewMapOptions): MapProjectDoc {
     shapes: [],
     overlays: [],
     pins: [],
+    ...(mode === 'battlemap' ? { floors: [{ ...DEFAULT_FLOOR }] } : {}),
     walls: [],
     doors: [],
     lights: [],

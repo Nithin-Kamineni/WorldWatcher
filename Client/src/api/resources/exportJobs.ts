@@ -11,7 +11,7 @@ export const createExportJob = (body: {
   width: number;
   height: number;
   chunk_size: number;
-  variant?: 'gm' | 'player' | 'both';
+  variant?: 'gm' | 'player' | 'both' | 'file' | 'floor';
   revision?: number;
   render_key?: string;
   player_render_key?: string;

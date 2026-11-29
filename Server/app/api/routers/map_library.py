@@ -3,7 +3,8 @@
 Seeded by Database/Maintainance/scripts/seed_map_library.py. "Add to campaign"
 copies the map and its floors into a campaign, pointing at the SAME background
 assets (reference, never duplicate - an image is stored once however many
-campaigns use it). The copy starts clean: no tokens, walls, fog or initiative,
+campaigns use it). The copy starts clean: no tokens, fog or initiative (walls, doors
+and lights saved from the editor DO come along - Phase 7),
 and carries the library map's tags and grid calibration (ML2).
 
 `/suggest` ranks the library against an encounter (ML3, services/map_tags.py).
@@ -310,6 +311,11 @@ async def add_library_map_to_campaign(map_id: uuid.UUID, payload: MapAddToCampai
             background_asset_id=floor.background_asset_id,
             width=floor.width,
             height=floor.height,
+            # Phase 7: a library map saved from the editor carries its walls, doors and lights -
+            # they are part of the map, not play state (seeded maps have none).
+            walls=floor.walls,
+            doors=floor.doors,
+            lighting=floor.lighting,
             raw_data=floor_raw or None,
         )
         db.add(new_floor)

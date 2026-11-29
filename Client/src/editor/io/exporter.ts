@@ -35,7 +35,8 @@ export interface ExportResult {
 
 /** Phase 8 publish (editor/io/publisher.ts). A plain export passes none of these. */
 export interface ExportOptions {
-  variant?: 'gm' | 'player' | 'both';
+  /** 'file' (Phase 7 VTT export): just the PNG - no project column, no pyramid. */
+  variant?: 'gm' | 'player' | 'both' | 'file' | 'floor';
   publish?: { revision: number; renderKey: string; playerRenderKey?: string };
   /** Layers drawn as hidden (the player render's GM-only layers, EditorScene.exportHiddenLayers). */
   hiddenLayers?: ReadonlySet<string>;

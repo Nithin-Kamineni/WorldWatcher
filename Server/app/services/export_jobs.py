@@ -342,12 +342,22 @@ async def _run(job: ExportJob) -> None:
                     file_size=len(png),
                     sha256=sha,
                     source="map_export",
-                    raw_data={"project_id": str(job.project_id)},
+                    raw_data={"project_id": str(job.project_id), **({"purpose": "file"} if job.variant == "file" else {})},
                 )
                 db.add(asset)
                 await db.commit()
             asset_id = asset.id
         del png
+
+        if job.variant == "file":
+            # Phase 7 VTT export (routers/vtt.py): the PNG is an intermediate - no pyramid, no
+            # project column (a floor render must not become the project's render), no broadcast.
+            del img
+            job.timings["total"] = time.perf_counter() - started
+            job.result = {"asset_id": str(asset_id), "variant": "file", "width": width, "height": height, "pyramid_levels": 0,
+                          "timings_ms": {k: round(v * 1000) for k, v in job.timings.items()}}
+            job.status, job.progress, job.message = "done", 1.0, None
+            return
 
         job.status = "pyramid"
         levels = await asyncio.to_thread(_build_pyramid, job, img, asset_id)
@@ -377,7 +387,9 @@ async def _run(job: ExportJob) -> None:
                             key = job.player_render_key if job.variant == "both" else job.render_key
                             map_publish.write_state(stored, job.project_id, "player", job.revision, key)
             await db.commit()
-        if project is not None:
+        # Phase 7 send / save to library (routers/battlemap_send.py): `floor` = one battlemap
+        # floor's render - a pyramid for the play map, but no project column and no publish.
+        if project is not None and job.variant != "floor":
             from app.services import map_publish
 
             # Ids + revision only (the room is player-safe); viewers refetch their own view.

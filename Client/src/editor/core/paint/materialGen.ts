@@ -1,5 +1,6 @@
 /** Generated floor materials (Plan/05 §4.3 source 3; the user's v1 set, 2026-11-28): grass, dry
- * grass, dirt, mud, sand, rock, cobble, snow, ice, forest floor, swamp, lava.
+ * grass, dirt, mud, sand, rock, cobble, snow, ice, forest floor, swamp, lava; Phase 7 adds the
+ * battlemap floors flagstone, wood planks and water.
  *
  * DETERMINISM. Same rule as procgen/landmass.ts: only + - * /, Math.floor/abs/min/max/sqrt and
  * Math.imul. No Math.random, no sin/cos/exp/pow. Every lattice value is an integer hash, so the
@@ -300,6 +301,78 @@ const MATERIAL_FNS: Record<GeneratedMaterialId, PixelFn> = {
     rgb.g = rgb.g * (1 - k) + gg * k;
     rgb.b = rgb.b * (1 - k) + gb * k;
     shade(0.94 + 0.1 * grain(x, y, 125));
+  },
+  // Phase 7 battlemap floors (Plan/05 §4.3 step 3). Brick-bond layouts wrap because the row
+  // count divides the tile and each row's offset is a hash of the WRAPPED row index.
+  flagstone: (u, v, x, y) => {
+    const R = 6;
+    const C = 4;
+    // A slight periodic warp: hand-cut, not ruled.
+    const wu = u + (fbm(u, v, 8, 2, 131) - 0.5) * 0.014;
+    const wv = v + (fbm(u, v, 8, 2, 133) - 0.5) * 0.014;
+    const ry = wv * R;
+    const row = Math.floor(ry);
+    const fy = ry - row;
+    const rowW = wrap(row, R);
+    const rx = wu * C + hash2(rowW, 0, 135) * INV32;
+    const col = Math.floor(rx);
+    const fx = rx - col;
+    const id = hash2(wrap(col, C), rowW, 137);
+    const tone = (id >>> 8) * (1 / 16777216);
+    const n = fbm(u, v, 16, 4, 139);
+    ramp([[0, 92, 88, 82], [0.5, 124, 118, 108], [1, 152, 146, 134]], clamp01(tone * 0.55 + n * 0.6 - 0.1));
+    // Distance to the stone's edge, tile units (stones are 1/C wide, 1/R tall).
+    const d = Math.min(Math.min(fx, 1 - fx) / C, Math.min(fy, 1 - fy) / R);
+    shade(0.8 + 0.2 * smooth(0.004, 0.03, d)); // worn, rounded edges
+    worley(u, v, 18, 141, 0.9, W);
+    const crack = (1 - smooth(0, 0.025, W.f2 - W.f1)) * (((W.id >>> 3) & 3) === 0 ? 1 : 0);
+    mix(70, 66, 60, crack * 0.45);
+    if (d < 0.007) {
+      const g = smooth(0.002, 0.007, d); // mortar
+      rgb.r = rgb.r * g + 54 * (1 - g);
+      rgb.g = rgb.g * g + 50 * (1 - g);
+      rgb.b = rgb.b * g + 45 * (1 - g);
+    }
+    shade(0.94 + 0.1 * grain(x, y, 143));
+  },
+  planks: (u, v, x, y) => {
+    const P = 8;
+    const C = 2;
+    const ry = v * P;
+    const row = Math.floor(ry);
+    const fy = ry - row;
+    const rowW = wrap(row, P);
+    const rx = u * C + hash2(rowW, 0, 151) * INV32;
+    const col = Math.floor(rx);
+    const fx = rx - col;
+    const id = hash2(wrap(col, C), rowW, 153);
+    const tone = (id >>> 8) * (1 / 16777216);
+    // Grain runs along the board: lattice 32 across x, 512 down y (both multiples of the period).
+    const fine = vnoise(u * 32, v * 512, 32, 155 + (id & 7));
+    const rings = tri(fy * 3 + fbm(u, v, 4, 3, 157) * 2.5 + tone * 5);
+    ramp([[0, 88, 56, 32], [0.5, 126, 84, 48], [1, 160, 112, 66]], clamp01(tone * 0.45 + rings * 0.3 + fine * 0.3 - 0.05));
+    const dy = Math.min(fy, 1 - fy) / P;
+    const dx = Math.min(fx, 1 - fx) / C;
+    shade(0.82 + 0.18 * smooth(0.002, 0.012, dy)); // the board's rounded long edges
+    if (dy < 0.003 || dx < 0.0025) shade(0.35 + 0.4 * smooth(0.0005, 0.003, Math.min(dy, dx * 1.2))); // gaps
+    // Two nails at each board end.
+    const ex = ((fx < 0.5 ? fx : 1 - fx) - 0.014) / C; // tile units from the nail line
+    const ey = (Math.abs(fy - 0.5) - 0.25) / P;
+    const nail = Math.sqrt(ex * ex + ey * ey);
+    if (nail < 0.0026) mix(46, 42, 40, 0.85 * (1 - smooth(0.0016, 0.0026, nail)));
+    shade(0.9 + 0.14 * fbm(u, v, 8, 3, 159) + 0.08 * grain(x, y, 161)); // wear
+  },
+  water: (u, v, x, y) => {
+    const n = fbm(u, v, 3, 4, 171);
+    ramp([[0, 22, 60, 82], [0.5, 32, 84, 108], [1, 50, 114, 132]], n);
+    const wu = u + (fbm(u, v, 4, 2, 173) - 0.5) * 0.05;
+    const wv = v + (fbm(u, v, 4, 2, 175) - 0.5) * 0.05;
+    worley(wu, wv, 9, 177, 0.9, W);
+    const c1 = 1 - smooth(0, 0.09, W.f2 - W.f1);
+    worley(wu, wv, 22, 179, 0.9, W2);
+    const c2 = 1 - smooth(0, 0.06, W2.f2 - W2.f1);
+    mix(150, 200, 210, c1 * 0.32 + c2 * 0.14); // caustic ripples
+    shade(0.97 + 0.05 * grain(x, y, 181));
   },
 };
 

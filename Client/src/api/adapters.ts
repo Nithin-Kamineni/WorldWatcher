@@ -3,6 +3,7 @@
  * every conversion in this one file means every existing component and
  * form dialog keeps working completely unchanged - only the zustand
  * stores' data source changes. */
+import { normalizeFloorLighting } from '../types/lighting';
 import { assetFileUrl } from './client';
 import { uploadAsset } from './resources/assets';
 import type { FloorFieldGroup } from '../store/sync/floorEchoGuard';
@@ -893,7 +894,9 @@ function doorsFromApi(doors: unknown): DoorSegment[] {
     const o = entry as Partial<DoorSegment>;
     if (!Array.isArray(o.points) || o.points.length !== 4) continue;
     if (o.points.some((n) => typeof n !== 'number' || !Number.isFinite(n))) continue;
-    result.push({ id: typeof o.id === 'string' ? o.id : crypto.randomUUID(), points: o.points, open: o.open === true });
+    const door: DoorSegment = { id: typeof o.id === 'string' ? o.id : crypto.randomUUID(), points: o.points, open: o.open === true };
+    if (o.secret === true) door.secret = true;
+    result.push(door);
   }
   return result;
 }
@@ -952,6 +955,7 @@ export function assembleMapFloor(floor: ApiMapFloor, tokens: ApiMapToken[], shap
     initiative: initiativeFromRawData(floor.raw_data),
     walls: wallsFromApi(floor.walls),
     doors: doorsFromApi(floor.doors),
+    lighting: normalizeFloorLighting(floor.lighting),
     fog: fogFromRawData(floor.raw_data),
     authoredStage: authoredStageFromRawData(floor.raw_data),
     encounterSnapshot: encounterSnapshotFromRawData(floor.raw_data),
@@ -1010,6 +1014,9 @@ export function applyApiFloorMetaPatch(
     ...raw,
     walls: wallsUnchanged || keepLocal.has('walls') ? floor.walls : nextWalls,
     doors: doorsUnchanged || keepLocal.has('doors') ? floor.doors : nextDoors,
+    // Phase 7 "Send to campaign map" replaces the image and the lighting of an open floor.
+    ...(data.background_asset_id ? { imageSrc: assetFileUrl(data.background_asset_id) } : {}),
+    ...(data.lighting !== undefined && JSON.stringify(normalizeFloorLighting(data.lighting)) !== JSON.stringify(floor.lighting) ? { lighting: normalizeFloorLighting(data.lighting) } : {}),
   };
 }
 

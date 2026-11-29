@@ -69,6 +69,7 @@ import { apiRandomTableToTable, apiGeneratorToGenerator } from '../../api/adapte
 import type { RandomTable } from '../../types/randomTable';
 import type { Generator } from '../../types/generator';
 import { su } from '../../theme/uiScale';
+import { MapEditorLink } from './encounter/MapEditorLink';
 
 interface EncounterFormDialogProps {
   open: boolean;
@@ -1383,6 +1384,7 @@ export function EncounterFormDialog({ open, onClose, onSubmit, initialEncounter,
                   onChange={(_e, value) => updateCombatBlock({ mapId: value?.id ?? null })}
                   renderInput={(params) => <TextField {...params} label="Map" placeholder="Link a map…" />}
                 />
+                <MapEditorLink mapId={state.combatBlock?.mapId} />
                 <Autocomplete
                   options={encounterOptions}
                   getOptionLabel={(encounter) => encounter.name}

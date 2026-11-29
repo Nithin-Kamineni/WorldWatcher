@@ -4,10 +4,12 @@ import { GENERATED_MATERIAL_IDS, MATERIALS, getMaterial, isMaterialId } from './
 
 describe('asset bank materials (Phase 8)', () => {
   it('appends the bank after the generated and Wonderdraft materials (shape tool indices stay put)', () => {
-    expect(MATERIALS.slice(0, GENERATED_MATERIAL_IDS.length).every((m) => m.source === 'generated')).toBe(true);
+    // The first 12 generated ones lead; Phase 7's three floors are appended after the bank.
+    expect(MATERIALS.slice(0, 12).every((m) => m.source === 'generated')).toBe(true);
+    expect(MATERIALS.slice(-3).map((m) => m.id)).toEqual(GENERATED_MATERIAL_IDS.slice(12));
     expect(MATERIALS[12].id).toBe('wd:Paper');
     expect(MATERIALS[17].id).toBe('wd:Black & White');
-    const bank = MATERIALS.slice(18);
+    const bank = MATERIALS.slice(18, 18 + BANK_MATERIALS.length);
     expect(bank.length).toBe(BANK_MATERIALS.length);
     expect(bank.every((m) => m.source === 'bank')).toBe(true);
     expect(new Set(MATERIALS.map((m) => m.id)).size).toBe(MATERIALS.length);

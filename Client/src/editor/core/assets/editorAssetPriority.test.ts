@@ -60,6 +60,48 @@ describe('source priority (Plan/05 §4.3)', () => {
   });
 });
 
+describe('battlemap source priority (Plan/05 §4.3, decision Q2)', () => {
+  const rows = [
+    a('wd_barrel', 'wonderdraft', { category: 'containers' }),
+    a('gen_barrel', 'generated', { category: 'containers' }),
+    a('icon_barrel', 'bank:game-icons', { category: 'containers' }),
+    a('my_barrel', 'custom', { category: 'containers', pack: 'Dungeon props' }),
+    a('fa_barrel', 'wd-pack:Forgotten Adventures', { category: 'containers' }),
+  ];
+
+  it('community packs -> your PNG packs -> generated, then the built-in overland art, icons last', () => {
+    expect(rankAssets(rows, '', { mode: 'battlemap' }).map((r) => r.id)).toEqual(['fa_barrel', 'my_barrel', 'gen_barrel', 'wd_barrel', 'icon_barrel']);
+    // The atlas order is unchanged.
+    expect(rankAssets(rows, '', { mode: 'atlas' }).map((r) => r.id)).toEqual(['fa_barrel', 'my_barrel', 'wd_barrel', 'gen_barrel', 'icon_barrel']);
+    expect(rankAssets(rows, '').map((r) => r.id)).toEqual(rankAssets(rows, '', { mode: 'atlas' }).map((r) => r.id));
+  });
+
+  it('falls through per category: a category with no community art starts with your packs, then generated', () => {
+    const mixed = [
+      a('gen_flagstone', 'generated', { category: 'floors' }),
+      a('wd_floor', 'wonderdraft', { category: 'floors' }),
+      a('my_floor_tile', 'custom', { category: 'floors' }),
+      a('fa_chair', 'wd-pack:FA', { category: 'furniture' }),
+      a('my_chair', 'custom', { category: 'furniture' }),
+      a('gen_table', 'generated', { category: 'furniture' }),
+    ];
+    const ranked = searchAssets(mixed, { query: 'floor' }, { mode: 'battlemap' }).map((r) => r.id);
+    expect(ranked).toEqual(['my_floor_tile', 'gen_flagstone', 'wd_floor']);
+    const all = rankAssets(mixed, '', { mode: 'battlemap' }).map((r) => r.id);
+    const floors = all.filter((id) => mixed.find((m) => m.id === id)!.category === 'floors');
+    const furniture = all.filter((id) => mixed.find((m) => m.id === id)!.category === 'furniture');
+    expect(floors).toEqual(['my_floor_tile', 'gen_flagstone', 'wd_floor']);
+    expect(furniture).toEqual(['fa_chair', 'my_chair', 'gen_table']);
+    // Usefulness never lifts a later source over an earlier one inside a category.
+    const usage = { gen_table: { rolls: 99, opens: 9, lastUsedAt: NOW } };
+    expect(rankAssets(mixed.slice(3), '', { mode: 'battlemap', usage, now: NOW }).map((r) => r.id)).toEqual(['fa_chair', 'my_chair', 'gen_table']);
+  });
+
+  it('searchAssets carries the mode through', () => {
+    expect(searchAssets(rows, { query: 'barrel' }, { mode: 'battlemap' })[2].id).toBe('gen_barrel');
+  });
+});
+
 describe('within a source', () => {
   const trees = [a('oak_01', 'wonderdraft'), a('oak_02', 'wonderdraft'), a('pine_01', 'wonderdraft'), a('palm_01', 'wonderdraft')];
 

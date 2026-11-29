@@ -23,6 +23,8 @@ import { useVisionPolygons, isPartySightSource } from '../hooks/useVisionPolygon
 import { useCreatureStore, getCreaturesForCampaign } from '../store/useCreatureStore';
 import { openPlayerViewChannel, shouldAdoptPlayerViewState, type PlayerViewMessage } from '../utils/playerViewChannel';
 import { su } from '../theme/uiScale';
+import { playerFloor } from '../editor/core/battle/floorVisibility';
+import { normalizeFloorLighting } from '../types/lighting';
 
 const noop = () => {};
 
@@ -188,6 +190,17 @@ export function PlayerViewPage() {
     isSource,
   );
 
+  // Phase 7: THE floor player filter for what the lights see - GM-only lights never reach this
+  // screen, a closed secret door is just a wall. (The server's player endpoints apply the same
+  // rule, services/floor_visibility.py; this is the client half for the DM's own second screen.)
+  const floorWalls = floor?.walls;
+  const floorDoors = floor?.doors;
+  const floorLighting = floor?.lighting;
+  const playerLit = useMemo(() => {
+    const pf = playerFloor({ walls: floorWalls, doors: floorDoors, lighting: floorLighting });
+    return { walls: pf.walls, doors: pf.doors, lighting: normalizeFloorLighting(pf.lighting) };
+  }, [floorWalls, floorDoors, floorLighting]);
+
   /** Whose turn it is is table knowledge, so the gold ring stays; everything else a token
    * could carry for the DM (HP numbers, selection) is stripped by MapCanvas's readOnly. */
   const tokens: PlacedToken[] = useMemo(() => {
@@ -282,8 +295,9 @@ export function PlayerViewPage() {
           flippedVertical={floor.flippedVertical}
           rotation={floor.rotation}
           fog={floor.fog}
-          walls={floor.walls}
-          doors={floor.doors}
+          walls={playerLit.walls}
+          doors={playerLit.doors}
+          lighting={playerLit.lighting}
           visionPolygons={visionPolygons}
           showWalls={false}
           playerPreview

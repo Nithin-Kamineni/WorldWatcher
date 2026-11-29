@@ -14,6 +14,7 @@ import { normalizePaths, normalizeRegions, normalizeShapes } from './vector';
 import { normalizeLabels, normalizePresets } from './labels';
 import { normalizeOverlays } from './overlays';
 import { normalizePins } from './pins';
+import { normalizeDoors, normalizeFloors, normalizeLights, normalizeWalls } from './battle';
 import { rasterOwner } from './rasterIds';
 import {
   GROUP_ORDER,
@@ -48,7 +49,7 @@ const bool = (v: unknown, d: boolean) => (typeof v === 'boolean' ? v : d);
 const arr = (v: unknown): unknown[] => (Array.isArray(v) ? v : []);
 const oneOf = <T extends string>(v: unknown, allowed: readonly T[], d: T): T => (allowed.includes(v as T) ? (v as T) : d);
 
-const KINDS: LayerKind[] = ['land', 'freshwater', 'texturePaint', 'colourPaint', 'stamps', 'paths', 'regions', 'labels', 'overlays', 'pins', 'filter', 'lights', 'grid', 'frame', 'trace'];
+const KINDS: LayerKind[] = ['land', 'freshwater', 'texturePaint', 'colourPaint', 'stamps', 'paths', 'regions', 'labels', 'overlays', 'pins', 'filter', 'lights', 'walls', 'grid', 'frame', 'trace'];
 const BLENDS: BlendMode[] = ['normal', 'multiply', 'screen', 'overlay', 'softLight'];
 const UNITS: UnitName[] = ['mi', 'km', 'ft', 'm'];
 
@@ -71,6 +72,8 @@ function migrateLayer(raw: unknown, seen: Set<string>): Layer | null {
     blend: oneOf(raw.blend, BLENDS, 'normal'),
     gmOnly: bool(raw.gmOnly, false),
     params: isObj(raw.params) ? raw.params : {},
+    // Phase 7: kept as-is; a floor id that no longer exists reads as the first floor (layerFloor).
+    ...(typeof raw.floor === 'string' && raw.floor ? { floor: raw.floor } : {}),
   };
 }
 
@@ -184,9 +187,11 @@ export function migrate(raw: unknown): MapProjectDoc {
     // Phase 8 (document/pins.ts): same rule as the vector items; a bad link leaves the pin unlinked.
     pins: normalizePins(src.pins),
     ...(isObj(src.raw) ? { raw: src.raw } : {}),
-    walls: arr(src.walls) as MapProjectDoc['walls'],
-    doors: arr(src.doors) as MapProjectDoc['doors'],
-    lights: arr(src.lights),
+    // Phase 7 (document/battle.ts): same rule as the vector items.
+    walls: normalizeWalls(src.walls),
+    doors: normalizeDoors(src.doors),
+    lights: normalizeLights(src.lights),
+    ...(normalizeFloors(src.floors).length ? { floors: normalizeFloors(src.floors) } : {}),
     raster: { tileSize: 512, scale: num(rasterRaw.scale, 0.5, 0.125, 1), tiles: migrateTiles(rasterRaw.tiles, layerIds) },
     ...(isObj(src.parent) && typeof src.parent.projectId === 'string' && isObj(src.parent.rect)
       ? {

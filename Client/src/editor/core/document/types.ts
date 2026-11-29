@@ -6,7 +6,7 @@
  * Phase 1 defines the full shape so later phases only fill in arrays; collections whose item
  * types belong to a later phase (paths, regions, labels...) are typed as `unknown[]` until that
  * phase gives them a real type - `migrate()` keeps whatever is in them. */
-import type { DoorSegment, WallSegment } from '../../../types/fog';
+import type { DoorItem, FloorSpec, LightItem, WallItem } from './battle';
 import type { PlacedObject } from './objects';
 import type { PathItem, RegionItem, ShapeItem } from './vector';
 import type { LabelItem, LabelPreset } from './labels';
@@ -64,8 +64,14 @@ export type LayerKind =
   | 'paths'
   | 'regions'
   | 'labels'
+  /** Phase 7: a filter (night, mist, underwater, vignette, grade) with an R8 "removed here" mask
+   * store = the layer id (document/battle.ts `filterParams`). */
   | 'filter'
+  /** Phase 7: light sources (the `lights` vector collection). */
   | 'lights'
+  /** Phase 7: walls and doors (the `walls` / `doors` vector collections), image px. Never part
+   * of the rendered art. */
+  | 'walls'
   /** Phase 6: boxes, frame, compass, rhumb lines, scale bar and trace images (document/overlays.ts). */
   | 'overlays'
   /** Phase 8: a pin GROUP (document/pins.ts). `params` = { colour, glyph }; `gmOnly` hides the
@@ -94,6 +100,9 @@ export interface Layer {
   gmOnly: boolean;
   /** Kind-specific settings (a paint layer's colour, ...). Kept whole by migrate(). */
   params: Record<string, unknown>;
+  /** Phase 7: the floor this layer belongs to (`doc.floors` id). Omitted = the first floor
+   * (document/battle.ts `layerFloor`). */
+  floor?: string;
 }
 
 export interface LayerGroup {
@@ -104,7 +113,10 @@ export interface LayerGroup {
 }
 
 /** Raster kinds whose content is sparse mask tiles. */
-export const RASTER_KINDS: ReadonlySet<LayerKind> = new Set<LayerKind>(['land', 'freshwater', 'texturePaint', 'colourPaint']);
+export const RASTER_KINDS: ReadonlySet<LayerKind> = new Set<LayerKind>(['land', 'freshwater', 'texturePaint', 'colourPaint', 'filter']);
+// Phase 7: a filter layer's R8 store is its "removed here" mask - created, saved, journaled and
+// undone like any raster store, but never drawn as paint (EditorScene only makes paint views for
+// land / colourPaint / texturePaint; editor/render/FilterRenderer.ts samples it).
 
 /** One stored tile: which layer, which tile (engine/maskTiles `tileKey`), and the sha256 of its
  * deflated bytes (the server's content address). */
@@ -150,11 +162,15 @@ export interface MapProjectDoc {
   /** Phase 8 (document/pins.ts): atlas pins, the `pins` vector collection (writeVector), each on
    * a `pins` layer (= its group). They store links, never names. */
   pins: PinItem[];
-  /** Same shape and image-px space as the play map's walls (types/fog.ts), so "send to map"
-   * is a copy (Plan/05 §5.1). */
-  walls: WallSegment[];
-  doors: DoorSegment[];
-  lights: unknown[];
+  /** Phase 7 (document/battle.ts): the `walls` / `doors` / `lights` vector collections
+   * (writeVector). Walls and doors are the play map's shape and image-px space (types/fog.ts) plus
+   * `layer`, so "send to map" is a copy (Plan/05 §5.1, battle/toMapFloor.ts). */
+  walls: WallItem[];
+  doors: DoorItem[];
+  lights: LightItem[];
+  /** Phase 7: the battlemap's floors (one project -> several map_floors). Omitted = one implicit
+   * floor (`docFloors`). Edited with writeDoc (`['floors']`). */
+  floors?: FloorSpec[];
   raster: RasterSpec;
   /** A detail map (Phase 8, core/atlas/detailRect.ts): the parent project and the crop, in the
    * PARENT's image px. The breadcrumb walks `map_projects.parent_project_id`; this is for
@@ -196,6 +212,8 @@ export const KIND_GROUP: Record<LayerKind, LayerGroupId> = {
   pins: 'overlay',
   filter: 'effects',
   lights: 'effects',
+  // Editor-only lines, like pins: on top, never in the art.
+  walls: 'overlay',
   grid: 'overlay',
   frame: 'overlay',
   trace: 'overlay',

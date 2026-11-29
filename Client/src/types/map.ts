@@ -1,3 +1,4 @@
+import type { FloorLighting } from './lighting';
 import type { PlacedToken } from './token';
 import type { AoEShape } from './shape';
 import type { InitiativeState } from './initiative';
@@ -69,6 +70,9 @@ export interface MapFloor {
    * line of sight exactly like a wall; an open one blocks nothing. Persisted to the
    * map_floors.doors JSONB column, which existed long before the feature did. */
   doors: DoorSegment[];
+  /** Phase 7: map_floors.lighting (types/lighting.ts) - lights + ambient darkness, image px.
+   * Optional so floors built before it (and test fixtures) stay valid; absent = unlit. */
+  lighting?: FloorLighting;
   fog: FogState;
   /**
    * The floor's tokens as they stood when initiative was rolled (F1.6), so "Cancel encounter"

@@ -274,6 +274,46 @@ describe('Editor', () => {
     expect(reopened.doc.labels.map((l) => l.id)).toEqual(['l1']);
   });
 
+  it('walls, doors and lights (Phase 7) ride the vector machinery; new layers land on the active floor', async () => {
+    server = new FakeServer(createDocument({ mode: 'battlemap', width: 4200, height: 2800 }));
+    const editor = await open();
+    await editor.save();
+    const wallsLayer = editor.doc.groups.flatMap((g) => g.layers).find((l) => l.kind === 'walls')!.id;
+    const lightsLayer = editor.doc.groups.flatMap((g) => g.layers).find((l) => l.kind === 'lights')!.id;
+    expect(editor.doc.floors).toEqual([{ id: 'f1', name: 'Ground floor' }]);
+    // A wall can't go on the lights layer.
+    expect(await editor.editVector('walls', 'x', { put: [{ id: 'w1', layer: lightsLayer, points: [0, 0, 140, 0] }], remove: [] })).toBe(false);
+    expect(await editor.editVector('walls', 'Draw wall', { put: [{ id: 'w1', layer: wallsLayer, points: [0, 0, 420, 0, 420, 280] }], remove: [] })).toBe(true);
+    expect(await editor.editVector('doors', 'Place door', { put: [{ id: 'd1', layer: wallsLayer, points: [420, 280, 420, 420], secret: true }], remove: [] })).toBe(true);
+    expect(await editor.editVector('lights', 'Place light', { put: [{ id: 'q1', layer: lightsLayer, x: 210, y: 210, bright: 20, dim: 40, colour: '#ffb35c' }], remove: [] })).toBe(true);
+    expect(editor.vectorIndex.hitTest(200, 1, 3).map((h) => h.item.id)).toEqual(['w1']);
+    expect(editor.vectorIndex.hitTest(420, 350, 3).map((h) => h.item.id)).toEqual(['d1']);
+    expect(editor.vectorIndex.hitTest(211, 210, 6).map((h) => h.item.id)).toEqual(['q1']);
+    // A light drag is one undo step.
+    expect(editor.beginVectorStroke('lights', lightsLayer, 'Move light')).toBe(true);
+    for (let i = 1; i <= 3; i++) editor.vectorStrokeAdd({ put: [{ ...editor.vectorItem('lights', 'q1')!, x: 210 + i * 140 }], remove: [] });
+    await editor.endVectorStroke();
+    expect(editor.vectorItem('lights', 'q1')!.x).toBe(630);
+    await editor.undo();
+    expect(editor.vectorItem('lights', 'q1')!.x).toBe(210);
+    await editor.redo();
+    // A second floor: new layers go on whichever floor is shown.
+    await editor.patch('Add floor', [{ path: ['floors'], value: [...editor.doc.floors!, { id: 'f2', name: 'Cellar' }] }]);
+    editor.setActiveFloor('f2');
+    const cellarWalls = await editor.addLayer('walls', 'Cellar walls');
+    expect(editor.doc.groups.flatMap((g) => g.layers).find((l) => l.id === cellarWalls)!.floor).toBe('f2');
+    await editor.idle();
+    const expected = JSON.stringify({ w: editor.doc.walls, d: editor.doc.doors, l: editor.doc.lights, f: editor.doc.floors });
+    const reopened = await open();
+    await reopened.recover();
+    expect(JSON.stringify({ w: reopened.doc.walls, d: reopened.doc.doors, l: reopened.doc.lights, f: reopened.doc.floors })).toBe(expected);
+    await reopened.deleteLayer(wallsLayer);
+    expect(reopened.doc.walls).toEqual([]);
+    expect(reopened.doc.doors).toEqual([]);
+    await reopened.undo();
+    expect(reopened.doc.doors.map((d) => d.id)).toEqual(['d1']);
+  });
+
   it('a torn last journal frame is ignored, not fatal', () => {
     const a = encodeRecord({ t: 'base', projectId: 'p1', revision: 3, at: 0 });
     const b = encodeRecord({ t: 'doc', writes: [{ path: ['themeId'], value: 'x' }] });

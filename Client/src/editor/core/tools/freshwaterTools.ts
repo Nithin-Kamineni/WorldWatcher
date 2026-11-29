@@ -40,11 +40,12 @@ function freshwaterBrush(id: 'freshwaterBrush' | 'freshwaterEraser', mode: 'add'
     id,
     label: mode === 'add' ? 'Freshwater brush' : 'Freshwater eraser',
     hotkey: mode === 'add' ? 'W' : 'Shift+W',
+    // Phase 7: on a battlemap W / Shift+W are the wall tools; freshwater stays on the rail there.
+    hotkeyByMode: { battlemap: '' },
     group: 'land',
     hint: mode === 'add' ? 'Paint lakes and rivers onto the land (always the freshwater mask)' : 'Erase lakes and rivers back to land',
     cursor: 'brush',
     layerKinds: ['freshwater'],
-    modes: ['atlas'],
     options: {
       size: { min: 4, max: 1024, step: 4, default: 64 },
       hardness: { default: 0.6 },

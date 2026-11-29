@@ -29,6 +29,7 @@ export const uploadEditorAsset = (file: File, opts: UploadOptions = {}) =>
   apiUpload<ApiEditorAsset>('/editor-assets/upload', file, {
     name: opts.name,
     category: opts.category,
+    pack: opts.pack,
     tags: opts.tags?.join(','),
     anchor_x: opts.anchorX,
     anchor_y: opts.anchorY,

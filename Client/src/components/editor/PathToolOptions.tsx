@@ -29,6 +29,7 @@ import { pathSelection, selectPath, selectedPath } from '../../editor/core/vecto
 import { clearPathDraft, commitPathDraft, pathDraftOf } from '../../editor/core/tools/pathTool';
 import { su } from '../../theme/uiScale';
 import { useEditor, useEditorVersion } from './EditorContext';
+import { BlocksSightSwitch } from './BlocksSightSwitch';
 
 /** Options for the path tool (P) and edit points (Shift+P), Plan/03 §7 + Plan/06 U5: style (all
  * 15; Wonderdraft's first on atlas maps, the textured ones first on battlemaps), colour, width,
@@ -66,6 +67,7 @@ export function PathToolOptions({ toolId }: { toolId: string }) {
         {p ? `Editing the selected path · ${p.points.length >> 1} points${sel.point >= 0 ? ` · point ${sel.point + 1}` : ''}` : 'New paths'}
       </Typography>
       <Stack spacing={1}>
+        <BlocksSightSwitch coll="paths" item={p} />
         <Stack direction="row" sx={{ alignItems: 'center', gap: 1 }}>
           <Typography variant="caption" sx={{ minWidth: su(48) }}>
             Style

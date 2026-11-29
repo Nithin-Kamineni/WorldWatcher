@@ -64,9 +64,9 @@ describe('texture paint automation commands', () => {
     for (const n of ['material.list', 'splat.getLayer', 'splat.setLayerMaterials', 'splat.paint', 'splat.erase']) expect(names).toContain(n);
   });
 
-  it('material.list lists the 12 generated and 6 Wonderdraft materials', async () => {
+  it('material.list lists the 15 generated (Phase 7 added 3 floors) and 6 Wonderdraft materials', async () => {
     const all = (await run('material.list')) as unknown as Array<{ id: string; source: string }>;
-    expect(all.filter((m) => m.source === 'generated')).toHaveLength(12);
+    expect(all.filter((m) => m.source === 'generated')).toHaveLength(15);
     expect(all.filter((m) => m.source === 'wonderdraft')).toHaveLength(6);
     const wd = (await run('material.list', { source: 'wonderdraft' })) as unknown as Array<{ id: string }>;
     expect(wd.map((m) => m.id)).toContain('wd:Paper');

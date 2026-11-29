@@ -46,6 +46,9 @@ export interface Tool {
   label: string;
   /** Single key as shown in tooltips ("B", "Shift+B"). */
   hotkey: string;
+  /** Phase 7: keys are mode-dependent (decided 2026-11-29) - the key in one map mode when it
+   * differs from `hotkey` ('' = none: the tool is rail-only there). Read through `toolHotkey`. */
+  hotkeyByMode?: Partial<Record<'atlas' | 'battlemap', string>>;
   group: ToolGroupId;
   /** One line for the tooltip (U6). */
   hint: string;
@@ -65,6 +68,11 @@ export interface Tool {
   onKey?(editor: Editor, e: { key: string; shift: boolean; alt: boolean; ctrl: boolean }): boolean;
   /** Pointer left / tool switched mid-gesture: finish cleanly. */
   onCancel?(editor: Editor): void;
+}
+
+/** The key that picks `tool` on a map of this mode ('' = none). */
+export function toolHotkey(tool: Pick<Tool, 'hotkey' | 'hotkeyByMode'>, mode: 'atlas' | 'battlemap'): string {
+  return tool.hotkeyByMode?.[mode] ?? tool.hotkey;
 }
 
 export interface ToolOptionValues {

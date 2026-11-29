@@ -12,6 +12,11 @@ import CheckIcon from '@mui/icons-material/Check';
 import GridOnIcon from '@mui/icons-material/GridOn';
 import StraightenIcon from '@mui/icons-material/Straighten';
 import WallpaperIcon from '@mui/icons-material/Wallpaper';
+import FileDownloadIcon from '@mui/icons-material/FileDownload';
+import FileUploadIcon from '@mui/icons-material/FileUpload';
+import { getActiveEditor } from '../../automation/activeEditor';
+import { VttExportDialog } from './VttDialogs';
+import { useVttImport } from './useVttImport';
 import { toggleGrid } from '../../editor/core/overlay/gridActions';
 import { traceItems } from '../../editor/core/overlay/traceActions';
 import { MEASURE_TOOL_ID } from '../../editor/core/tools/measureTool';
@@ -29,8 +34,17 @@ export function EditorMapMenu() {
   const shown = g.kind !== 'none' && g.visible;
   const traces = traceItems(editor).length;
   const close = () => setAnchor(null);
+  // Phase 7: Universal VTT (.dd2vtt) export of a floor, import as a new battlemap.
+  const [vttOpen, setVttOpen] = useState(false);
+  const vttImport = useVttImport(() => {
+    const a = getActiveEditor();
+    return a ? { worldId: a.worldId, campaignId: a.campaignId } : null;
+  });
+  const battle = editor.doc.mode === 'battlemap';
   return (
     <>
+      {vttImport.element}
+      {vttOpen && <VttExportDialog open onClose={() => setVttOpen(false)} />}
       <Button size="small" onClick={(e) => setAnchor(e.currentTarget)} endIcon={<ArrowDropDownIcon />} data-testid="map-menu" aria-haspopup="menu">
         Map
       </Button>
@@ -81,6 +95,36 @@ export function EditorMapMenu() {
           <ListItemIcon />
           <ListItemText primary="Trace image options" />
         </MenuItem>
+        {battle && <Divider />}
+        {battle && (
+          <MenuItem
+            data-testid="map-menu-vtt-export"
+            onClick={() => {
+              close();
+              setVttOpen(true);
+            }}
+          >
+            <ListItemIcon>
+              <FileDownloadIcon fontSize="small" />
+            </ListItemIcon>
+            <ListItemText primary="Universal VTT (.dd2vtt)…" secondary="For Foundry, Arkenforge, Owlbear…: picture, walls, doors, lights" />
+          </MenuItem>
+        )}
+        {battle && (
+          <MenuItem
+            data-testid="map-menu-vtt-import"
+            disabled={vttImport.busy}
+            onClick={() => {
+              close();
+              vttImport.pick();
+            }}
+          >
+            <ListItemIcon>
+              <FileUploadIcon fontSize="small" />
+            </ListItemIcon>
+            <ListItemText primary={vttImport.busy ? 'Importing…' : 'Import Universal VTT…'} secondary={vttImport.error ?? 'Opens it as a new battlemap'} />
+          </MenuItem>
+        )}
       </Menu>
     </>
   );

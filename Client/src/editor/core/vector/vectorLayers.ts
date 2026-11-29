@@ -3,14 +3,17 @@
  * Paths"), the same way a stamps layer appears on first use. */
 import type { Editor } from '../Editor';
 import { allLayers, findLayer } from '../document/createDocument';
+import { layerFloor } from '../document/battle';
 import { COLLECTION_LAYER_KIND, VECTOR_LAYER_NAME, type VectorCollection } from '../document/vector';
 
 /** The active layer when it fits `coll`, else the first visible unlocked one that does, else null. */
 export function vectorTargetLayer(editor: Editor, coll: VectorCollection): string | null {
   const kind = COLLECTION_LAYER_KIND[coll];
   const active = editor.activeLayerId ? findLayer(editor.doc, editor.activeLayerId) : undefined;
-  if (active && active.kind === kind) return active.id;
-  const fit = allLayers(editor.doc).find((l) => l.kind === kind && l.visible && !l.locked);
+  const floor = editor.activeFloorId;
+  if (active && active.kind === kind && layerFloor(editor.doc, active) === floor) return active.id;
+  // Phase 7: only layers on the shown floor.
+  const fit = allLayers(editor.doc).find((l) => l.kind === kind && l.visible && !l.locked && layerFloor(editor.doc, l) === floor);
   return fit?.id ?? null;
 }
 

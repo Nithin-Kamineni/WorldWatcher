@@ -50,6 +50,12 @@ def test_player_filter_shared_cases():
         assert ('"gmOnly": true' in json.dumps(out)) == e["anyGmOnlyFlag"]
 
 
+def test_player_document_never_carries_battle_data():
+    doc = {**json.loads(CASES.read_text(encoding="utf-8"))["cases"][0]["doc"], "walls": [{"id": "w1"}], "doors": [{"id": "d1", "secret": True}], "lights": [{"id": "q1", "gmOnly": True}]}
+    out = player_document(doc)
+    assert (out["walls"], out["doors"], out["lights"]) == ([], [], [])
+
+
 def test_faction_colour_golden_matches_client():
     assert fnv1a("abc") == 0x1A47E90B
     assert faction_fallback_colour("11111111-1111-4111-8111-111111111111") == "#8a2f4f"
