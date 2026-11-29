@@ -197,11 +197,11 @@ export class OverlayRenderer {
         ed.vectorIndex.refreshOverlays((o) => o.kind === 'scaleBar');
       }
     }
-    // Canvas size / units: the frame and scale bars depend on them.
+    // Canvas size / units: the frame, scale bars and rhumb lines (clipped to the canvas) depend on them.
     if (doc.canvas !== this.lastCanvas) {
       const first = this.lastCanvas === null;
       this.lastCanvas = doc.canvas;
-      if (!first) for (const n of this.nodes.values()) if (n.item.kind === 'frame' || n.item.kind === 'scaleBar') this.dirty.add(n.item.id);
+      if (!first) for (const n of this.nodes.values()) if (n.item.kind === 'frame' || n.item.kind === 'scaleBar' || n.item.kind === 'windrose') this.dirty.add(n.item.id);
       if (!first) this.draftVersion = -1;
     }
     if (this.full) {
@@ -519,29 +519,54 @@ export class OverlayRenderer {
     const half = o.lineWidth / 2;
     const r0 = o.innerRadius;
     const r1 = o.outerRadius;
-    const pos = new Float32Array(n * 8);
-    const uvs = new Float32Array(n * 8);
-    const idx = new Uint32Array(n * 6);
+    // Rays and circles are clipped to the canvas (WD's rays reach past the map edge; nothing may
+    // draw outside the map). The clip is geometric, in world space - the node's transform is rigid,
+    // so a ray's length parameter is the same locally and in the world.
+    const { canvasWidth: W, canvasHeight: H } = this.ctx();
+    const rot = o.rot ?? 0;
+    const pos: number[] = [];
+    const uvs: number[] = [];
+    const idx: number[] = [];
     for (let i = 0; i < n; i++) {
       // Ray 0 points north (up), clockwise like WD's rose.
       const a = (i / n) * Math.PI * 2 - Math.PI / 2;
       const dx = Math.cos(a), dy = Math.sin(a);
+      const wdx = Math.cos(a + rot), wdy = Math.sin(a + rot);
+      const t = clipRay(o.x, o.y, wdx, wdy, r0, r1, W, H);
+      if (!t) continue;
+      const [ta, tb] = t;
       const nx = -dy * half, ny = dx * half;
-      pos.set([r0 * dx + nx, r0 * dy + ny, r1 * dx + nx, r1 * dy + ny, r1 * dx - nx, r1 * dy - ny, r0 * dx - nx, r0 * dy - ny], i * 8);
-      uvs.set([0, 0, 1, 0, 1, 1, 0, 1], i * 8);
-      const b = i * 4;
-      idx.set([b, b + 1, b + 2, b, b + 2, b + 3], i * 6);
+      const b = pos.length / 2;
+      pos.push(ta * dx + nx, ta * dy + ny, tb * dx + nx, tb * dy + ny, tb * dx - nx, tb * dy - ny, ta * dx - nx, ta * dy - ny);
+      // u runs over the WHOLE reach, so the fade looks the same however much is clipped.
+      const ua = (ta - r0) / Math.max(1e-6, r1 - r0);
+      const ub = (tb - r0) / Math.max(1e-6, r1 - r0);
+      uvs.push(ua, 0, ub, 0, ub, 1, ua, 1);
+      idx.push(b, b + 1, b + 2, b, b + 2, b + 3);
     }
-    const mesh = new Mesh({ geometry: new MeshGeometry({ positions: pos, uvs, indices: idx }), texture: this.ramp(o.fadeOut ?? 0.5) });
-    mesh.tint = tintNumber(o.colour);
-    node.addChild(mesh);
+    if (idx.length) {
+      const mesh = new Mesh({ geometry: new MeshGeometry({ positions: new Float32Array(pos), uvs: new Float32Array(uvs), indices: new Uint32Array(idx) }), texture: this.ramp(o.fadeOut ?? 0.5) });
+      mesh.tint = tintNumber(o.colour);
+      node.addChild(mesh);
+    }
     if (o.circles) {
       const g = new Graphics();
       const base = Math.max(r0, o.lineWidth * 8);
       // Circles between the hub and a fifth of the reach (WD draws them round the rose's centre).
       const span = Math.max(base * 2, (r1 - r0) * 0.2);
-      for (let k = 1; k <= o.circles; k++) g.circle(0, 0, base + ((span - base) * k) / o.circles);
-      g.stroke({ width: o.lineWidth, color: tintNumber(o.colour) });
+      const SEG = 192;
+      for (let k = 1; k <= o.circles; k++) {
+        const r = base + ((span - base) * k) / o.circles;
+        // Local circle = world circle (rotation about the centre), so test the world points.
+        for (let j = 0; j < SEG; j++) {
+          const a0 = (j / SEG) * Math.PI * 2, a1 = ((j + 1) / SEG) * Math.PI * 2;
+          const x0 = r * Math.cos(a0), y0 = r * Math.sin(a0), x1 = r * Math.cos(a1), y1 = r * Math.sin(a1);
+          const c = clipSegment(o.x + x0, o.y + y0, o.x + x1, o.y + y1, W, H);
+          if (!c) continue;
+          g.moveTo(x0 + (x1 - x0) * c[0], y0 + (y1 - y0) * c[0]).lineTo(x0 + (x1 - x0) * c[1], y0 + (y1 - y0) * c[1]);
+        }
+      }
+      g.stroke({ width: o.lineWidth, color: tintNumber(o.colour), cap: 'butt' });
       node.addChild(g);
     }
     return { item: o, node, pending: false };
@@ -682,4 +707,40 @@ function compassRecolourMesh(o: CompassItem, info: EditorAssetInfo, source: Text
   const mesh = new Mesh({ geometry, shader });
   mesh.scale.set(s);
   return mesh;
+}
+
+/** Liang-Barsky: the [t0, t1] part (0..1) of segment (x0,y0)-(x1,y1) inside [0,W]x[0,H], or null. */
+function clipSegment(x0: number, y0: number, x1: number, y1: number, W: number, H: number): [number, number] | null {
+  let t0 = 0;
+  let t1 = 1;
+  const dx = x1 - x0;
+  const dy = y1 - y0;
+  const edges: Array<[number, number]> = [
+    [-dx, x0],
+    [dx, W - x0],
+    [-dy, y0],
+    [dy, H - y0],
+  ];
+  for (const [p, q] of edges) {
+    if (p === 0) {
+      if (q < 0) return null;
+      continue;
+    }
+    const r = q / p;
+    if (p < 0) {
+      if (r > t1) return null;
+      if (r > t0) t0 = r;
+    } else {
+      if (r < t0) return null;
+      if (r < t1) t1 = r;
+    }
+  }
+  return t1 > t0 ? [t0, t1] : null;
+}
+
+/** The [ta, tb] radii (within [r0, r1]) of a ray from (cx, cy) along unit (dx, dy) inside the canvas. */
+function clipRay(cx: number, cy: number, dx: number, dy: number, r0: number, r1: number, W: number, H: number): [number, number] | null {
+  const c = clipSegment(cx + dx * r0, cy + dy * r0, cx + dx * r1, cy + dy * r1, W, H);
+  if (!c) return null;
+  return [r0 + (r1 - r0) * c[0], r0 + (r1 - r0) * c[1]];
 }

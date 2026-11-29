@@ -324,14 +324,18 @@ try {
       return fallback;
     }
   };
-  const townNames = await roll('settlement', 61, townSpots.length, ['Highcastle', 'Brindle', 'Oakmere', 'Saltby', 'Wren Ford']);
+  // Small tables repeat: roll plenty, keep distinct names, prefer ones without a "(gloss)".
+  const townPool = await roll('settlement', 61, 40, ['Highcastle', 'Brindle', 'Oakmere', 'Saltby', 'Wren Ford']);
+  const distinct = [...new Set(townPool.map((n) => n.trim()))];
+  const townNames = [...distinct.filter((n) => !n.includes('(')), ...distinct.filter((n) => n.includes('('))].slice(0, townSpots.length);
+  for (const f of ['Highcastle', 'Brindle', 'Oakmere', 'Saltby', 'Wren Ford']) if (townNames.length < townSpots.length && !townNames.includes(f)) townNames.push(f);
   const [kingdomName] = await roll('country', 7, 1, ['Aster']);
   const [marchName] = await roll('region', 11, 1, ['Eastern March']);
   const [seaName] = await roll('water', 5, 1, ['The Sapphire Sea']);
   const named = await command(
     [
       ...townSpots.map(([fx, fy], i) => ({ name: 'label.add', args: { text: townNames[i % townNames.length], x: Math.round(W * fx), y: Math.round(H * (fy - 0.028)), preset: i === 0 ? 'city' : 'town', select: false } })),
-      { name: 'label.add', args: { text: `Kingdom of ${kingdomName}`, x: Math.round(W * 0.47), y: Math.round(H * 0.6), preset: 'country', select: false } },
+      { name: 'label.add', args: { text: `Kingdom of ${kingdomName}`, x: Math.round(W * 0.47), y: Math.round(H * 0.6), preset: 'country', letterSpacing: 0.06, select: false } },
       { name: 'label.add', args: { text: marchName, x: Math.round(W * 0.6), y: Math.round(H * 0.44), preset: 'region', curve: 0.2, select: false } },
       { name: 'label.add', args: { text: seaName, x: Math.round(W * 0.16), y: Math.round(H * 0.3), preset: 'water', curve: -0.25, select: false } },
     ],
@@ -362,7 +366,7 @@ try {
   step(`cartography: title cartouche, frame (celtic_dotted), rhumb lines + compass (${compass || 'built-in rose'}), scale bar ${bar.segments} x ${bar.segmentUnits} ${styles.units.label} (${Math.round(bar.lengthPx)} px)`);
   summary.labels = { towns: townNames, kingdom: kingdomName, march: marchName, sea: seaName };
 
-  await command([{ name: 'camera.fit', args: {} }]);
+  await command([{ name: 'select.clear', args: {} }, { name: 'tool.set', args: { toolId: 'select' } }, { name: 'camera.fit', args: {} }]);
   await new Promise((r) => setTimeout(r, 2500));
   await save('demo-named-map.png');
   // The kingdom name along its territory, and the town names, close up.
