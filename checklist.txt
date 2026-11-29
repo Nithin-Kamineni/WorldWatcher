@@ -431,9 +431,9 @@ ED6a ❌ Phase 6 follow-ups: (1) semi-transparent outlines darken slightly
         (11) demo.mjs: the kingdom name follows the territory's long axis
         and crosses the town / Eastern March labels - place it (or offset
         the spine) so labels don't collide; longer term an automatic
-        label-collision nudge (WD has none). (12) DECISION PENDING (user):
-        seed_name_tags.py also created 3 original tables (Water / Terrain /
-        Region Name) - keep, or drop from the seed and the DB. (13) atlas
+        label-collision nudge (WD has none). (12) ✅ DONE 2026-11-29:
+        user's call - KEEP the 3 original Water / Terrain / Region Name
+        tables seed_name_tags.py creates. (13) atlas
         maps have no campaign, so name-table usage from them never reaches
         item_usage - revisit with Phase 8's world-level atlas (a world-level
         usage scope).
