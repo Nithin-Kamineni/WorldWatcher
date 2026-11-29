@@ -411,8 +411,9 @@ try {
   pinCmds.push({ name: 'pin.add', args: { x: Math.round(W * 0.62), y: Math.round(H * 0.48), group: gmNotes, link: { type: 'faction', id: faction.id } } });
   pinCmds.push({ name: 'territory.linkFaction', args: { id: kingdomTerr, factionId: faction.id } });
   const pins = await command(pinCmds, 'Pins on the towns + the kingdom linked to its faction', 60_000);
-  const linkedColour = pins.results.at(-1).result.colour;
-  const resolved = (await command([{ name: 'link.resolve', args: { refresh: true, timeoutMs: 10000 } }])).results[0].result.links;
+    const resolved = (await command([{ name: 'link.resolve', args: { refresh: true, timeoutMs: 10000 } }])).results[0].result.links;
+  // The territory's colour once the faction resolved (territory.linkFaction answers before that).
+  const linkedColour = resolved.find((l) => l.type === 'faction')?.colour ?? '?';
   step(`pins: ${townSpots.length} town pins linked to articles, a GM-only NPC pin, a GM-only "GM notes" group; kingdom -> "${faction.name}" (${linkedColour}); live names: ${resolved.map((l) => l.name ?? l.state).join(', ')}`);
   summary.atlas = { pins: pinCmds.length - 1, faction: faction.name, territoryColour: linkedColour };
   await command([{ name: 'camera.fit', args: { x: Math.round(W * 0.3), y: Math.round(H * 0.38), width: Math.round(W * 0.4), height: Math.round(H * 0.32), padding: 32 } }]);
@@ -455,7 +456,7 @@ try {
   const wdFile = wdList.map((m) => m.path).filter(Boolean).sort().at(-1);
   if (wdFile) {
     const imp = (await command([{ name: 'project.importWonderdraft', args: { path: wdFile, worldId: world.id } }], undefined, 600_000)).results[0].result;
-    step(`wonderdraft import: ${path.basename(wdFile)} -> project ${imp.projectId}; ${imp.report?.summary ?? JSON.stringify(imp.report?.counts ?? {})}`);
+    step(`wonderdraft import: ${path.basename(wdFile)} -> project ${imp.projectId}; ${typeof imp.report?.summary === 'string' ? imp.report.summary : JSON.stringify(imp.report?.summary ?? imp.report?.counts ?? {})}`);
     await command([{ name: 'project.open', args: { projectId: imp.projectId } }], undefined, 180_000);
     await command([{ name: 'camera.fit', args: {} }]);
     await new Promise((r) => setTimeout(r, 3000));
