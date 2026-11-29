@@ -7,7 +7,8 @@
  * extracted, offline) resolves to null and the shader keeps drawing the flat colour. */
 import { apiUrl } from '../../api/client';
 
-export type ThemeTextureKind = 'water' | 'ground' | 'patterns';
+/** paths / borders: Wonderdraft's path-style and territory-border strips (Phase 5). */
+export type ThemeTextureKind = 'water' | 'ground' | 'patterns' | 'paths' | 'borders';
 
 const cache = new Map<string, Promise<ImageBitmap | null>>();
 

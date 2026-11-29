@@ -347,6 +347,47 @@ ED4a ❌ Phase 4 follow-ups: (1) community masks with a separate image
         UI for uploads (API supports it). (10) document JSON grows ~100 B
         per object (50k trees ~5 MB per autosave PATCH) - consider a
         compact encoding or tiles for objects.
+ED5  ✅ DONE 2026-11-29 (awaiting checkpoint): Phase 5 paths, shapes and
+        regions. Typed doc.paths/regions/shapes + Editor.writeVector deltas
+        (journal {t:'vector'}, one-step drags, Esc cancel), VectorIndex,
+        cached geometry (Catmull-Rom, integer-hash wobble, Chaikin), stroke
+        strips. PathRenderer: 10 WD styles + 5 generated textured styles
+        (both modes), over/under objects. Path tool P + edit Shift+P (insert,
+        delete, drag, split, join, reverse, end snapping). Shape tool U
+        (polygon/rect/ellipse, material fill, border). Territory tool Y
+        (4 borders, smoothing, inner opacity, sort, area units²/px², Shift
+        coast snap to the field's zero contour, edges follow the coast);
+        higher sort hides lower at draw time. Automation path.*, shape.*,
+        territory.*. Decisions: textured paths in both modes; overlap drawn
+        with the higher sort hiding; snap to the distance field; rivers stay
+        raster (ED3a 5 open).
+ED5a ❌ Phase 5 follow-ups: (1) PathRenderer never mixes styles in a chunk,
+        so alternating styles in one layer cost ~250-360 meshes per 500
+        paths - a strip atlas with a per-vertex style index would batch them.
+        (2) no Governor quality step for paths/territories/shapes. (3)
+        renderRegion (export) would include a path draft if a tool is
+        mid-draw. (4) self-crossing territory outlines fill wrongly (earcut);
+        a territory only hides lower ones on the SAME regions layer. (5)
+        darkDot border is drawn as a coloured line with the WD black dots on
+        top - a guess, compare with Wonderdraft. (6) clicking near a selected
+        territory's border starts a new one; editing needs Ctrl+click select,
+        Alt+click inserts/deletes points; the draft area updates per click,
+        not per move. (7) shape fill is plain tiling (no splat edge noise /
+        anti-repetition) and is not tinted by the fill colour; shapes have no
+        perf spec past the vector one; the shape ghost draws on top of its
+        layer while previewing; no point menu on polygon vertices (Ctrl+click
+        deletes). (8) a snapped path end merges only when style, colour,
+        width and layer all match; Esc on an insert-and-drag also drops the
+        insert; the path tool's panel shows the generic "On layer" caption.
+        (9) clipper2-js 1.2.4 InflatePaths / Difference / executePolyTree are
+        broken - offsets and boolean cuts need another library or own code.
+        (10) Undo labels inside one automation batch are joined with commas.
+        (11) vector.perf path drag on the Iris Xe WebGL: passed in the gate
+        run, then twice one frame at 25.1-25.2 ms (limit 25) while that GPU
+        was throttled (pan 79-92 fps vs 174 earlier) - recheck cool. (12)
+        live object strokes (scatter/eraser/drag) still emit to React every
+        write; vector strokes are quiet now and that took the drag from ~100
+        to ~160 fps (RTX) - do the same for objectStrokeAdd.
 ED2-JFA ✅ DONE 2026-11-28: GPU distance field (jump flooding). engine/jfa.ts
         (TS reference + incremental regions), shaders/jfa.ts (WGSL compute,
         GLSL ping-pong), GpuDistanceField.ts, wired in EditorScene with a

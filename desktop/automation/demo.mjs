@@ -233,6 +233,38 @@ try {
     : null;
   if (placeTowns) step(`stamps: ${Math.min(4, bigPeaks.length)} mountains + ${townSpots.length} towns placed (layer ${placeTowns.results[0].result.layerId ?? '?'})`);
 
+  // Phase 5: roads between the towns (path.add, a gentle bend through a midpoint, one undo step
+  // for the network), a coastal kingdom snapped to the coast with a second territory overlapping
+  // it (territory.add with coastSnap) - the higher sort order hides the lower one inside itself.
+  const P = (fx, fy) => [Math.round(W * fx), Math.round(H * fy)];
+  const roadPairs = [[0, 1], [0, 2], [0, 3], [0, 4], [2, 4]];
+  const roads = await command(
+    roadPairs.map(([a, b], i) => {
+      const [ax, ay] = townSpots[a];
+      const [bx, by] = townSpots[b];
+      const bend = (i % 2 ? 1 : -1) * 0.012;
+      return { name: 'path.add', args: { points: [...P(ax, ay), ...P((ax + bx) / 2 + bend, (ay + by) / 2 - bend), ...P(bx, by)], style: 'dashed', colour: '#3b2a1a', width: Math.max(3, Math.round(W / 2048) * 2), roughness: 0.35 } };
+    }),
+    'Roads between the towns',
+    60_000,
+  );
+  const roadIds = roads.results.map((r) => r.result.id);
+  step(`roads: ${roadIds.length} paths between the towns (${roadIds.join(', ')}) - one undo step`);
+  const kingdom = outline(W * 0.47, H * 0.56, W * 0.16, 0.9, 11, 24).slice(0, 24);
+  const march = outline(W * 0.6, H * 0.47, W * 0.07, 1, 23, 12).slice(0, 12);
+  const terr = await command(
+    [
+      { name: 'territory.add', args: { name: 'Kingdom of Aster', points: kingdom, coastSnap: true, snapRadius: Math.round(W / 12), colour: '#b03a2e', borderWidth: Math.max(4, Math.round(W / 1024)), borderStyle: 'dash', innerOpacity: 0.22, smoothing: 0.5 } },
+      { name: 'territory.add', args: { name: 'Eastern March', points: march, coastSnap: true, snapRadius: Math.round(W / 24), colour: '#2e6fb0', borderWidth: Math.max(4, Math.round(W / 1024)), borderStyle: 'solid', innerOpacity: 0.25, smoothing: 0.5, sort: 1 } },
+      { name: 'territory.list', args: {} },
+    ],
+    'Territories',
+    60_000,
+  );
+  const terrList = terr.results[2].result;
+  step(`territories: ${terrList.territories.map((t) => `${t.name} (${t.area.text})`).join('; ')}; snapped ${terr.results[0].result.snapped ?? '?'} + ${terr.results[1].result.snapped ?? '?'} points`);
+  summary.paths = { roads: roadIds.length, territories: terrList };
+
   const save = async (name) => {
     const png = await bridge('GET', '/screenshot');
     const file = path.join(outDir, name);
@@ -260,6 +292,22 @@ try {
   await command([{ name: 'camera.set', args: { centerX: Math.round(W * t[0]), centerY: Math.round(H * t[1]), zoom: 1 } }]);
   await new Promise((r) => setTimeout(r, 1500));
   await save('demo-zoomed-in.png');
+
+  // Phase 5: a road being edited - a point inserted and dragged, the edit tool showing its gizmo.
+  if (roadIds.length) {
+    const id = roadIds[0];
+    const [ax, ay] = townSpots[0];
+    const [bx, by] = townSpots[1];
+    await command([{ name: 'path.insertPoint', args: { id, after: 0, x: Math.round(W * (ax * 0.75 + bx * 0.25)), y: Math.round(H * (ay * 0.75 + by * 0.25)) } }], 'Insert a road point');
+    await command([{ name: 'path.movePoint', args: { id, index: 1, x: Math.round(W * (ax * 0.75 + bx * 0.25) + W * 0.01), y: Math.round(H * (ay * 0.75 + by * 0.25)) } }], 'Move a road point');
+    const pad = 0.03;
+    const box = { x: Math.round(W * (Math.min(ax, bx) - pad)), y: Math.round(H * (Math.min(ay, by) - pad * 2)), width: Math.round(W * (Math.abs(bx - ax) + pad * 2)), height: Math.round(H * (Math.abs(by - ay) + pad * 4)) };
+    await command([{ name: 'tool.set', args: { toolId: 'pathEdit' } }, { name: 'path.select', args: { id, point: 1 } }, { name: 'camera.fit', args: { ...box, padding: 64 } }]);
+    await new Promise((r) => setTimeout(r, 1500));
+    step(`path edit: road ${id} got a new point and it was dragged (gizmo on screen)`);
+    await save('demo-path-edit.png');
+    await command([{ name: 'path.select', args: { id: null } }, { name: 'tool.set', args: { toolId: 'select' } }]);
+  }
   await command([{ name: 'camera.fit', args: {} }]);
 
   step('labels: not built yet (Phase 6) - skipped. When `label.add` exists it is one more command here.');

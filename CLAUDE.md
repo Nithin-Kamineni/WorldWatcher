@@ -453,6 +453,53 @@ definition of done, measured by `cd e2e; npm run perf` (discrete GPU) / `npm run
   browser. Drop shadows default OFF on atlas stamps layers and ON on battlemaps. Automation:
   `asset.*`, `stamp.place`, `objects.*`, `scatter.*`, `select.*`, `transform.apply`.
 
+**Phase 5 (paths, shapes and regions, ED5)**, built 2026-11-29:
+
+- **Vector items are delta-edited sets like objects.** `doc.paths` / `doc.regions` / `doc.shapes`
+  (`document/vector.ts`) are unordered, keyed by id, and each item names its layer: paths and shapes
+  live on `paths` layers (order 8, shapes under paths), territories on `regions` layers (order 9).
+  Points are FLAT image-px arrays `[x0, y0, x1, y1, ...]` (territory automation takes `{x, y}`).
+  The ONE write path is `Editor.writeVector(coll, delta)`, journaled `{t:'vector'}`; one-shot edits
+  `editVector`, drags `beginVectorStroke` / `vectorStrokeAdd` / `endVectorStroke` (one step) /
+  `cancelVectorStroke` (Esc restores, records nothing). `onVector` feeds `Editor.vectorIndex`
+  (rbush) and the three renderers. Deleting a layer takes its items in the same step. No schema bump.
+  **Writes inside a vector stroke don't `emit()`** (React hears once, at the stroke's end): a
+  re-render of the editor page costs ~4 ms per move and ~30 ms for the first ("unsaved" badge),
+  which was the whole of the drag's dropped frames. Overlays and renderers key on their own
+  versions / deltas, never on `editor.version` - keep it that way.
+- **Geometry is cached per item identity** (`core/vector/geometry.ts`, WeakMap): the spline
+  (centripetal Catmull-Rom, `spline.ts`), the drawn line (resampled + wobbled, `wobble.ts`: integer
+  hash, golden hash in `vector.test.ts`), smoothed territory outlines (Chaikin), shape outlines.
+  Renderers, hit tests and tools share it; nothing is resampled per frame. Strokes of every kind
+  (paths, territory borders, shape borders) are `strokeMesh.ts` strips, u = arc px / period.
+- **Styles.** The 10 WD path strips and 4 border strips are served by
+  `GET /editor-textures/{paths|borders}/{name}` (never bundled), loaded through
+  `render/vectorTextures.ts`; the 5 textured styles (road, cobble, stream, cliff, wall) are generated
+  (`core/vector/pathStripGen.ts`, integer hash, golden hashes) and offered in BOTH modes (the user's
+  call). Defaults: atlas WD dashed 3 px ink brown, battlemap dirt road one square wide. Cobble /
+  stream / cliff / wall carry their own colour - picking one sets the tint to white.
+  `PathRenderer` merges consecutive same-style paths into one mesh per chunk (content-defined
+  boundaries, so an edit rebuilds one chunk); `overObjects` paths draw above the stamps.
+- **Territories overlap; the higher sort hides the lower inside itself at DRAW time** (the user's
+  call): `RegionRenderer` gives each territory an inverse stencil mask of the higher territories on
+  its layer that overlap it (`regionClip.ts`). Stored polygons are never cut. Only the same regions
+  layer hides.
+- **Coast snap (Shift) = the distance field's zero contour** (the user's call), traced with marching
+  squares (`coastSnap.ts`) from `fieldReadback()`, installed by EditorScene as a provider
+  (`coastProvider.ts`; node falls back to the TS JFA). Between two consecutive snapped points the
+  edge follows the coast the shorter way round. Readback only when Shift is held / a snapped point is
+  placed; the traced coast is cached per land version.
+- **clipper2-js 1.2.4: `InflatePaths` (offset) and `Difference` / `executePolyTree` give wrong
+  output** (checked 2026-11-29). Only `Union` (the lasso) is trusted. Don't build on the others.
+- Drafts (ghosts) and hidden items are UI state in `core/vector/drafts.ts`; renderers draw a draft
+  exactly like a real item. Selections: `pathSelection.ts`, the territory and shape tools' own.
+- Tools: P path (click / drag freehand; Enter or double-click finishes, Esc cancels, Backspace
+  removes the last point, click the first point to close; end points snap to path ends, Alt off),
+  Shift+P edit points (drag, click the curve to insert, Del, X split, J join, arrows nudge), U shape
+  (polygon / rect / ellipse, material fill + border, grid and corner snap), Y territory (Shift coast
+  snap, area in units² and px²). Right-click menus for all three. Automation: `path.*` (+
+  `path.styles`), `territory.*`, `shape.*`. Rivers are still raster (ED3a 5, the user's call).
+
 ### Play map on Pixi (Phase P, EDP)
 
 Built and made the only renderer 2026-11-28 - **Konva, react-konva and use-image are gone**.

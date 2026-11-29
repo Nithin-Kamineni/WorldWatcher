@@ -14,6 +14,10 @@ import { STAMP_TOOL_ID, stampTool } from './stampTool';
 import { OBJECT_ERASER_ID, objectEraserTool } from './objectEraser';
 import { AREA_FILL_TOOL_ID, SCATTER_TOOL_ID, registerScatterTool } from './scatterTool';
 import { registerAreaFillTool } from './areaFillTool';
+import { PATH_TOOL_ID, registerPathTool } from './pathTool';
+import { PATH_EDIT_TOOL_ID, registerPathEditTool } from './pathEditTool';
+import { SHAPE_TOOL_ID, shapeTool } from './shapeTool';
+import { TERRITORY_TOOL_ID, territoryTool } from './territoryTool';
 import type { PointerSample, Tool } from './types';
 
 const RASTER_EDIT_KINDS = ['land', 'colourPaint', 'texturePaint'] as const;
@@ -123,11 +127,24 @@ export function registerBuiltinTools(editor: Editor): void {
   // Phase 4: scatter brush (T) and area / density fill (Shift+T).
   registerScatterTool(editor);
   registerAreaFillTool(editor);
+  // Phase 5: path tool (P) and edit points (Shift+P).
+  registerPathTool(editor);
+  registerPathEditTool(editor);
+  // Phase 5: shape tool (U) - polygon / rectangle / ellipse with a material fill.
+  editor.registerTool(shapeTool());
+  // Phase 5: territory tool (Y) - regions with coast snapping.
+  editor.registerTool(territoryTool());
 }
 
 /** Phase 4 object tools on the rail (scatter / area fill join this group). */
 export const OBJECT_TOOL_ORDER: string[] = [STAMP_TOOL_ID, SCATTER_TOOL_ID, AREA_FILL_TOOL_ID, OBJECT_ERASER_ID];
 
+/** Phase 5 path tools on the rail (agents adding shape / territory tools may join this group). */
+export const PATH_TOOL_ORDER: string[] = [PATH_TOOL_ID, PATH_EDIT_TOOL_ID, SHAPE_TOOL_ID];
+
+/** Phase 5 territory tool on the rail (Regions). */
+export const REGION_TOOL_ORDER: string[] = [TERRITORY_TOOL_ID];
+
 /** The rail's groups, top to bottom. A tool whose `modes` exclude the map's mode is hidden. */
-export const TOOL_GROUPS: ReadonlyArray<ReadonlyArray<string>> = [[SELECT_TOOL_ID, 'pan', 'zoom'], TERRAIN_TOOL_ORDER, [...FRESHWATER_TOOL_ORDER, RIVER_TOOL_ID], ['brush', 'eraser'], TEXTURE_TOOL_ORDER, COLOUR_TOOL_ORDER, OBJECT_TOOL_ORDER];
+export const TOOL_GROUPS: ReadonlyArray<ReadonlyArray<string>> = [[SELECT_TOOL_ID, 'pan', 'zoom'], TERRAIN_TOOL_ORDER, [...FRESHWATER_TOOL_ORDER, RIVER_TOOL_ID], ['brush', 'eraser'], TEXTURE_TOOL_ORDER, COLOUR_TOOL_ORDER, OBJECT_TOOL_ORDER, PATH_TOOL_ORDER, REGION_TOOL_ORDER];
 export const TOOL_ORDER = TOOL_GROUPS.flat();

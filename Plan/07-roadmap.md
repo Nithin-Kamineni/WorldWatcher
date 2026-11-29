@@ -46,9 +46,9 @@ and Phase 4 needs stamps.
                                                                          9 Polish, soak tests, snapshots
 ```
 
-## Progress (updated 2026-11-28)
+## Progress (updated 2026-11-29)
 
-✅ done · 🟡 in progress · ⬜ not started. Overall ≈ **61%**, weighting each phase by its size
+✅ done · 🟡 in progress · ⬜ not started. Overall ≈ **69%**, weighting each phase by its size
 (S=1, M=2.5, L=5, XL=8; 0A counted as 6).
 
 | Phase | Status |
@@ -61,7 +61,7 @@ and Phase 4 needs stamps.
 | 2 · Terrain and coastline | ✅ done 2026-11-28 — follow-ups in `checklist.txt` ED2a / ED2L |
 | 3 · Painting and freshwater | ✅ done 2026-11-28 — follow-ups in `checklist.txt` ED3a |
 | 4 · Stamps and scatter | ✅ done 2026-11-28 — follow-ups in `checklist.txt` ED4a |
-| 5 · Paths, shapes and regions | ⬜ |
+| 5 · Paths, shapes and regions | ✅ done 2026-11-29 — follow-ups in `checklist.txt` ED5a |
 | 6 · Labels and overlays | ⬜ |
 | 7 · Battlemap mode | ⬜ |
 | 8 · Atlas mode | ⬜ |
@@ -230,10 +230,26 @@ trees → select 100 → rotate → undo → reload, objects equal and pixels ma
 **Found on the way:** the grade filter had no `filterArea`, so Pixi walked every stamp's bounds
 each frame (27 ms, 28 fps at 50k); fixing it took frame work to 1–3 ms.
 
-## Phase 5 · Paths, shapes and regions  `L`
+## ✅ Phase 5 · Paths, shapes and regions  `L`
 
-Spline paths (10 styles) · textured paths · point editing · shape tool · territory tool
-(smoothing, borders, area, coast snapping).
+| Deliverable | Detail |
+|---|---|
+| ✅ Vector model | `doc.paths` / `regions` / `shapes` as id-keyed sets edited only through `writeVector` deltas (journal + undo stay small; live drags = one step, Esc cancels); `VectorIndex` (rbush); geometry cached per item |
+| ✅ Path tool + styles | P: Catmull-Rom, click or drag; colour, width, roughness (integer-hash wobble), over/under objects; the 10 Wonderdraft styles from the 0A strips |
+| ✅ Textured paths | Road, cobble, stream, cliff edge, wall: generated strips tiled along the curve with soft edges, **in both modes** (your choice) |
+| ✅ Path edit | Shift+P: drag, insert, delete points; split, join, reverse; end snapping; right-click menu |
+| ✅ Shape tool | U: polygon / rectangle / ellipse with a Phase 3 material fill and an optional border strip |
+| ✅ Territory tool | Y: colour, border width, 4 WD borders, inner opacity, smoothing, sort order, area in units² and px²; **Shift snaps to the distance field's zero contour** and follows the coast between snapped points; **a higher sort hides lower territories at draw time** (your choices) |
+| ✅ Automation | `path.*`, `path.styles`, `shape.*`, `territory.*`; `demo.mjs` draws roads between the towns, a coastal kingdom and a second territory, and edits a road |
+
+**Tests:** ✅ spline, wobble golden, dash maths, smoothing, area, split/join/reverse, sort order,
+coast snap (marching squares, coast path), strip-generator goldens, path chunking, every tool and
+command (vitest); ✅ flows `editor-paths`, `editor-path-render`, `editor-territory`,
+`editor-shapes` (draw, edit, undo, reload: document equal and pixels match); perf
+`vector.perf.spec.ts`: 500 paths + 100 territories + 50k stamps pan/zoom and a live path drag.
+
+**Found on the way:** clipper2-js 1.2.4's offset and difference are broken (only union is
+trusted), so territory overlap uses stencil masks rather than cut polygons.
 
 ## Phase 6 · Labels and cartography overlays  `L`
 

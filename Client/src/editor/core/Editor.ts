@@ -12,7 +12,7 @@
  * apply it, journal it (S5) and mark the project dirty for autosave. */
 import { Camera } from '../../engine/Camera';
 import { SparseMaskTiles, type Dab } from '../../engine/maskTiles';
-import { CompositeCommand, DocPatchCommand, ObjectCommand, RasterCommand, setIn, type DocWrite, type EditorWrites, type Path, type TileWrite } from './commands/commands';
+import { CompositeCommand, DocPatchCommand, ObjectCommand, RasterCommand, setIn, VectorCommand, type DocWrite, type EditorWrites, type Path, type TileWrite } from './commands/commands';
 import { History, type Command, type SpillStore } from './commands/History';
 import { MultiRasterEdit } from './commands/multiRaster';
 import { ownsRaster, rasterOwner } from './document/rasterIds';
@@ -22,6 +22,8 @@ import { migrate } from './document/migrate';
 import { ObjectIndex } from './objects/ObjectIndex';
 import { StampPalette } from './objects/palette';
 import { applyObjectDelta, DEFAULT_SHADOW, type ObjectDelta, type PlacedObject } from './document/objects';
+import { applyVectorDelta, COLLECTION_LAYER_KIND, VECTOR_COLLECTIONS, type VectorCollection, type VectorDelta, type VectorItem, type VectorItemMap } from './document/vector';
+import { VectorIndex } from './vector/VectorIndex';
 import { RASTER_KINDS, KIND_GROUP, type Layer, type LayerKind, type MapProjectDoc, type TileRef } from './document/types';
 import { Journal, readRecoverable, type JournalStore, type Recoverable } from './io/journal';
 import { rasterStoreFormat } from './paint/colourLayer';
@@ -131,6 +133,10 @@ export class Editor implements EditorWrites {
   private readonly busyLayers = new Set<string>();
   private readonly objectListeners = new Set<(layerId: string | null, delta: ObjectDelta | null) => void>();
   private objectStroke: { layerId: string; label: string; before: readonly PlacedObject[]; put: Map<string, PlacedObject>; remove: Set<string> } | null = null;
+  /** Phase 5: spatial index of every path, territory and shape, kept in step from writeVector. */
+  readonly vectorIndex = new VectorIndex();
+  private readonly vectorListeners = new Set<(coll: VectorCollection | null, delta: VectorDelta | null) => void>();
+  private vectorStroke: { coll: VectorCollection; label: string; before: readonly VectorItem[]; put: Map<string, VectorItem>; remove: Set<string> } | null = null;
 
   private readonly deps: EditorDeps;
   private readonly listeners = new Set<() => void>();
@@ -165,6 +171,7 @@ export class Editor implements EditorWrites {
     });
     this.history.subscribe(() => this.emit());
     this.objectIndex.attach(this);
+    this.vectorIndex.attach(this);
     for (const l of allLayers(doc)) if (RASTER_KINDS.has(l.kind)) this.rasterFor(l.id);
     this.activeLayerId = defaultActiveLayer(doc);
   }
@@ -348,15 +355,137 @@ export class Editor implements EditorWrites {
     return push;
   }
 
+  // ---------------------------------------------------------------------------- vector (Phase 5)
+
+  /** Put/remove paths, territories or shapes. The ONE way they change (fresh edits, undo, redo,
+   * journal replay); `onVector` listeners (VectorIndex, the renderers) get the delta. */
+  writeVector(coll: VectorCollection, delta: VectorDelta): void {
+    if (delta.put.length === 0 && delta.remove.length === 0) return;
+    this.doc = setIn(this.doc, [coll], applyVectorDelta(this.doc[coll] as readonly VectorItem[], delta));
+    void this.journal.append({ t: 'vector', coll, delta });
+    for (const l of this.vectorListeners) l(coll, delta);
+    // A live drag writes every frame; the renderers and overlays follow deltas and their own
+    // versions, so React (the whole page re-rendering, ~4 ms) hears once, when the stroke ends.
+    this.touched(!!this.vectorStroke);
+  }
+
+  /** Subscribe to vector deltas (after they apply to `doc`); `null` = rebuild from `doc`. */
+  onVector(listener: (coll: VectorCollection | null, delta: VectorDelta | null) => void): () => void {
+    this.vectorListeners.add(listener);
+    return () => this.vectorListeners.delete(listener);
+  }
+
+  /** The item with this id, or undefined. */
+  vectorItem<C extends VectorCollection>(coll: C, id: string): VectorItemMap[C] | undefined {
+    return (this.doc[coll] as unknown as ReadonlyArray<VectorItemMap[C]>).find((it) => it.id === id);
+  }
+
+  /** Why items of `coll` on `layerId` can't be edited, or null. Paths and shapes need a `paths`
+   * layer, territories a `regions` layer. */
+  vectorEditBlocker(coll: VectorCollection, layerId: string | null | undefined): string | null {
+    const kind = COLLECTION_LAYER_KIND[coll];
+    const layer = layerId ? findLayer(this.doc, layerId) : undefined;
+    const what = kind === 'paths' ? 'paths' : 'regions';
+    if (!layer) return `Pick a ${what} layer first.`;
+    if (layer.kind !== kind) return `"${layer.name}" is not a ${what} layer.`;
+    if (layer.locked) return `"${layer.name}" is locked.`;
+    if (!layer.visible) return `"${layer.name}" is hidden.`;
+    return null;
+  }
+
+  /** Every layer a delta touches: the put items' layers, and the current layer of every item it
+   * replaces or removes. */
+  private deltaLayers(coll: VectorCollection, delta: VectorDelta): Set<string> {
+    const out = new Set<string>();
+    for (const it of delta.put) out.add(it.layer);
+    const ids = new Set(delta.remove);
+    for (const it of delta.put) ids.add(it.id);
+    if (ids.size) for (const it of this.doc[coll] as readonly VectorItem[]) if (ids.has(it.id)) out.add(it.layer);
+    return out;
+  }
+
+  /** GENERIC VECTOR EDIT - one undo step. Resolves false (with a notice) when a touched layer
+   * can't be edited or the delta is empty. Inside an automation batch it joins the batch's step. */
+  editVector(coll: VectorCollection, label: string, delta: VectorDelta): Promise<boolean> {
+    if (this.vectorStroke) void this.endVectorStroke();
+    for (const layerId of this.deltaLayers(coll, delta)) {
+      const blocked = this.vectorEditBlocker(coll, layerId);
+      if (blocked) {
+        this.notify(blocked, 'warning');
+        return Promise.resolve(false);
+      }
+    }
+    const cmd = VectorCommand.fromState(label, coll, this.doc[coll] as readonly VectorItem[], delta);
+    if (cmd.empty) return Promise.resolve(false);
+    return this.run(cmd).then(() => true);
+  }
+
+  /** VECTOR STROKE - a point drag, a live path draw: `vectorStrokeAdd` applies each delta LIVE
+   * (journaled), `endVectorStroke` records the net change as ONE undo step, `cancelVectorStroke`
+   * (Esc) puts everything back and records nothing. `layerId` is checked like editVector. */
+  beginVectorStroke(coll: VectorCollection, layerId: string, label: string): boolean {
+    if (this.vectorStroke) void this.endVectorStroke();
+    const blocked = this.vectorEditBlocker(coll, layerId);
+    if (blocked) {
+      this.notify(blocked, 'warning');
+      return false;
+    }
+    this.vectorStroke = { coll, label, before: this.doc[coll] as readonly VectorItem[], put: new Map(), remove: new Set() };
+    return true;
+  }
+
+  get vectorStroking(): boolean {
+    return !!this.vectorStroke;
+  }
+
+  vectorStrokeAdd(delta: VectorDelta): void {
+    const s = this.vectorStroke;
+    if (!s) return;
+    for (const it of delta.put) {
+      s.put.set(it.id, it);
+      s.remove.delete(it.id);
+    }
+    for (const id of delta.remove) {
+      s.put.delete(id);
+      s.remove.add(id);
+    }
+    this.writeVector(s.coll, delta);
+  }
+
+  endVectorStroke(label?: string): Promise<void> {
+    const s = this.vectorStroke;
+    if (!s) return Promise.resolve();
+    this.vectorStroke = null;
+    const net: VectorDelta = { put: [...s.put.values()], remove: [...s.remove] };
+    const cmd = VectorCommand.fromState(label ?? s.label, s.coll, s.before, net);
+    // The stroke's writes were quiet: tell React now (status, history).
+    this.emit();
+    if (cmd.empty) return Promise.resolve();
+    const push = this.history.push(cmd);
+    this.commits = this.commits.then(() => push).catch(() => undefined);
+    return push;
+  }
+
+  /** Esc mid-drag: restore every item the stroke touched to its state before the stroke. */
+  cancelVectorStroke(): void {
+    const s = this.vectorStroke;
+    if (!s) return;
+    this.vectorStroke = null;
+    const net: VectorDelta = { put: [...s.put.values()], remove: [...s.remove] };
+    this.writeVector(s.coll, VectorCommand.fromState(s.label, s.coll, s.before, net).inverse);
+  }
+
   inflate(tiles: Array<Uint8Array | null>): Promise<Array<Uint8Array | null>> {
     return this.deps.codec.inflate(tiles);
   }
 
-  private touched(): void {
+  /** `quiet`: don't wake React (live vector strokes - the first write of a drag would otherwise
+   * re-render the whole page for the "unsaved" badge, ~30 ms; the stroke's end emits instead). */
+  private touched(quiet = false): void {
     this.writeSeq++;
     this.status = this.status === 'conflict' ? 'conflict' : 'dirty';
     this.scheduleAutosave();
-    this.emit();
+    if (!quiet) this.emit();
   }
 
   /** Apply a command now and record it as one undo step. */
@@ -374,12 +503,14 @@ export class Editor implements EditorWrites {
 
   async undo(): Promise<void> {
     if (this.stroking) return;
+    if (this.vectorStroke) await this.endVectorStroke();
     await this.commits;
     await this.history.undo(this);
   }
 
   async redo(): Promise<void> {
     if (this.stroking) return;
+    if (this.vectorStroke) await this.endVectorStroke();
     await this.commits;
     await this.history.redo(this);
   }
@@ -715,6 +846,14 @@ export class Editor implements EditorWrites {
       cmd.redo(this);
       parts.push(cmd);
     }
+    // So do a paths / regions layer's items (Phase 5).
+    for (const coll of VECTOR_COLLECTIONS) {
+      const items = (this.doc[coll] as readonly VectorItem[]).filter((it) => it.layer === id);
+      if (!items.length) continue;
+      const cmd = VectorCommand.fromState(coll, coll, this.doc[coll] as readonly VectorItem[], { put: [], remove: items.map((it) => it.id) });
+      cmd.redo(this);
+      parts.push(cmd);
+    }
     const layers = this.doc.groups[at.gi].layers.filter((l) => l.id !== id);
     const docCmd = DocPatchCommand.fromDoc('layer', this.doc, [{ path: ['groups', at.gi, 'layers'], value: layers }]);
     docCmd.redo(this);
@@ -801,6 +940,7 @@ export class Editor implements EditorWrites {
     for (const r of rec.records) {
       if (r.t === 'doc') this.writeDoc(r.writes);
       else if (r.t === 'objects') this.writeObjects(r.layer, r.delta);
+      else if (r.t === 'vector') this.writeVector(r.coll, r.delta);
       else {
         const raws = await this.deps.codec.inflate(r.tiles.map((t) => t.bytes));
         this.writeRaster(r.layer, r.tiles.map((t, i) => ({ key: t.key, raw: raws[i], deflated: t.bytes })));

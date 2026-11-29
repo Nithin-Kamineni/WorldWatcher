@@ -14,6 +14,9 @@ import { EditorContext } from '../components/editor/EditorContext';
 import { ConflictDialog, ExportDialog, RecoverDialog } from '../components/editor/EditorDialogs';
 import { LandmassWizardDialog } from '../components/editor/LandmassWizardDialog';
 import { ObjectContextMenu } from '../components/editor/ObjectContextMenu';
+import { PathContextMenu } from '../components/editor/PathContextMenu';
+import { ShapeContextMenu } from '../components/editor/ShapeContextMenu';
+import { TerritoryContextMenu } from '../components/editor/TerritoryContextMenu';
 import { openLandmassWizard } from '../store/useLandmassWizardStore';
 import { EditorLayerPanel } from '../components/editor/EditorLayerPanel';
 import { EditorLookPanel } from '../components/editor/EditorLookPanel';
@@ -292,6 +295,9 @@ function EditorWorkspace({ editor, meta }: { editor: Editor; meta: { campaignId:
       else if (k === 'v' && !e.shiftKey) editor.setTool('select');
       else if (k === 's' && !e.shiftKey) pickTool('stamp');
       else if (k === 't') pickTool(e.shiftKey ? 'areaFill' : 'scatter');
+      else if (k === 'p') pickTool(e.shiftKey ? 'pathEdit' : 'path');
+      else if (k === 'u' && !e.shiftKey) pickTool('shape');
+      else if (k === 'y' && !e.shiftKey) pickTool('territory');
       else if (k === 'a' && !e.shiftKey) toggleAssetBrowser();
       else if (k === 'h') editor.setTool('pan');
       else if (k === 'z') editor.setTool('zoom');
@@ -371,6 +377,9 @@ function EditorWorkspace({ editor, meta }: { editor: Editor; meta: { campaignId:
       <EditorStatusBar governorLabel={governorLabel} />
       <LandmassWizardDialog />
       <ObjectContextMenu />
+      <PathContextMenu />
+      <ShapeContextMenu />
+      <TerritoryContextMenu />
 
       <RecoverDialog
         open={recoverOpen}

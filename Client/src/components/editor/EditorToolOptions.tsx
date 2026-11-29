@@ -22,6 +22,9 @@ import { TexturePaintOptions } from './TexturePaintOptions';
 import { isTextureTool } from '../../editor/core/tools/textureTools';
 import { ObjectPropertiesPanel } from './ObjectPropertiesPanel';
 import { ScatterToolOptions } from './ScatterToolOptions';
+import { PathToolOptions } from './PathToolOptions';
+import { ShapeToolOptions } from './ShapeToolOptions';
+import { TerritoryToolOptions } from './TerritoryToolOptions';
 
 /** Right panel, top: the active tool's options (Plan/06 §1). Values are per tool and remembered
  * across reloads - the page mirrors them into useEditorUiStore. Slider drags update the editor
@@ -39,7 +42,7 @@ export function EditorToolOptions() {
       <Typography variant="overline" color="text.secondary">
         {tool.label}
       </Typography>
-      {!spec ? (
+      {!spec || tool.id === 'territory' ? (
         <Typography variant="body2" color="text.secondary">
           {tool.hint}
         </Typography>
@@ -86,7 +89,7 @@ export function EditorToolOptions() {
             </Tooltip>
           ))}
           <Typography variant="caption" color="text.secondary">
-            {layer ? `On layer: ${layer.name}` : 'Pick a layer below'} · [ ] size
+            {layer ? `On layer: ${layer.name}` : 'Pick a layer below'}{spec.size ? ' · [ ] size' : ''}
           </Typography>
         </Stack>
       )}
@@ -96,6 +99,9 @@ export function EditorToolOptions() {
       {isTextureTool(tool.id) && <TexturePaintOptions toolId={tool.id} />}
       {tool.id === 'select' && <ObjectPropertiesPanel />}
       {(tool.id === 'scatter' || tool.id === 'areaFill') && <ScatterToolOptions toolId={tool.id} />}
+      {(tool.id === 'path' || tool.id === 'pathEdit') && <PathToolOptions toolId={tool.id} />}
+      {tool.id === 'shape' && <ShapeToolOptions />}
+      {tool.id === 'territory' && <TerritoryToolOptions />}
     </Box>
   );
 }

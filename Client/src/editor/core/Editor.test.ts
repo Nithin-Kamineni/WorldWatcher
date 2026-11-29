@@ -3,6 +3,7 @@ import { ConflictError, Editor, type ProjectApi } from './Editor';
 import { MemorySpillStore } from './commands/History';
 import { createDocument } from './document/createDocument';
 import type { MapProjectDoc } from './document/types';
+import type { PathItem } from './document/vector';
 import { MemoryJournalStore, decodeJournal, encodeRecord } from './io/journal';
 import { syncCodec } from './raster/codec';
 import { sha256Hex } from './raster/tileCodec';
@@ -198,6 +199,49 @@ describe('Editor', () => {
     expect(reopened.objectsOf(layer)).toEqual([]);
     await reopened.undo();
     expect(reopened.objectsOf(layer).length).toBe(4);
+  });
+
+  it('vector items: edits, strokes and Esc-cancel, layer checks, journal replay, layer delete', async () => {
+    const editor = await open();
+    await editor.save();
+    const paths = await editor.addLayer('paths', 'Roads');
+    const regions = await editor.addLayer('regions', 'Kingdoms');
+    const road = (id: string, x: number): PathItem => ({ id, layer: paths, points: [x, 0, x + 100, 50], style: 'dashed', colour: '#3b2a1a', width: 3 });
+    const seen: string[] = [];
+    editor.onVector((c, d) => seen.push(`${c}:${d ? d.put.length : -1}`));
+    // A path on a regions layer and a territory on a paths layer are refused.
+    expect(await editor.editVector('paths', 'x', { put: [{ ...road('bad', 0), layer: regions }], remove: [] })).toBe(false);
+    expect(await editor.editVector('regions', 'x', { put: [{ id: 'r0', layer: paths, points: [0, 0, 10, 0, 0, 10], colour: '#ff0000', borderWidth: 2, borderStyle: 'solid', innerOpacity: 0.3 }], remove: [] })).toBe(false);
+    expect(await editor.editVector('paths', 'Draw path', { put: [road('a', 0)], remove: [] })).toBe(true);
+    expect(await editor.editVector('regions', 'Draw territory', { put: [{ id: 'r1', layer: regions, points: [0, 0, 100, 0, 0, 100], colour: '#ff0000', borderWidth: 2, borderStyle: 'dash', innerOpacity: 0.3 }], remove: [] })).toBe(true);
+    expect(editor.vectorIndex.hitTest(20, 20, 2, { coll: 'regions' }).map((h) => h.item.id)).toEqual(['r1']);
+    // A point drag is live but ONE undo step.
+    expect(editor.beginVectorStroke('paths', paths, 'Move point')).toBe(true);
+    for (let i = 1; i <= 4; i++) editor.vectorStrokeAdd({ put: [{ ...road('a', 0), points: [0, 0, 100 + i * 10, 50] }], remove: [] });
+    await editor.endVectorStroke();
+    expect(editor.vectorItem('paths', 'a')!.points).toEqual([0, 0, 140, 50]);
+    // Esc mid-drag restores and records nothing.
+    expect(editor.beginVectorStroke('paths', paths, 'Move point')).toBe(true);
+    editor.vectorStrokeAdd({ put: [{ ...road('a', 0), points: [0, 0, 999, 999] }], remove: [] });
+    editor.cancelVectorStroke();
+    expect(editor.vectorItem('paths', 'a')!.points).toEqual([0, 0, 140, 50]);
+    expect(editor.history.snapshot().labels.slice(-3)).toEqual(['Draw path', 'Draw territory', 'Move point']);
+    await editor.undo();
+    expect(editor.vectorItem('paths', 'a')!.points).toEqual([0, 0, 100, 50]);
+    await editor.redo();
+    await editor.idle();
+    expect(seen[0]).toBe('paths:1');
+    const expected = JSON.stringify({ p: editor.doc.paths, r: editor.doc.regions });
+    const reopened = await open();
+    await reopened.recover();
+    expect(JSON.stringify({ p: reopened.doc.paths, r: reopened.doc.regions })).toBe(expected);
+    expect(reopened.vectorIndex.size).toBe(2);
+    // Deleting the paths layer takes its paths in the same step; undo brings them back.
+    await reopened.deleteLayer(paths);
+    expect(reopened.doc.paths).toEqual([]);
+    expect(reopened.vectorIndex.size).toBe(1);
+    await reopened.undo();
+    expect(reopened.doc.paths.map((p) => p.id)).toEqual(['a']);
   });
 
   it('a torn last journal frame is ignored, not fatal', () => {

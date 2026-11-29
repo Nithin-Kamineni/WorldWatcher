@@ -114,13 +114,13 @@ export function normalizeObjects(raw: unknown): PlacedObject[] {
 
 /** Apply a delta to a layer's array, immutably (a new array; untouched objects keep identity).
  * Put replaces an existing id in place or appends; remove drops ids (missing ids are ignored). */
-export function applyObjectDelta(list: readonly PlacedObject[] | undefined, delta: ObjectDelta): PlacedObject[] {
+export function applyObjectDelta<T extends { id: string } = PlacedObject>(list: readonly T[] | undefined, delta: { put: T[]; remove: string[] }): T[] {
   const src = list ?? [];
   if (delta.put.length === 0 && delta.remove.length === 0) return src.slice();
-  const put = new Map<string, PlacedObject>();
+  const put = new Map<string, T>();
   for (const o of delta.put) put.set(o.id, o);
   const remove = new Set(delta.remove);
-  const out: PlacedObject[] = [];
+  const out: T[] = [];
   for (const o of src) {
     if (remove.has(o.id)) continue;
     const p = put.get(o.id);
@@ -134,10 +134,10 @@ export function applyObjectDelta(list: readonly PlacedObject[] | undefined, delt
 }
 
 /** The inverse of `delta` against `list` (the state BEFORE it applies): undo data. */
-export function invertObjectDelta(list: readonly PlacedObject[] | undefined, delta: ObjectDelta): ObjectDelta {
-  const byId = new Map<string, PlacedObject>();
+export function invertObjectDelta<T extends { id: string } = PlacedObject>(list: readonly T[] | undefined, delta: { put: T[]; remove: string[] }): { put: T[]; remove: string[] } {
+  const byId = new Map<string, T>();
   for (const o of list ?? []) byId.set(o.id, o);
-  const put: PlacedObject[] = [];
+  const put: T[] = [];
   const remove: string[] = [];
   const touched = new Set<string>();
   for (const o of delta.put) {

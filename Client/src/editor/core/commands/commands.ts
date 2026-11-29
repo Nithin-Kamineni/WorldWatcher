@@ -7,6 +7,7 @@
  * reproduces the state exactly without knowing anything about commands. */
 import { isZero } from '../../../engine/maskTiles';
 import { deltaBytes, invertObjectDelta, type ObjectDelta, type PlacedObject } from '../document/objects';
+import { invertVectorDelta, vectorDeltaBytes, type VectorCollection, type VectorDelta, type VectorItem } from '../document/vector';
 import type { Command, SpillStore } from './History';
 
 export type Path = Array<string | number>;
@@ -29,6 +30,8 @@ export interface EditorWrites {
   writeRaster(layerId: string, tiles: TileWrite[]): void;
   /** Phase 4: put/remove placed objects on one stamps layer (document/objects.ts). */
   writeObjects(layerId: string, delta: ObjectDelta): void;
+  /** Phase 5: put/remove paths, territories or shapes (document/vector.ts). */
+  writeVector(coll: VectorCollection, delta: VectorDelta): void;
   /** Inflate deflated tiles off the main thread (the codec worker). */
   inflate(tiles: Array<Uint8Array | null>): Promise<Array<Uint8Array | null>>;
 }
@@ -143,6 +146,44 @@ export class ObjectCommand implements Command<EditorWrites> {
 
   undo(ctx: EditorWrites): void {
     ctx.writeObjects(this.layerId, this.inverse);
+  }
+}
+
+// ------------------------------------------------------------------------------ vector
+
+/** A path / territory / shape edit: the delta on one collection and its inverse (computed
+ * against the collection before it applied). */
+export class VectorCommand implements Command<EditorWrites> {
+  readonly label: string;
+  readonly coll: VectorCollection;
+  readonly forward: VectorDelta;
+  readonly inverse: VectorDelta;
+
+  constructor(label: string, coll: VectorCollection, forward: VectorDelta, inverse: VectorDelta) {
+    this.label = label;
+    this.coll = coll;
+    this.forward = forward;
+    this.inverse = inverse;
+  }
+
+  static fromState(label: string, coll: VectorCollection, before: readonly VectorItem[] | undefined, delta: VectorDelta): VectorCommand {
+    return new VectorCommand(label, coll, delta, invertVectorDelta(before, delta));
+  }
+
+  get empty(): boolean {
+    return this.forward.put.length === 0 && this.forward.remove.length === 0;
+  }
+
+  ramBytes(): number {
+    return vectorDeltaBytes(this.forward) + vectorDeltaBytes(this.inverse) + 64;
+  }
+
+  redo(ctx: EditorWrites): void {
+    ctx.writeVector(this.coll, this.forward);
+  }
+
+  undo(ctx: EditorWrites): void {
+    ctx.writeVector(this.coll, this.inverse);
   }
 }
 

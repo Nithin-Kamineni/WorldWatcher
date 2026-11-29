@@ -168,7 +168,7 @@ export function MaterialPicker({ layer, selected, onPick }: { layer: Layer; sele
 }
 
 /** The material's texture scaled into a small canvas; its flat colour until it has loaded. */
-function MaterialSwatch({ id }: { id: string }) {
+export function MaterialSwatch({ id }: { id: string }) {
   const ref = useRef<HTMLCanvasElement | null>(null);
   const flat = getMaterial(id)?.flat ?? '#808080';
   useEffect(() => {

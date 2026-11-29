@@ -8,6 +8,7 @@
  * phase gives them a real type - `migrate()` keeps whatever is in them. */
 import type { DoorSegment, WallSegment } from '../../../types/fog';
 import type { PlacedObject } from './objects';
+import type { PathItem, RegionItem, ShapeItem } from './vector';
 
 /** Bump when the shape changes, and teach `migrate()` the step (tested against fixtures). */
 export const SCHEMA_VERSION = 1;
@@ -112,10 +113,13 @@ export interface MapProjectDoc {
   /** Stamps per `stamps` layer id (Phase 4, document/objects.ts): an unordered set keyed by
    * object id; edited ONLY through `Editor.writeObjects` deltas (journal + undo stay small). */
   objects: Record<string, PlacedObject[]>;
-  paths: unknown[];
-  regions: unknown[];
+  /** Phase 5 (document/vector.ts): unordered sets keyed by id, each item naming its layer; edited
+   * ONLY through `Editor.writeVector` deltas. Paths and shapes live on `paths` layers, territories
+   * on `regions` layers. */
+  paths: PathItem[];
+  regions: RegionItem[];
   labels: unknown[];
-  shapes: unknown[];
+  shapes: ShapeItem[];
   pins: unknown[];
   /** Same shape and image-px space as the play map's walls (types/fog.ts), so "send to map"
    * is a copy (Plan/05 §5.1). */

@@ -10,6 +10,7 @@
 import { createDocument, defaultGrid } from './createDocument';
 import { FRESHWATER_LAYER_ID } from './freshwater';
 import { normalizeObjects, type PlacedObject } from './objects';
+import { normalizePaths, normalizeRegions, normalizeShapes } from './vector';
 import { rasterOwner } from './rasterIds';
 import {
   GROUP_ORDER,
@@ -163,10 +164,11 @@ export function migrate(raw: unknown): MapProjectDoc {
     background: { colour: str(isObj(src.background) ? src.background.colour : undefined, base.background.colour) },
     groups,
     objects,
-    paths: arr(src.paths),
-    regions: arr(src.regions),
+    // Phase 5 (document/vector.ts): bad entries dropped, the rest kept (even on a missing layer).
+    paths: normalizePaths(src.paths),
+    regions: normalizeRegions(src.regions),
     labels: arr(src.labels),
-    shapes: arr(src.shapes),
+    shapes: normalizeShapes(src.shapes),
     pins: arr(src.pins),
     walls: arr(src.walls) as MapProjectDoc['walls'],
     doors: arr(src.doors) as MapProjectDoc['doors'],

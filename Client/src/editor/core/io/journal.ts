@@ -13,13 +13,16 @@
  * crash mid-append is ignored, never fatal. Pure except the stores; `journal.test.ts`. */
 import type { DocWrite } from '../commands/commands';
 import type { ObjectDelta } from '../document/objects';
+import type { VectorCollection, VectorDelta } from '../document/vector';
 
 export type JournalRecord =
   | { t: 'base'; projectId: string; revision: number; at: number }
   | { t: 'doc'; writes: DocWrite[] }
   | { t: 'raster'; layer: string; tiles: Array<{ key: number; bytes: Uint8Array | null }> }
   /** Phase 4: a placed-object delta on one stamps layer (Editor.writeObjects). */
-  | { t: 'objects'; layer: string; delta: ObjectDelta };
+  | { t: 'objects'; layer: string; delta: ObjectDelta }
+  /** Phase 5: a path / territory / shape delta (Editor.writeVector). */
+  | { t: 'vector'; coll: VectorCollection; delta: VectorDelta };
 
 const enc = new TextEncoder();
 const dec = new TextDecoder();
@@ -70,7 +73,7 @@ export function decodeJournal(bytes: Uint8Array): JournalRecord[] {
         return { key: x.key, bytes: b };
       });
       out.push({ t: 'raster', layer: String(header.layer), tiles });
-    } else if (header.t === 'doc' || header.t === 'base' || header.t === 'objects') {
+    } else if (header.t === 'doc' || header.t === 'base' || header.t === 'objects' || header.t === 'vector') {
       out.push(header as unknown as JournalRecord);
     }
     o += frameLen;

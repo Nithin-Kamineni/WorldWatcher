@@ -28,6 +28,7 @@ import type { Layer, MapProjectDoc } from '../core/document/types';
 import { SelectionOverlay } from './selectionOverlay';
 import { RiverOverlay } from './riverOverlay';
 import { ObjectSelectionOverlay } from './objectSelectionOverlay';
+import { PathEditOverlay } from './pathEditOverlay';
 import { TERRAIN_GL_FRAGMENT, TERRAIN_GL_VERTEX, TERRAIN_WGSL } from '../../engine/shaders/terrain';
 import { getLookPreview } from '../core/theme/lookPreview';
 import { TerrainLook } from './TerrainLook';
@@ -35,6 +36,10 @@ import { FreshwaterRenderer } from './FreshwaterRenderer';
 import { ColourPaintRenderer } from './ColourPaintRenderer';
 import { TexturePaintRenderer } from './TexturePaintRenderer';
 import { ObjectRenderer } from './ObjectRenderer';
+import { PathRenderer } from './PathRenderer';
+import { ShapeRenderer } from './ShapeRenderer';
+import { RegionRenderer } from './RegionRenderer';
+import { setCoastFieldProvider } from '../core/vector/coastProvider';
 import { setScenePicker } from '../core/paint/colourActions';
 import { pixiBlendMode } from './blendModes';
 
@@ -95,12 +100,23 @@ export class EditorScene {
   private fresh: FreshwaterRenderer | null = null;
   private riverOverlay: RiverOverlay | null = null;
   private objectSelectionOverlay: ObjectSelectionOverlay | null = null;
+  private pathEditOverlay: PathEditOverlay | null = null;
   /** RGBA colour-paint layers (Phase 3); their views' containers hold its quads. */
   private readonly colourPaint: ColourPaintRenderer;
   /** Texture-paint layers (Phase 3, render order 4: the splat shader + material atlas). */
   readonly texturePaint: TexturePaintRenderer;
   /** Placed objects (Phase 4, render order 10) + the object ghost (order 14). */
   readonly objects: ObjectRenderer;
+  /** Paths (Phase 5, order 8 + "over symbols" 10.5): chunked strip meshes, in vectorSlots. */
+  readonly paths: PathRenderer;
+  /** Shapes (Phase 5, order 8 under the paths) + the shape tool's handles, in vectorSlots.shapes. */
+  readonly shapes: ShapeRenderer;
+  /** Territories (Phase 5, order 9) in vectorSlots.regions + the territory tool's overlay. */
+  readonly regions: RegionRenderer;
+  /** Phase 5 render-order slots, re-made on every build (context loss): each vector renderer adds
+   * its container to its slot in build(). Shapes and paths share order 8 (shapes under paths),
+   * territories are order 9, and paths drawn "over symbols" go above the objects (10.5). */
+  readonly vectorSlots = { shapes: new Container(), paths: new Container(), regions: new Container(), pathsOver: new Container() };
   private views = new Map<string, LayerView>();
   private geometry: MeshGeometry | null = null;
   private emptySource: BufferImageSource | null = null;
@@ -150,6 +166,16 @@ export class EditorScene {
     this.colourPaint = new ColourPaintRenderer(editor);
     this.texturePaint = new TexturePaintRenderer(editor);
     this.objects = new ObjectRenderer(editor);
+    this.paths = new PathRenderer(editor);
+    this.shapes = new ShapeRenderer(editor);
+    this.regions = new RegionRenderer(editor);
+    // Territory coast snapping reads the live field back on demand (never per frame).
+    setCoastFieldProvider(editor, {
+      read: async () => {
+        const data = await this.fieldReadback();
+        return data ? { data, width: this.fieldWidth, height: this.fieldHeight, worldPerTexel: FIELD_WORLD_PER_TEXEL } : null;
+      },
+    });
     // The eyedropper reads the real composite: one pixel through the whole pipeline.
     setScenePicker(editor, (x, y) => {
       if (!this.app) return null;
@@ -198,6 +224,7 @@ export class EditorScene {
     this.selectionOverlay = new SelectionOverlay(this.editor, app.stage); // lasso (Phase 2), under the cursor
     this.riverOverlay = new RiverOverlay(this.editor, app.stage); // river tool preview (Phase 3)
     this.objectSelectionOverlay = new ObjectSelectionOverlay(this.editor, app.stage); // select/transform gizmo (Phase 4)
+    this.pathEditOverlay = new PathEditOverlay(this.editor, app.stage); // path handles / snap hints (Phase 5)
     this.cursor = new Graphics();
     app.stage.addChild(this.cursor);
 
@@ -214,12 +241,26 @@ export class EditorScene {
     // Freshwater (Phase 3, render order 7): above the paint layers, inside the look root.
     this.fresh = new FreshwaterRenderer({ editor: this.editor, look: this.look, geometry: this.geometry, empty: this.emptySource, landSource: (key) => this.views.get('land')?.tiles.get(key)?.source ?? null });
     this.lookRoot.addChild(this.fresh.container);
+    // Paths and shapes (Phase 5, order 8), territories (order 9): above freshwater, under objects.
+    this.vectorSlots.shapes = new Container({ label: 'shapes' });
+    this.vectorSlots.paths = new Container({ label: 'paths' });
+    this.vectorSlots.regions = new Container({ label: 'regions' });
+    this.vectorSlots.pathsOver = new Container({ label: 'paths-over-objects' });
+    this.lookRoot.addChild(this.vectorSlots.shapes, this.vectorSlots.paths, this.vectorSlots.regions);
     app.stage.addChildAt(this.fresh.preview, app.stage.getChildIndex(this.cursor));
     // Objects (Phase 4, render order 10): above freshwater, inside the look root; the ghost
     // (order 14) in world space above the grid.
     this.objects.build(app);
     this.lookRoot.addChild(this.objects.container);
+    this.lookRoot.addChild(this.vectorSlots.pathsOver);
+    this.paths.build(app);
+    this.vectorSlots.paths.addChild(this.paths.under);
+    this.vectorSlots.pathsOver.addChild(this.paths.over);
+    this.shapes.build(app, this.vectorSlots.shapes, app.stage);
     this.world.addChildAt(this.objects.ghost, this.world.getChildIndex(this.grid) + 1);
+    this.regions.build(app);
+    this.vectorSlots.regions.addChild(this.regions.container);
+    this.world.addChildAt(this.regions.overlay, this.world.getChildIndex(this.objects.ghost) + 1);
     // RGBA colour paint (Phase 3, render order 5): quads per land tile, clipped to land / sea.
     this.colourPaint.build({ lookUniforms: this.look.tileResources().lookUniforms, empty: this.emptySource, landSource: (key) => this.views.get('land')?.tiles.get(key)?.source ?? null });
     // Texture paint (Phase 3, render order 4): splat quads in each texture layer's container.
@@ -243,6 +284,9 @@ export class EditorScene {
     this.colourPaint.teardown();
     this.texturePaint.teardown();
     this.objects.teardown();
+    this.paths.teardown();
+    this.shapes.teardown();
+    this.regions.teardown();
     this.lookRoot = null;
     this.app = null;
     this.world = null;
@@ -250,12 +294,16 @@ export class EditorScene {
     this.selectionOverlay = null;
     this.riverOverlay = null;
     this.objectSelectionOverlay = null;
+    this.pathEditOverlay = null;
     this.views.clear();
   }
 
   dispose(): void {
     setScenePicker(this.editor, null);
+    setCoastFieldProvider(this.editor, null);
+    this.regions.dispose();
     this.objects.dispose();
+    this.paths.dispose();
     this.dropGpuField();
     this.worker?.terminate();
     this.worker = null;
@@ -419,9 +467,13 @@ export class EditorScene {
     this.syncLook();
     this.uploadDirty();
     this.objects.update();
+    this.paths.update();
+    this.shapes.update();
+    this.regions.update();
     this.selectionOverlay?.update(this.frameStart);
     this.riverOverlay?.update();
     this.objectSelectionOverlay?.update();
+    this.pathEditOverlay?.update();
   }
 
   /** Theme look: re-resolved only when the doc or the Look panel's live preview changed; the
@@ -529,7 +581,7 @@ export class EditorScene {
     const texels = this.fieldWidth * this.fieldHeight;
     // GPU field: r16float target + R8 coverage + two u32 seed buffers (+ the half-float staging on WebGPU).
     const field = this.gpuField ? texels * (2 + 1 + 8 + (this.gpuField.backend === 'webgpu' ? 2 : 0)) : (this.fieldCpu?.length ?? 0);
-    return this.gpuTileBytes + field + (this.look?.gpuBytes ?? 0) + (this.fresh?.gpuBytes ?? 0) + this.colourPaint.gpuBytes + this.texturePaint.gpuBytes() + this.objects.gpuBytes;
+    return this.gpuTileBytes + field + (this.look?.gpuBytes ?? 0) + (this.fresh?.gpuBytes ?? 0) + this.colourPaint.gpuBytes + this.texturePaint.gpuBytes() + this.objects.gpuBytes + this.paths.gpuBytes;
   }
 
   onGovernorChange(change: GovernorChange): void {
@@ -856,10 +908,13 @@ export class EditorScene {
     if (!app || !world) throw new Error('Graphics are restarting - try the export again in a moment.');
     this.uploadDirty();
     this.objects.update();
+    this.paths.update();
+    this.shapes.update();
     const rt = RenderTexture.create({ width: w, height: h, resolution: 1 });
     const savedPos = { x: world.position.x, y: world.position.y };
     const savedScale = world.scale.x;
     const restoreObjects = this.objects.beginRegionRender(); // no ghost; shadows blurred at 1:1
+    const restoreRegions = this.regions.beginRegionRender(); // no territory handles or draft
     try {
       world.position.set(-x, -y);
       world.scale.set(1);
@@ -876,6 +931,7 @@ export class EditorScene {
       this.syncLook();
       this.lastCameraVersion = -1;
       restoreObjects();
+      restoreRegions();
       rt.destroy(true);
     }
   }

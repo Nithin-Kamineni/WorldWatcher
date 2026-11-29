@@ -28,6 +28,10 @@ import ApprovalIcon from '@mui/icons-material/Approval';
 import DeleteSweepIcon from '@mui/icons-material/DeleteSweep';
 import ParkIcon from '@mui/icons-material/Park';
 import ForestIcon from '@mui/icons-material/Forest';
+import RouteIcon from '@mui/icons-material/Route';
+import PolylineIcon from '@mui/icons-material/Polyline';
+import CategoryOutlinedIcon from '@mui/icons-material/CategoryOutlined';
+import FlagIcon from '@mui/icons-material/Flag';
 import { TOOL_GROUPS } from '../../editor/core/tools/builtinTools';
 import { EDITOR_RAIL_WIDTH } from '../../theme/layout';
 import { su } from '../../theme/uiScale';
@@ -56,6 +60,10 @@ const ICONS: Record<string, ReactElement> = {
   objectEraser: <DeleteSweepIcon fontSize="small" />,
   scatter: <ParkIcon fontSize="small" />,
   areaFill: <ForestIcon fontSize="small" />,
+  path: <RouteIcon fontSize="small" />,
+  pathEdit: <PolylineIcon fontSize="small" />,
+  shape: <CategoryOutlinedIcon fontSize="small" />,
+  territory: <FlagIcon fontSize="small" />,
 };
 
 /** Left tool rail (Plan/06 §1). Tooltips carry name, hotkey and one line (U6). Groups come from

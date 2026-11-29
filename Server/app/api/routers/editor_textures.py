@@ -19,7 +19,8 @@ from app.core.config import settings
 
 router = APIRouter(prefix="/editor-textures", tags=["editor"])
 
-KINDS = ("water", "ground", "patterns")
+# paths / borders (Phase 5): Wonderdraft's 10 path-style strips and 4 territory border strips.
+KINDS = ("water", "ground", "patterns", "paths", "borders")
 
 
 def _texture_dir(kind: str) -> str:

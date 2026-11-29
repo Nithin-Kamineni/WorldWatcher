@@ -8,10 +8,14 @@ import { registerFreshwaterCommands } from './freshwaterCommands';
 import { registerLandmassCommands } from './landmassCommands';
 import { registerLookCommands } from './lookCommands';
 import { registerObjectCommands } from './objectCommands';
+import { registerPathCommands } from './pathCommands';
+import { registerPathStyleCommands } from './pathStyleCommands';
 import { CommandRegistry } from './registry';
+import { registerRegionCommands } from './regionCommands';
 import { registerRiverCommands } from './riverCommands';
 import { registerScatterCommands } from './scatterCommands';
 import { registerSelectionCommands } from './selectionCommands';
+import { registerShapeCommands } from './shapeCommands';
 import { registerTerrainCommands } from './terrainCommands';
 import { registerTexturePaintCommands } from './texturePaintCommands';
 
@@ -37,5 +41,9 @@ export function createAutomationRegistry(): CommandRegistry {
   registerAssetCommands(registry);
   registerScatterCommands(registry);
   registerObjectCommands(registry);
+  registerPathStyleCommands(registry);
+  registerPathCommands(registry);
+  registerShapeCommands(registry);
+  registerRegionCommands(registry);
   return registry;
 }
