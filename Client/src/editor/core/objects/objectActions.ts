@@ -12,6 +12,7 @@ import type { Layer } from '../document/types';
 import type { AABB, Pt } from './geometry';
 import { clearObjectSelection, objectSelection, selectedObjects, selectObjects } from './objectSelection';
 import { applyStyle, type ObjectStylePatch } from './style';
+import { gridNudge } from '../overlay/grid';
 import {
   alignObjects,
   boxCentre,
@@ -159,6 +160,15 @@ export function transformSelection(editor: Editor, spec: TransformSpec, label?: 
 export function nudgeStep(editor: Editor, shift: boolean, ctrl: boolean): number {
   if (ctrl) return editor.doc.canvas.grid.kind !== 'none' ? editor.doc.canvas.grid.pxPerSquare : 10;
   return shift ? 10 : 1;
+}
+
+/** Ctrl+arrow (Plan/06): one grid cell, the grid's way - a square's side, or to the neighbouring
+ * hex (overlay/grid.ts `gridNudge`, measured from the selection's centre). 10 px with no grid. */
+export function gridNudgeDelta(editor: Editor, dirX: number, dirY: number): Pt {
+  const objs = selectedObjects(editor);
+  const box = objs.length ? selectionBounds(objs, assetLookup(editor)) : null;
+  const c = box ? boxCentre(box) : { x: 0, y: 0 };
+  return gridNudge(editor.doc.canvas.grid, c.x, c.y, dirX, dirY) ?? { x: dirX * 10, y: dirY * 10 };
 }
 
 export function nudgeSelection(editor: Editor, dx: number, dy: number): Promise<boolean> {

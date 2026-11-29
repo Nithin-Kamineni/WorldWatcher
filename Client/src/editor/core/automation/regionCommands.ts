@@ -4,6 +4,7 @@
  * step), so an AI edit is indistinguishable from clicks. Pure. */
 import { BORDER_STYLES, type BorderStyle, type RegionItem } from '../document/vector';
 import type { Editor } from '../Editor';
+import { allLayers } from '../document/createDocument';
 import { refreshTerritoryOverlay } from '../tools/territoryTool';
 import { loadCoast } from '../vector/coastProvider';
 import { expandCoastEdges, snapToCoast, type CoastSnap } from '../vector/coastSnap';
@@ -45,6 +46,7 @@ interface AddArgs extends StyleArgs {
   layer?: string;
   coastSnap?: boolean;
   snapRadius?: number;
+  landOnly?: boolean;
 }
 
 interface UpdateArgs extends StyleArgs {
@@ -96,7 +98,7 @@ export function registerRegionCommands(r: CommandRegistry): void {
     name: 'territory.add',
     description:
       'Draw a territory (Wonderdraft region) through `points` (world px, >= 3, a closed polygon), like the territory tool (Y). Style fields default to the tool\'s remembered options. coastSnap: snap every point within `snapRadius` (default 32 px) of the coastline onto it (the distance field\'s zero contour), and where two consecutive points are both snapped the edge follows the coast the shorter way round instead of cutting straight across - as Shift does in the tool. Goes on `layer`, else the active / first regions layer, else a new "Regions" layer. One undo step. Returns the territory with its area (units² and px²), and how many points snapped.',
-    args: S.obj({ points: S.arr(pt, 'At least 3.', { minItems: 3, maxItems: 100000 }), layer: S.str('A regions layer id.'), coastSnap: S.bool('Snap to the coast (default false).'), snapRadius: S.num('World px, default 32.', { minimum: 0, maximum: 4096 }), ...styleProps }, ['points']),
+    args: S.obj({ points: S.arr(pt, 'At least 3.', { minItems: 3, maxItems: 100000 }), layer: S.str('A regions layer id.'), coastSnap: S.bool('Snap to the coast (default false).'), snapRadius: S.num('World px, default 32.', { minimum: 0, maximum: 4096 }), landOnly: S.bool('With coastSnap: keep the outline on land - the outline is densified and every point over water snaps onto the nearest coast whatever its distance, so a rough outline never bulges into the sea (default false).'), ...styleProps }, ['points']),
     run: async (ctx, a) => {
       const ed = ctx.editor();
       checkColour(a.colour);
@@ -107,9 +109,21 @@ export function registerRegionCommands(r: CommandRegistry): void {
         const cc = await loadCoast(ed);
         if (!cc || !cc.contours.length) throw new AutomationError('This map has no coastline to snap to (a battlemap, or no land yet).');
         const radius = a.snapRadius ?? 32;
-        const snaps: Array<CoastSnap | null> = a.points.map((p) => snapToCoast(cc, p.x, p.y, radius));
+        let src = a.points;
+        let overWater: (p: Pt) => boolean = () => false;
+        if (a.landOnly) {
+          const land = allLayers(ed.doc).find((l) => l.kind === 'land');
+          if (land) {
+            const store = ed.rasterFor(land.id);
+            overWater = (p) => store.sample(p.x, p.y) < 128;
+            // Densify so an edge crossing a bay gets points in the water to pull onto the coast.
+            src = densify(a.points, Math.max(16, radius / 2));
+          }
+        }
+        const far = Math.max(ed.doc.canvas.width, ed.doc.canvas.height) / 4;
+        const snaps: Array<CoastSnap | null> = src.map((p) => snapToCoast(cc, p.x, p.y, overWater(p) ? far : radius));
         snapped = snaps.filter(Boolean).length;
-        const placed = a.points.flatMap((p, i) => (snaps[i] ? [snaps[i]!.x, snaps[i]!.y] : [p.x, p.y]));
+        const placed = src.flatMap((p, i) => (snaps[i] ? [snaps[i]!.x, snaps[i]!.y] : [p.x, p.y]));
         pts = expandCoastEdges(cc, placed, snaps, true);
       }
       const base = territoryStyle(ed.toolOptions(TERRITORY_TOOL_ID));
@@ -203,4 +217,16 @@ export function registerRegionCommands(r: CommandRegistry): void {
       return { selected: selectedTerritoryId(ed) };
     },
   });
+}
+
+/** Insert points along each edge of a closed polygon so no edge is longer than `step`. */
+function densify(points: readonly Pt[], step: number): Pt[] {
+  const out: Pt[] = [];
+  for (let i = 0; i < points.length; i++) {
+    const a = points[i];
+    const b = points[(i + 1) % points.length];
+    const n = Math.max(1, Math.ceil(Math.hypot(b.x - a.x, b.y - a.y) / step));
+    for (let k = 0; k < n; k++) out.push({ x: a.x + ((b.x - a.x) * k) / n, y: a.y + ((b.y - a.y) * k) / n });
+  }
+  return out;
 }

@@ -84,6 +84,9 @@ export interface AutomationHost {
   /** Document keys only the host knows (route, canvasRect). */
   extras?(): Record<string, unknown>;
   emit?(type: string, data?: unknown): void;
+  /** Phase 6 (`trace.add`): fetch an image URL / data URL, upload it as an asset (the normal asset
+   * upload) and report its natural size. Optional: without it `trace.add` needs an assetId. */
+  uploadImage?(source: string, name?: string): Promise<{ assetId: string; width: number | null; height: number | null }>;
 }
 
 export interface AutomationContext {

@@ -4,6 +4,12 @@
  * through here. Exact tests use the cached geometry (vector/geometry.ts). `VectorIndex.test.ts`. */
 import RBush from 'rbush';
 import type { PathItem, RegionItem, ShapeItem, VectorCollection, VectorDelta, VectorItem } from '../document/vector';
+import type { LabelItem } from '../document/labels';
+import type { OverlayItem } from '../document/overlays';
+import type { UnitName } from '../document/types';
+import { labelHitDistance, labelLayout } from '../labels/layout';
+import { canonicalFamily, onFontsChanged } from '../labels/fonts';
+import { overlayContextOf, overlayGeometry, overlayHitDistance, type OverlayContext } from '../overlay/geometry';
 import { compareRegionOrder, compareZ } from '../document/vector';
 import { itemBounds, pathGeometry, regionGeometry, shapeGeometry, type AABB } from './geometry';
 import { pointInPolygon } from './polygon';
@@ -15,7 +21,15 @@ export interface IndexedVector extends AABB {
 }
 
 export interface VectorSource {
-  doc: { paths: readonly PathItem[]; regions: readonly RegionItem[]; shapes: readonly ShapeItem[] };
+  doc: {
+    paths: readonly PathItem[];
+    regions: readonly RegionItem[];
+    shapes: readonly ShapeItem[];
+    /** Optional so Phase 5-only sources (tests) still attach. */
+    labels?: readonly LabelItem[];
+    overlays?: readonly OverlayItem[];
+    canvas?: { width: number; height: number; units: { name: UnitName; perPixel: number } };
+  };
   onVector(listener: (coll: VectorCollection | null, delta: VectorDelta | null) => void): () => void;
 }
 
@@ -26,27 +40,68 @@ export interface VectorHit {
   dist: number;
 }
 
-const COLLS: VectorCollection[] = ['paths', 'regions', 'shapes'];
+const COLLS: VectorCollection[] = ['paths', 'regions', 'shapes', 'labels', 'overlays'];
+
+/** Bounds of any vector item (labels from their layout, overlays from their geometry). */
+export function anyItemBounds(coll: VectorCollection, item: VectorItem, ctx: OverlayContext) {
+  if (coll === 'labels') return labelLayout(item as LabelItem).bounds;
+  if (coll === 'overlays') return overlayGeometry(item as OverlayItem, ctx).bounds;
+  return itemBounds(coll, item);
+}
 
 export class VectorIndex {
   private readonly tree = new RBush<IndexedVector>();
   private readonly entries = new Map<string, IndexedVector>();
   private unsub: (() => void) | null = null;
+  private unsubFonts: (() => void) | null = null;
+  private source: VectorSource | null = null;
+  private ctx: OverlayContext = { canvasWidth: 1, canvasHeight: 1, perPixel: 1, unit: 'mi' };
   /** Bumped on every change. */
   version = 0;
 
   attach(source: VectorSource): void {
     this.detach();
+    this.source = source;
     this.rebuild(source.doc);
     this.unsub = source.onVector((coll, delta) => {
       if (coll === null || delta === null) this.rebuild(source.doc);
       else this.apply(coll, delta);
     });
+    // Real font metrics replace the stand-in: re-enter that family's labels (their bounds change).
+    this.unsubFonts = onFontsChanged((family) => this.refreshLabels(family));
   }
 
   detach(): void {
     this.unsub?.();
     this.unsub = null;
+    this.unsubFonts?.();
+    this.unsubFonts = null;
+    this.source = null;
+  }
+
+  /** Re-enter labels in `family` (all when null) - their layout changed under them. */
+  refreshLabels(family: string | null): void {
+    const doc = this.source?.doc;
+    if (!doc) return;
+    const labels = doc.labels ?? [];
+    const put = family === null ? labels : labels.filter((l) => canonicalFamily(l.font) === family);
+    if (put.length) this.apply('labels', { put: [...put], remove: [] });
+  }
+
+  /** Re-enter overlays whose geometry depends on something outside the item (canvas size, units,
+   * a trace image's natural size). */
+  refreshOverlays(filter?: (o: OverlayItem) => boolean): void {
+    const doc = this.source?.doc;
+    if (!doc) return;
+    if (doc.canvas) this.ctx = overlayContextOf({ canvas: doc.canvas });
+    const overlays = doc.overlays ?? [];
+    const put = filter ? overlays.filter(filter) : overlays;
+    if (put.length) this.apply('overlays', { put: [...put], remove: [] });
+  }
+
+  /** The map context overlay geometry was indexed with. */
+  get overlayContext(): OverlayContext {
+    return this.ctx;
   }
 
   private key(coll: VectorCollection, id: string): string {
@@ -54,15 +109,16 @@ export class VectorIndex {
   }
 
   private entry(coll: VectorCollection, item: VectorItem): IndexedVector {
-    return { ...itemBounds(coll, item), coll, item };
+    return { ...anyItemBounds(coll, item, this.ctx), coll, item };
   }
 
   rebuild(doc: VectorSource['doc']): void {
+    if (doc.canvas) this.ctx = overlayContextOf({ canvas: doc.canvas });
     this.tree.clear();
     this.entries.clear();
     const all: IndexedVector[] = [];
     for (const coll of COLLS) {
-      for (const item of doc[coll] as readonly VectorItem[]) {
+      for (const item of (doc[coll] ?? []) as readonly VectorItem[]) {
         const e = this.entry(coll, item);
         this.entries.set(this.key(coll, item.id), e);
         all.push(e);
@@ -109,10 +165,10 @@ export class VectorIndex {
     for (const e of cand) {
       if (opts.coll && e.coll !== opts.coll) continue;
       if (opts.layers && !opts.layers.has(e.item.layer)) continue;
-      const d = hitDistance(e.coll, e.item, x, y, tol);
+      const d = hitDistance(e.coll, e.item, x, y, tol, this.ctx);
       if (d !== null) hits.push({ coll: e.coll, item: e.item, dist: d });
     }
-    const rank: Record<VectorCollection, number> = { paths: 2, shapes: 1, regions: 0 };
+    const rank: Record<VectorCollection, number> = { overlays: 4, labels: 3, paths: 2, shapes: 1, regions: 0 };
     hits.sort((a, b) => {
       if (a.coll !== b.coll) return rank[b.coll] - rank[a.coll];
       if (a.coll === 'regions') return compareRegionOrder(b.item as RegionItem, a.item as RegionItem);
@@ -124,7 +180,9 @@ export class VectorIndex {
 
 /** Distance of (x, y) from the item as drawn (0 inside a filled shape / territory), or null when
  * further than `tol`. */
-export function hitDistance(coll: VectorCollection, item: VectorItem, x: number, y: number, tol: number): number | null {
+export function hitDistance(coll: VectorCollection, item: VectorItem, x: number, y: number, tol: number, ctx?: OverlayContext): number | null {
+  if (coll === 'labels') return labelHitDistance(labelLayout(item as LabelItem), x, y, tol);
+  if (coll === 'overlays') return ctx ? overlayHitDistance(item as OverlayItem, ctx, x, y, tol) : null;
   if (coll === 'paths') {
     const p = item as PathItem;
     const g = pathGeometry(p);

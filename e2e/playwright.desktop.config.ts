@@ -43,7 +43,7 @@ export default defineConfig({
       // *-desktop-perf-*.json next to the browser projects' files. The spike's consent-dialog
       // test is browser-only.
       name: 'desktop-perf',
-      testMatch: [/perf\/(editor|field|landmass|playmap)\.perf\.spec\.ts/],
+      testMatch: [/perf\/(editor|field|landmass|playmap|labels)\.perf\.spec\.ts/],
       timeout: 300_000,
     },
   ],

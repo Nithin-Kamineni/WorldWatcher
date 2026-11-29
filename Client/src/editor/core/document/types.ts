@@ -9,6 +9,8 @@
 import type { DoorSegment, WallSegment } from '../../../types/fog';
 import type { PlacedObject } from './objects';
 import type { PathItem, RegionItem, ShapeItem } from './vector';
+import type { LabelItem, LabelPreset } from './labels';
+import type { OverlayItem } from './overlays';
 
 /** Bump when the shape changes, and teach `migrate()` the step (tested against fixtures). */
 export const SCHEMA_VERSION = 1;
@@ -18,12 +20,23 @@ export type UnitName = 'mi' | 'km' | 'ft' | 'm';
 
 export interface GridSpec {
   kind: 'none' | 'square' | 'hex';
-  /** Image px per grid cell. */
+  /** Image px per grid cell: a square's side; a hex's flat-to-flat width (Phase 6, core/overlay/grid.ts). */
   pxPerSquare: number;
   feetPerSquare: number;
   visible: boolean;
   colour: string;
   opacity: number;
+  /** Phase 6. Hex only: 'flat' = flat top (WD "flat hex"), 'pointed' = pointy top. */
+  hexOrientation: 'flat' | 'pointed';
+  /** Image px. */
+  lineWidth: number;
+  /** Image px the whole grid is shifted by. */
+  offsetX: number;
+  offsetY: number;
+  /** WD "Layer": drawn above the objects (true) or just under them, above paths/regions (false). */
+  aboveObjects: boolean;
+  /** Included in exports (decided 2026-11-29; the export dialog can override per export). */
+  exported: boolean;
 }
 
 export interface CanvasSpec {
@@ -52,6 +65,9 @@ export type LayerKind =
   | 'labels'
   | 'filter'
   | 'lights'
+  /** Phase 6: boxes, frame, compass, rhumb lines, scale bar and trace images (document/overlays.ts). */
+  | 'overlays'
+  /** Reserved by Plan/05; Phase 6 keeps grid in `canvas.grid` and the rest on `overlays` layers. */
   | 'grid'
   | 'frame'
   | 'trace';
@@ -118,8 +134,15 @@ export interface MapProjectDoc {
    * on `regions` layers. */
   paths: PathItem[];
   regions: RegionItem[];
-  labels: unknown[];
+  /** Phase 6 (document/labels.ts): MSDF map text, the `labels` vector collection (writeVector). */
+  labels: LabelItem[];
   shapes: ShapeItem[];
+  /** Phase 6 (document/overlays.ts): boxes, frame, compass, rhumb lines, scale bar, trace images -
+   * the `overlays` vector collection (writeVector). */
+  overlays: OverlayItem[];
+  /** Phase 6: this map's own label presets (added / edited); the theme's come from
+   * theme/labelPresets.ts. Edited with writeDoc (`['labelPresets']`). Omitted when empty. */
+  labelPresets?: LabelPreset[];
   pins: unknown[];
   /** Same shape and image-px space as the play map's walls (types/fog.ts), so "send to map"
    * is a copy (Plan/05 §5.1). */
@@ -156,6 +179,7 @@ export const KIND_GROUP: Record<LayerKind, LayerGroupId> = {
   paths: 'paths',
   regions: 'regions',
   labels: 'labels',
+  overlays: 'overlay',
   filter: 'effects',
   lights: 'effects',
   grid: 'overlay',

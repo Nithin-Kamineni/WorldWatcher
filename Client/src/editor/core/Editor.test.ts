@@ -244,6 +244,36 @@ describe('Editor', () => {
     expect(reopened.doc.paths.map((p) => p.id)).toEqual(['a']);
   });
 
+  it('labels + overlays (Phase 6) ride the vector machinery: layer checks, strokes, replay, layer delete', async () => {
+    const editor = await open();
+    await editor.save();
+    const labels = await editor.addLayer('labels', 'Labels');
+    const overlays = await editor.addLayer('overlays', 'Overlays');
+    expect(editor.doc.groups.find((g) => g.id === 'overlay')!.layers.map((l) => l.id)).toEqual([overlays]);
+    const town = { id: 'l1', layer: labels, text: 'Highcastle', x: 500, y: 300, font: 'IM Fell DW Pica', size: 60, colour: '#3b2a1a' };
+    expect(await editor.editVector('labels', 'x', { put: [{ ...town, layer: overlays }], remove: [] })).toBe(false);
+    expect(await editor.editVector('labels', 'Add label', { put: [town], remove: [] })).toBe(true);
+    expect(await editor.editVector('overlays', 'Add compass', { put: [{ kind: 'compass', id: 'c1', layer: overlays, x: 2000, y: 1000, size: 300, assetId: null, tint: '#ffffff' }], remove: [] })).toBe(true);
+    expect(editor.vectorIndex.hitTest(500, 300, 2).map((h) => h.item.id)).toEqual(['l1']);
+    // A label drag is one undo step.
+    expect(editor.beginVectorStroke('labels', labels, 'Move label')).toBe(true);
+    for (let i = 1; i <= 3; i++) editor.vectorStrokeAdd({ put: [{ ...town, x: 500 + i * 10 }], remove: [] });
+    await editor.endVectorStroke();
+    expect(editor.vectorItem('labels', 'l1')!.x).toBe(530);
+    await editor.undo();
+    expect(editor.vectorItem('labels', 'l1')!.x).toBe(500);
+    await editor.redo();
+    await editor.idle();
+    const expected = JSON.stringify({ l: editor.doc.labels, o: editor.doc.overlays });
+    const reopened = await open();
+    await reopened.recover();
+    expect(JSON.stringify({ l: reopened.doc.labels, o: reopened.doc.overlays })).toBe(expected);
+    await reopened.deleteLayer(labels);
+    expect(reopened.doc.labels).toEqual([]);
+    await reopened.undo();
+    expect(reopened.doc.labels.map((l) => l.id)).toEqual(['l1']);
+  });
+
   it('a torn last journal frame is ignored, not fatal', () => {
     const a = encodeRecord({ t: 'base', projectId: 'p1', revision: 3, at: 0 });
     const b = encodeRecord({ t: 'doc', writes: [{ path: ['themeId'], value: 'x' }] });

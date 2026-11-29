@@ -253,7 +253,7 @@ function ColourField({ editor, k, look }: { editor: Editor; k: LookKey; look: Lo
   );
 }
 
-function NativeColour({ value, label, onPreview, onCommit }: { value: string; label: string; onPreview: (hex: string) => void; onCommit: (hex: string) => void }) {
+export function NativeColour({ value, label, onPreview, onCommit }: { value: string; label: string; onPreview: (hex: string) => void; onCommit: (hex: string) => void }) {
   const ref = useRef<HTMLInputElement>(null);
   const cbs = useRef({ onPreview, onCommit });
   useEffect(() => {

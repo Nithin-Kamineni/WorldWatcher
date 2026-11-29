@@ -48,7 +48,7 @@ and Phase 4 needs stamps.
 
 ## Progress (updated 2026-11-29)
 
-✅ done · 🟡 in progress · ⬜ not started. Overall ≈ **69%**, weighting each phase by its size
+✅ done · 🟡 in progress · ⬜ not started. Overall ≈ **77%**, weighting each phase by its size
 (S=1, M=2.5, L=5, XL=8; 0A counted as 6).
 
 | Phase | Status |
@@ -62,7 +62,7 @@ and Phase 4 needs stamps.
 | 3 · Painting and freshwater | ✅ done 2026-11-28 — follow-ups in `checklist.txt` ED3a |
 | 4 · Stamps and scatter | ✅ done 2026-11-28 — follow-ups in `checklist.txt` ED4a |
 | 5 · Paths, shapes and regions | ✅ done 2026-11-29 — follow-ups in `checklist.txt` ED5a |
-| 6 · Labels and overlays | ⬜ |
+| 6 · Labels and overlays | ✅ done 2026-11-29 — follow-ups in `checklist.txt` ED6a |
 | 7 · Battlemap mode | ⬜ |
 | 8 · Atlas mode | ⬜ |
 | 9 · Polish, soak and performance | ⬜ |
@@ -251,10 +251,33 @@ command (vitest); ✅ flows `editor-paths`, `editor-path-render`, `editor-territ
 **Found on the way:** clipper2-js 1.2.4's offset and difference are broken (only union is
 trusted), so territory overlap uses stencil masks rather than cut polygons.
 
-## Phase 6 · Labels and cartography overlays  `L`
+## ✅ Phase 6 · Labels and cartography overlays  `L`
 
-MSDF labels (curved, presets) · name generator (random tables) · boxes/cartouches · frames ·
-compass + rhumb lines · scale bar · grids (square/hex) · measure · trace image.
+| Deliverable | Detail |
+|---|---|
+| ✅ Label model | `doc.labels` and `doc.overlays` are vector collections on the Phase 5 machinery (`writeVector` deltas, one-step drags, Esc, layer delete); a label keeps **its own curve** (WD arc or own spline), "fit to path" copies a shape once (your choice) |
+| ✅ MSDF fonts | **WD's 15 fonts, atlases built offline** (your choice): `build_label_fonts.py`, msdf-atlas-gen MTSDF + GPOS kerning; `/api/editor-fonts`; missing glyphs from the default font |
+| ✅ LabelRenderer | One shader (GLSL + WGSL) for fill, outline, glow and soft shadow - no filters; chunked meshes binding up to 8 atlases; straight, arc and spline layout with inner-edge spacing (no overlap on tight curves) |
+| ✅ Label tool | X: ghost, gizmo (rotate, curve, spline points), double-click **edits in place** (draft only, Enter = one step), presets per theme (WD `label_presets` + Country / Region / City / Town / Water / Terrain; battlemap Room / Area / Note), right-click menu |
+| ✅ Name generator | Random tables tagged `names:<kind>` (your choice: curated tags, ranked by usefulness, a use recorded on accept); seeded, golden-tested roll |
+| ✅ Boxes / cartouches, frames | Shift+X: WD 9-patch boxes; the map frame (17 WD styles), tint, scale |
+| ✅ Compass, rhumb lines, scale bar | Shift+C Cartography tool: catalogue compass roses (or a drawn one), windrose rays with fade and circles, a scale bar in the map's units with MSDF numbers |
+| ✅ Grid | Square / flat hex / pointed hex as one shader quad; # toggles; above or below objects; **exported, with a per-export toggle** (your choice) |
+| ✅ Measure, trace image | M: distance and area in map units, view-only; trace image = an uploaded project asset, never exported (your choice) |
+| ✅ Automation | `label.*`, `name.*`, `font.*`, `box.*`, `frame.*`, `compass.add`, `windrose.add`, `scaleBar.add`, `overlay.*`, `grid.*`, `measure.*`, `trace.*`; `demo.mjs` names the towns and both kingdoms (the kingdom name fitted to its territory), adds a title cartouche, frame, compass and scale bar |
+
+**Tests:** ✅ layout (advance, kerning, arc, spline, no overlap at a tight curve), hit tests, name
+generator golden, scale-bar units, hex / square grid maths, measure, 9-slice (vitest); ✅ flows
+`editor-labels`, `editor-overlays`, `editor-grid` and `editor-phase6` (everything together → undo →
+reload: document equal and pixels match); ✅ perf `labels.perf.spec.ts`: 2,001 labels on the Phase 5
+scene pan at 186–192 fps (RTX), 125–165 (Iris Xe), 156–166 (desktop shell), label drag with 0
+dropped frames.
+
+**Found on the way:** an "under the map" trace image could never show (the background is opaque),
+so it now sits just above the terrain; a font-per-mesh split made ~one mesh per label and
+overflowed WebGPU's uniform buffer on export, hence several atlases per mesh. The five new tools made the
+tool rail taller than a 900 px window (the desktop perf run couldn't reach the landmass wizard), so
+the rail scrolls now.
 
 ## Phase 7 · Battlemap mode  `L`  *(after the atlas track)*
 

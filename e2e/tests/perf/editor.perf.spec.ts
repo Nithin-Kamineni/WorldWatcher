@@ -111,7 +111,7 @@ test(`editor at 8K on ${want}: brush, pan, reopen, export, context loss`, async 
   // The editor makes no external calls.
   await page.unrouteAll({ behavior: 'ignoreErrors' });
   const t0 = Date.now();
-  await page.getByRole('button', { name: 'Export' }).click();
+  await page.getByRole('button', { name: 'Export', exact: true }).click(); // not the 'Export options' dropdown
   await expect(page.getByTestId('export-done')).toBeVisible({ timeout: 60_000 });
   const exportMs = Date.now() - t0;
   const exportText = await page.getByTestId('export-done').innerText();

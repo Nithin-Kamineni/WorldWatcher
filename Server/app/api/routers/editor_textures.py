@@ -10,7 +10,9 @@ No database: a theme must draw even where seed_editor_assets.py has not been run
 is matched against the directory listing (never joined blindly), so nothing outside the three
 folders can be reached.
 """
+import json
 import os
+from typing import Dict, Optional, Tuple
 
 from fastapi import APIRouter, HTTPException
 from fastapi.responses import FileResponse
@@ -20,7 +22,10 @@ from app.core.config import settings
 router = APIRouter(prefix="/editor-textures", tags=["editor"])
 
 # paths / borders (Phase 5): Wonderdraft's 10 path-style strips and 4 territory border strips.
-KINDS = ("water", "ground", "patterns", "paths", "borders")
+# frames / boxes (Phase 6): the 9-patch map frames and text boxes / cartouches.
+KINDS = ("water", "ground", "patterns", "paths", "borders", "frames", "boxes")
+# Kinds that are 9-patches: their margins are in ``raw/textures/<kind>/.wonderdraft_9patch``.
+NINE_PATCH_KINDS = ("frames", "boxes")
 
 
 def _texture_dir(kind: str) -> str:
@@ -38,6 +43,50 @@ def _names(kind: str) -> list[str]:
 async def list_textures() -> dict[str, list[str]]:
     """Every theme texture on this machine, by kind (empty lists when the art isn't extracted)."""
     return {kind: _names(kind) for kind in KINDS}
+
+
+PNG_SIGNATURE = bytes([137, 80, 78, 71, 13, 10, 26, 10])
+
+
+def _png_size(path: str) -> Optional[Tuple[int, int]]:
+    """Width / height from a PNG's IHDR (no image library needed)."""
+    try:
+        with open(path, "rb") as f:
+            head = f.read(24)
+    except OSError:
+        return None
+    if len(head) < 24 or head[:8] != PNG_SIGNATURE:
+        return None
+    return int.from_bytes(head[16:20], "big"), int.from_bytes(head[20:24], "big")
+
+
+@router.get("/{kind}/_meta")
+async def nine_patch_meta(kind: str) -> Dict[str, dict]:
+    """The 9-patch margins (px of the texture) and texture size of every frame / box, by name:
+    ``{name: {name: "Celtic Dotted", margin: {top, bottom, left, right}, width, height}}``.
+    Only names whose PNG is extracted are listed."""
+    if kind not in NINE_PATCH_KINDS:
+        raise HTTPException(status_code=404, detail=f"{kind!r} textures are not 9-patches")
+    meta_path = os.path.join(os.path.abspath(settings.assets_dir), "editor", "wonderdraft", "raw", "textures", kind, ".wonderdraft_9patch")
+    try:
+        with open(meta_path, encoding="utf-8") as f:
+            raw = json.load(f)
+    except (OSError, ValueError):
+        raw = {}
+    out: Dict[str, dict] = {}
+    for name in _names(kind):
+        entry = raw.get(name) if isinstance(raw, dict) else None
+        size = _png_size(os.path.join(_texture_dir(kind), f"{name}.png"))
+        if not isinstance(entry, dict) or size is None:
+            continue
+        m = entry.get("margin") or {}
+        out[name] = {
+            "name": entry.get("name", name),
+            "margin": {k: int(m.get(k, 0)) for k in ("top", "bottom", "left", "right")},
+            "width": size[0],
+            "height": size[1],
+        }
+    return out
 
 
 @router.get("/{kind}/{name}")

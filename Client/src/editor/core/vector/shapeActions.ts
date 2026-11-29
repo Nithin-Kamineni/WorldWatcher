@@ -23,6 +23,7 @@ import { setHiddenVectors, setShapeDraft, vectorDrafts } from './drafts';
 import { shapeGeometry } from './geometry';
 import { translatePoints } from './polygon';
 import { ensureVectorLayer } from './vectorLayers';
+import { snapToGrid } from '../overlay/grid';
 
 export const SHAPE_TOOL_ID = 'shape';
 export const SHAPE_MODES: readonly ShapeKind[] = ['polygon', 'rect', 'ellipse'];
@@ -262,11 +263,16 @@ export function snapShapePoint(editor: Editor, x: number, y: number, tol: number
   if (best) return { x: best.x, y: best.y, to: 'corner' };
   const g = editor.doc.canvas.grid;
   if (editor.doc.mode === 'battlemap' && g.kind === 'square' && g.pxPerSquare >= 4) {
-    const gx = Math.round(x / g.pxPerSquare) * g.pxPerSquare;
-    const gy = Math.round(y / g.pxPerSquare) * g.pxPerSquare;
+    const gx = g.offsetX + Math.round((x - g.offsetX) / g.pxPerSquare) * g.pxPerSquare;
+    const gy = g.offsetY + Math.round((y - g.offsetY) / g.pxPerSquare) * g.pxPerSquare;
     const sx = Math.abs(gx - x) <= tol;
     const sy = Math.abs(gy - y) <= tol;
     if (sx || sy) return { x: sx ? gx : x, y: sy ? gy : y, to: 'grid' };
+  }
+  // A shown hex grid (either mode): its corners and centres (overlay/grid.ts).
+  if (g.kind === 'hex' && g.visible) {
+    const p = snapToGrid(g, x, y, 'any', tol);
+    if (p.snapped) return { x: p.x, y: p.y, to: 'grid' };
   }
   return { x, y, to: null };
 }

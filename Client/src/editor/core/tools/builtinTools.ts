@@ -18,6 +18,10 @@ import { PATH_TOOL_ID, registerPathTool } from './pathTool';
 import { PATH_EDIT_TOOL_ID, registerPathEditTool } from './pathEditTool';
 import { SHAPE_TOOL_ID, shapeTool } from './shapeTool';
 import { TERRITORY_TOOL_ID, territoryTool } from './territoryTool';
+import { LABEL_TOOL_ID, labelTool } from './labelTool';
+import { BOX_TOOL_ID, CARTO_TOOL_ID, boxTool, cartographyTool } from './overlayTools';
+import { MEASURE_TOOL_ID, measureTool } from './measureTool';
+import { TRACE_TOOL_ID, traceTool } from './traceTool';
 import type { PointerSample, Tool } from './types';
 
 const RASTER_EDIT_KINDS = ['land', 'colourPaint', 'texturePaint'] as const;
@@ -134,6 +138,14 @@ export function registerBuiltinTools(editor: Editor): void {
   editor.registerTool(shapeTool());
   // Phase 5: territory tool (Y) - regions with coast snapping.
   editor.registerTool(territoryTool());
+  // Phase 6: label tool (X) - place, edit in place, curve / fit to path.
+  editor.registerTool(labelTool());
+  // Phase 6: box / cartouche (Shift+X) and Cartography (compass, rhumb lines, scale bar, frame).
+  editor.registerTool(boxTool());
+  editor.registerTool(cartographyTool());
+  // Phase 6: measure (M, view-only) and the trace image tool (opened from the Map menu).
+  editor.registerTool(measureTool());
+  editor.registerTool(traceTool());
 }
 
 /** Phase 4 object tools on the rail (scatter / area fill join this group). */
@@ -145,6 +157,12 @@ export const PATH_TOOL_ORDER: string[] = [PATH_TOOL_ID, PATH_EDIT_TOOL_ID, SHAPE
 /** Phase 5 territory tool on the rail (Regions). */
 export const REGION_TOOL_ORDER: string[] = [TERRITORY_TOOL_ID];
 
+/** Phase 6 text tools on the rail (the box / cartouche tool may join this group). */
+export const TEXT_TOOL_ORDER: string[] = [LABEL_TOOL_ID, BOX_TOOL_ID];
+
+/** Phase 6 cartography overlays on the rail (Plan/06 "Compass/Scale/Frame"). */
+export const OVERLAY_TOOL_ORDER: string[] = [CARTO_TOOL_ID, MEASURE_TOOL_ID, TRACE_TOOL_ID];
+
 /** The rail's groups, top to bottom. A tool whose `modes` exclude the map's mode is hidden. */
-export const TOOL_GROUPS: ReadonlyArray<ReadonlyArray<string>> = [[SELECT_TOOL_ID, 'pan', 'zoom'], TERRAIN_TOOL_ORDER, [...FRESHWATER_TOOL_ORDER, RIVER_TOOL_ID], ['brush', 'eraser'], TEXTURE_TOOL_ORDER, COLOUR_TOOL_ORDER, OBJECT_TOOL_ORDER, PATH_TOOL_ORDER, REGION_TOOL_ORDER];
+export const TOOL_GROUPS: ReadonlyArray<ReadonlyArray<string>> = [[SELECT_TOOL_ID, 'pan', 'zoom'], TERRAIN_TOOL_ORDER, [...FRESHWATER_TOOL_ORDER, RIVER_TOOL_ID], ['brush', 'eraser'], TEXTURE_TOOL_ORDER, COLOUR_TOOL_ORDER, OBJECT_TOOL_ORDER, PATH_TOOL_ORDER, REGION_TOOL_ORDER, TEXT_TOOL_ORDER, OVERLAY_TOOL_ORDER];
 export const TOOL_ORDER = TOOL_GROUPS.flat();

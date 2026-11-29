@@ -500,6 +500,65 @@ definition of done, measured by `cd e2e; npm run perf` (discrete GPU) / `npm run
   snap, area in units² and px²). Right-click menus for all three. Automation: `path.*` (+
   `path.styles`), `territory.*`, `shape.*`. Rivers are still raster (ED3a 5, the user's call).
 
+**Phase 6 (labels and cartography overlays, ED6)**, built 2026-11-29:
+
+- **Labels and overlays are two more vector collections** (`VectorCollection` gained `labels` and
+  `overlays`): `document/labels.ts`, `document/overlays.ts`, the same `writeVector` deltas, journal
+  record, strokes, Esc and layer delete as Phase 5, on `labels` / `overlays` layers. Listeners
+  filter on `coll`. `VectorIndex` indexes both (label bounds from the layout, overlay bounds from
+  `core/overlay/geometry.ts` with an `OverlayContext` = canvas size + units) and re-enters a family's
+  labels when its real font metrics arrive (`onFontsChanged`). Typing in place writes NOTHING: the
+  edited copy is `setLabelDraft` + `setHiddenVectors`, Enter / click-away commits one `editVector`.
+- **A label keeps its own curve** (the user's call): WD `curve` (an arc) or `spline` points RELATIVE
+  to x / y, so a move is just x / y. "Fit to path" copies a path's / territory's shape once.
+- **Fonts = WD's 15, MSDF atlases built offline** (the user's call):
+  `Database/Maintainance/.venv/Scripts/python.exe Database/Maintainance/scripts/build_label_fonts.py
+  [--force]` (msdf-atlas-gen 1.4.0 fetched into `assets/editor/_tools/`, MTSDF 48 px/em range 16,
+  Latin + Latin-1 + Latin Ext-A, GPOS kerning merged with fontTools) writes git-ignored
+  `assets/editor/fonts/<fontId>.json|png`, served by `/api/editor-fonts`. `core/labels/fonts.ts` is
+  the pure registry: until a family loads, `fontMetrics` returns an approximate stand-in so layout
+  and hit tests work (the label doesn't draw yet); missing glyphs use the `default` font.
+- **Layout** (`core/labels/layout.ts`, cached per item identity + metrics): glyph frames sit on the
+  line MIDLINE at the advance centre; arcs and splines advance by arc length on each line's INNER
+  edge, which is what stops letters overlapping on tight curves (tested with separating axes).
+- **LabelRenderer** (`render/LabelRenderer.ts`, `overlaySlots.labels`, world space above the
+  graded map, so labels are never vignetted): one MSDF shader (`engine/shaders/msdf.ts`, GLSL +
+  WGSL) does fill, outline, glow and soft shadow - **no filters**. Meshes are content-defined chunks
+  per layer that bind up to 8 atlases each (a mesh per font made ~one mesh per label and overflowed
+  WebGPU's uniform buffer on export). Labels under a live stroke move to a small drag mesh until
+  pointer-up (that made the iGPU drag smooth). `core/labels/extraLabels.ts` lets other renderers
+  draw text through it (the scale bar's numbers). `scene.labels.settled()` for pixel tests.
+- **Presets** (`theme/labelPresets.ts`): each WD theme's `label_presets` plus a derived core six
+  (Country, Region, City, Town, Water, Terrain); battlemaps Room / Area / Note; a map's own presets in
+  `doc.labelPresets` (writeDoc) override by id. Sizes are WD px at a 1920-wide map
+  (`presetSizePx`).
+- **Name generator** (`core/labels/names.ts`): random tables tagged `names:<kind>` by
+  `scripts/seed_name_tags.py` (idempotent; it also creates three small original tables - Water,
+  Terrain and Region names - the library had none). The roll is seeded integer-hash over the rows,
+  client-side, golden-tested; accepting a name records a table use (campaign usage store on
+  battlemaps, localStorage on atlas maps).
+- **Render slots** (`EditorScene.overlaySlots`): traceUnder (just above the terrain - under the
+  opaque background it could never show), gridUnder (look root, above territories) / gridOver
+  (above the graded map), boxes (under the labels: a cartouche sits behind its text), labels,
+  overlays (frame, compass, rhumb lines, scale bar), traceOver, measure. Phase 6 renderers push
+  `regionRenderHooks`; `renderRegion` always hides trace + measure and hides the grid unless
+  `scene.exportGrid ?? grid.exported`.
+- **Overlays** (`render/OverlayRenderer.ts`, `core/overlay/nineSlice.ts`): WD 9-patch boxes and
+  frames (`/api/editor-textures/{frames|boxes}` + `/_meta` margins; box margin x marginScale x long
+  edge / 4096, frame ~3% of the long edge; WD frame centres are transparent, so none is drawn),
+  catalogue compass roses through the object recolour shader (or a drawn rose), windrose rays as one
+  faded mesh, the scale bar in `doc.canvas.units`. Canvas / unit changes refresh the overlay index
+  via `vectorIndex.refreshOverlays()`.
+- **Grid** (`core/overlay/grid.ts`, `render/GridRenderer.ts`): square / flat hex / pointed hex as ONE
+  shader quad (fwidth AA, >= ~1 screen px, nothing regenerated on camera moves); `pxPerSquare` is a
+  hex's flat-to-flat width. Ctrl+arrow nudges one cell on hex too. **Measure** (M) is view-only
+  state per editor; **trace images** are uploaded `editor_asset`s on overlays layers, never exported.
+- Tools: X label, Shift+X box, Shift+C cartography (compass / rhumb lines / scale bar / frame), M
+  measure, # grid toggle, Map menu > Trace image. Automation: `label.*` (incl. `label.edit` for
+  in-place typing), `name.*`, `font.*`, `box.*`, `frame.*`, `compass.add`, `windrose.add`,
+  `scaleBar.add`, `overlay.*`, `grid.*`, `measure.*`, `trace.*`; `territory.add` `landOnly` keeps
+  a rough outline on land.
+
 ### Play map on Pixi (Phase P, EDP)
 
 Built and made the only renderer 2026-11-28 - **Konva, react-konva and use-image are gone**.

@@ -32,6 +32,11 @@ import RouteIcon from '@mui/icons-material/Route';
 import PolylineIcon from '@mui/icons-material/Polyline';
 import CategoryOutlinedIcon from '@mui/icons-material/CategoryOutlined';
 import FlagIcon from '@mui/icons-material/Flag';
+import ExploreIcon from '@mui/icons-material/Explore';
+import CropDinIcon from '@mui/icons-material/CropDin';
+import TextFieldsIcon from '@mui/icons-material/TextFields';
+import StraightenIcon from '@mui/icons-material/Straighten';
+import WallpaperIcon from '@mui/icons-material/Wallpaper';
 import { TOOL_GROUPS } from '../../editor/core/tools/builtinTools';
 import { EDITOR_RAIL_WIDTH } from '../../theme/layout';
 import { su } from '../../theme/uiScale';
@@ -64,6 +69,11 @@ const ICONS: Record<string, ReactElement> = {
   pathEdit: <PolylineIcon fontSize="small" />,
   shape: <CategoryOutlinedIcon fontSize="small" />,
   territory: <FlagIcon fontSize="small" />,
+  label: <TextFieldsIcon fontSize="small" />,
+  box: <CropDinIcon fontSize="small" />,
+  cartography: <ExploreIcon fontSize="small" />,
+  measure: <StraightenIcon fontSize="small" />,
+  trace: <WallpaperIcon fontSize="small" />,
 };
 
 /** Left tool rail (Plan/06 §1). Tooltips carry name, hotkey and one line (U6). Groups come from
@@ -82,7 +92,9 @@ export function EditorToolRail() {
     <Box
       component="nav"
       aria-label="Tools"
-      sx={{ width: EDITOR_RAIL_WIDTH, flex: '0 0 auto', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 0.5, py: 1, borderRight: 1, borderColor: 'divider', bgcolor: 'background.paper' }}
+      // Scrolls when the tools outgrow the window (Phase 6 made the rail taller than 900 px);
+      // children never shrink, so a button is scrolled to rather than squashed or clipped.
+      sx={{ width: EDITOR_RAIL_WIDTH, flex: '0 0 auto', minHeight: 0, overflowY: 'auto', overflowX: 'hidden', scrollbarWidth: 'none', '& > *': { flexShrink: 0 }, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 0.5, py: 1, borderRight: 1, borderColor: 'divider', bgcolor: 'background.paper' }}
     >
       {groups.map((ids, gi) => (
         <Box key={gi} sx={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 0.5, width: '100%' }}>
@@ -98,14 +110,14 @@ export function EditorToolRail() {
                 title={
                   <Box>
                     <Typography variant="body2" sx={{ fontWeight: 600 }}>
-                      {tool.label} <span style={{ opacity: 0.7 }}>({tool.hotkey})</span>
+                      {tool.label} {tool.hotkey && <span style={{ opacity: 0.7 }}>({tool.hotkey})</span>}
                     </Typography>
                     <Typography variant="caption">{tool.hint}</Typography>
                   </Box>
                 }
               >
                 <IconButton
-                  aria-label={`${tool.label} (${tool.hotkey})`}
+                  aria-label={tool.hotkey ? `${tool.label} (${tool.hotkey})` : tool.label}
                   aria-pressed={active}
                   data-testid={`tool-${id}`}
                   onClick={() => editor.setTool(id)}

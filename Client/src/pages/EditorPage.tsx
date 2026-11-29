@@ -17,9 +17,18 @@ import { ObjectContextMenu } from '../components/editor/ObjectContextMenu';
 import { PathContextMenu } from '../components/editor/PathContextMenu';
 import { ShapeContextMenu } from '../components/editor/ShapeContextMenu';
 import { TerritoryContextMenu } from '../components/editor/TerritoryContextMenu';
+import { OverlayContextMenu } from '../components/editor/OverlayContextMenu';
+import { LabelContextMenu } from '../components/editor/LabelContextMenu';
+import { LabelTextEditor } from '../components/editor/LabelTextEditor';
+import { setNameSource } from '../editor/core/labels/names';
+import { createApiNameSource } from '../editor/names/apiNameSource';
 import { openLandmassWizard } from '../store/useLandmassWizardStore';
 import { EditorLayerPanel } from '../components/editor/EditorLayerPanel';
 import { EditorLookPanel } from '../components/editor/EditorLookPanel';
+import { EditorGridPanel } from '../components/editor/EditorGridPanel';
+import { MeasureReadout } from '../components/editor/MeasureReadout';
+import { toggleGrid } from '../editor/core/overlay/gridActions';
+import { MEASURE_TOOL_ID } from '../editor/core/tools/measureTool';
 import { EditorStatusBar } from '../components/editor/EditorStatusBar';
 import { EditorToolOptions } from '../components/editor/EditorToolOptions';
 import { EditorToolRail } from '../components/editor/EditorToolRail';
@@ -92,6 +101,8 @@ export function EditorPage() {
           return;
         }
         registerBuiltinTools(ed);
+        // Phase 6 label name generator: random tables tagged names:<kind>, ranked by usefulness.
+        setNameSource(ed, createApiNameSource({ campaignId: p.campaign_id }));
         // Phase 4 stamp catalogue: the real one, ranked with this user's pick history, and
         // every stamp the map already places fetched up front (one batched request).
         const catalog = new ApiAssetCatalog(editorAssetsApi);
@@ -213,7 +224,8 @@ function EditorWorkspace({ editor, meta }: { editor: Editor; meta: { campaignId:
     };
   }, [editor]);
 
-  const startExport = useCallback(() => {
+  // `opts.grid`: this export only, with / without the grid (null = the map's own setting).
+  const startExport = useCallback((opts?: { grid?: boolean }) => {
     const scene = handleRef.current?.scene;
     if (!scene || exporting) return;
     const abort = new AbortController();
@@ -222,11 +234,14 @@ function EditorWorkspace({ editor, meta }: { editor: Editor; meta: { campaignId:
       try {
         // Export what is saved: flush first so the export and the project agree.
         if (editor.dirty) await editor.save();
+        scene.exportGrid = opts?.grid ?? null;
         const result = await exportMap(scene, editor.projectId, editor.doc.canvas, (p) => setExporting((x) => (x ? { ...x, progress: p } : x)), abort.signal);
         setExporting((x) => (x ? { ...x, result } : x));
       } catch (e) {
         const msg = e instanceof DOMException && e.name === 'AbortError' ? 'Export cancelled.' : e instanceof Error ? e.message : String(e);
         setExporting((x) => (x ? { ...x, error: msg } : x));
+      } finally {
+        scene.exportGrid = null;
       }
     })();
   }, [editor, exporting]);
@@ -283,7 +298,9 @@ function EditorWorkspace({ editor, meta }: { editor: Editor; meta: { campaignId:
       } else if (e.key === 'Tab') {
         e.preventDefault();
         setPanelsHidden(!useEditorUiStore.getState().panelsHidden);
-      } else if ((k === 'b' || k === 'e') && e.shiftKey) pickTool(k === 'b' ? 'colourBrush' : 'colourEraser');
+      } else if (e.key === '#') void toggleGrid(editor);
+      else if (k === 'm' && !e.shiftKey) editor.setTool(MEASURE_TOOL_ID);
+      else if ((k === 'b' || k === 'e') && e.shiftKey) pickTool(k === 'b' ? 'colourBrush' : 'colourEraser');
       else if (k === 'b' || k === 'e') pickTool(brushForKey(editor, k));
       else if (k === 'r') pickTool(e.shiftKey ? 'lowerCoast' : 'raiseCoast');
       else if (k === 'l') pickTool('lasso');
@@ -298,6 +315,9 @@ function EditorWorkspace({ editor, meta }: { editor: Editor; meta: { campaignId:
       else if (k === 'p') pickTool(e.shiftKey ? 'pathEdit' : 'path');
       else if (k === 'u' && !e.shiftKey) pickTool('shape');
       else if (k === 'y' && !e.shiftKey) pickTool('territory');
+      else if (k === 'x' && !e.shiftKey) pickTool('label');
+      else if (k === 'x' && e.shiftKey) pickTool('box');
+      else if (k === 'c' && e.shiftKey) pickTool('cartography');
       else if (k === 'a' && !e.shiftKey) toggleAssetBrowser();
       else if (k === 'h') editor.setTool('pan');
       else if (k === 'z') editor.setTool('zoom');
@@ -358,6 +378,8 @@ function EditorWorkspace({ editor, meta }: { editor: Editor; meta: { campaignId:
             onGraphicsEvent={show}
           />
           <AssetBrowser />
+          <MeasureReadout />
+          <LabelTextEditor />
           {ready && editorIsEmpty(editor) && (
             <Box sx={{ position: 'absolute', left: '50%', bottom: 24, transform: 'translateX(-50%)', pointerEvents: 'none', bgcolor: 'rgba(0,0,0,0.55)', color: '#fff', px: 2, py: 1, borderRadius: 2 }}>
               <Typography variant="body2">
@@ -370,6 +392,7 @@ function EditorWorkspace({ editor, meta }: { editor: Editor; meta: { campaignId:
           <Box component="aside" sx={{ width: EDITOR_PANEL_WIDTH, flex: '0 0 auto', display: 'flex', flexDirection: 'column', borderLeft: 1, borderColor: 'divider', bgcolor: 'background.paper' }}>
             <EditorToolOptions />
             <EditorLookPanel />
+            <EditorGridPanel />
             <EditorLayerPanel />
           </Box>
         )}
@@ -380,6 +403,8 @@ function EditorWorkspace({ editor, meta }: { editor: Editor; meta: { campaignId:
       <PathContextMenu />
       <ShapeContextMenu />
       <TerritoryContextMenu />
+      <OverlayContextMenu />
+      <LabelContextMenu />
 
       <RecoverDialog
         open={recoverOpen}

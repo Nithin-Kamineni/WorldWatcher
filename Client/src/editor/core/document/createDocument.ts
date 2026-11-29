@@ -45,8 +45,8 @@ export function makeLayer(kind: LayerKind, name: string, params: Record<string, 
 
 export function defaultGrid(mode: MapMode, pxPerSquare = DEFAULT_PX_PER_SQUARE, feetPerSquare = 5): GridSpec {
   return mode === 'battlemap'
-    ? { kind: 'square', pxPerSquare, feetPerSquare, visible: true, colour: '#000000', opacity: 0.25 }
-    : { kind: 'none', pxPerSquare: 256, feetPerSquare: 5, visible: false, colour: '#000000', opacity: 0.2 };
+    ? { kind: 'square', pxPerSquare, feetPerSquare, visible: true, colour: '#000000', opacity: 0.25, hexOrientation: 'flat', lineWidth: 2, offsetX: 0, offsetY: 0, aboveObjects: false, exported: true }
+    : { kind: 'none', pxPerSquare: 256, feetPerSquare: 5, visible: false, colour: '#000000', opacity: 0.2, hexOrientation: 'flat', lineWidth: 3, offsetX: 0, offsetY: 0, aboveObjects: true, exported: true };
 }
 
 export function clampCanvas(n: number): number {
@@ -85,6 +85,7 @@ export function createDocument(opts: NewMapOptions): MapProjectDoc {
     regions: [],
     labels: [],
     shapes: [],
+    overlays: [],
     pins: [],
     walls: [],
     doors: [],

@@ -12,12 +12,18 @@ import { registerPathCommands } from './pathCommands';
 import { registerPathStyleCommands } from './pathStyleCommands';
 import { CommandRegistry } from './registry';
 import { registerRegionCommands } from './regionCommands';
+import { registerLabelFontCommands } from './labelFontCommands';
+import { registerLabelCommands } from './labelCommands';
 import { registerRiverCommands } from './riverCommands';
 import { registerScatterCommands } from './scatterCommands';
 import { registerSelectionCommands } from './selectionCommands';
 import { registerShapeCommands } from './shapeCommands';
+import { registerOverlayCommands } from './overlayCommands';
 import { registerTerrainCommands } from './terrainCommands';
 import { registerTexturePaintCommands } from './texturePaintCommands';
+import { registerGridCommands } from './gridCommands';
+import { registerMeasureCommands } from './measureCommands';
+import { registerTraceCommands } from './traceCommands';
 
 export { CommandRegistry, AutomationError, NO_EDITOR } from './registry';
 export type { AutomationCommand, AutomationContext, AutomationHost, BatchResult, CommandCall, CommandResult, CreateProjectInput, ExportOutcome, ExportProgressInfo, NavigateTarget, ProjectRow } from './registry';
@@ -44,6 +50,12 @@ export function createAutomationRegistry(): CommandRegistry {
   registerPathStyleCommands(registry);
   registerPathCommands(registry);
   registerShapeCommands(registry);
+  registerOverlayCommands(registry);
   registerRegionCommands(registry);
+  registerLabelFontCommands(registry);
+  registerLabelCommands(registry);
+  registerGridCommands(registry);
+  registerMeasureCommands(registry);
+  registerTraceCommands(registry);
   return registry;
 }

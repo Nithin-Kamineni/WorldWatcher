@@ -32,6 +32,7 @@ from app.api.routers import (
     jobs,
     map_projects,
     editor_assets,
+    editor_fonts,
     editor_textures,
     session_chats,
     slugs,
@@ -82,6 +83,7 @@ api_router.include_router(map_projects.router)
 api_router.include_router(jobs.router)
 api_router.include_router(editor_textures.router)
 api_router.include_router(editor_assets.router)
+api_router.include_router(editor_fonts.router)
 
 api_router.include_router(encounters.router)
 api_router.include_router(combats.router)

@@ -3,7 +3,7 @@ import Box from '@mui/material/Box';
 import Typography from '@mui/material/Typography';
 import { EDITOR_STATUS_HEIGHT } from '../../theme/layout';
 import { su } from '../../theme/uiScale';
-import { cellName } from '../../editor/core/document/grid';
+import { cellLabel } from '../../editor/core/overlay/grid';
 import { useEditor, useEditorVersion } from './EditorContext';
 
 /** Status bar (Plan/06 §1). The cursor position and zoom change on every pointer move, so they
@@ -33,7 +33,8 @@ export function EditorStatusBar({ governorLabel }: { governorLabel: string | nul
       if (pointer) {
         const w = cam.screenToWorld(pointer);
         const grid = editor.doc.canvas.grid;
-        text = `x ${Math.round(w.x)}  y ${Math.round(w.y)}` + (grid.kind === 'square' ? `  · square ${cellName(w.x, w.y, grid.pxPerSquare)}` : '') + `  · ${text}`;
+        const cell = cellLabel(grid, w.x, w.y);
+        text = `x ${Math.round(w.x)}  y ${Math.round(w.y)}` + (cell ? `  · ${cell}` : '') + `  · ${text}`;
       }
       if (text !== last && liveRef.current) {
         liveRef.current.textContent = text;

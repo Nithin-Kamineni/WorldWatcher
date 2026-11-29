@@ -11,6 +11,8 @@ import { createDocument, defaultGrid } from './createDocument';
 import { FRESHWATER_LAYER_ID } from './freshwater';
 import { normalizeObjects, type PlacedObject } from './objects';
 import { normalizePaths, normalizeRegions, normalizeShapes } from './vector';
+import { normalizeLabels, normalizePresets } from './labels';
+import { normalizeOverlays } from './overlays';
 import { rasterOwner } from './rasterIds';
 import {
   GROUP_ORDER,
@@ -45,7 +47,7 @@ const bool = (v: unknown, d: boolean) => (typeof v === 'boolean' ? v : d);
 const arr = (v: unknown): unknown[] => (Array.isArray(v) ? v : []);
 const oneOf = <T extends string>(v: unknown, allowed: readonly T[], d: T): T => (allowed.includes(v as T) ? (v as T) : d);
 
-const KINDS: LayerKind[] = ['land', 'freshwater', 'texturePaint', 'colourPaint', 'stamps', 'paths', 'regions', 'labels', 'filter', 'lights', 'grid', 'frame', 'trace'];
+const KINDS: LayerKind[] = ['land', 'freshwater', 'texturePaint', 'colourPaint', 'stamps', 'paths', 'regions', 'labels', 'overlays', 'filter', 'lights', 'grid', 'frame', 'trace'];
 const BLENDS: BlendMode[] = ['normal', 'multiply', 'screen', 'overlay', 'softLight'];
 const UNITS: UnitName[] = ['mi', 'km', 'ft', 'm'];
 
@@ -103,6 +105,12 @@ function migrateGrid(raw: unknown, mode: MapMode): GridSpec {
     visible: bool(raw.visible, d.visible),
     colour: str(raw.colour, d.colour),
     opacity: num(raw.opacity, d.opacity, 0, 1),
+    hexOrientation: oneOf(raw.hexOrientation, ['flat', 'pointed'] as const, d.hexOrientation),
+    lineWidth: num(raw.lineWidth, d.lineWidth, 0.25, 256),
+    offsetX: num(raw.offsetX, d.offsetX, -1e5, 1e5),
+    offsetY: num(raw.offsetY, d.offsetY, -1e5, 1e5),
+    aboveObjects: bool(raw.aboveObjects, d.aboveObjects),
+    exported: bool(raw.exported, d.exported),
   };
 }
 
@@ -167,8 +175,11 @@ export function migrate(raw: unknown): MapProjectDoc {
     // Phase 5 (document/vector.ts): bad entries dropped, the rest kept (even on a missing layer).
     paths: normalizePaths(src.paths),
     regions: normalizeRegions(src.regions),
-    labels: arr(src.labels),
+    // Phase 6 (document/labels.ts, document/overlays.ts): same rule as the vector items.
+    labels: normalizeLabels(src.labels),
     shapes: normalizeShapes(src.shapes),
+    overlays: normalizeOverlays(src.overlays),
+    ...(normalizePresets(src.labelPresets).length ? { labelPresets: normalizePresets(src.labelPresets) } : {}),
     pins: arr(src.pins),
     walls: arr(src.walls) as MapProjectDoc['walls'],
     doors: arr(src.doors) as MapProjectDoc['doors'],

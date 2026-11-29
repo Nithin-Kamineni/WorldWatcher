@@ -29,6 +29,7 @@ import { SelectionOverlay } from './selectionOverlay';
 import { RiverOverlay } from './riverOverlay';
 import { ObjectSelectionOverlay } from './objectSelectionOverlay';
 import { PathEditOverlay } from './pathEditOverlay';
+import { LabelToolOverlay } from './labelToolOverlay';
 import { TERRAIN_GL_FRAGMENT, TERRAIN_GL_VERTEX, TERRAIN_WGSL } from '../../engine/shaders/terrain';
 import { getLookPreview } from '../core/theme/lookPreview';
 import { TerrainLook } from './TerrainLook';
@@ -38,7 +39,12 @@ import { TexturePaintRenderer } from './TexturePaintRenderer';
 import { ObjectRenderer } from './ObjectRenderer';
 import { PathRenderer } from './PathRenderer';
 import { ShapeRenderer } from './ShapeRenderer';
+import { OverlayRenderer } from './OverlayRenderer';
 import { RegionRenderer } from './RegionRenderer';
+import { LabelRenderer } from './LabelRenderer';
+import { GridRenderer } from './GridRenderer';
+import { TraceRenderer } from './TraceRenderer';
+import { MeasureRenderer } from './MeasureRenderer';
 import { setCoastFieldProvider } from '../core/vector/coastProvider';
 import { setScenePicker } from '../core/paint/colourActions';
 import { pixiBlendMode } from './blendModes';
@@ -93,7 +99,12 @@ export class EditorScene {
   /** Theme look on the GPU (Phase 2): shared terrain uniforms, theme textures, grade filter.
    * Survives rebuilds (its bitmaps are the CPU copy); created on the first build. */
   look: TerrainLook | null = null;
-  private grid: Graphics | null = null;
+  /** Phase 6: the map grid (one shader quad, editor/render/GridRenderer.ts) in gridUnder / gridOver. */
+  readonly grid: GridRenderer;
+  /** Phase 6: trace images in traceUnder / traceOver (never exported). */
+  readonly trace: TraceRenderer;
+  /** Phase 6: the measure tool's line in overlaySlots.measure (view-only). */
+  readonly measure: MeasureRenderer;
   private cursor: Graphics | null = null;
   private selectionOverlay: SelectionOverlay | null = null;
   /** The freshwater mask + lake preview (Phase 3); one per build. */
@@ -101,6 +112,7 @@ export class EditorScene {
   private riverOverlay: RiverOverlay | null = null;
   private objectSelectionOverlay: ObjectSelectionOverlay | null = null;
   private pathEditOverlay: PathEditOverlay | null = null;
+  private labelToolOverlay: LabelToolOverlay | null = null;
   /** RGBA colour-paint layers (Phase 3); their views' containers hold its quads. */
   private readonly colourPaint: ColourPaintRenderer;
   /** Texture-paint layers (Phase 3, render order 4: the splat shader + material atlas). */
@@ -113,10 +125,44 @@ export class EditorScene {
   readonly shapes: ShapeRenderer;
   /** Territories (Phase 5, order 9) in vectorSlots.regions + the territory tool's overlay. */
   readonly regions: RegionRenderer;
+  /** Labels (Phase 6, order 12): MSDF text meshes in overlaySlots.labels (+ drafts, extra labels). */
+  readonly labels: LabelRenderer;
+  /** Cartography overlays (Phase 6): boxes in overlaySlots.boxes (11.5), frame / compass / rhumb
+   * lines / scale bar in overlaySlots.overlays (13), + the box and Cartography tools' handles. */
+  readonly overlays: OverlayRenderer;
   /** Phase 5 render-order slots, re-made on every build (context loss): each vector renderer adds
    * its container to its slot in build(). Shapes and paths share order 8 (shapes under paths),
    * territories are order 9, and paths drawn "over symbols" go above the objects (10.5). */
   readonly vectorSlots = { shapes: new Container(), paths: new Container(), regions: new Container(), pathsOver: new Container() };
+  /** Phase 6 render-order slots, re-made on every build like `vectorSlots`; each Phase 6 renderer
+   * adds its container to its slot in build():
+   * - traceUnder: trace images "under" (world, right above the look root - never graded - and
+   *   under the grid, labels and overlays: the map's background and land are opaque, so a trace
+   *   below them could never be seen; WD's "below" is below the overlay items too)
+   * - gridUnder: the grid when `!aboveObjects` (look root, above territories, under objects)
+   * - gridOver: the grid when `aboveObjects` (world, above the graded map, under the labels)
+   * - boxes: boxes / cartouches (order 11.5, under their text)
+   * - labels: MSDF labels (order 12, Plan/04 §3.4 - above the effects, so never graded)
+   * - overlays: frame, compass, rhumb lines, scale bar (order 13)
+   * - traceOver: trace images with `above` (over everything the map draws)
+   * - measure: the measure tool's line and readout (view-only UI, world space)
+   * Export renders the world, so everything here exports except trace + measure, which the
+   * export path hides (document/overlays.ts EXPORTED_OVERLAY_KINDS). */
+  readonly overlaySlots = {
+    traceUnder: new Container(),
+    gridUnder: new Container(),
+    gridOver: new Container(),
+    boxes: new Container(),
+    labels: new Container(),
+    overlays: new Container(),
+    traceOver: new Container(),
+    measure: new Container(),
+  };
+  /** Phase 6 renderers' export hooks: each runs before a region render (bring its scene up to
+   * date, hide its tool UI) and may return a restore function run afterwards. */
+  readonly regionRenderHooks: (() => (() => void) | void)[] = [];
+  /** Export option (the export dialog's "include grid" toggle); null = `doc.canvas.grid.exported`. */
+  exportGrid: boolean | null = null;
   private views = new Map<string, LayerView>();
   private geometry: MeshGeometry | null = null;
   private emptySource: BufferImageSource | null = null;
@@ -169,6 +215,14 @@ export class EditorScene {
     this.paths = new PathRenderer(editor);
     this.shapes = new ShapeRenderer(editor);
     this.regions = new RegionRenderer(editor);
+    this.labels = new LabelRenderer(editor);
+    this.regionRenderHooks.push(() => this.labels.beginRegionRender());
+    this.overlays = new OverlayRenderer(editor);
+    // Runs before the labels' hook so the scale bars' text is published when the labels sync.
+    this.regionRenderHooks.unshift(() => this.overlays.beginRegionRender());
+    this.grid = new GridRenderer(editor);
+    this.trace = new TraceRenderer(editor);
+    this.measure = new MeasureRenderer(editor);
     // Territory coast snapping reads the live field back on demand (never per frame).
     setCoastFieldProvider(editor, {
       read: async () => {
@@ -219,12 +273,11 @@ export class EditorScene {
     this.lookRoot.addChild(this.background);
     this.layersRoot = new Container();
     this.lookRoot.addChild(this.layersRoot);
-    this.grid = new Graphics();
-    this.world.addChild(this.grid);
     this.selectionOverlay = new SelectionOverlay(this.editor, app.stage); // lasso (Phase 2), under the cursor
     this.riverOverlay = new RiverOverlay(this.editor, app.stage); // river tool preview (Phase 3)
     this.objectSelectionOverlay = new ObjectSelectionOverlay(this.editor, app.stage); // select/transform gizmo (Phase 4)
     this.pathEditOverlay = new PathEditOverlay(this.editor, app.stage); // path handles / snap hints (Phase 5)
+    this.labelToolOverlay = new LabelToolOverlay(this.editor, app.stage); // label gizmo, caret, selection (Phase 6)
     this.cursor = new Graphics();
     app.stage.addChild(this.cursor);
 
@@ -247,6 +300,23 @@ export class EditorScene {
     this.vectorSlots.regions = new Container({ label: 'regions' });
     this.vectorSlots.pathsOver = new Container({ label: 'paths-over-objects' });
     this.lookRoot.addChild(this.vectorSlots.shapes, this.vectorSlots.paths, this.vectorSlots.regions);
+    // Phase 6 slots (see overlaySlots). gridUnder sits right above the territories.
+    const os = this.overlaySlots;
+    os.traceUnder = new Container({ label: 'trace-under' });
+    os.gridUnder = new Container({ label: 'grid-under-objects' });
+    os.gridOver = new Container({ label: 'grid-over-objects' });
+    os.boxes = new Container({ label: 'boxes' });
+    os.labels = new Container({ label: 'labels' });
+    os.overlays = new Container({ label: 'overlays' });
+    os.traceOver = new Container({ label: 'trace-over' });
+    os.measure = new Container({ label: 'measure' });
+    this.lookRoot.addChild(os.gridUnder);
+    this.world.addChildAt(os.traceUnder, this.world.getChildIndex(this.lookRoot) + 1);
+    this.world.addChildAt(os.gridOver, this.world.getChildIndex(os.traceUnder) + 1);
+    this.world.addChildAt(os.boxes, this.world.getChildIndex(os.gridOver) + 1);
+    this.world.addChildAt(os.labels, this.world.getChildIndex(os.boxes) + 1);
+    this.world.addChildAt(os.overlays, this.world.getChildIndex(os.labels) + 1);
+    this.world.addChildAt(os.traceOver, this.world.getChildIndex(os.overlays) + 1);
     app.stage.addChildAt(this.fresh.preview, app.stage.getChildIndex(this.cursor));
     // Objects (Phase 4, render order 10): above freshwater, inside the look root; the ghost
     // (order 14) in world space above the grid.
@@ -257,10 +327,17 @@ export class EditorScene {
     this.vectorSlots.paths.addChild(this.paths.under);
     this.vectorSlots.pathsOver.addChild(this.paths.over);
     this.shapes.build(app, this.vectorSlots.shapes, app.stage);
-    this.world.addChildAt(this.objects.ghost, this.world.getChildIndex(this.grid) + 1);
+    this.world.addChildAt(this.objects.ghost, this.world.getChildIndex(os.traceOver) + 1);
     this.regions.build(app);
+    this.labels.build(app);
+    this.overlaySlots.labels.addChild(this.labels.container);
     this.vectorSlots.regions.addChild(this.regions.container);
     this.world.addChildAt(this.regions.overlay, this.world.getChildIndex(this.objects.ghost) + 1);
+    this.world.addChild(this.overlaySlots.measure); // Phase 6: measure line, above every tool overlay
+    this.overlays.build(app, os.boxes, os.overlays, app.stage);
+    this.grid.build(os.gridUnder, os.gridOver);
+    this.trace.build(os.traceUnder, os.traceOver);
+    this.measure.build(os.measure);
     // RGBA colour paint (Phase 3, render order 5): quads per land tile, clipped to land / sea.
     this.colourPaint.build({ lookUniforms: this.look.tileResources().lookUniforms, empty: this.emptySource, landSource: (key) => this.views.get('land')?.tiles.get(key)?.source ?? null });
     // Texture paint (Phase 3, render order 4): splat quads in each texture layer's container.
@@ -287,6 +364,11 @@ export class EditorScene {
     this.paths.teardown();
     this.shapes.teardown();
     this.regions.teardown();
+    this.labels.teardown();
+    this.overlays.teardown();
+    this.grid.teardown();
+    this.trace.teardown();
+    this.measure.teardown();
     this.lookRoot = null;
     this.app = null;
     this.world = null;
@@ -295,6 +377,7 @@ export class EditorScene {
     this.riverOverlay = null;
     this.objectSelectionOverlay = null;
     this.pathEditOverlay = null;
+    this.labelToolOverlay = null;
     this.views.clear();
   }
 
@@ -302,6 +385,8 @@ export class EditorScene {
     setScenePicker(this.editor, null);
     setCoastFieldProvider(this.editor, null);
     this.regions.dispose();
+    this.labels.dispose();
+    this.trace.dispose();
     this.objects.dispose();
     this.paths.dispose();
     this.dropGpuField();
@@ -319,14 +404,13 @@ export class EditorScene {
   /** Rebuild layer containers when the document's structure changed. Cheap when nothing did. */
   private syncStructure(): void {
     const doc = this.editor.doc;
-    if (doc === this.lastDoc || !this.layersRoot || !this.background || !this.grid) return;
+    if (doc === this.lastDoc || !this.layersRoot || !this.background) return;
     const prev = this.lastDoc;
     this.lastDoc = doc;
 
     if (!prev || prev.background !== doc.background || prev.canvas !== doc.canvas) {
       this.background.clear();
       this.background.rect(0, 0, doc.canvas.width, doc.canvas.height).fill(doc.background.colour);
-      this.drawGrid(doc);
     }
 
     const layers = allLayers(doc).filter((l) => l.kind === 'land' || l.kind === 'colourPaint' || l.kind === 'texturePaint');
@@ -371,17 +455,6 @@ export class EditorScene {
       const [r, g, b] = hexToRgb(layer.params.colour);
       for (const t of view.tiles.values()) setTint(t.shader, r, g, b, layer.opacity);
     }
-  }
-
-  private drawGrid(doc: MapProjectDoc): void {
-    const g = this.grid!;
-    g.clear();
-    const grid = doc.canvas.grid;
-    if (grid.kind !== 'square' || !grid.visible || grid.pxPerSquare < 4) return;
-    const { width, height } = doc.canvas;
-    for (let x = 0; x <= width + 0.5; x += grid.pxPerSquare) g.moveTo(x, 0).lineTo(x, height);
-    for (let y = 0; y <= height + 0.5; y += grid.pxPerSquare) g.moveTo(0, y).lineTo(width, y);
-    g.stroke({ width: Math.max(1, grid.pxPerSquare / 70), color: grid.colour, alpha: grid.opacity, pixelLine: false });
   }
 
   /** Land is drawn on EVERY tile (the coast shader paints the sea too). */
@@ -470,10 +543,16 @@ export class EditorScene {
     this.paths.update();
     this.shapes.update();
     this.regions.update();
+    this.overlays.update(); // before the labels: it publishes the scale bars' text
+    this.labels.update();
+    this.grid.update();
+    this.trace.update();
+    this.measure.update();
     this.selectionOverlay?.update(this.frameStart);
     this.riverOverlay?.update();
     this.objectSelectionOverlay?.update();
     this.pathEditOverlay?.update();
+    this.labelToolOverlay?.update(this.frameStart);
   }
 
   /** Theme look: re-resolved only when the doc or the Look panel's live preview changed; the
@@ -581,7 +660,7 @@ export class EditorScene {
     const texels = this.fieldWidth * this.fieldHeight;
     // GPU field: r16float target + R8 coverage + two u32 seed buffers (+ the half-float staging on WebGPU).
     const field = this.gpuField ? texels * (2 + 1 + 8 + (this.gpuField.backend === 'webgpu' ? 2 : 0)) : (this.fieldCpu?.length ?? 0);
-    return this.gpuTileBytes + field + (this.look?.gpuBytes ?? 0) + (this.fresh?.gpuBytes ?? 0) + this.colourPaint.gpuBytes + this.texturePaint.gpuBytes() + this.objects.gpuBytes + this.paths.gpuBytes;
+    return this.gpuTileBytes + field + (this.look?.gpuBytes ?? 0) + (this.fresh?.gpuBytes ?? 0) + this.colourPaint.gpuBytes + this.texturePaint.gpuBytes() + this.objects.gpuBytes + this.paths.gpuBytes + this.labels.gpuBytes;
   }
 
   onGovernorChange(change: GovernorChange): void {
@@ -910,11 +989,22 @@ export class EditorScene {
     this.objects.update();
     this.paths.update();
     this.shapes.update();
+    this.grid.update();
     const rt = RenderTexture.create({ width: w, height: h, resolution: 1 });
     const savedPos = { x: world.position.x, y: world.position.y };
     const savedScale = world.scale.x;
     const restoreObjects = this.objects.beginRegionRender(); // no ghost; shadows blurred at 1:1
     const restoreRegions = this.regions.beginRegionRender(); // no territory handles or draft
+    // Phase 6: the trace image and the measure line never export; the grid only when asked.
+    const os = this.overlaySlots;
+    const savedVis = [os.traceUnder.visible, os.traceOver.visible, os.measure.visible, os.gridUnder.visible, os.gridOver.visible];
+    os.traceUnder.visible = os.traceOver.visible = os.measure.visible = false;
+    if (!(this.exportGrid ?? this.editor.doc.canvas.grid.exported)) os.gridUnder.visible = os.gridOver.visible = false;
+    const restores: (() => void)[] = [];
+    for (const hook of this.regionRenderHooks) {
+      const r = hook();
+      if (r) restores.push(r);
+    }
     try {
       world.position.set(-x, -y);
       world.scale.set(1);
@@ -932,6 +1022,8 @@ export class EditorScene {
       this.lastCameraVersion = -1;
       restoreObjects();
       restoreRegions();
+      [os.traceUnder.visible, os.traceOver.visible, os.measure.visible, os.gridUnder.visible, os.gridOver.visible] = savedVis;
+      for (const r of restores) r();
       rt.destroy(true);
     }
   }

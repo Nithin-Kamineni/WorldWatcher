@@ -2,7 +2,7 @@
 // A scripted AI session through the automation bridge alone (Plan/07 "Phase 1b" exit):
 // read the schema -> create a map in a scratch world -> generate a landmass (the Phase 2 wizard)
 // -> paint ground materials, a colour tint, a lake and a river (Phase 3) -> scatter a forest of
-// tree stamps and a mountain ridge (Phase 4) -> (labels: Phase 6, not built yet) -> screenshot -> save ->
+// tree stamps and a mountain ridge (Phase 4) -> labels, cartouche, frame, compass, scale bar (Phase 6) -> screenshot -> save ->
 // export -> summary. `--seed <n>` picks the continent.
 //
 // Needs WorldWatcher Desktop running with Settings > Automation switched on.
@@ -254,8 +254,8 @@ try {
   const march = outline(W * 0.6, H * 0.47, W * 0.07, 1, 23, 12).slice(0, 12);
   const terr = await command(
     [
-      { name: 'territory.add', args: { name: 'Kingdom of Aster', points: kingdom, coastSnap: true, snapRadius: Math.round(W / 12), colour: '#b03a2e', borderWidth: Math.max(4, Math.round(W / 1024)), borderStyle: 'dash', innerOpacity: 0.22, smoothing: 0.5 } },
-      { name: 'territory.add', args: { name: 'Eastern March', points: march, coastSnap: true, snapRadius: Math.round(W / 24), colour: '#2e6fb0', borderWidth: Math.max(4, Math.round(W / 1024)), borderStyle: 'solid', innerOpacity: 0.25, smoothing: 0.5, sort: 1 } },
+      { name: 'territory.add', args: { name: 'Kingdom of Aster', points: kingdom, coastSnap: true, landOnly: true, snapRadius: Math.round(W / 12), colour: '#b03a2e', borderWidth: Math.max(4, Math.round(W / 1024)), borderStyle: 'dash', innerOpacity: 0.22, smoothing: 0.5 } },
+      { name: 'territory.add', args: { name: 'Eastern March', points: march, coastSnap: true, landOnly: true, snapRadius: Math.round(W / 24), colour: '#2e6fb0', borderWidth: Math.max(4, Math.round(W / 1024)), borderStyle: 'solid', innerOpacity: 0.25, smoothing: 0.5, sort: 1 } },
       { name: 'territory.list', args: {} },
     ],
     'Territories',
@@ -310,7 +310,74 @@ try {
   }
   await command([{ name: 'camera.fit', args: {} }]);
 
-  step('labels: not built yet (Phase 6) - skipped. When `label.add` exists it is one more command here.');
+  // Phase 6: names and cartography. Town names and the kingdom names come from the name generator
+  // (random tables tagged names:<kind>, seeded - same names every run); the kingdom's label is
+  // fitted to its territory (the curve is copied once into the label's own spline), the sea gets a
+  // sagging arc, and a title cartouche, a frame, a compass rose over rhumb lines and a scale bar
+  // finish the map. One undo step per batch.
+  const roll = async (kind, seed, count, fallback) => {
+    try {
+      const r = (await command([{ name: 'name.generate', args: { kind, seed, count } }])).results[0].result;
+      return r.names?.length ? r.names : [r.text];
+    } catch (e) {
+      step(`names: ${kind} generator unavailable (${e.message}) - fixed names instead`);
+      return fallback;
+    }
+  };
+  const townNames = await roll('settlement', 61, townSpots.length, ['Highcastle', 'Brindle', 'Oakmere', 'Saltby', 'Wren Ford']);
+  const [kingdomName] = await roll('country', 7, 1, ['Aster']);
+  const [marchName] = await roll('region', 11, 1, ['Eastern March']);
+  const [seaName] = await roll('water', 5, 1, ['The Sapphire Sea']);
+  const named = await command(
+    [
+      ...townSpots.map(([fx, fy], i) => ({ name: 'label.add', args: { text: townNames[i % townNames.length], x: Math.round(W * fx), y: Math.round(H * (fy - 0.028)), preset: i === 0 ? 'city' : 'town', select: false } })),
+      { name: 'label.add', args: { text: `Kingdom of ${kingdomName}`, x: Math.round(W * 0.47), y: Math.round(H * 0.6), preset: 'country', select: false } },
+      { name: 'label.add', args: { text: marchName, x: Math.round(W * 0.6), y: Math.round(H * 0.44), preset: 'region', curve: 0.2, select: false } },
+      { name: 'label.add', args: { text: seaName, x: Math.round(W * 0.16), y: Math.round(H * 0.3), preset: 'water', curve: -0.25, select: false } },
+    ],
+    'Name the map',
+    60_000,
+  );
+  const labelIds = named.results.map((r) => r.result.id);
+  const kingdomLabel = labelIds[townSpots.length];
+  const kingdomTerr = terr.results[0].result.id;
+  await command([{ name: 'label.fitToPath', args: { id: kingdomLabel, target: kingdomTerr } }], 'Curve the kingdom name along its territory');
+  step(`labels: ${townSpots.length} towns (${townNames.join(', ')}), "Kingdom of ${kingdomName}" fitted to its territory, "${marchName}", "${seaName}"`);
+
+  const styles = (await command([{ name: 'overlay.styles', args: {} }])).results[0].result;
+  const compass = styles.compasses?.[0]?.id ?? '';
+  const carto = await command(
+    [
+      { name: 'box.add', args: { cx: Math.round(W * 0.5), cy: Math.round(H * 0.085), width: Math.round(W * 0.3), height: Math.round(H * 0.085), texture: 'fancy_paper' } },
+      { name: 'label.add', args: { text: 'The Isle of Aster', x: Math.round(W * 0.5), y: Math.round(H * 0.085), preset: 'country', select: false } },
+      { name: 'frame.set', args: { texture: 'celtic_dotted' } },
+      { name: 'windrose.add', args: { x: Math.round(W * 0.86), y: Math.round(H * 0.78), outerRadius: Math.round(W * 0.7), divisions: 16, circles: 1 } },
+      { name: 'compass.add', args: { x: Math.round(W * 0.86), y: Math.round(H * 0.78), assetId: compass } },
+      { name: 'scaleBar.add', args: { x: Math.round(W * 0.06), y: Math.round(H * 0.92) } },
+    ],
+    'Cartouche, frame, compass and scale bar',
+    60_000,
+  );
+  const bar = carto.results[5].result.item;
+  step(`cartography: title cartouche, frame (celtic_dotted), rhumb lines + compass (${compass || 'built-in rose'}), scale bar ${bar.segments} x ${bar.segmentUnits} ${styles.units.label} (${Math.round(bar.lengthPx)} px)`);
+  summary.labels = { towns: townNames, kingdom: kingdomName, march: marchName, sea: seaName };
+
+  await command([{ name: 'camera.fit', args: {} }]);
+  await new Promise((r) => setTimeout(r, 2500));
+  await save('demo-named-map.png');
+  // The kingdom name along its territory, and the town names, close up.
+  await command([{ name: 'camera.fit', args: { x: Math.round(W * 0.3), y: Math.round(H * 0.38), width: Math.round(W * 0.36), height: Math.round(H * 0.34), padding: 32 } }]);
+  await new Promise((r) => setTimeout(r, 2000));
+  await save('demo-labels-zoomed-in.png');
+  // A label being edited in place: caret in the text, the gizmo on screen (framed wide enough).
+  const editId = labelIds[0];
+  const [ex0, ey0] = townSpots[0];
+  await command([{ name: 'tool.set', args: { toolId: 'label' } }, { name: 'label.edit', args: { id: editId, text: `${townNames[0]} Keep` } }, { name: 'camera.fit', args: { x: Math.round(W * (ex0 - 0.08)), y: Math.round(H * (ey0 - 0.1)), width: Math.round(W * 0.16), height: Math.round(H * 0.14), padding: 48 } }]);
+  await new Promise((r) => setTimeout(r, 2000));
+  await save('demo-label-editing.png');
+  await command([{ name: 'label.edit', args: { end: 'commit' } }, { name: 'tool.set', args: { toolId: 'select' } }]);
+  step(`label edit: "${townNames[0]}" -> "${townNames[0]} Keep" typed in place, committed (one undo step)`);
+  await command([{ name: 'camera.fit', args: {} }]);
 
   const shot = shotOut;
 

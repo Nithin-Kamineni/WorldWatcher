@@ -388,6 +388,46 @@ ED5a ❌ Phase 5 follow-ups: (1) PathRenderer never mixes styles in a chunk,
         live object strokes (scatter/eraser/drag) still emit to React every
         write; vector strokes are quiet now and that took the drag from ~100
         to ~160 fps (RTX) - do the same for objectStrokeAdd.
+ED6  ✅ DONE 2026-11-29 (awaiting checkpoint): Phase 6 labels and
+        cartography overlays. doc.labels + doc.overlays are vector
+        collections (writeVector deltas, one-step drags, Esc, layer delete).
+        MSDF labels: WD's 15 fonts, atlases built offline
+        (scripts/build_label_fonts.py, msdf-atlas-gen 1.4.0 MTSDF + GPOS
+        kerning via fontTools), /api/editor-fonts, one shader (GLSL+WGSL) for
+        fill/outline/glow/shadow, chunked LabelRenderer (8 atlases per mesh),
+        straight / WD arc / own spline with inner-edge spacing (no overlap on
+        tight curves). Label tool X: ghost, gizmo (rotate, curve, spline
+        points), double-click edits in place (draft only, Enter commits one
+        step), presets per theme (WD label_presets + derived core six;
+        battlemap Room/Area/Note; map presets in doc.labelPresets), fit to
+        path (copied once), right-click menu. Name generator: tables tagged
+        names:<kind> (seed_name_tags.py, also adds 3 original Water / Terrain
+        / Region name tables), seeded roll, usage recorded. Boxes Shift+X
+        (WD 9-patch), Cartography tool Shift+C: compass (catalogue roses or
+        drawn), rhumb lines, scale bar (map units, numbers as MSDF text),
+        frame (17 WD styles). Grid square / flat hex / pointed hex (one
+        shader quad, # toggles, above/below objects, export toggle), measure
+        M (view-only), trace image (uploaded asset, never exported).
+        Automation label.*, name.*, font.*, box.*, frame.*, compass.add,
+        windrose.add, scaleBar.add, overlay.*, grid.*, measure.*, trace.*;
+        territory.add landOnly (demo kingdom no longer bulges into the sea).
+ED6a ❌ Phase 6 follow-ups: (1) semi-transparent outlines darken slightly
+        where neighbouring letters' halos overlap (needs per-label
+        compositing). (2) outline+glow / shadow blur clamp at ~0.157 em (the
+        field range); no atlas mipmaps (slight shimmer far out). (3) a label
+        whose font hasn't loaded doesn't draw (it lays out and hit-tests with
+        stand-in metrics). (4) export during an in-place edit leaves that
+        label out. (5) label snapping is square-grid only; the label ghost
+        shows only once a labels layer exists; double-click edit works from
+        select / pan / label tools only; the active preset and the overlay
+        tools' string templates (texture, font, compass) aren't remembered
+        across reloads. (6) atlas maps have no campaign, so accepted names
+        are counted in localStorage only. (7) trace items have no on-canvas
+        handles (tool + panel only); document/grid.ts cellName is unused
+        outside its test. (8) canvas / unit changes refresh the overlay index
+        from the renderer and commands, not from Editor.writeDoc. (9) the
+        export dialog only shows progress, so "include grid" is the Export
+        button's dropdown. (10) frame-as-cartouche art not checked visually.
 ED2-JFA ✅ DONE 2026-11-28: GPU distance field (jump flooding). engine/jfa.ts
         (TS reference + incremental regions), shaders/jfa.ts (WGSL compute,
         GLSL ping-pong), GpuDistanceField.ts, wired in EditorScene with a

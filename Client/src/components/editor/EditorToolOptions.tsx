@@ -25,6 +25,11 @@ import { ScatterToolOptions } from './ScatterToolOptions';
 import { PathToolOptions } from './PathToolOptions';
 import { ShapeToolOptions } from './ShapeToolOptions';
 import { TerritoryToolOptions } from './TerritoryToolOptions';
+import { LabelToolOptions } from './LabelToolOptions';
+import { BoxToolOptions } from './BoxToolOptions';
+import { CartographyToolOptions } from './CartographyToolOptions';
+import { MeasureToolOptions } from './MeasureToolOptions';
+import { TraceOptions } from './TraceOptions';
 
 /** Right panel, top: the active tool's options (Plan/06 §1). Values are per tool and remembered
  * across reloads - the page mirrors them into useEditorUiStore. Slider drags update the editor
@@ -102,6 +107,11 @@ export function EditorToolOptions() {
       {(tool.id === 'path' || tool.id === 'pathEdit') && <PathToolOptions toolId={tool.id} />}
       {tool.id === 'shape' && <ShapeToolOptions />}
       {tool.id === 'territory' && <TerritoryToolOptions />}
+      {tool.id === 'label' && <LabelToolOptions />}
+      {tool.id === 'box' && <BoxToolOptions />}
+      {tool.id === 'cartography' && <CartographyToolOptions />}
+      {tool.id === 'measure' && <MeasureToolOptions />}
+      {tool.id === 'trace' && <TraceOptions />}
     </Box>
   );
 }

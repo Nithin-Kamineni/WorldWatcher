@@ -22,7 +22,7 @@ import { migrate } from './document/migrate';
 import { ObjectIndex } from './objects/ObjectIndex';
 import { StampPalette } from './objects/palette';
 import { applyObjectDelta, DEFAULT_SHADOW, type ObjectDelta, type PlacedObject } from './document/objects';
-import { applyVectorDelta, COLLECTION_LAYER_KIND, VECTOR_COLLECTIONS, type VectorCollection, type VectorDelta, type VectorItem, type VectorItemMap } from './document/vector';
+import { applyVectorDelta, COLLECTION_LAYER_KIND, VECTOR_COLLECTIONS, VECTOR_LAYER_NOUN, type VectorCollection, type VectorDelta, type VectorItem, type VectorItemMap } from './document/vector';
 import { VectorIndex } from './vector/VectorIndex';
 import { RASTER_KINDS, KIND_GROUP, type Layer, type LayerKind, type MapProjectDoc, type TileRef } from './document/types';
 import { Journal, readRecoverable, type JournalStore, type Recoverable } from './io/journal';
@@ -381,11 +381,11 @@ export class Editor implements EditorWrites {
   }
 
   /** Why items of `coll` on `layerId` can't be edited, or null. Paths and shapes need a `paths`
-   * layer, territories a `regions` layer. */
+   * layer, territories a `regions` layer, labels a `labels` layer, overlays an `overlays` layer. */
   vectorEditBlocker(coll: VectorCollection, layerId: string | null | undefined): string | null {
     const kind = COLLECTION_LAYER_KIND[coll];
     const layer = layerId ? findLayer(this.doc, layerId) : undefined;
-    const what = kind === 'paths' ? 'paths' : 'regions';
+    const what = VECTOR_LAYER_NOUN[kind];
     if (!layer) return `Pick a ${what} layer first.`;
     if (layer.kind !== kind) return `"${layer.name}" is not a ${what} layer.`;
     if (layer.locked) return `"${layer.name}" is locked.`;

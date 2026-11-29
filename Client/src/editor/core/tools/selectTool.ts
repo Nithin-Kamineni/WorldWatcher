@@ -25,6 +25,7 @@ import {
   copySelection,
   deleteSelection,
   duplicateSelection,
+  gridNudgeDelta,
   groupSelection,
   hitObject,
   nudgeSelection,
@@ -42,6 +43,7 @@ import {
 } from '../objects/objectActions';
 import { clearObjectSelection, objectSelection, selectedObjects, selectObjects } from '../objects/objectSelection';
 import { boxCentre, clampScaleFactor, moveObjects, rotateObjects, scaleObjects, snapAngle } from '../objects/transform';
+import { gridActive, snapToGrid } from '../overlay/grid';
 import type { PointerSample, Tool } from './types';
 
 export { SELECT_TOOL_ID };
@@ -124,12 +126,13 @@ export function selectTool(): Tool {
         else dx = 0;
       }
       const grid = editor.doc.canvas.grid;
-      if (!s.alt && grid.kind !== 'none' && grid.pxPerSquare > 0) {
-        // Snap the grabbed object's anchor to half grid cells (cell centres and lines).
-        const step = grid.pxPerSquare / 2;
+      if (!s.alt && gridActive(grid)) {
+        // Snap the grabbed object's anchor to the grid: half cells on squares (centres and
+        // lines), centres and corners on hexes (overlay/grid.ts).
         const g = drag.grabbed;
-        if (!s.shift || dx !== 0) dx = Math.round((g.x + dx) / step) * step - g.x;
-        if (!s.shift || dy !== 0) dy = Math.round((g.y + dy) / step) * step - g.y;
+        const p = snapToGrid(grid, g.x + dx, g.y + dy, 'any');
+        if (!s.shift || dx !== 0) dx = p.x - g.x;
+        if (!s.shift || dy !== 0) dy = p.y - g.y;
       }
       editor.objectStrokeAdd({ put: moveObjects(drag.originals, dx, dy), remove: [] });
       sel.gizmo = { kind: 'move', box: drag.box, pivot: boxCentre(drag.box), angle: 0, scale: 1, dx, dy };
@@ -321,8 +324,9 @@ export function selectTool(): Tool {
           return true;
         }
         if (k.startsWith('Arrow')) {
-          const step = nudgeStep(editor, e.shift, true);
-          void nudgeSelection(editor, k === 'ArrowLeft' ? -step : k === 'ArrowRight' ? step : 0, k === 'ArrowUp' ? -step : k === 'ArrowDown' ? step : 0);
+          // Ctrl: one grid cell, the grid's way (hexes step to the neighbouring hex).
+          const d = gridNudgeDelta(editor, k === 'ArrowLeft' ? -1 : k === 'ArrowRight' ? 1 : 0, k === 'ArrowUp' ? -1 : k === 'ArrowDown' ? 1 : 0);
+          void nudgeSelection(editor, d.x, d.y);
           return true;
         }
         return false;

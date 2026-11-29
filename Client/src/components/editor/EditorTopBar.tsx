@@ -15,6 +15,7 @@ import RedoIcon from '@mui/icons-material/Redo';
 import UndoIcon from '@mui/icons-material/Undo';
 import { EDITOR_TOPBAR_HEIGHT } from '../../theme/layout';
 import { useEditor, useEditorVersion } from './EditorContext';
+import { EditorMapMenu, ExportOptionsButton } from './EditorMapMenu';
 
 function ago(ms: number): string {
   const s = Math.max(0, Math.round(ms / 1000));
@@ -24,7 +25,7 @@ function ago(ms: number): string {
 }
 
 /** Top bar (Plan/06 §1): back, title, mode, undo/redo, save state, export. */
-export function EditorTopBar({ backTo, backLabel, onExport, exportDisabled }: { backTo: string; backLabel: string; onExport: () => void; exportDisabled?: string }) {
+export function EditorTopBar({ backTo, backLabel, onExport, exportDisabled }: { backTo: string; backLabel: string; onExport: (opts?: { grid?: boolean }) => void; exportDisabled?: string }) {
   const editor = useEditor();
   useEditorVersion();
   const [, tick] = useState(0);
@@ -63,6 +64,7 @@ export function EditorTopBar({ backTo, backLabel, onExport, exportDisabled }: { 
         {editor.name}
       </Typography>
       <Chip size="small" label={editor.doc.mode === 'atlas' ? 'Atlas' : 'Battlemap'} />
+      <EditorMapMenu />
       <Box sx={{ flex: 1 }} />
       <Tooltip title={h.cursor > 0 ? `Undo ${h.labels[h.cursor - 1]} (Ctrl+Z)` : 'Nothing to undo'}>
         <span>
@@ -83,11 +85,12 @@ export function EditorTopBar({ backTo, backLabel, onExport, exportDisabled }: { 
       </Box>
       <Tooltip title={exportDisabled ?? 'Render the map at full size to a PNG (Ctrl+E)'}>
         <span>
-          <Button size="small" variant="contained" startIcon={<DownloadIcon />} onClick={onExport} disabled={!!exportDisabled}>
+          <Button size="small" variant="contained" startIcon={<DownloadIcon />} onClick={() => onExport()} disabled={!!exportDisabled}>
             Export
           </Button>
         </span>
       </Tooltip>
+      <ExportOptionsButton onExport={onExport} disabled={!!exportDisabled} />
     </Box>
   );
 }

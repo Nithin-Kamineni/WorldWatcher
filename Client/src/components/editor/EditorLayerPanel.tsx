@@ -73,6 +73,24 @@ export function EditorLayerPanel() {
           >
             Texture paint layer (materials)
           </MenuItem>
+          <MenuItem
+            data-testid="add-layer-labels"
+            onClick={() => {
+              setMenu(null);
+              void editor.addLayer('labels', 'Labels').then((id) => editor.setActiveLayer(id));
+            }}
+          >
+            Labels layer
+          </MenuItem>
+          <MenuItem
+            data-testid="add-layer-overlays"
+            onClick={() => {
+              setMenu(null);
+              void editor.addLayer('overlays', 'Overlays').then((id) => editor.setActiveLayer(id));
+            }}
+          >
+            Overlays layer (boxes, frame, compass, scale bar)
+          </MenuItem>
         </Menu>
       </Stack>
       {groups.map((g) => (

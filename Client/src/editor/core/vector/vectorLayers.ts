@@ -3,7 +3,7 @@
  * Paths"), the same way a stamps layer appears on first use. */
 import type { Editor } from '../Editor';
 import { allLayers, findLayer } from '../document/createDocument';
-import { COLLECTION_LAYER_KIND, type VectorCollection } from '../document/vector';
+import { COLLECTION_LAYER_KIND, VECTOR_LAYER_NAME, type VectorCollection } from '../document/vector';
 
 /** The active layer when it fits `coll`, else the first visible unlocked one that does, else null. */
 export function vectorTargetLayer(editor: Editor, coll: VectorCollection): string | null {
@@ -19,5 +19,5 @@ export async function ensureVectorLayer(editor: Editor, coll: VectorCollection):
   const id = vectorTargetLayer(editor, coll);
   if (id) return id;
   const kind = COLLECTION_LAYER_KIND[coll];
-  return editor.addLayer(kind, kind === 'paths' ? 'Paths' : 'Regions');
+  return editor.addLayer(kind, VECTOR_LAYER_NAME[kind]);
 }

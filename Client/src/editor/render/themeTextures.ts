@@ -8,7 +8,7 @@
 import { apiUrl } from '../../api/client';
 
 /** paths / borders: Wonderdraft's path-style and territory-border strips (Phase 5). */
-export type ThemeTextureKind = 'water' | 'ground' | 'patterns' | 'paths' | 'borders';
+export type ThemeTextureKind = 'water' | 'ground' | 'patterns' | 'paths' | 'borders' | 'frames' | 'boxes';
 
 const cache = new Map<string, Promise<ImageBitmap | null>>();
 

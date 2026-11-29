@@ -11,6 +11,8 @@
  *
  * Optional fields are omitted when default, so the JSON stays small. Pure; `vector.test.ts`. */
 import { applyObjectDelta, invertObjectDelta } from './objects';
+import type { LabelItem } from './labels';
+import type { OverlayItem } from './overlays';
 
 // ------------------------------------------------------------------------------ styles
 
@@ -147,18 +149,27 @@ export interface ShapeItem {
   z?: number;
 }
 
-export type VectorCollection = 'paths' | 'regions' | 'shapes';
-export const VECTOR_COLLECTIONS: readonly VectorCollection[] = ['paths', 'regions', 'shapes'];
+/** Phase 6 added `labels` (document/labels.ts) and `overlays` (document/overlays.ts): same delta
+ * machinery, same journal record, same undo. Listeners filter on `coll`. */
+export type VectorCollection = 'paths' | 'regions' | 'shapes' | 'labels' | 'overlays';
+export const VECTOR_COLLECTIONS: readonly VectorCollection[] = ['paths', 'regions', 'shapes', 'labels', 'overlays'];
 
 export interface VectorItemMap {
   paths: PathItem;
   regions: RegionItem;
   shapes: ShapeItem;
+  labels: LabelItem;
+  overlays: OverlayItem;
 }
-export type VectorItem = PathItem | RegionItem | ShapeItem;
+export type VectorItem = PathItem | RegionItem | ShapeItem | LabelItem | OverlayItem;
 
+export type VectorLayerKind = 'paths' | 'regions' | 'labels' | 'overlays';
 /** The layer kind a collection's items live on. */
-export const COLLECTION_LAYER_KIND: Record<VectorCollection, 'paths' | 'regions'> = { paths: 'paths', regions: 'regions', shapes: 'paths' };
+export const COLLECTION_LAYER_KIND: Record<VectorCollection, VectorLayerKind> = { paths: 'paths', regions: 'regions', shapes: 'paths', labels: 'labels', overlays: 'overlays' };
+/** "a paths layer" / "a labels layer" in notices. */
+export const VECTOR_LAYER_NOUN: Record<VectorLayerKind, string> = { paths: 'paths', regions: 'regions', labels: 'labels', overlays: 'overlay' };
+/** Default name of the layer the first item of a collection creates. */
+export const VECTOR_LAYER_NAME: Record<VectorLayerKind, string> = { paths: 'Paths', regions: 'Regions', labels: 'Labels', overlays: 'Overlays' };
 
 /** One edit of one collection: install `put` (replace by id, or add), then delete `remove`. */
 export interface VectorDelta<T extends { id: string } = VectorItem> {
@@ -179,7 +190,10 @@ export function invertVectorDelta<T extends { id: string }>(list: readonly T[] |
 /** Rough undo RAM of a delta. */
 export function vectorDeltaBytes(d: VectorDelta<{ id: string }>): number {
   let n = d.remove.length * 16;
-  for (const it of d.put) n += 96 + 12 * ((it as { points?: number[] }).points?.length ?? 0);
+  for (const it of d.put) {
+    const o = it as { points?: number[]; spline?: number[]; text?: string };
+    n += 96 + 12 * ((o.points?.length ?? 0) + (o.spline?.length ?? 0)) + 2 * (o.text?.length ?? 0);
+  }
   return n;
 }
 
@@ -297,7 +311,7 @@ export function compareRegionOrder(a: RegionItem, b: RegionItem): number {
 }
 
 let seq = 0;
-/** A fresh id: `p` path, `r` region, `s` shape. */
+/** A fresh id: `p` path, `r` region, `s` shape, `l` label, `o` overlay. */
 export function newVectorId(coll: VectorCollection): string {
   seq = (seq + 1) % 0x10000;
   const rnd = typeof crypto !== 'undefined' && 'getRandomValues' in crypto ? crypto.getRandomValues(new Uint32Array(2)) : [Math.random() * 2 ** 32, Math.random() * 2 ** 32];

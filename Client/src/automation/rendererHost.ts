@@ -13,6 +13,8 @@
 import { assetFileUrl } from '../api/client';
 import { apiMapProjectToSummary } from '../api/adapters';
 import { getMapProject, listMapProjects } from '../api/resources/mapProjects';
+import { uploadAsset } from '../api/resources/assets';
+import { TRACE_ASSET_TYPE } from '../editor/core/overlay/traceActions';
 import { getDesktopShell, type AutomationEvent, type AutomationRequest, type AutomationResponse } from '../desktop/shellApi';
 import type { Editor } from '../editor/core/Editor';
 import {
@@ -203,6 +205,28 @@ class BrowserAutomationHost implements AutomationHost {
     }
     const res = await exportMap(active.scene, editor.projectId, editor.doc.canvas, onProgress, new AbortController().signal);
     return { assetId: res.assetId, url: assetFileUrl(res.assetId), width: res.width, height: res.height, pyramidLevels: res.pyramidLevels, ms: Math.round(res.ms) };
+  }
+
+  /** `trace.add` with a URL: fetch the picture (http(s) or data:), upload it through the normal
+   * asset upload, and report its natural size. */
+  async uploadImage(source: string, name?: string): Promise<{ assetId: string; width: number | null; height: number | null }> {
+    const res = await fetch(source);
+    if (!res.ok) throw new AutomationError(`Could not fetch the image (HTTP ${res.status}).`);
+    const blob = await res.blob();
+    let width: number | null = null;
+    let height: number | null = null;
+    try {
+      const bmp = await createImageBitmap(blob);
+      width = bmp.width;
+      height = bmp.height;
+      bmp.close();
+    } catch {
+      throw new AutomationError('That is not an image this browser can read.');
+    }
+    const ext = (blob.type.split('/')[1] ?? 'png').replace('jpeg', 'jpg');
+    const file = new File([blob], name ?? `trace.${ext}`, { type: blob.type || 'image/png' });
+    const asset = await uploadAsset(file, TRACE_ASSET_TYPE);
+    return { assetId: asset.id, width, height };
   }
 
   extras(): Record<string, unknown> {
