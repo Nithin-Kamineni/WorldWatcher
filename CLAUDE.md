@@ -287,7 +287,7 @@ instead of three UUIDs. **Code keeps using ids everywhere; slugs exist only in t
 
 ### Map editor (ED, Plan/)
 
-Phases 0, 0A and 1 built 2026-11-28; the plan is `Plan/` (README first), the server/client
+Phases 0, 0A, 1 and 2 built 2026-11-28; the plan is `Plan/` (README first), the server/client
 contract `Plan/phase1-api-contract.md`. **Smooth beats features** - Plan/04 s6's charter is the
 definition of done, measured by `cd e2e; npm run perf` (discrete GPU) / `npm run perf:igpu`.
 
@@ -306,8 +306,9 @@ definition of done, measured by `cd e2e; npm run perf` (discrete GPU) / `npm run
 - **GLSL must start with `#version 300 es`** or Pixi compiles it as ES 1.0, `fwidth` fails and
   the shader silently draws nothing (WebGL only - WebGPU looked fine). The perf suite's
   "terrain actually draws" test exists because every frame budget passed while it was broken.
-- **Coast edges are distances in world px** (`engine/shaders/coast.ts`): mask offset / mask
-  gradient + noise. Scaling noise in mask units speckled soft brushes into islands.
+- **Coast edges are distances in world px** (`engine/shaders/terrain.ts`; `coast.ts` is the
+  spike's): mask offset / mask gradient + noise. Scaling noise in mask units speckled soft
+  brushes into islands.
 - Projects are `map_projects` (world-scoped, slug per world) + content-addressed tiles on disk
   (`assets/_editor_tiles/<project>/<sha256>`). PATCH needs `If-Match: <revision>` (409 = the
   conflict dialog). Not in `entity_revisions`; they get snapshots instead.
@@ -320,6 +321,35 @@ definition of done, measured by `cd e2e; npm run perf` (discrete GPU) / `npm run
 - Headless Playwright renders on SwiftShader (CPU). The perf projects and the editor flows use
   Chromium's new headless mode with the real GPU; on this laptop `--force_high_performance_gpu`
   is what reaches the RTX - by default Chrome uses the Intel iGPU.
+
+**Phase 2 (terrain and coastline, ED2)**, built 2026-11-28:
+
+- **Raster edits that aren't brush dabs** (lasso, paste, mirror, the wizard) go through
+  `Editor.editRaster(layer, label, fn)` / `editRasterAsync(layer, label, prepare)`: one
+  `RasterCommand` through the same funnel as a stroke. Inside `fn`, write only with the store's
+  captured primitives (`writeRegion`, `replaceTile`, `stampDab`); `putTile`/`setTile` are for load
+  and undo and skip the "before" capture, so an edit made with them can't be undone. While an
+  async edit runs, the layer is busy (strokes refused; undo/save wait).
+- **Distance field = GPU jump flooding** (`engine/GpuDistanceField.ts`, `jfa.ts`,
+  `shaders/jfa.ts`): r16float signed world px (+ = sea, ±256) at 1:4, sub-texel seeds from a 2×2
+  coverage grid (that is what removed the ring stair-steps), incremental per dirty rect. A
+  one-time self-test per renderer compares it with the TS reference; failure, or
+  `localStorage['worldwatcher-field'] = 'cpu'`, falls back to the CPU EDT worker
+  (`distanceField.ts`, also the test reference). Shaders read it only via `fieldDistance()` and
+  the `uFieldDecode` uniform, so both encodings work.
+- **Look = theme + overrides** (`editor/core/theme/`): the 9 Wonderdraft themes as values only;
+  `doc.themeId` + `doc.themeOverrides` (flat partial look) resolve to one shared uniform block.
+  WD `coastline_style` ints map 0/1 solid, 2 glow, 3 ring, 4 ripple, 5 hatch, 6 dashes. Water and
+  ground textures are served by `GET /api/editor-textures/{water|ground|patterns}/{name}` straight
+  from the extracted art (never bundled; flat mean colour until loaded). Vignette/grade/paper is a
+  filter in **canvas** space, so a chunked export matches the screen.
+- **Landmass wizard** (`editor/core/procgen/landmass.ts`, `workers/procgen*.ts`): integer-hash
+  noise only (no `Math.random`/`sin`/`pow`), every pixel computed from its whole-map position, so
+  tile/worker splits are byte-identical and golden hashes pin each pattern. Changing the
+  generator changes every saved seed's map - do it on purpose and update the goldens.
+- **Big lasso jobs** (over ~128K mask px) run in `workers/raster.worker.ts`; tools: B/E land
+  brush/eraser on atlas land (generic brush on paint layers), R / Shift+R raise/lower coast,
+  L lasso, Ctrl+G wizard.
 
 ### Play map on Pixi (Phase P, EDP)
 

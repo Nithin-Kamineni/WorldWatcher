@@ -4,6 +4,7 @@
  * turned around: picking the brush selects a layer it can paint. */
 import { StrokeSampler } from '../../../engine/maskTiles';
 import type { Editor } from '../Editor';
+import { TERRAIN_TOOL_ORDER, registerTerrainTools } from './terrainTools';
 import type { PointerSample, Tool } from './types';
 
 const RASTER_EDIT_KINDS = ['land', 'colourPaint', 'texturePaint'] as const;
@@ -97,6 +98,10 @@ export function registerBuiltinTools(editor: Editor): void {
   editor.registerTool(rasterTool('eraser', 'erase'));
   editor.registerTool(panTool());
   editor.registerTool(zoomTool());
+  // Phase 2: land brush/eraser, raise/lower coast, lasso (atlas maps show them).
+  registerTerrainTools(editor);
 }
 
-export const TOOL_ORDER = ['pan', 'zoom', 'brush', 'eraser'] as const;
+/** The rail's groups, top to bottom. A tool whose `modes` exclude the map's mode is hidden. */
+export const TOOL_GROUPS: ReadonlyArray<ReadonlyArray<string>> = [['pan', 'zoom'], TERRAIN_TOOL_ORDER, ['brush', 'eraser']];
+export const TOOL_ORDER = TOOL_GROUPS.flat();

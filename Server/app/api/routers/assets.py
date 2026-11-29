@@ -232,11 +232,34 @@ async def update_asset(asset_id: uuid.UUID, payload: AssetUpdate, db: AsyncSessi
     return _with_url(obj)
 
 
+def _remove_asset_files(asset_id: uuid.UUID, storage_path: Optional[str]) -> None:
+    """Everything on disk that belongs to one asset: its pyramid, its cached thumbs and - when
+    `storage_path` is given - the original. Missing files are fine (never built, or already gone)."""
+    import shutil
+
+    shutil.rmtree(_safe_path(os.path.join("_pyramids", str(asset_id))), ignore_errors=True)
+    for edge in _THUMB_SIZES:
+        try:
+            os.remove(_safe_path(os.path.join("_thumbs", str(edge), f"{asset_id}.jpg")))
+        except FileNotFoundError:
+            pass
+    if storage_path:
+        try:
+            os.remove(_safe_path(storage_path))
+        except FileNotFoundError:
+            pass
+
+
 @router.delete("/{asset_id}", status_code=204)
 async def delete_asset(asset_id: uuid.UUID, db: AsyncSession = Depends(get_db)):
+    """Delete the row and its files. Uploads are content-addressed (sha256), so the original is
+    removed only when no other asset row still points at the same file."""
     obj = await get_or_404(db, Asset, asset_id)
+    storage_path = obj.storage_path
     await db.delete(obj)
     await db.commit()
+    shared = storage_path and (await db.execute(select(Asset.id).where(Asset.storage_path == storage_path).limit(1))).first()
+    await run_in_threadpool(_remove_asset_files, asset_id, None if shared else storage_path)
 
 
 # ---- Tile pyramids (Plan/04 §5, phase1-api-contract): 512² WebP mips the play map streams

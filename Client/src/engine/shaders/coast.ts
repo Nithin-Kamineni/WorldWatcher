@@ -5,8 +5,12 @@
  *            at any zoom (Plan/04 §4.1: "shader threshold + noise gives an SDF-style edge").
  *   uPaint - this tile's second mask layer (R8), tinting the ground: the "2 texture layers" the
  *            brush budget is written against.
- *   uField - the whole map's 1:4 signed distance field (R8, engine/distanceField.ts), sampled in
- *            world space so ripple rings and glow cross tile seams cleanly.
+ *   uField - the whole map's signed distance field, sampled in world space so ripple rings and
+ *            glow cross tile seams cleanly. Read it ONLY through `fieldDistance()`, which returns
+ *            signed WORLD PX (+ = sea, ±256 at most) whatever the texture's encoding:
+ *   uFieldDecode - (scale, offset): distance = texel.r * scale + offset. FIELD_DECODE_* below.
+ *            GPU jump flooding (engine/GpuDistanceField.ts) writes r16float world px -> (1, 0);
+ *            the CPU worker fallback writes R8 unorm, 128 = coast (engine/distanceField.ts).
  *   uQuality - 1 normally; 0 drops the ring/glow passes (Memory Governor step 2).
  *
  * Both sources must stay in step: change one, change the other.
@@ -15,6 +19,11 @@
  * (it only emits the ES 3 header when the source already has one), where `fwidth` does not
  * exist - the program fails to link and every terrain tile silently draws nothing. That shipped
  * once in the spike and is now caught by the perf suite's "terrain draws" test. */
+
+/** `uFieldDecode` for the GPU field: r16float already holds signed world px. */
+export const FIELD_DECODE_FLOAT: readonly [number, number] = [1, 0];
+/** `uFieldDecode` for the CPU worker's R8 field: (byte - 128) * 256 / 127, with byte = r * 255. */
+export const FIELD_DECODE_R8: readonly [number, number] = [(255 * 256) / 127, (-128 * 256) / 127];
 
 export const COAST_GL_VERTEX = /* glsl */ `#version 300 es
 in vec2 aPosition;
@@ -41,7 +50,13 @@ uniform sampler2D uLand;
 uniform sampler2D uPaint;
 uniform sampler2D uField;
 uniform vec2 uWorldSize;
+uniform vec2 uFieldDecode;
 uniform float uQuality;
+
+// Signed distance to the coast in world px (+ = sea), from any field encoding.
+float fieldDistance(vec2 world) {
+  return texture(uField, world / uWorldSize).r * uFieldDecode.x + uFieldDecode.y;
+}
 
 float hash(vec2 p) {
   p = fract(p * vec2(123.34, 456.21));
@@ -58,7 +73,7 @@ float vnoise(vec2 p) {
 void main() {
   float m = texture(uLand, vUV).r;
   float p = texture(uPaint, vUV).r;
-  float sd = (texture(uField, vWorld / uWorldSize).r * 255.0 - 128.0) * (256.0 / 127.0);
+  float sd = fieldDistance(vWorld);
   float n = vnoise(vWorld / 48.0) * 0.6 + vnoise(vWorld / 13.0) * 0.4;
   // The coast as a SIGNED DISTANCE IN WORLD PX (+ = land): the mask's offset from its 0.5
   // threshold divided by its gradient per world px (central difference over neighbouring texels,
@@ -107,6 +122,7 @@ struct LocalUniforms {
 struct CoastUniforms {
   uWorldSize: vec2<f32>,
   uTileOrigin: vec2<f32>,
+  uFieldDecode: vec2<f32>,
   uQuality: f32,
 }
 
@@ -148,11 +164,16 @@ fn vnoise(p: vec2<f32>) -> f32 {
   return mix(mix(hash(i), hash(i + vec2<f32>(1.0, 0.0)), u.x), mix(hash(i + vec2<f32>(0.0, 1.0)), hash(i + vec2<f32>(1.0, 1.0)), u.x), u.y);
 }
 
+// Signed distance to the coast in world px (+ = sea), from any field encoding.
+fn fieldDistance(world: vec2<f32>) -> f32 {
+  return textureSample(uField, uFieldSampler, world / coastUniforms.uWorldSize).r * coastUniforms.uFieldDecode.x + coastUniforms.uFieldDecode.y;
+}
+
 @fragment
 fn mainFrag(@location(0) vUV: vec2<f32>, @location(1) vWorld: vec2<f32>) -> @location(0) vec4<f32> {
   let m = textureSample(uLand, uLandSampler, vUV).r;
   let p = textureSample(uPaint, uPaintSampler, vUV).r;
-  let sd = (textureSample(uField, uFieldSampler, vWorld / coastUniforms.uWorldSize).r * 255.0 - 128.0) * (256.0 / 127.0);
+  let sd = fieldDistance(vWorld);
   let n = vnoise(vWorld / 48.0) * 0.6 + vnoise(vWorld / 13.0) * 0.4;
   let tx = 1.0 / 512.0;
   let gx = textureSample(uLand, uLandSampler, vUV + vec2<f32>(tx, 0.0)).r - textureSample(uLand, uLandSampler, vUV - vec2<f32>(tx, 0.0)).r;

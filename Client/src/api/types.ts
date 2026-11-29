@@ -1296,5 +1296,6 @@ export interface ApiExportJob {
   status: 'receiving' | 'encoding' | 'pyramid' | 'done' | 'failed' | 'cancelled';
   progress: number;
   message: string | null;
-  result: { asset_id: string; width: number; height: number; pyramid_levels: number } | null;
+  /** `timings_ms`: the backend's stages (write, convert, png, pyramid, total) - perf reporting only. */
+  result: { asset_id: string; width: number; height: number; pyramid_levels: number; timings_ms?: Record<string, number> } | null;
 }

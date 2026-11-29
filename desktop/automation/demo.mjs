@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 // A scripted AI session through the automation bridge alone (Plan/07 "Phase 1b" exit):
-// read the schema -> create a map in a scratch world -> paint a landmass -> add a layer and paint
-// a forest -> (labels: Phase 6, not built yet) -> screenshot -> save -> export -> summary.
+// read the schema -> create a map in a scratch world -> generate a landmass (the Phase 2 wizard)
+// -> add a layer and paint a forest -> (labels: Phase 6, not built yet) -> screenshot -> save ->
+// export -> summary. `--seed <n>` picks the continent.
 //
 // Needs WorldWatcher Desktop running with Settings > Automation switched on.
 //
@@ -128,6 +129,7 @@ mkdirSync(outDir, { recursive: true });
 
 let world = null;
 let projectId = null;
+let exportAssetId = null;
 const summary = {};
 try {
   const health = await fetch(`${BRIDGE}/health`).then((r) => r.json()).catch(() => null);
@@ -144,10 +146,12 @@ try {
   step(`created + opened map ${projectId} (${W}x${H})`);
   await command([{ name: 'camera.fit', args: {} }]);
 
-  // The atlas land layer already exists (one per map): paint it.
+  // Phase 2: the landmass wizard writes the atlas land layer (one per map) in one undo step,
+  // generated in a worker from a seed, so every run makes the same continent.
   const brush = Math.round(Math.max(W, H) / 12);
-  const land = await command(fillStrokes(W / 2, H / 2, W * 0.27, (H / W) * 1.2, brush, 7, 'land'), 'Paint the landmass', 300_000);
-  step(`landmass: ${land.results.length} strokes, one undo step`);
+  const land = await command([{ name: 'landmass.generate', args: { pattern: 'continent', seed: Number(opt('seed') ?? 1291) } }], 'Generate the landmass', 300_000);
+  const gen = land.results[0].result;
+  step(`landmass: wizard, ${JSON.stringify(gen)}`);
 
   // One batch = one undo step: the new layer becomes the active one, so the strokes after it
   // need no layerId.
@@ -171,6 +175,7 @@ try {
 
   const exported = await command([{ name: 'project.export' }], undefined, 900_000);
   const ex = exported.results[0].result;
+  exportAssetId = ex.assetId;
   step(`exported: asset ${ex.assetId} ${ex.width}x${ex.height}, ${ex.pyramidLevels} pyramid levels, ${ex.ms} ms -> ${ex.url}`);
 
   const doc = await documentQuery(['project', 'layers', 'history', 'save']);
@@ -190,8 +195,11 @@ try {
     // Leave the editor first, so it doesn't autosave into a deleted project.
     await command([{ name: 'app.navigate', args: { to: 'home' } }]).catch(() => undefined);
     if (projectId) await api('DELETE', `/map-projects/${projectId}`).catch((e) => console.warn(`[demo] cleanup: ${e.message}`));
+    // An export is an asset, not part of the world: deleting the world leaves it (and its PNG +
+    // pyramid on disk) behind, so delete it explicitly.
+    if (exportAssetId) await api('DELETE', `/assets/${exportAssetId}`).catch((e) => console.warn(`[demo] cleanup: ${e.message}`));
     await api('DELETE', `/worlds/${world.id}`).catch((e) => console.warn(`[demo] cleanup: ${e.message}`));
-    step('scratch world deleted (pass --keep to keep it)');
+    step('scratch world, map and export deleted (pass --keep to keep them)');
   } else if (world) step(`kept: world ${world.id}, map ${projectId}`);
 }
 

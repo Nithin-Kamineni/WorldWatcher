@@ -50,3 +50,26 @@ async def test_an_oversized_upload_is_rejected(client, png_bytes, monkeypatch):
 async def test_empty_files_and_unknown_asset_types_are_rejected(client, png_bytes):
     assert (await _upload(client, "empty.png", b"", "image/png")).status_code == 400
     assert (await _upload(client, "x.png", png_bytes, "image/png", asset_type="nope")).status_code == 400
+
+
+async def test_delete_removes_the_file_pyramid_and_thumbs(client, ok, png_bytes):
+    """A deleted export used to leave its PNG, pyramid and thumbs on disk (checklist ED1ba)."""
+    import os
+
+    asset = await ok(await _upload(client, "gone.png", png_bytes, "image/png"), 201)
+    root = settings.assets_dir
+    original = os.path.join(root, asset["storage_path"])
+    pyramid = os.path.join(root, "_pyramids", asset["id"])
+    thumb = os.path.join(root, "_thumbs", "240", f"{asset['id']}.jpg")
+    for d in (os.path.join(pyramid, "0"), os.path.dirname(thumb)):
+        os.makedirs(d, exist_ok=True)
+    for f in (os.path.join(pyramid, "0", "0_0.webp"), thumb):
+        with open(f, "wb") as fh:
+            fh.write(b"x")
+    assert os.path.isfile(original)
+
+    await ok(await client.delete(f"/assets/{asset['id']}"), 204)
+    assert not os.path.exists(original)
+    assert not os.path.exists(pyramid)
+    assert not os.path.exists(thumb)
+    assert (await client.get(f"/assets/{asset['id']}")).status_code == 404

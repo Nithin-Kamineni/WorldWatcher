@@ -39,7 +39,16 @@ export interface Dab {
   mode: DabMode;
   /** 0..1 */
   strength: number;
+  /** Optional ragged edge (the land brush's "roughness", 0..1): the falloff distance is pushed
+   * in or out by up to 40% of the radius times `noise(worldX, worldY)` (-1..1). Only pixels near
+   * the edge evaluate the noise, so a big brush stays cheap. Pass a seeded, world-space noise to
+   * keep a stroke deterministic. */
+  roughness?: number;
+  noise?: (wx: number, wy: number) => number;
 }
+
+/** How `writeRegion` combines a source value with what is there. */
+export type RegionOp = 'set' | 'max' | 'min';
 
 export const tileKey = (tx: number, ty: number): number => ty * 65536 + tx;
 export const tileCoords = (key: number): [number, number] => [key % 65536, Math.floor(key / 65536)];
@@ -170,10 +179,12 @@ export class SparseMaskTiles {
     const cx = dab.x * s;
     const cy = dab.y * s;
     const r = Math.max(0.5, dab.radius * s);
-    const x0 = Math.max(0, Math.floor(cx - r));
-    const y0 = Math.max(0, Math.floor(cy - r));
-    const x1 = Math.min(Math.ceil(this.width * s) - 1, Math.ceil(cx + r));
-    const y1 = Math.min(Math.ceil(this.height * s) - 1, Math.ceil(cy + r));
+    const noise = dab.noise && dab.roughness ? dab.noise : null;
+    const band = noise ? r * 0.4 * Math.min(1, Math.max(0, dab.roughness!)) : 0;
+    const x0 = Math.max(0, Math.floor(cx - r - band));
+    const y0 = Math.max(0, Math.floor(cy - r - band));
+    const x1 = Math.min(Math.ceil(this.width * s) - 1, Math.ceil(cx + r + band));
+    const y1 = Math.min(Math.ceil(this.height * s) - 1, Math.ceil(cy + r + band));
     if (x1 < x0 || y1 < y0) return [];
 
     const ts = this.tileSize;
@@ -206,7 +217,12 @@ export class SparseMaskTiles {
           const row = ly * ts;
           for (let lx = lx0; lx <= lx1; lx++) {
             const dx = ox + lx + 0.5 - cx;
-            const d = Math.sqrt(dx * dx + dy * dy);
+            let d = Math.sqrt(dx * dx + dy * dy);
+            if (noise) {
+              if (d - band >= r) continue;
+              if (d + band > solid) d += band * noise((ox + lx + 0.5) / s, (oy + ly + 0.5) / s);
+              if (d < 0) d = 0;
+            }
             if (d >= r) continue;
             let a = d <= solid ? 1 : 1 - (d - solid) / fall;
             a = a * a * (3 - 2 * a) * strength; // smoothstep falloff
@@ -240,6 +256,138 @@ export class SparseMaskTiles {
     return tile[(my % this.tileSize) * this.tileSize + (mx % this.tileSize)];
   }
 
+  // ---------------------------------------------------------------------------- regions
+  // Non-dab writes (lasso fill/erase, copy/paste, mirror, the coast brush, whole-layer writes
+  // like a generated landmass). All coordinates here are MASK px (world px * scale); every
+  // write calls `beforeWrite` on first touch of a tile, so an open raster command captures it.
+
+  /** Mask px across / down (the canvas, not the whole tiles). */
+  get maskWidth(): number {
+    return Math.ceil(this.width * this.scale);
+  }
+
+  get maskHeight(): number {
+    return Math.ceil(this.height * this.scale);
+  }
+
+  /** Copy a mask-px rectangle out (row-major, w*h). Outside the canvas and empty tiles read 0. */
+  readRegion(mx: number, my: number, w: number, h: number, out = new Uint8Array(w * h)): Uint8Array {
+    const ts = this.tileSize;
+    const x0 = Math.max(0, mx);
+    const y0 = Math.max(0, my);
+    const x1 = Math.min(this.maskWidth, mx + w);
+    const y1 = Math.min(this.maskHeight, my + h);
+    if (out.length < w * h) throw new Error('readRegion: output too small');
+    if (x1 <= x0 || y1 <= y0) return out;
+    for (let ty = Math.floor(y0 / ts); ty <= Math.floor((y1 - 1) / ts); ty++) {
+      for (let tx = Math.floor(x0 / ts); tx <= Math.floor((x1 - 1) / ts); tx++) {
+        const tile = this.tiles.get(tileKey(tx, ty));
+        if (!tile) continue;
+        const ox = tx * ts;
+        const oy = ty * ts;
+        const ax = Math.max(x0, ox);
+        const bx = Math.min(x1, ox + ts);
+        const ay = Math.max(y0, oy);
+        const by = Math.min(y1, oy + ts);
+        for (let y = ay; y < by; y++) {
+          const src = (y - oy) * ts + (ax - ox);
+          out.set(tile.subarray(src, src + (bx - ax)), (y - my) * w + (ax - mx));
+        }
+      }
+    }
+    return out;
+  }
+
+  /** Write a mask-px rectangle `src` (row-major, w*h) with `op`:
+   *   'set' replaces, 'max' only raises (fill / add land), 'min' only lowers (erase).
+   * Outside the canvas is clipped. A tile is created only if a non-zero value lands on it, and
+   * a tile the write leaves all-zero is removed (nothing painted = no tile). Returns the keys
+   * changed. */
+  writeRegion(mx: number, my: number, w: number, h: number, src: Uint8Array, op: RegionOp = 'set'): number[] {
+    const ts = this.tileSize;
+    const x0 = Math.max(0, mx);
+    const y0 = Math.max(0, my);
+    const x1 = Math.min(this.maskWidth, mx + w);
+    const y1 = Math.min(this.maskHeight, my + h);
+    const changed: number[] = [];
+    if (x1 <= x0 || y1 <= y0) return changed;
+    for (let ty = Math.floor(y0 / ts); ty <= Math.floor((y1 - 1) / ts); ty++) {
+      for (let tx = Math.floor(x0 / ts); tx <= Math.floor((x1 - 1) / ts); tx++) {
+        const key = tileKey(tx, ty);
+        let tile = this.tiles.get(key);
+        if (!tile && op === 'min') continue; // lowering nothing stays nothing
+        const ox = tx * ts;
+        const oy = ty * ts;
+        const ax = Math.max(x0, ox);
+        const bx = Math.min(x1, ox + ts);
+        const ay = Math.max(y0, oy);
+        const by = Math.min(y1, oy + ts);
+        let touched = false;
+        let lowered = false;
+        // A missing tile reads as zeros until the first change makes it real.
+        let cur = tile ?? this.zeros();
+        const kind = op === 'set' ? 0 : op === 'max' ? 1 : 2;
+        for (let y = ay; y < by; y++) {
+          const row = (y - oy) * ts - ox;
+          const srow = (y - my) * w - mx;
+          for (let x = ax; x < bx; x++) {
+            const v = src[srow + x];
+            const i = row + x;
+            const old = cur[i];
+            if (v === old || (kind === 1 && v < old) || (kind === 2 && v > old)) continue;
+            if (!touched) {
+              // First change on this tile: let an open command snapshot it, then make it real.
+              this.beforeWrite?.(key, tile);
+              if (!tile) {
+                tile = new Uint8Array(ts * ts);
+                this.tiles.set(key, tile);
+              }
+              cur = tile;
+              touched = true;
+            }
+            if (v < old) lowered = true;
+            cur[i] = v;
+          }
+        }
+        if (!touched) continue;
+        if (lowered && isZero(tile!)) this.tiles.delete(key);
+        this.markDirty(key);
+        changed.push(key);
+      }
+    }
+    return changed;
+  }
+
+  private zeroTile: Uint8Array | null = null;
+  /** A shared all-zero tile to READ missing tiles from (never written). */
+  private zeros(): Uint8Array {
+    return (this.zeroTile ??= new Uint8Array(this.tileSize * this.tileSize));
+  }
+
+  /** Replace a whole tile (null = remove it) as an EDIT: unlike `putTile` (load / undo), this
+   * calls `beforeWrite` first, so an open raster command records it. For results computed off
+   * the main thread (a worker returns finished tiles; installing them is O(1) each). */
+  replaceTile(key: number, data: Uint8Array | null): void {
+    const existing = this.tiles.get(key);
+    if (!existing && (data === null || isZero(data))) return;
+    this.beforeWrite?.(key, existing);
+    if (data === null || isZero(data)) this.deleteTile(key);
+    else this.putTile(key, data);
+  }
+
+  /** Keys of the tiles a mask-px rectangle overlaps (whether they exist or not), clipped to the canvas. */
+  keysInRect(mx: number, my: number, w: number, h: number): number[] {
+    const ts = this.tileSize;
+    const x0 = Math.max(0, mx);
+    const y0 = Math.max(0, my);
+    const x1 = Math.min(this.maskWidth, mx + w);
+    const y1 = Math.min(this.maskHeight, my + h);
+    const out: number[] = [];
+    if (x1 <= x0 || y1 <= y0) return out;
+    for (let ty = Math.floor(y0 / ts); ty <= Math.floor((y1 - 1) / ts); ty++) for (let tx = Math.floor(x0 / ts); tx <= Math.floor((x1 - 1) / ts); tx++) out.push(tileKey(tx, ty));
+    return out;
+  }
+
   /** Order-independent checksum of every tile - proves a rebuild or reload lost nothing. */
   checksum(): number {
     let sum = 0;
@@ -250,6 +398,17 @@ export class SparseMaskTiles {
     }
     return sum;
   }
+}
+
+/** True when every byte is 0 (word-at-a-time when aligned: a 512² tile is 64k compares). */
+export function isZero(a: Uint8Array): boolean {
+  if (a.byteOffset % 4 === 0 && a.length % 4 === 0) {
+    const w = new Uint32Array(a.buffer, a.byteOffset, a.length / 4);
+    for (let i = 0; i < w.length; i++) if (w[i] !== 0) return false;
+    return true;
+  }
+  for (let i = 0; i < a.length; i++) if (a[i] !== 0) return false;
+  return true;
 }
 
 /** Turns pointer samples into evenly spaced dabs (spacing = a fraction of the radius), carrying

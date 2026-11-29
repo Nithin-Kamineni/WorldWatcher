@@ -33,11 +33,11 @@ interface EditorUiState {
   recommended: ProfileId | null;
   recommendedReasons: string[];
   /** Remembered per-tool options (Plan/06 U5): brush size, hardness, strength by tool id. */
-  toolOptions: Record<string, { size: number; hardness: number; strength: number }>;
+  toolOptions: Record<string, StoredToolOptions>;
   lastToolId: string | null;
   /** Tab hides the side panels (Plan/06 §1). */
   panelsHidden: boolean;
-  setToolOptions: (toolId: string, values: { size: number; hardness: number; strength: number }) => void;
+  setToolOptions: (toolId: string, values: StoredToolOptions) => void;
   setLastToolId: (id: string) => void;
   setPanelsHidden: (hidden: boolean) => void;
   setConsent: (consent: HardwareConsent, remember: boolean) => void;
@@ -114,9 +114,17 @@ export const useEditorUiStore = create<EditorUiState>()(
   ),
 );
 
+/** Per-tool option values as stored: the three brush basics plus any tool-specific slider. */
+export interface StoredToolOptions {
+  size: number;
+  hardness: number;
+  strength: number;
+  [key: string]: number;
+}
+
 /** Keep only well-formed option records; a junk or partial entry falls back to tool defaults. */
-export function sanitizeToolOptions(raw: unknown): Record<string, { size: number; hardness: number; strength: number }> {
-  const out: Record<string, { size: number; hardness: number; strength: number }> = {};
+export function sanitizeToolOptions(raw: unknown): Record<string, StoredToolOptions> {
+  const out: Record<string, StoredToolOptions> = {};
   if (!raw || typeof raw !== 'object') return out;
   for (const [k, v] of Object.entries(raw as Record<string, unknown>)) {
     const o = v as Record<string, unknown> | null;
@@ -126,7 +134,10 @@ export function sanitizeToolOptions(raw: unknown): Record<string, { size: number
     const hardness = n(o.hardness, 0, 1);
     const strength = n(o.strength, 0, 1);
     if (size === null || hardness === null || strength === null) continue;
-    out[k] = { size, hardness, strength };
+    const rec: StoredToolOptions = { size, hardness, strength };
+    // Tool-specific sliders (the terrain brushes' roughness, ...): any other finite number.
+    for (const [key, val] of Object.entries(o)) if (!(key in rec) && typeof val === 'number' && Number.isFinite(val)) rec[key] = val;
+    out[k] = rec;
   }
   return out;
 }

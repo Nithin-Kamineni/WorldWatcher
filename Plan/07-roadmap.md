@@ -48,7 +48,7 @@ and Phase 4 needs stamps.
 
 ## Progress (updated 2026-11-28)
 
-✅ done · 🟡 in progress · ⬜ not started. Overall ≈ **33%**, weighting each phase by its size
+✅ done · 🟡 in progress · ⬜ not started. Overall ≈ **41%**, weighting each phase by its size
 (S=1, M=2.5, L=5, XL=8; 0A counted as 6).
 
 | Phase | Status |
@@ -58,7 +58,7 @@ and Phase 4 needs stamps.
 | 1 · Editor core shell | ✅ done (`9348d33`) |
 | P · Play map on Pixi | ✅ done — Konva retired 2026-11-28 |
 | 1b · Desktop shell + AI bridge | ✅ done 2026-11-28 — follow-ups in `checklist.txt` ED1ba |
-| 2 · Terrain and coastline | ⬜ |
+| 2 · Terrain and coastline | ✅ done 2026-11-28 — follow-ups in `checklist.txt` ED2a / ED2L |
 | 3 · Painting and freshwater | ⬜ |
 | 4 · Stamps and scatter | ⬜ |
 | 5 · Paths, shapes and regions | ⬜ |
@@ -157,18 +157,35 @@ forest → label it → export) completes through the bridge alone.
 `E2E_DESKTOP_FLOWS=all`: 35 pass, excluding the crash-recovery, player-view and C2 flows that
 need a second browser context). ✅ the scripted session (`desktop/automation/demo.mjs`) ran in
 the real shell through the bridge alone: create an 8K map → paint a landmass → paint a forest →
-screenshot → save → export. The landmass is painted with scripted brush strokes until Phase 2's
-wizard exists, and labels are skipped until Phase 6. ⬜ the perf suite has not been run *inside*
-the shell, so "more headroom than the browser" is not measured yet (ED1ba).
+screenshot → save → export. Since Phase 2 the landmass step is `landmass.generate` (the wizard);
+labels are skipped until Phase 6. ✅ measured 2026-11-28 (`npm run desktop:perf`, 7/7 pass): the
+shell meets every 8K budget, but with **no more headroom than the browser** - its window runs
+vsync-capped (~8.3 ms frame interval vs 4.3 ms, pan 210 vs 240 fps); brush, open, export and the
+wizard are within noise of the browser (ED1ba).
 
-## Phase 2 · Terrain and coastline  `L`
+## ✅ Phase 2 · Terrain and coastline  `L`
 
-Land brush/eraser · raise/lower coast · lasso ops · **landmass wizard** (worker) · distance
-field via **GPU compute** (JFA) · coast shader (hatch, ripple, ring, glow, outline) · water
-style · themes v1 · vignette and grading.
+| Deliverable | Detail |
+|---|---|
+| ✅ Land brush / eraser | B / E pick the land tools on atlas land (seeded roughness); the generic brush stays for paint layers |
+| ✅ Raise / lower coast | R / Shift+R: local dilate/erode with seeded world-space noise |
+| ✅ Lasso ops | L: freehand or polygon, Shift add / Alt subtract (clipper2); fill, erase, cut, copy, paste, mirror; big jobs in a worker |
+| ✅ Landmass wizard | Ctrl+G: continent / archipelago / pangaea / island / uniform, roughness, detail, water level, seed + reroll, invert, **plus** live preview, land %, replace / add (your choice). 8K in **0.41 s** (budget 1.5 s) on a worker pool |
+| ✅ Distance field via GPU (JFA) | WebGPU compute / WebGL2 ping-pong, r16float, incremental; full 8K 1.4 ms RTX, 14–18 ms Iris Xe; stroke → coast p50 2–4 ms (was ~0.5 s). CPU worker kept as fallback + reference |
+| ✅ Coast shader | solid, glow, ring, ripple, hatch, dashes (Wonderdraft's `coastline_style` 0–6), FX distance, outline, shallow glow |
+| ✅ Water style | HSV, stain, randomise, world-space water texture |
+| ✅ Themes v1 | All **9 Wonderdraft themes** (your choice); new atlas maps start on **Adventure** with its own coast (hatch) |
+| ✅ Vignette and grading | From the theme, per-map overrides in the Look panel; canvas-space so exports match |
+| ✅ Automation | `land.*`, `coast.*`, `lasso.*`, `landmass.generate/preview`, `theme.*`, `look.*` - one registry entry each |
 
-**Tests:** seeded landmass stability, JFA vs CPU reference, lasso polygon ops; flow:
-generate → paint → undo → reload, pixels match.
+**Tests:** ✅ seeded landmass stability (golden hashes per pattern), ✅ JFA vs CPU reference
+(vitest + real-GPU e2e), ✅ lasso polygon ops; ✅ flow `editor-terrain.spec.ts`: generate →
+paint → undo → reload, mask bytes equal and pixels match (≤ 2 levels, ≤ 0.01% of pixels).
+
+**Found on the way:** every Phase 1 export chunk was a copy of the top-left chunk (the fixed
+`renderRegion` transform). With real chunks export was 17–23 s; raw Blob uploads from a worker
+plus a multi-core PNG encoder bring 8K export to **3.0–3.4 s** on both GPUs, pixel-checked
+against `renderRegion`.
 
 ## Phase 3 · Painting and freshwater  `L`
 

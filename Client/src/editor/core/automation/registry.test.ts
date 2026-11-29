@@ -109,8 +109,8 @@ describe('automation registry', () => {
     expect(() => registry.register({ name: 'stroke', description: '', args: S.obj({}), run: () => null })).toThrow(/already/);
     expect(() => registry.register({ name: 'x.bad', description: '', args: { type: 'object', properties: { a: { format: 'uri' } as never } }, run: () => null })).toThrow(/format/);
     // A later phase's command really is one line.
-    registry.register({ name: 'landmass.generate', description: 'test', args: S.obj({ seed: S.int() }), run: (_c, a: { seed?: number }) => a.seed ?? 0 });
-    expect(registry.has('landmass.generate')).toBe(true);
+    registry.register({ name: 'later.phase', description: 'test', args: S.obj({ seed: S.int() }), run: (_c, a: { seed?: number }) => a.seed ?? 0 });
+    expect(registry.has('later.phase')).toBe(true);
   });
 
   it('validates the whole batch before running any of it', async () => {

@@ -8,7 +8,8 @@
  * etc - without baking in a fixed URL at build time. Local `npm run dev`
  * keeps using the explicit URL from .env instead, since there's no proxy
  * in front of the Vite dev server. */
-const API_BASE_URL = (import.meta.env.VITE_API_BASE_URL ?? `${window.location.origin}/api`).replace(/\/+$/, '');
+// `globalThis`, not `window`: the export upload worker imports this module too.
+const API_BASE_URL = (import.meta.env.VITE_API_BASE_URL ?? `${globalThis.location.origin}/api`).replace(/\/+$/, '');
 
 export class ApiError extends Error {
   status: number;
@@ -24,6 +25,9 @@ export class ApiError extends Error {
 
 /** An array value repeats the key (`?tags=a&tags=b`), which is how FastAPI reads a list query param. */
 export type QueryParams = Record<string, string | number | boolean | undefined | null | readonly string[]>;
+
+/** The absolute URL of an API path, for things fetched outside these helpers (image bytes). */
+export const apiUrl = (path: string, params?: QueryParams): string => buildUrl(path, params);
 
 function buildUrl(path: string, params?: QueryParams): string {
   const url = new URL(API_BASE_URL + path);

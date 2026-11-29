@@ -200,7 +200,8 @@ async def test_export_8k_timing(client, ok, world):
 
 
 async def test_compressed_chunks_are_inflated_and_bounded(client, ok, world):
-    """The editor sends zlib-compressed chunks (Content-Encoding: deflate); the stitched PNG
+    """zlib-compressed chunks (Content-Encoding: deflate - the editor now sends raw, but the
+    contract still accepts them) inflate to the same PNG as raw ones; the stitched PNG
     must be identical to one built from raw chunks, and a body that inflates past the chunk
     size is refused before it is inflated in full."""
     import zlib

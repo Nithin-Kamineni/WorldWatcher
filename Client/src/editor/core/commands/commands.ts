@@ -5,6 +5,7 @@
  * one funnel is what makes the crash journal complete (S5): the editor journals each write as it
  * applies it, whether it came from a fresh action, an undo or a redo, so replaying the journal
  * reproduces the state exactly without knowing anything about commands. */
+import { isZero } from '../../../engine/maskTiles';
 import type { Command, SpillStore } from './History';
 
 export type Path = Array<string | number>;
@@ -271,14 +272,20 @@ export function sameBytes(a: Uint8Array | null, b: Uint8Array | null): boolean {
   if (a === b) return true;
   if (!a || !b) return isAllZero(a) && isAllZero(b);
   if (a.length !== b.length) return false;
+  // Word-at-a-time when both are aligned (tiles always are): sealing a big lasso edit compares
+  // dozens of 256 kB tiles on the main thread.
+  if (a.byteOffset % 4 === 0 && b.byteOffset % 4 === 0 && a.length % 4 === 0) {
+    const wa = new Uint32Array(a.buffer, a.byteOffset, a.length / 4);
+    const wb = new Uint32Array(b.buffer, b.byteOffset, b.length / 4);
+    for (let i = 0; i < wa.length; i++) if (wa[i] !== wb[i]) return false;
+    return true;
+  }
   for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return false;
   return true;
 }
 
 function isAllZero(x: Uint8Array | null): boolean {
-  if (!x) return true;
-  for (let i = 0; i < x.length; i++) if (x[i] !== 0) return false;
-  return true;
+  return !x || isZero(x);
 }
 
 /** [u32 count] then per change [u32 key][i32 beforeLen (-1 = null)][bytes][i32 afterLen][bytes]. */

@@ -70,7 +70,8 @@ export function createDocument(opts: NewMapOptions): MapProjectDoc {
       units: opts.units ?? (mode === 'atlas' ? { name: 'mi', perPixel: 0.5 } : { name: 'ft', perPixel: (opts.feetPerSquare ?? 5) / (opts.pxPerSquare ?? DEFAULT_PX_PER_SQUARE) }),
       grid: defaultGrid(mode, opts.pxPerSquare, opts.feetPerSquare),
     },
-    themeId: 'default',
+    // Atlas maps start as Adventure (editor/core/theme); battle themes are Phase 7.
+    themeId: mode === 'atlas' ? 'adventure' : 'default',
     themeOverrides: {},
     background: { colour: mode === 'atlas' ? '#9ec2cc' : '#b8ab92' },
     groups,

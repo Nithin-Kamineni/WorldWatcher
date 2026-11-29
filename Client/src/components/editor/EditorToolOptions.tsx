@@ -1,7 +1,19 @@
+import type { ReactElement } from 'react';
 import Box from '@mui/material/Box';
+import IconButton from '@mui/material/IconButton';
 import Slider from '@mui/material/Slider';
 import Stack from '@mui/material/Stack';
+import Tooltip from '@mui/material/Tooltip';
 import Typography from '@mui/material/Typography';
+import ContentCopyIcon from '@mui/icons-material/ContentCopy';
+import ContentCutIcon from '@mui/icons-material/ContentCut';
+import ContentPasteIcon from '@mui/icons-material/ContentPaste';
+import DeselectIcon from '@mui/icons-material/Deselect';
+import FlipIcon from '@mui/icons-material/Flip';
+import FormatColorFillIcon from '@mui/icons-material/FormatColorFill';
+import FormatColorResetIcon from '@mui/icons-material/FormatColorReset';
+import { beginPastePlacement, lassoClear, lassoCopy, lassoCut, lassoErase, lassoFill, lassoMirror, selectionInfo } from '../../editor/core/tools/lassoActions';
+import { su } from '../../theme/uiScale';
 import { useEditor, useEditorVersion } from './EditorContext';
 
 /** Right panel, top: the active tool's options (Plan/06 §1). Values are per tool and remembered
@@ -49,11 +61,72 @@ export function EditorToolOptions() {
               <Slider size="small" aria-label="Brush strength" min={0.05} max={1} step={0.05} value={o.strength} onChange={(_, v) => editor.setToolOptions(tool.id, { strength: v as number })} />
             </Row>
           )}
+          {spec.extra?.map((x) => (
+            <Tooltip key={x.key} title={x.hint ?? ''} placement="left">
+              <Box>
+                <Row label={x.label} value={(o[x.key] ?? x.default).toFixed(2)}>
+                  <Slider
+                    size="small"
+                    aria-label={x.label}
+                    min={x.min}
+                    max={x.max}
+                    step={x.step}
+                    value={o[x.key] ?? x.default}
+                    onChange={(_, v) => editor.setToolOptions(tool.id, { [x.key]: v as number })}
+                  />
+                </Row>
+              </Box>
+            </Tooltip>
+          ))}
           <Typography variant="caption" color="text.secondary">
             {layer ? `On layer: ${layer.name}` : 'Pick a layer below'} · [ ] size
           </Typography>
         </Stack>
       )}
+      {tool.id === 'lasso' && <LassoActions />}
+    </Box>
+  );
+}
+
+/** The lasso's actions on the current selection (Plan/03 §4). Each pixel action is one undo
+ * step; a disabled button says why (U6). */
+function LassoActions() {
+  const editor = useEditor();
+  const sel = editor.selection;
+  const info = selectionInfo(editor);
+  const layer = editor.activeLayer;
+  const noSel = !sel.active ? 'Draw a selection first (drag, or click points)' : null;
+  const noClip = !sel.clipboard ? 'Copy or cut a selection first' : null;
+  const actions: Array<{ id: string; label: string; keys: string; icon: ReactElement; why: string | null; run: () => void }> = [
+    { id: 'fill', label: 'Fill', keys: 'Shift+Backspace', icon: <FormatColorFillIcon fontSize="small" />, why: noSel, run: () => void lassoFill(editor) },
+    { id: 'erase', label: 'Erase', keys: 'Del', icon: <FormatColorResetIcon fontSize="small" />, why: noSel, run: () => void lassoErase(editor) },
+    { id: 'cut', label: 'Cut', keys: 'Ctrl+X', icon: <ContentCutIcon fontSize="small" />, why: noSel, run: () => void lassoCut(editor) },
+    { id: 'copy', label: 'Copy', keys: 'Ctrl+C', icon: <ContentCopyIcon fontSize="small" />, why: noSel, run: () => void lassoCopy(editor) },
+    { id: 'paste', label: 'Paste (then click to place)', keys: 'Ctrl+V', icon: <ContentPasteIcon fontSize="small" />, why: noClip, run: () => void beginPastePlacement(editor) },
+    { id: 'mirror-h', label: 'Mirror left-right', keys: '', icon: <FlipIcon fontSize="small" />, why: noSel, run: () => void lassoMirror(editor, 'h') },
+    { id: 'mirror-v', label: 'Mirror top-bottom', keys: '', icon: <FlipIcon fontSize="small" sx={{ transform: 'rotate(90deg)' }} />, why: noSel, run: () => void lassoMirror(editor, 'v') },
+    { id: 'clear', label: 'Deselect', keys: 'Esc', icon: <DeselectIcon fontSize="small" />, why: noSel, run: () => lassoClear(editor) },
+  ];
+  return (
+    <Box sx={{ mt: 1 }} data-testid="lasso-actions">
+      <Typography variant="caption" color="text.secondary" component="div">
+        {sel.active ? `Selected ${Math.round(info.bounds!.width)} x ${Math.round(info.bounds!.height)} px` : 'Nothing selected'}
+        {sel.ghost ? ' · click to place the paste, Esc cancels' : ''}
+      </Typography>
+      <Stack direction="row" sx={{ flexWrap: 'wrap', gap: 0.5, mt: 0.5 }}>
+        {actions.map((a) => (
+          <Tooltip key={a.id} title={a.why ?? `${a.label}${a.keys ? ` (${a.keys})` : ''}`}>
+            <span>
+              <IconButton size="small" aria-label={a.label} data-testid={`lasso-${a.id}`} disabled={!!a.why} onClick={a.run} sx={{ width: su(32), height: su(32) }}>
+                {a.icon}
+              </IconButton>
+            </span>
+          </Tooltip>
+        ))}
+      </Stack>
+      <Typography variant="caption" color="text.secondary" component="div" sx={{ mt: 0.5 }}>
+        {layer ? `Acts on: ${layer.name}` : 'Acts on: Land'} · Shift adds · Alt subtracts
+      </Typography>
     </Box>
   );
 }

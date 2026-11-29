@@ -17,7 +17,8 @@ the next job sweeps their leftover work directories. Finished jobs are forgotten
 cancelled.
 
 Threading: chunk writes run in the threadpool and the encode in a worker thread, while the
-event loop does the DB writes. Each job's `lock` serialises memmap access against
+event loop does the DB writes. The PNG (services/png_encode.py) and the pyramid each fan
+out over every core. Each job's `lock` serialises memmap access against
 cancel/finish, because touching a memmap after its mapping is released crashes the process
 rather than raising.
 """
@@ -38,6 +39,7 @@ from typing import Any, Optional
 import numpy as np
 
 from app.core.config import settings
+from app.services import png_encode
 from app.services import pyramid as pyramid_service
 
 log = logging.getLogger(__name__)
@@ -46,6 +48,7 @@ JOBS_DIRNAME = "_jobs"
 FINISHED_TTL_S = 3600
 IDLE_TTL_S = 3600
 #: zlib level for the PNG. 1 is ~3x faster than OpenCV's old default of 3 for a few % size.
+#: (A textured 8K map barely compresses at any level - 192 MB of RGB -> ~81 MB.)
 PNG_COMPRESSION = 1
 
 #: Share of `progress` spent on the PNG; the pyramid fills the rest.
@@ -187,8 +190,10 @@ def write_chunk(job: ExportJob, cx: int, cy: int, data: bytes) -> None:
     with job.lock:
         if job.status != "receiving" or job.mm is None:
             raise JobError(409, f"Job is {job.status}, not receiving chunks")
+        t0 = time.perf_counter()
         x0, y0 = cx * job.chunk_size, cy * job.chunk_size
         job.mm[y0 : y0 + ch, x0 : x0 + cw] = np.frombuffer(data, dtype=np.uint8).reshape(ch, cw, 4)
+        job.timings["write"] = job.timings.get("write", 0.0) + time.perf_counter() - t0
         job.received.add((cx, cy))
         job.touched = time.monotonic()
         job.progress = len(job.received) / (job.cols * job.rows)
@@ -247,11 +252,13 @@ def _encode_png(job: ExportJob) -> tuple[np.ndarray, bytes]:
     job.timings["convert"] = time.perf_counter() - t0
     _check_cancel(job)
     t0 = time.perf_counter()
-    ok, buf = cv2.imencode(".png", img, [cv2.IMWRITE_PNG_COMPRESSION, PNG_COMPRESSION])
-    if not ok:
-        raise RuntimeError("PNG encode failed")
+    try:
+        # Multi-core (services/png_encode.py): cv2.imencode deflates on one core, 6 s at 8K.
+        png = png_encode.encode_png(img, bgr=True, level=PNG_COMPRESSION, cancel=job.cancel)
+    except png_encode.Cancelled:
+        raise pyramid_service.Cancelled() from None
     job.timings["png"] = time.perf_counter() - t0
-    return img, buf.tobytes()
+    return img, png
 
 
 def _store_png(png: bytes) -> tuple[str, str]:
@@ -337,7 +344,14 @@ async def _run(job: ExportJob) -> None:
             await db.commit()
 
         job.timings["total"] = time.perf_counter() - started
-        job.result = {"asset_id": str(asset_id), "width": width, "height": height, "pyramid_levels": levels}
+        job.result = {
+            "asset_id": str(asset_id),
+            "width": width,
+            "height": height,
+            "pyramid_levels": levels,
+            # Where the backend's time went, in ms (the perf harness reports it).
+            "timings_ms": {k: round(v * 1000) for k, v in job.timings.items()},
+        }
         job.status, job.progress, job.message = "done", 1.0, None
         log.info("export job %s done: %s", job.id, {k: round(v, 3) for k, v in job.timings.items()})
     except pyramid_service.Cancelled:

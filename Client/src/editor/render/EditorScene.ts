@@ -6,23 +6,51 @@
  * identity to resync layer structure, uploads tiles drained from each layer's 'render' channel,
  * and feeds the governor and frame recorder. React never runs in here (S1).
  *
- * The land's distance field (coast rings/glow) is computed by the distance-field worker, whose
- * lifetime is the scene's, not one Application's - a rebuild re-uploads the CPU field copy. */
-import { BufferImageSource, Container, Graphics, Matrix, Mesh, MeshGeometry, RenderTexture, Shader, UPDATE_PRIORITY, type Application } from 'pixi.js';
+ * The land's distance field (coast rings/glow) is GPU jump flooding (engine/GpuDistanceField.ts):
+ * recomputed in full on the frame a land tile changes, from a CPU coverage grid the scene keeps,
+ * so a rebuild just makes a new one and recomputes. If the GPU path is unavailable or fails its
+ * startup self-test, the exact CPU worker (distanceField.worker.ts) takes over; its lifetime is
+ * the scene's, not one Application's, and a rebuild re-uploads its CPU field copy. */
+import { BufferImageSource, Container, Graphics, Matrix, Mesh, MeshGeometry, RenderTexture, Shader, TextureSource, UPDATE_PRIORITY, type Application } from 'pixi.js';
 import { transfer, wrap, type Remote } from 'comlink';
 import { MemoryGovernor, readHeap, type GovernorChange } from '../../engine/MemoryGovernor';
 import { FrameRecorder } from '../../engine/frameStats';
 import { tileCoords, type SparseMaskTiles } from '../../engine/maskTiles';
-import { COAST_GL_FRAGMENT, COAST_GL_VERTEX, COAST_WGSL } from '../../engine/shaders/coast';
+import { FIELD_DECODE_FLOAT, FIELD_DECODE_R8 } from '../../engine/shaders/coast';
 import { TINT_GL_FRAGMENT, TINT_GL_VERTEX, TINT_WGSL, hexToRgb } from '../../engine/shaders/tint';
 import type { DistanceFieldWorkerApi } from '../../engine/distanceField.worker';
+import { FIELD_RANGE_WORLD, decodeFieldByte, encodeSignedField, landGridFromTiles } from '../../engine/distanceField';
+import { createGpuDistanceField, selfTestGpuField, type FieldBackend, type GpuDistanceField } from '../../engine/GpuDistanceField';
+import { coverageFromTiles, jfaField, type Rect } from '../../engine/jfa';
 import type { Editor } from '../core/Editor';
 import { allLayers } from '../core/document/createDocument';
 import type { Layer, MapProjectDoc } from '../core/document/types';
+import { SelectionOverlay } from './selectionOverlay';
+import { TERRAIN_GL_FRAGMENT, TERRAIN_GL_VERTEX, TERRAIN_WGSL } from '../../engine/shaders/terrain';
+import { getLookPreview } from '../core/theme/lookPreview';
+import { TerrainLook } from './TerrainLook';
 
 const FIELD_THROTTLE_MS = 300;
-/** World px per distance-field texel (1:4, Plan/04 §4.1). */
-const FIELD_WORLD_PER_TEXEL = 4;
+/** Land mask px per field texel; the mask is 1:2, so 2 = a 1:4 field (Plan/04 §4.1). Both the
+ * GPU field and the CPU fallback use it. 1 (a 1:2 field) would be 4x the texels - ~4x the GPU
+ * time (a full 8K pass is already 14-18 ms on the Iris Xe at 1:4) and 4x the seed VRAM - for
+ * rings the sub-texel seeds already make smooth at 1:4. Not measured; that arithmetic decided it. */
+const FIELD_FACTOR = 2;
+/** World px per distance-field texel. */
+const FIELD_WORLD_PER_TEXEL = 2 * FIELD_FACTOR;
+/** Self-test results per renderer kind, for the page's lifetime: a rebuild doesn't re-test. */
+const selfTested = new Map<string, Promise<boolean>>();
+
+export type FieldMode = FieldBackend | 'cpu' | 'none';
+
+/** Dev / e2e switch: localStorage `worldwatcher-field` = 'cpu' forces the worker fallback. */
+function readFieldOverride(): string | null {
+  try {
+    return localStorage.getItem('worldwatcher-field');
+  } catch {
+    return null;
+  }
+}
 
 interface TileMesh {
   mesh: Mesh<MeshGeometry, Shader>;
@@ -47,12 +75,19 @@ export class EditorScene {
   private world: Container | null = null;
   private background: Graphics | null = null;
   private layersRoot: Container | null = null;
+  /** Background + layers: what the theme's grade pass (vignette, grading, paper) filters. */
+  private lookRoot: Container | null = null;
+  /** Theme look on the GPU (Phase 2): shared terrain uniforms, theme textures, grade filter.
+   * Survives rebuilds (its bitmaps are the CPU copy); created on the first build. */
+  look: TerrainLook | null = null;
   private grid: Graphics | null = null;
   private cursor: Graphics | null = null;
+  private selectionOverlay: SelectionOverlay | null = null;
   private views = new Map<string, LayerView>();
   private geometry: MeshGeometry | null = null;
   private emptySource: BufferImageSource | null = null;
-  private fieldSource: BufferImageSource | null = null;
+  /** What the coast tiles sample as uField: the GPU field's r16float target, or the CPU R8 copy. */
+  private fieldSource: TextureSource | null = null;
   private lastDoc: MapProjectDoc | null = null;
   private lastCameraVersion = -1;
   private quality = 1;
@@ -61,32 +96,54 @@ export class EditorScene {
   private gpuTileBytes = 0;
   interacting = () => false;
 
-  // distance field (CPU copy survives rebuilds)
+  // distance field - everything here is CPU state that survives rebuilds
   readonly fieldWidth: number;
   readonly fieldHeight: number;
-  readonly field: Uint8Array;
+  /** 'webgpu' / 'webgl2' = GPU jump flooding; 'cpu' = the worker fallback; 'none' = no land. */
+  fieldMode: FieldMode = 'none';
+  /** Land coverage at field resolution (GPU path's input; re-uploaded whole after a rebuild). */
+  private cover: Uint8Array | null = null;
+  private gpuField: GpuDistanceField | null = null;
+  private gpuTarget: TextureSource | null = null;
+  private gpuNeedsRun = false;
+  /** When the field channel first went dirty for the run now pending (stroke -> field latency). */
+  private fieldDirtyAt = 0;
+  /** Last result of the GPU self-test ({ok, maxError}), for the perf harness. */
+  fieldSelfTest: { ok: boolean; maxError: number; reason?: string } | null = null;
+  // CPU fallback
+  private fieldCpu: Uint8Array | null = null;
   private worker: Worker | null = null;
   private fieldApi: Remote<DistanceFieldWorkerApi> | null = null;
   private fieldBusy = false;
   private fieldPending = false;
   private lastFieldAt = 0;
   private fieldIdle: Promise<void> = Promise.resolve();
+  /** Last recompute: GPU submit -> done, or the worker's compute time. */
   fieldMs = 0;
+  /** `land.version` the field on screen reflects. */
+  fieldVersion = -1;
+  fieldRuns = 0;
+  /** Recent stroke -> field-ready latencies (ms): first dirty frame -> recompute finished. */
+  readonly fieldLatency: number[] = [];
 
   constructor(editor: Editor, gpuBudget: number) {
     this.editor = editor;
     this.gpuBudget = gpuBudget;
     const land = editor.doc.mode === 'atlas' ? editor.rasterFor('land') : null;
-    this.fieldWidth = land ? (land.tilesX * land.tileSize) / 2 : 1;
-    this.fieldHeight = land ? (land.tilesY * land.tileSize) / 2 : 1;
-    this.field = new Uint8Array(this.fieldWidth * this.fieldHeight).fill(255);
+    this.fieldWidth = land ? (land.tilesX * land.tileSize) / FIELD_FACTOR : 1;
+    this.fieldHeight = land ? (land.tilesY * land.tileSize) / FIELD_FACTOR : 1;
     if (land) {
-      this.worker = new Worker(new URL('../../engine/distanceField.worker.ts', import.meta.url), { type: 'module' });
-      this.fieldApi = wrap<DistanceFieldWorkerApi>(this.worker);
+      this.cover = new Uint8Array(this.fieldWidth * this.fieldHeight);
       // Everything already painted needs a field before the first coast is drawn.
       land.requeue('field', [...land.keys()]);
-      this.requestField(true);
+      this.fieldMode = 'webgpu'; // provisional: build() settles GPU vs CPU once it has a renderer
+      if (readFieldOverride() === 'cpu') this.startCpuField();
     }
+  }
+
+  /** The CPU R8 field (fallback only). */
+  get field(): Uint8Array | null {
+    return this.fieldCpu;
   }
 
   // ---------------------------------------------------------------------------- build
@@ -101,12 +158,17 @@ export class EditorScene {
 
     this.world = new Container({ isRenderGroup: true });
     app.stage.addChild(this.world);
+    this.look ??= new TerrainLook(doc);
+    this.look.build(app);
+    this.lookRoot = new Container();
+    this.world.addChild(this.lookRoot);
     this.background = new Graphics();
-    this.world.addChild(this.background);
+    this.lookRoot.addChild(this.background);
     this.layersRoot = new Container();
-    this.world.addChild(this.layersRoot);
+    this.lookRoot.addChild(this.layersRoot);
     this.grid = new Graphics();
     this.world.addChild(this.grid);
+    this.selectionOverlay = new SelectionOverlay(this.editor, app.stage); // lasso (Phase 2), under the cursor
     this.cursor = new Graphics();
     app.stage.addChild(this.cursor);
 
@@ -117,14 +179,7 @@ export class EditorScene {
       indices: new Uint32Array([0, 1, 2, 0, 2, 3]),
     });
     this.emptySource = new BufferImageSource({ resource: new Uint8Array(4), width: 2, height: 2, format: 'r8unorm', scaleMode: 'linear' });
-    this.fieldSource = new BufferImageSource({
-      resource: this.field,
-      width: this.fieldWidth,
-      height: this.fieldHeight,
-      format: 'r8unorm',
-      scaleMode: 'linear',
-      addressMode: 'clamp-to-edge',
-    });
+    this.buildField(app);
 
     // After a loss the GPU has nothing: every tile goes up again.
     for (const store of this.editor.raster.values()) store.markAllDirty();
@@ -136,13 +191,18 @@ export class EditorScene {
   teardown(app: Application): void {
     app.ticker.remove(this.onFrameStart, this);
     app.ticker.remove(this.onFrameEnd, this);
+    this.dropGpuField();
+    this.look?.teardown();
+    this.lookRoot = null;
     this.app = null;
     this.world = null;
     this.cursor = null;
+    this.selectionOverlay = null;
     this.views.clear();
   }
 
   dispose(): void {
+    this.dropGpuField();
     this.worker?.terminate();
     this.worker = null;
     this.fieldApi = null;
@@ -219,24 +279,26 @@ export class EditorScene {
     const doc = this.editor.doc;
     for (let ty = 0; ty < land.tilesY; ty++) {
       for (let tx = 0; tx < land.tilesX; tx++) {
+        // The themeable terrain shader (engine/shaders/terrain.ts; coast.ts is the spike's).
         const shader = Shader.from({
-          gl: { vertex: COAST_GL_VERTEX, fragment: COAST_GL_FRAGMENT, name: 'ww-coast' },
-          gpu: { vertex: { entryPoint: 'mainVert', source: COAST_WGSL }, fragment: { entryPoint: 'mainFrag', source: COAST_WGSL }, name: 'ww-coast' },
+          gl: { vertex: TERRAIN_GL_VERTEX, fragment: TERRAIN_GL_FRAGMENT, name: 'ww-terrain' },
+          gpu: { vertex: { entryPoint: 'mainVert', source: TERRAIN_WGSL }, fragment: { entryPoint: 'mainFrag', source: TERRAIN_WGSL }, name: 'ww-terrain' },
           resources: {
+            ...this.look!.tileResources(),
             uLand: this.emptySource!,
             uLandSampler: this.emptySource!.style,
-            uPaint: this.emptySource!,
-            uPaintSampler: this.emptySource!.style,
             uField: this.fieldSource!,
             uFieldSampler: this.fieldSource!.style,
             coastUniforms: {
               // The field texture covers whole tiles, which can overhang the canvas edge.
               uWorldSize: { value: new Float32Array([this.fieldWidth * FIELD_WORLD_PER_TEXEL, this.fieldHeight * FIELD_WORLD_PER_TEXEL]), type: 'vec2<f32>' },
               uTileOrigin: { value: new Float32Array([tx * tws, ty * tws]), type: 'vec2<f32>' },
+              uFieldDecode: { value: new Float32Array(this.fieldMode === 'cpu' ? FIELD_DECODE_R8 : FIELD_DECODE_FLOAT), type: 'vec2<f32>' },
               uQuality: { value: this.quality, type: 'f32' },
             },
           },
         });
+        this.look!.track(shader);
         const mesh = new Mesh({ geometry: this.geometry!, shader });
         mesh.position.set(tx * tws, ty * tws);
         view.container.addChild(mesh);
@@ -290,7 +352,21 @@ export class EditorScene {
     this.frameStart = performance.now();
     this.syncStructure();
     this.applyCamera();
+    this.syncLook();
     this.uploadDirty();
+    this.selectionOverlay?.update(this.frameStart);
+  }
+
+  /** Theme look: re-resolved only when the doc or the Look panel's live preview changed; the
+   * grade filter follows the world transform so vignette and paper stay in canvas space. */
+  private syncLook(): void {
+    const look = this.look;
+    const root = this.lookRoot;
+    const world = this.world;
+    if (!look || !root || !world) return;
+    const active = look.sync(this.editor.doc, getLookPreview(this.editor));
+    if (active !== !!root.filters?.length) root.filters = active && look.filter ? [look.filter] : null;
+    look.setView(world.position.x, world.position.y, world.scale.x);
   }
 
   private onFrameEnd(): void {
@@ -328,8 +404,7 @@ export class EditorScene {
       if (!keys.length) continue;
       for (const key of keys) this.uploadTile(view, store, key);
     }
-    const land = this.editor.raster.get('land');
-    if (land && land.hasDirty('field')) this.requestField();
+    this.stepField();
   }
 
   private uploadTile(view: LayerView, store: SparseMaskTiles, key: number): void {
@@ -370,7 +445,10 @@ export class EditorScene {
   }
 
   gpuBytes(): number {
-    return this.gpuTileBytes + this.field.length;
+    const texels = this.fieldWidth * this.fieldHeight;
+    // GPU field: r16float target + R8 coverage + two u32 seed buffers (+ the half-float staging on WebGPU).
+    const field = this.gpuField ? texels * (2 + 1 + 8 + (this.gpuField.backend === 'webgpu' ? 2 : 0)) : (this.fieldCpu?.length ?? 0);
+    return this.gpuTileBytes + field + (this.look?.gpuBytes ?? 0);
   }
 
   onGovernorChange(change: GovernorChange): void {
@@ -382,6 +460,161 @@ export class EditorScene {
   }
 
   // ---------------------------------------------------------------------------- field
+
+  /** Called from build(): settle GPU vs CPU for this renderer and make the uField source. */
+  private buildField(app: Application): void {
+    const land = this.editor.raster.get('land');
+    if (this.fieldMode === 'none' || !land || !this.cover) {
+      this.fieldSource = this.emptySource;
+      return;
+    }
+    if (this.fieldMode !== 'cpu') {
+      const target = new TextureSource({
+        width: this.fieldWidth,
+        height: this.fieldHeight,
+        format: 'r16float',
+        scaleMode: 'linear',
+        addressMode: 'clamp-to-edge',
+        label: 'ww-field',
+      });
+      const gpu = createGpuDistanceField(app.renderer, target, FIELD_WORLD_PER_TEXEL);
+      if (gpu) {
+        this.gpuField = gpu;
+        this.gpuTarget = target;
+        this.fieldSource = target;
+        this.fieldMode = gpu.backend;
+        // A fresh device has nothing: the whole coverage grid goes up and the field is recomputed
+        // before the first frame draws (S4).
+        const pending = land.drain('field');
+        if (pending.length) coverageFromTiles(land, { cover: this.cover, width: this.fieldWidth, height: this.fieldHeight }, land.tileSize, FIELD_FACTOR, pending);
+        gpu.uploadCover(this.cover, { x0: 0, y0: 0, x1: this.fieldWidth, y1: this.fieldHeight });
+        this.runGpuField(null);
+        this.checkGpuField(app, gpu);
+        return;
+      }
+      target.destroy();
+      this.startCpuField();
+    }
+    this.fieldSource = this.cpuFieldSource();
+  }
+
+  /** Run the GPU self-test once per renderer kind; on failure, switch to the CPU worker. */
+  private checkGpuField(app: Application, gpu: GpuDistanceField): void {
+    let test = selfTested.get(gpu.backend);
+    if (!test) {
+      test = selfTestGpuField(app.renderer, FIELD_WORLD_PER_TEXEL).then((r) => {
+        this.fieldSelfTest = { ok: r.ok, maxError: r.maxError, reason: r.reason };
+        if (!r.ok) console.warn(`[field] GPU distance field failed its self-test on ${gpu.backend} (max error ${r.maxError} px${r.reason ? `, ${r.reason}` : ''}); using the CPU worker`);
+        return r.ok;
+      });
+      selfTested.set(gpu.backend, test);
+    }
+    void test.then((ok) => {
+      if (!ok && this.gpuField === gpu) this.fallBackToCpu();
+    });
+  }
+
+  private dropGpuField(): void {
+    this.gpuField?.destroy();
+    this.gpuField = null;
+    this.gpuTarget?.destroy();
+    this.gpuTarget = null;
+  }
+
+  /** Point every coast tile at the current field source and its decode. */
+  private applyFieldSource(): void {
+    const view = this.views.get('land');
+    if (!view || !this.fieldSource) return;
+    const decode = this.fieldMode === 'cpu' ? FIELD_DECODE_R8 : FIELD_DECODE_FLOAT;
+    for (const t of view.tiles.values()) {
+      t.shader.resources.uField = this.fieldSource;
+      t.shader.resources.uFieldSampler = this.fieldSource.style;
+      const group = t.shader.resources.coastUniforms as { uniforms: { uFieldDecode: Float32Array }; update(): void };
+      group.uniforms.uFieldDecode[0] = decode[0];
+      group.uniforms.uFieldDecode[1] = decode[1];
+      group.update();
+    }
+  }
+
+  private fallBackToCpu(): void {
+    this.dropGpuField();
+    this.startCpuField();
+    if (this.app) {
+      this.fieldSource = this.cpuFieldSource();
+      this.applyFieldSource();
+    }
+  }
+
+  private startCpuField(): void {
+    const land = this.editor.raster.get('land');
+    this.fieldMode = 'cpu';
+    if (!land || this.worker) return;
+    this.fieldCpu = new Uint8Array(this.fieldWidth * this.fieldHeight).fill(255);
+    this.worker = new Worker(new URL('../../engine/distanceField.worker.ts', import.meta.url), { type: 'module' });
+    this.fieldApi = wrap<DistanceFieldWorkerApi>(this.worker);
+    // The worker mirrors tiles from the 'field' channel, which the GPU path has been draining.
+    land.requeue('field', [...land.keys()]);
+    this.requestField(true);
+  }
+
+  private cpuFieldSource(): BufferImageSource {
+    return new BufferImageSource({
+      resource: this.fieldCpu!,
+      width: this.fieldWidth,
+      height: this.fieldHeight,
+      format: 'r8unorm',
+      scaleMode: 'linear',
+      addressMode: 'clamp-to-edge',
+    });
+  }
+
+  /** Once per frame (and before an export chunk): bring the field up to date with the land. */
+  private stepField(): void {
+    const land = this.editor.raster.get('land');
+    if (!land) return;
+    const dirty = land.hasDirty('field');
+    if (dirty && !this.fieldDirtyAt) this.fieldDirtyAt = performance.now();
+    if (this.fieldMode === 'cpu') {
+      if (dirty) this.requestField();
+      return;
+    }
+    const gpu = this.gpuField;
+    // Backpressure: never queue a second recompute behind one the GPU hasn't finished.
+    if (!gpu || (!dirty && !this.gpuNeedsRun) || gpu.busy) return;
+    let rect: Rect | null = null;
+    if (dirty) {
+      // Every key changed since the last run (the ones skipped while busy included), so the
+      // rect is the union of everything the field hasn't seen yet.
+      const keys = land.drain('field');
+      rect = coverageFromTiles(land, { cover: this.cover!, width: this.fieldWidth, height: this.fieldHeight }, land.tileSize, FIELD_FACTOR, keys);
+      if (rect) gpu.uploadCover(this.cover!, rect);
+    }
+    if (rect || this.gpuNeedsRun) this.runGpuField(this.gpuNeedsRun ? null : rect);
+  }
+
+  /** `changed` = the coverage rect edited since the last run; null = recompute everything. */
+  private runGpuField(changed: Rect | null): void {
+    const gpu = this.gpuField;
+    const land = this.editor.raster.get('land');
+    if (!gpu || !land) return;
+    const version = land.version;
+    const dirtyAt = this.fieldDirtyAt;
+    this.fieldDirtyAt = 0;
+    this.gpuNeedsRun = false;
+    gpu.run(changed);
+    void gpu.done().then((ms) => {
+      if (this.gpuField !== gpu) return;
+      this.fieldMs = ms;
+      this.fieldRuns++;
+      this.fieldVersion = Math.max(this.fieldVersion, version);
+      if (dirtyAt) this.pushLatency(performance.now() - dirtyAt);
+    });
+  }
+
+  private pushLatency(ms: number): void {
+    this.fieldLatency.push(ms);
+    if (this.fieldLatency.length > 512) this.fieldLatency.shift();
+  }
 
   private requestField(force = false): void {
     if (!this.fieldApi) return;
@@ -400,16 +633,22 @@ export class EditorScene {
     this.fieldPending = false;
     this.lastFieldAt = performance.now();
     const land = this.editor.rasterFor('land');
+    const version = land.version;
+    const dirtyAt = this.fieldDirtyAt;
+    this.fieldDirtyAt = 0;
     const entries: Array<[number, Uint8Array | null]> = land.drain('field').map((k) => [k, land.getTileByKey(k)?.slice() ?? null]);
     try {
       if (entries.length) await api.putTiles(transfer(entries, entries.flatMap(([, d]) => (d ? [d.buffer as ArrayBuffer] : []))));
-      const r = await api.compute(land.tilesX, land.tilesY, land.tileSize, 2, FIELD_WORLD_PER_TEXEL);
+      const r = await api.compute(land.tilesX, land.tilesY, land.tileSize, FIELD_FACTOR, FIELD_WORLD_PER_TEXEL);
       this.fieldMs = r.ms;
-      if (r.rows) {
+      if (r.rows && this.fieldCpu) {
         const [first, end] = r.rows;
-        this.field.set(r.field, first * r.width);
-        this.fieldSource?.update(first * r.width, end * r.width);
+        this.fieldCpu.set(r.field, first * r.width);
+        if (this.fieldSource instanceof BufferImageSource && this.fieldSource.resource === this.fieldCpu) this.fieldSource.update(first * r.width, end * r.width);
       }
+      this.fieldRuns++;
+      this.fieldVersion = Math.max(this.fieldVersion, version);
+      if (dirtyAt) this.pushLatency(performance.now() - dirtyAt);
     } catch {
       /* worker gone */
     } finally {
@@ -421,11 +660,97 @@ export class EditorScene {
   /** Resolves once the coast field reflects every land edit so far (export waits on it). */
   async fieldSettled(): Promise<void> {
     for (let i = 0; i < 20; i++) {
-      await this.fieldIdle;
       const land = this.editor.raster.get('land');
+      const gpu = this.gpuField;
+      if (gpu) {
+        // Don't wait for a frame: run what's pending now, then wait for the GPU to finish it.
+        this.stepField();
+        await gpu.done();
+        if (this.gpuField !== gpu) continue; // fell back to the CPU meanwhile
+        if (!gpu.busy && !this.gpuNeedsRun && !(land && land.hasDirty('field'))) return;
+        continue;
+      }
+      await this.fieldIdle;
       if (!this.fieldBusy && !(land && land.hasDirty('field'))) return;
       if (land && land.hasDirty('field') && !this.fieldBusy) this.fieldIdle = this.runField();
     }
+  }
+
+  // ---------------------------------------------------------------------------- field debug (e2e)
+
+  /** GPU ms per recompute, `runs` back to back (perf harness): the whole map, and the region one
+   * changed mask tile needs (what a brush stroke costs per frame). */
+  async fieldBenchmark(runs = 20): Promise<{ fullMs: number; tileMs: number } | null> {
+    const gpu = this.gpuField;
+    const land = this.editor.raster.get('land');
+    if (!gpu || !land) return null;
+    const time = async (changed: Rect | null) => {
+      await gpu.done();
+      const t0 = performance.now();
+      for (let i = 0; i < runs; i++) gpu.run(changed);
+      await gpu.done();
+      return (performance.now() - t0) / runs;
+    };
+    const per = land.tileSize / FIELD_FACTOR;
+    const cx = Math.floor(this.fieldWidth / 2 / per) * per;
+    const cy = Math.floor(this.fieldHeight / 2 / per) * per;
+    return { fullMs: await time(null), tileMs: await time({ x0: cx, y0: cy, x1: cx + per, y1: cy + per }) };
+  }
+
+  /** The field as signed world px (+ = sea): read back from the GPU, or decoded from the CPU copy. */
+  async fieldReadback(): Promise<Float32Array | null> {
+    await this.fieldSettled();
+    if (this.gpuField) return this.gpuField.readback();
+    if (this.fieldCpu) return Float32Array.from(this.fieldCpu, decodeFieldByte);
+    return null;
+  }
+
+  /** Compare the live field with (a) the exact CPU EDT the worker computes and (b) the TS JFA
+   * reference on the same coverage, both in world px over texels within the drawn range. This
+   * is how e2e checks the real GPU result (Plan/04 §3.5). `full` first recomputes the whole field
+   * (otherwise it is whatever the incremental runs left). Slow (a full CPU EDT): tests only. */
+  async fieldCompare(full = false): Promise<{ backend: FieldMode; texels: number; vsEdt: { max: number; mean: number; p99: number }; vsJfa: { max: number; mean: number } | null } | null> {
+    const land = this.editor.raster.get('land');
+    if (full && this.gpuField) {
+      await this.gpuField.done();
+      this.gpuNeedsRun = true;
+      this.stepField();
+    }
+    const got = await this.fieldReadback();
+    if (!land || !got) return null;
+    const w = this.fieldWidth;
+    const h = this.fieldHeight;
+    const tiles = new Map<number, Uint8Array>();
+    for (const [k, t] of land.entries()) tiles.set(k, t);
+    const edt = encodeSignedField(landGridFromTiles(tiles, land.tilesX, land.tilesY, land.tileSize, FIELD_FACTOR).grid, w, h, FIELD_WORLD_PER_TEXEL);
+    const errs: number[] = [];
+    let sum = 0;
+    for (let i = 0; i < got.length; i++) {
+      const want = decodeFieldByte(edt[i]);
+      if (Math.abs(want) >= FIELD_RANGE_WORLD - 2 * FIELD_WORLD_PER_TEXEL) continue;
+      const e = Math.abs(got[i] - want);
+      errs.push(e);
+      sum += e;
+    }
+    errs.sort((a, b) => a - b);
+    let vsJfa: { max: number; mean: number } | null = null;
+    if (this.cover && this.fieldMode !== 'cpu') {
+      const ref = jfaField({ cover: this.cover, width: w, height: h }, FIELD_WORLD_PER_TEXEL).field;
+      let max = 0;
+      let s = 0;
+      for (let i = 0; i < ref.length; i++) {
+        const e = Math.abs(got[i] - ref[i]);
+        max = Math.max(max, e);
+        s += e;
+      }
+      vsJfa = { max, mean: s / ref.length };
+    }
+    return {
+      backend: this.fieldMode,
+      texels: errs.length,
+      vsEdt: { max: errs[errs.length - 1] ?? 0, mean: errs.length ? sum / errs.length : 0, p99: errs[Math.floor(errs.length * 0.99)] ?? 0 },
+      vsJfa,
+    };
   }
 
   // ---------------------------------------------------------------------------- cursor & export
@@ -453,12 +778,17 @@ export class EditorScene {
     try {
       world.position.set(-x, -y);
       world.scale.set(1);
-      app.renderer.render({ container: world, target: rt, clear: true, transform: new Matrix() });
+      this.syncLook(); // the grade pass reads the chunk's transform: vignette in canvas space
+      // An explicit `transform` REPLACES the render group's local transform (Pixi
+      // RenderGroupSystem), so it must carry the chunk offset: an identity matrix rendered the
+      // canvas's top-left chunk for every chunk.
+      app.renderer.render({ container: world, target: rt, clear: true, transform: new Matrix(1, 0, 0, 1, -x, -y) });
       const { pixels } = app.renderer.extract.pixels(rt);
       return new Uint8Array(pixels.buffer, pixels.byteOffset, pixels.byteLength);
     } finally {
       world.position.set(savedPos.x, savedPos.y);
       world.scale.set(savedScale);
+      this.syncLook();
       this.lastCameraVersion = -1;
       rt.destroy(true);
     }

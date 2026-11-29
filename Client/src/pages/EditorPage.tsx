@@ -12,7 +12,10 @@ import { apiMapProjectToSummary } from '../api/adapters';
 import { EditorCanvas, type EditorCanvasHandle } from '../components/editor/EditorCanvas';
 import { EditorContext } from '../components/editor/EditorContext';
 import { ConflictDialog, ExportDialog, RecoverDialog } from '../components/editor/EditorDialogs';
+import { LandmassWizardDialog } from '../components/editor/LandmassWizardDialog';
+import { openLandmassWizard } from '../store/useLandmassWizardStore';
 import { EditorLayerPanel } from '../components/editor/EditorLayerPanel';
+import { EditorLookPanel } from '../components/editor/EditorLookPanel';
 import { EditorStatusBar } from '../components/editor/EditorStatusBar';
 import { EditorToolOptions } from '../components/editor/EditorToolOptions';
 import { EditorToolRail } from '../components/editor/EditorToolRail';
@@ -21,6 +24,8 @@ import { HardwareConsentDialog } from '../components/editor/HardwareConsentDialo
 import { Editor } from '../editor/core/Editor';
 import { createJournalStore, createSpillStore } from '../editor/core/io/opfs';
 import { registerBuiltinTools } from '../editor/core/tools/builtinTools';
+import { brushForKey } from '../editor/core/tools/terrainTools';
+import { createWorkerRegionOps } from '../editor/workers/workerRegionOps';
 import { exportMap, type ExportProgress, type ExportResult } from '../editor/io/exporter';
 import { safeFileName } from '../desktop/shell';
 import { createWorkerCodec } from '../editor/workers/workerCodec';
@@ -50,6 +55,7 @@ export function EditorPage() {
     let cancelled = false;
     let opened: Editor | null = null;
     const codec = createWorkerCodec();
+    const regionOps = createWorkerRegionOps();
     const spill = createSpillStore();
     setLoadError(null);
     (async () => {
@@ -65,6 +71,7 @@ export function EditorPage() {
             codec,
             journalStore: createJournalStore(),
             spill,
+            regionOps,
             ramCapBytes: hw.profile.undoRamBytes,
             diskCapBytes: hw.profile.undoDiskBytes,
             schedule: (fn) => requestAnimationFrame(fn),
@@ -78,7 +85,8 @@ export function EditorPage() {
         registerBuiltinTools(ed);
         const ui = useEditorUiStore.getState();
         for (const [id, values] of Object.entries(ui.toolOptions)) if (ed.tools.get(id)?.options) ed.setToolOptions(id, values);
-        if (ui.lastToolId && ed.tools.has(ui.lastToolId)) ed.setTool(ui.lastToolId);
+        const last = ui.lastToolId ? ed.tools.get(ui.lastToolId) : undefined;
+        if (last && (!last.modes || last.modes.includes(ed.doc.mode))) ed.setTool(last.id);
         opened = ed;
         setEditor(ed);
       } catch (e) {
@@ -93,6 +101,7 @@ export function EditorPage() {
         opened.dispose();
       }
       codec.dispose?.();
+      regionOps.dispose?.();
       // The journal (not the undo spill) is what protects unsaved work across sessions.
       void spill.destroy?.();
       setEditor(null);
@@ -165,7 +174,7 @@ function EditorWorkspace({ editor, meta }: { editor: Editor; meta: { campaignId:
       const ui = useEditorUiStore.getState();
       for (const [id, values] of Object.entries(editor.options)) {
         const prev = ui.toolOptions[id];
-        if (!prev || prev.size !== values.size || prev.hardness !== values.hardness || prev.strength !== values.strength) ui.setToolOptions(id, values);
+        if (!prev || Object.keys(values).some((key) => prev[key] !== values[key])) ui.setToolOptions(id, values);
       }
       if (ui.lastToolId !== editor.activeToolId) ui.setLastToolId(editor.activeToolId);
     });
@@ -215,6 +224,18 @@ function EditorWorkspace({ editor, meta }: { editor: Editor; meta: { campaignId:
       const ctrl = e.ctrlKey || e.metaKey;
       const k = e.key.toLowerCase();
       const view = handleRef.current?.scene.viewSize;
+      // The active tool sees keys first (the lasso's Enter / Esc / Del / Ctrl+C X V), except
+      // inside a dialog.
+      const tool = editor.activeTool;
+      if (tool?.onKey && !(t && t.closest('[role="dialog"]')) && tool.onKey(editor, { key: e.key, shift: e.shiftKey, alt: e.altKey, ctrl })) {
+        e.preventDefault();
+        return;
+      }
+      // A tool only for the other map mode (the land tools on a battlemap) is not reachable.
+      const pickTool = (id: string) => {
+        const modes = editor.tools.get(id)?.modes;
+        if (!modes || modes.includes(editor.doc.mode)) editor.setTool(id);
+      };
       if (ctrl && k === 'z') {
         e.preventDefault();
         void (e.shiftKey ? editor.redo() : editor.undo());
@@ -224,6 +245,9 @@ function EditorWorkspace({ editor, meta }: { editor: Editor; meta: { campaignId:
       } else if (ctrl && k === 's') {
         e.preventDefault();
         void editor.save().then((ok) => ok && show('Saved', 'success'));
+      } else if (ctrl && k === 'g') {
+        e.preventDefault();
+        openLandmassWizard();
       } else if (ctrl && k === 'e') {
         e.preventDefault();
         startExport();
@@ -244,17 +268,20 @@ function EditorWorkspace({ editor, meta }: { editor: Editor; meta: { campaignId:
       } else if (e.key === 'Tab') {
         e.preventDefault();
         setPanelsHidden(!useEditorUiStore.getState().panelsHidden);
-      } else if (k === 'b') editor.setTool('brush');
-      else if (k === 'e') editor.setTool('eraser');
+      } else if (k === 'b' || k === 'e') pickTool(brushForKey(editor, k));
+      else if (k === 'r') pickTool(e.shiftKey ? 'lowerCoast' : 'raiseCoast');
+      else if (k === 'l') pickTool('lasso');
       else if (k === 'h') editor.setTool('pan');
       else if (k === 'z') editor.setTool('zoom');
-      else if (e.key === '[' || e.key === ']') {
+      // By physical key: with Shift held a US layout reports '{' / '}', not '[' / ']'.
+      else if (e.code === 'BracketLeft' || e.code === 'BracketRight') {
+        const up = e.code === 'BracketRight';
         const tool = editor.activeTool;
         const spec = tool?.options?.size;
         if (!tool || !spec) return;
         const o = editor.toolOptions(tool.id);
-        if (e.shiftKey) editor.setToolOptions(tool.id, { strength: Math.min(1, Math.max(0.05, o.strength + (e.key === ']' ? 0.1 : -0.1))) });
-        else editor.setToolOptions(tool.id, { size: Math.min(spec.max, Math.max(spec.min, Math.round(o.size * (e.key === ']' ? 1.25 : 0.8)))) });
+        if (e.shiftKey) editor.setToolOptions(tool.id, { strength: Math.min(1, Math.max(0.05, o.strength + (up ? 0.1 : -0.1))) });
+        else editor.setToolOptions(tool.id, { size: Math.min(spec.max, Math.max(spec.min, Math.round(o.size * (up ? 1.25 : 0.8)))) });
       }
     };
     window.addEventListener('keydown', onKey);
@@ -313,11 +340,13 @@ function EditorWorkspace({ editor, meta }: { editor: Editor; meta: { campaignId:
         {!panelsHidden && (
           <Box component="aside" sx={{ width: EDITOR_PANEL_WIDTH, flex: '0 0 auto', display: 'flex', flexDirection: 'column', borderLeft: 1, borderColor: 'divider', bgcolor: 'background.paper' }}>
             <EditorToolOptions />
+            <EditorLookPanel />
             <EditorLayerPanel />
           </Box>
         )}
       </Box>
       <EditorStatusBar governorLabel={governorLabel} />
+      <LandmassWizardDialog />
 
       <RecoverDialog
         open={recoverOpen}

@@ -32,6 +32,9 @@ export async function launchShell(extraEnv: Record<string, string> = {}): Promis
       WW_API_PORT: String(SHELL_API_PORT),
       WW_SHELL_PORT: String(SHELL_PORT),
       WW_USER_DATA_DIR: userData,
+      // One window serves every test: navigating away from a dirty editor must not stop on the
+      // shell's "Leave this page?" dialog (main.js will-prevent-unload).
+      WW_LEAVE_UNSAVED: '1',
       ...extraEnv,
     },
     timeout: 60_000,
@@ -56,6 +59,17 @@ export async function shellPage(app: ElectronApplication): Promise<Page> {
         if (w.isMaximized()) w.unmaximize();
         w.setContentSize(1600, 900);
       }
+    });
+    // One window serves every test, so the next test's first goto leaves the previous test's
+    // dirty editor. Its beforeunload handler then races Playwright's CDP dialog handling against
+    // Electron's will-prevent-unload ("Protocol error (Page.handleJavaScriptDialog)"). A browser
+    // test never meets it - its page just closes - so shell test pages don't register one.
+    await page.context().addInitScript(() => {
+      const add = EventTarget.prototype.addEventListener;
+      EventTarget.prototype.addEventListener = function (this: EventTarget, type: string, ...rest: unknown[]) {
+        if (type === 'beforeunload') return;
+        return (add as (...a: unknown[]) => void).call(this, type, ...rest);
+      } as typeof add;
     });
     const goto = page.goto.bind(page);
     page.goto = ((url: string, options?: Parameters<Page['goto']>[1]) => goto(new URL(url, SHELL_ORIGIN).href, options)) as Page['goto'];

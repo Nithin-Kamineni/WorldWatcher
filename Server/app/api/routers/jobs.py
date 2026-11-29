@@ -4,6 +4,7 @@ The registry is in memory - see that module for why that is enough for a single-
 backend, and what a restart costs.
 """
 
+import time
 import zlib
 
 from fastapi import APIRouter, Depends, HTTPException, Request
@@ -71,7 +72,9 @@ async def put_chunk(job_id: str, cx: int, cy: int, request: Request):
     declared = request.headers.get("content-length")
     if not compressed and declared and declared.isdigit() and int(declared) != expected:
         raise wrong_size
+    t0 = time.perf_counter()
     body = await request.body()
+    job.timings["receive"] = job.timings.get("receive", 0.0) + time.perf_counter() - t0
     if compressed:
         try:
             body = await run_in_threadpool(_inflate_exact, body, expected)

@@ -2,7 +2,10 @@
  * registry the renderer host serves; a later phase adds its commands in `registerEditorCommands`
  * or its own `register*Commands(registry)` called from here. */
 import { registerEditorCommands } from './editorCommands';
+import { registerLandmassCommands } from './landmassCommands';
+import { registerLookCommands } from './lookCommands';
 import { CommandRegistry } from './registry';
+import { registerTerrainCommands } from './terrainCommands';
 
 export { CommandRegistry, AutomationError, NO_EDITOR } from './registry';
 export type { AutomationCommand, AutomationContext, AutomationHost, BatchResult, CommandCall, CommandResult, CreateProjectInput, ExportOutcome, ExportProgressInfo, NavigateTarget, ProjectRow } from './registry';
@@ -15,5 +18,8 @@ export const AUTOMATION_API_VERSION = 1;
 export function createAutomationRegistry(): CommandRegistry {
   const registry = new CommandRegistry();
   registerEditorCommands(registry);
+  registerLandmassCommands(registry);
+  registerLookCommands(registry);
+  registerTerrainCommands(registry);
   return registry;
 }

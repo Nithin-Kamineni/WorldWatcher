@@ -25,7 +25,17 @@ export function attachCanvasInput(canvas: HTMLCanvasElement, editor: Editor, sce
   };
   const cursor = () => {
     const tool = editor.activeTool;
-    canvas.style.cursor = panning ? 'grabbing' : space || tool?.cursor === 'grab' ? 'grab' : tool?.cursor === 'zoom' ? 'zoom-in' : tool?.cursor === 'brush' ? 'none' : 'default';
+    canvas.style.cursor = panning
+      ? 'grabbing'
+      : space || tool?.cursor === 'grab'
+        ? 'grab'
+        : tool?.cursor === 'zoom'
+          ? 'zoom-in'
+          : tool?.cursor === 'brush'
+            ? 'none'
+            : tool?.cursor === 'crosshair'
+              ? 'crosshair'
+              : 'default';
     if (tool?.cursor === 'brush' && hover && !panning && !space) scene.drawCursor(hover, editor.toolOptions().size / 2);
     else scene.drawCursor(null, 0);
   };
@@ -61,6 +71,8 @@ export function attachCanvasInput(canvas: HTMLCanvasElement, editor: Editor, sce
     } else if (toolDown) {
       const events = typeof e.getCoalescedEvents === 'function' ? e.getCoalescedEvents() : [];
       for (const ev of events.length ? events : [e]) editor.pointerMove(toSample(ev));
+    } else if (!space && editor.activeTool?.onHover) {
+      editor.pointerHover(toSample(e)); // lasso rubber band / paste ghost
     }
     cursor();
   };

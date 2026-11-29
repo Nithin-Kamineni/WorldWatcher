@@ -6,3 +6,4 @@ tests/fixtures.json
 perf-results/
 report-desktop/
 results-desktop/
+.build-*/

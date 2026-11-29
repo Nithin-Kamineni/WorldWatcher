@@ -19,6 +19,8 @@ import { migrate } from './document/migrate';
 import { RASTER_KINDS, KIND_GROUP, type Layer, type LayerKind, type MapProjectDoc, type TileRef } from './document/types';
 import { Journal, readRecoverable, type JournalStore, type Recoverable } from './io/journal';
 import type { TileCodec } from './raster/codec';
+import { syncRegionOps, type RegionOps } from './raster/regionOps';
+import { SelectionState } from './selection';
 import type { PointerSample, Tool, ToolOptionValues } from './tools/types';
 
 // ------------------------------------------------------------------------------ persistence API
@@ -61,6 +63,8 @@ export interface EditorDeps {
   autosaveMs?: number;
   autosaveMaxWaitMs?: number;
   onDropped?: (count: number) => void;
+  /** Where big lasso jobs run. Browser: `raster.worker` (createWorkerRegionOps). Default: here. */
+  regionOps?: RegionOps;
 }
 
 export type SaveStatus = 'saved' | 'dirty' | 'saving' | 'error' | 'conflict';
@@ -97,6 +101,10 @@ export class Editor implements EditorWrites {
   version = 0;
   /** Bumped on every write (doc or raster). */
   writeSeq = 0;
+  /** Lasso selection, paste ghost and raster clipboard - UI state, never journaled. */
+  readonly selection = new SelectionState();
+  /** Layers with an async raster edit in flight (editRasterAsync): no other edit may start. */
+  private readonly busyLayers = new Set<string>();
 
   private readonly deps: EditorDeps;
   private readonly listeners = new Set<() => void>();
@@ -263,20 +271,22 @@ export class Editor implements EditorWrites {
 
   // ---------------------------------------------------------------------------- strokes
 
+  /** Why a raster layer can't be edited right now (null = it can). */
+  rasterEditBlocker(layerId: string): string | null {
+    const layer = findLayer(this.doc, layerId);
+    if (!layer || !RASTER_KINDS.has(layer.kind)) return 'Pick a land or paint layer to draw on.';
+    if (layer.locked) return `"${layer.name}" is locked.`;
+    if (!layer.visible) return `"${layer.name}" is hidden - show it to draw on it.`;
+    if (this.busyLayers.has(layerId)) return `Still applying the last change to "${layer.name}".`;
+    return null;
+  }
+
   /** Start a raster edit on a layer. Returns false (with a notice) when it can't be edited. */
   beginStroke(layerId: string, label: string): boolean {
     if (this.stroke) this.endStroke();
-    const layer = findLayer(this.doc, layerId);
-    if (!layer || !RASTER_KINDS.has(layer.kind)) {
-      this.notify('Pick a land or paint layer to draw on.', 'warning');
-      return false;
-    }
-    if (layer.locked) {
-      this.notify(`"${layer.name}" is locked.`, 'warning');
-      return false;
-    }
-    if (!layer.visible) {
-      this.notify(`"${layer.name}" is hidden - show it to draw on it.`, 'warning');
+    const blocked = this.rasterEditBlocker(layerId);
+    if (blocked) {
+      this.notify(blocked, 'warning');
       return false;
     }
     const store = this.rasterFor(layerId);
@@ -294,22 +304,124 @@ export class Editor implements EditorWrites {
     this.stroke?.store.stampDab(dab);
   }
 
+  /** A non-dab write inside the open stroke (the coast brush): `fn` gets the stroke's layer
+   * store and writes through its region primitives, which the stroke's command captures. */
+  strokeEdit(fn: (store: SparseMaskTiles) => void): void {
+    if (this.stroke) fn(this.stroke.store);
+  }
+
   /** Pointer up: seal the stroke, compress it off-thread, journal it, push it to history. */
   endStroke(): Promise<void> {
     const s = this.stroke;
     if (!s) return Promise.resolve();
     this.stroke = null;
     s.store.beforeWrite = null;
-    if (!s.cmd.seal((k) => s.store.getTileByKey(k))) return Promise.resolve();
-    // The tiles changed live during the stroke; this is where it becomes a recorded write.
+    return this.commitRaster(s.cmd, s.store) ?? Promise.resolve();
+  }
+
+  /** Seal a raster command, deflate it off-thread, journal its afters and push it to history.
+   * Returns null when it changed nothing. Shared by strokes and editRaster. */
+  private commitRaster(cmd: RasterCommand, store: SparseMaskTiles): Promise<void> | null {
+    if (!cmd.seal((k) => store.getTileByKey(k))) return null;
+    // The tiles changed live; this is where it becomes a recorded write.
     this.writeSeq++;
-    const work = s.cmd.compress((raws) => this.deps.codec.deflate(raws)).then(async (writes) => {
-      void this.journal.append({ t: 'raster', layer: s.cmd.layerId, tiles: writes.map((w) => ({ key: w.key, bytes: w.deflated })) });
-      await this.history.push(s.cmd);
+    const work = cmd.compress((raws) => this.deps.codec.deflate(raws)).then(async (writes) => {
+      void this.journal.append({ t: 'raster', layer: cmd.layerId, tiles: writes.map((w) => ({ key: w.key, bytes: w.deflated })) });
+      await this.history.push(cmd);
     });
-    this.commits = this.commits.then(() => work).catch((e: unknown) => this.notify(`Could not record that stroke: ${String(e)}`, 'error'));
+    this.commits = this.commits.then(() => work).catch((e: unknown) => this.notify(`Could not record "${cmd.label}": ${String(e)}`, 'error'));
     this.touched();
     return work;
+  }
+
+  /** GENERIC RASTER EDIT - any write to a raster layer that isn't a brush stroke, as ONE undo
+   * step through the same funnel as a stroke (lasso fill/cut/paste/mirror, a generated
+   * landmass, a whole-layer write).
+   *
+   *   const changed = await editor.editRaster('land', 'Generate landmass', (store) => {
+   *     store.writeRegion(0, 0, store.maskWidth, store.maskHeight, mask, 'set');
+   *   });
+   *
+   * Semantics:
+   *   - `edit` runs SYNCHRONOUSLY, right now, with the layer's SparseMaskTiles. Write only
+   *     through the store's edit primitives - `writeRegion` (mask px; 'set' | 'max' | 'min'),
+   *     `replaceTile` (finished tiles, e.g. from a worker), `stampDab` - which call
+   *     `beforeWrite` on the first touch of each tile, so the "before" bytes are captured.
+   *     `putTile` / `setTile` / `deleteTile` are load/undo installs and are NOT captured.
+   *   - The tiles change at once (the renderer picks them up next frame). Tiles whose bytes end
+   *     up unchanged are dropped; if nothing changed, nothing is recorded and it resolves false.
+   *   - Otherwise the step is sealed, deflated in the codec worker, appended to the crash journal
+   *     (replay reproduces the bytes exactly) and pushed to history with `label`; the promise
+   *     resolves true once it is in history. Inside an automation batch it joins the batch's step.
+   *   - Refused (notice + false) when the layer is missing, not raster, locked, hidden or busy.
+   *     An open brush stroke is ended first.
+   *   - Mask coordinates: mask px = world px * store.scale (0.5 at 1:2); the canvas is
+   *     store.maskWidth x store.maskHeight, cut into store.tileSize² tiles (keys: tileKey).
+   *
+   * For work too slow for the main thread (> 4 ms, charter S2) use `editRasterAsync`. */
+  editRaster(layerId: string, label: string, edit: (store: SparseMaskTiles) => void): Promise<boolean> {
+    if (this.stroke) void this.endStroke();
+    const blocked = this.rasterEditBlocker(layerId);
+    if (blocked) {
+      this.notify(blocked, 'warning');
+      return Promise.resolve(false);
+    }
+    return this.applyRasterEdit(layerId, label, edit);
+  }
+
+  private applyRasterEdit(layerId: string, label: string, edit: (store: SparseMaskTiles) => void): Promise<boolean> {
+    const store = this.rasterFor(layerId);
+    const cmd = new RasterCommand(label, layerId);
+    const prev = store.beforeWrite;
+    store.beforeWrite = (key, existing) => cmd.captureBefore(key, existing);
+    try {
+      edit(store);
+    } finally {
+      store.beforeWrite = prev;
+    }
+    const work = this.commitRaster(cmd, store);
+    return work ? work.then(() => true) : Promise.resolve(false);
+  }
+
+  /** `editRaster` with an async preparation step, for work done off the main thread (a worker
+   * generating a landmass, a big lasso fill). The layer is BUSY from this call until the edit is
+   * recorded - strokes and other edits on it are refused, undo/redo wait - so whatever
+   * `prepare` reads from the store synchronously, before its first await, is still what is
+   * there when its writer runs. `prepare` resolves to the synchronous writer (`editRaster`'s
+   * `edit`), or null to cancel. Resolves true when something was recorded. */
+  editRasterAsync(layerId: string, label: string, prepare: (store: SparseMaskTiles) => Promise<((store: SparseMaskTiles) => void) | null>): Promise<boolean> {
+    if (this.stroke) void this.endStroke();
+    const blocked = this.rasterEditBlocker(layerId);
+    if (blocked) {
+      this.notify(blocked, 'warning');
+      return Promise.resolve(false);
+    }
+    const store = this.rasterFor(layerId);
+    this.busyLayers.add(layerId);
+    let started: Promise<((store: SparseMaskTiles) => void) | null>;
+    try {
+      started = prepare(store);
+    } catch (e) {
+      started = Promise.reject(e);
+    }
+    const done = started
+      .then((write) => {
+        this.busyLayers.delete(layerId);
+        return write ? this.applyRasterEdit(layerId, label, write) : false;
+      })
+      .catch((e: unknown) => {
+        this.busyLayers.delete(layerId);
+        this.notify(`Could not apply "${label}": ${e instanceof Error ? e.message : String(e)}`, 'error');
+        return false;
+      });
+    // Undo / redo / save wait for it like for a stroke being compressed.
+    this.commits = this.commits.then(() => done.then(() => undefined));
+    return done;
+  }
+
+  /** Where big region jobs run (worker in the browser). */
+  get regionOps(): RegionOps {
+    return this.deps.regionOps ?? syncRegionOps;
   }
 
   // ---------------------------------------------------------------------------- layers
@@ -398,6 +510,7 @@ export class Editor implements EditorWrites {
         size: tool.options.size?.default ?? DEFAULT_OPTIONS.size,
         hardness: tool.options.hardness?.default ?? DEFAULT_OPTIONS.hardness,
         strength: tool.options.strength?.default ?? DEFAULT_OPTIONS.strength,
+        ...Object.fromEntries((tool.options.extra ?? []).map((x) => [x.key, x.default])),
       };
     }
   }
@@ -411,7 +524,9 @@ export class Editor implements EditorWrites {
   }
 
   setToolOptions(id: string, values: Partial<ToolOptionValues>): void {
-    this.options = { ...this.options, [id]: { ...this.toolOptions(id), ...values } };
+    const next: ToolOptionValues = { ...this.toolOptions(id) };
+    for (const [k, v] of Object.entries(values)) if (typeof v === 'number') next[k] = v;
+    this.options = { ...this.options, [id]: next };
     this.emit();
   }
 
@@ -439,6 +554,9 @@ export class Editor implements EditorWrites {
   }
   pointerUp(s: PointerSample): void {
     this.activeTool?.onUp?.(this, s);
+  }
+  pointerHover(s: PointerSample): void {
+    this.activeTool?.onHover?.(this, s);
   }
 
   // ---------------------------------------------------------------------------- recovery

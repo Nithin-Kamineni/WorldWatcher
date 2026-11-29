@@ -58,12 +58,13 @@ In-memory job registry (single-process backend; documented). Work files under `<
 | Method | Path | Notes |
 |---|---|---|
 | POST | `/jobs/export` | `{project_id, width, height, chunk_size}` (chunk_size 256..4096) → 201 `{job_id}` |
-| PUT | `/jobs/{job_id}/chunks/{cx}/{cy}` | RGBA8, length must be `cw*ch*4` where `cw = min(chunk_size, width - cx*chunk_size)` (same for `ch`) → 204. Written into a numpy memmap. With `Content-Encoding: deflate` the body is zlib data, inflated with a size cap (the editor always compresses: raw 16 MB chunks ran at ~23 MB/s and took 11 of an 8K export's 22 s). |
+| PUT | `/jobs/{job_id}/chunks/{cx}/{cy}` | RGBA8, length must be `cw*ch*4` where `cw = min(chunk_size, width - cx*chunk_size)` (same for `ch`) → 204. Written into a numpy memmap. The editor sends raw RGBA as a **Blob** body: Chromium uploads a typed-array/ArrayBuffer fetch body at ~20 MB/s (the browser's upload path - measured against uvicorn and a bare Node server alike) but a Blob at ~400 MB/s, so the old zlib compression (which cost ~14 s of an 8K export) is gone. `Content-Encoding: deflate` (zlib data, inflated with a size cap) is still accepted. |
 | POST | `/jobs/{job_id}/finish` | 202; checks every chunk arrived (400 listing missing), then encodes in a background thread. |
-| GET | `/jobs/{job_id}` | `{id, kind, status, progress, message, result}` — status ∈ `receiving, encoding, pyramid, done, failed, cancelled`; progress 0..1; result on done = `{asset_id, width, height, pyramid_levels}` |
+| GET | `/jobs/{job_id}` | `{id, kind, status, progress, message, result}` — status ∈ `receiving, encoding, pyramid, done, failed, cancelled`; progress 0..1; result on done = `{asset_id, width, height, pyramid_levels, timings_ms}` (`timings_ms`: backend stages - receive, write, convert, png, pyramid, total - for perf reporting) |
 | DELETE | `/jobs/{job_id}` | cancel; removes work files. |
 
-On done: PNG encoded (OpenCV), stored like an upload (`uploads/map_export/<sha256>.png`, asset_type
+On done: PNG encoded on every core (`services/png_encode.py`: strips deflated in parallel and joined
+into one zlib stream, Sub filter + Z_RLE level 1 like OpenCV's; 0.5 s at 8K vs 6 s for `cv2.imencode`), stored like an upload (`uploads/map_export/<sha256>.png`, asset_type
 `map_export`, width/height set), `map_projects.rendered_asset_id` set (revision NOT bumped — the
 render is not the document), and a pyramid built.
 

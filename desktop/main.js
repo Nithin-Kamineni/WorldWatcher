@@ -213,6 +213,26 @@ function createWindow() {
     win?.show();
   });
   win.on('closed', () => (win = null));
+  // A page's beforeunload "unsaved changes" handler (the map editor's) shows a prompt in a
+  // browser. Electron shows nothing: it CANCELS the unload silently and fires this event, so
+  // without it closing or reloading the window with unsaved edits just did nothing. Ask, like a
+  // browser does. WW_LEAVE_UNSAVED=1 always leaves (the e2e harness: one window serves every test).
+  win.webContents.on('will-prevent-unload', (event) => {
+    if (process.env.WW_LEAVE_UNSAVED === '1') {
+      event.preventDefault();
+      return;
+    }
+    const choice = dialog.showMessageBoxSync(win ?? undefined, {
+      type: 'question',
+      buttons: ['Leave', 'Stay'],
+      defaultId: 1,
+      cancelId: 1,
+      title: 'WorldWatcher',
+      message: 'Leave this page?',
+      detail: 'Changes you made may not be saved yet. The editor keeps a crash journal, and will offer to recover them when you reopen this map.',
+    });
+    if (choice === 0) event.preventDefault(); // preventDefault = ignore the beforeunload and leave
+  });
   return win;
 }
 

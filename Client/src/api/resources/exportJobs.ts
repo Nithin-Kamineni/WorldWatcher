@@ -6,11 +6,15 @@ import type { ApiExportJob } from '../types';
 export const createExportJob = (body: { project_id: string; width: number; height: number; chunk_size: number }) =>
   apiPost<{ job_id: string }>('/jobs/export', body);
 
-/** `compressed`: the body is zlib data (the server inflates it and checks the size). */
-export async function putExportChunk(jobId: string, cx: number, cy: number, rgba: Uint8Array, signal?: AbortSignal, compressed = false): Promise<void> {
+/** One chunk's raw RGBA8, sent as a Blob. Chromium uploads an ArrayBuffer/typed-array fetch
+ * body at ~20 MB/s (measured against uvicorn AND a bare Node server - it is the browser's
+ * upload path), but the same bytes as a Blob at ~400 MB/s; 16 MB took 780 ms vs 40 ms. That,
+ * not bandwidth, is why chunks were once zlib-compressed - which cost more than it saved.
+ * The server still accepts `Content-Encoding: deflate` bodies. */
+export async function putExportChunk(jobId: string, cx: number, cy: number, rgba: Blob, signal?: AbortSignal): Promise<void> {
   await apiRaw('PUT', `/jobs/${jobId}/chunks/${cx}/${cy}`, {
-    headers: compressed ? { 'Content-Type': 'application/octet-stream', 'Content-Encoding': 'deflate' } : { 'Content-Type': 'application/octet-stream' },
-    body: rgba as Uint8Array<ArrayBuffer>,
+    headers: { 'Content-Type': 'application/octet-stream' },
+    body: rgba,
     signal,
   });
 }

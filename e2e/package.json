@@ -10,7 +10,8 @@
     "report": "playwright show-report",
     "perf": "playwright test --project=perf --workers=1",
     "perf:igpu": "playwright test --project=perf-igpu --workers=1",
-    "desktop": "playwright test -c playwright.desktop.config.ts"
+    "desktop": "playwright test -c playwright.desktop.config.ts --project=desktop",
+    "desktop:perf": "playwright test -c playwright.desktop.config.ts --project=desktop-perf"
   },
   "devDependencies": {
     "@playwright/test": "1.62.1"

@@ -12,11 +12,11 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 const stub = (name: string) => readFileSync(path.join(here, 'stubs', name), 'utf8');
 
 export const test = base.extend<object, { shellApp: ElectronApplication | null }>({
-  // The `desktop` project (playwright.desktop.config.ts) runs specs inside WorldWatcher Desktop:
+  // The `desktop` / `desktop-perf` projects (playwright.desktop.config.ts) run specs inside WorldWatcher Desktop:
   // one shell per worker, and `page` below becomes its window - so a flow spec runs unchanged.
   shellApp: [
     async ({}, use, workerInfo) => {
-      if (workerInfo.project.name !== 'desktop') {
+      if (!workerInfo.project.name.startsWith('desktop')) {
         await use(null);
         return;
       }
@@ -28,6 +28,10 @@ export const test = base.extend<object, { shellApp: ElectronApplication | null }
   ],
   page: async ({ page: browserPage, shellApp }, use, testInfo) => {
     const page = shellApp ? await shellPage(shellApp) : browserPage;
+    // A browser test starts on a blank page; the shell's one window still holds the last test's
+    // app (an editor whose project its teardown just deleted, which then redirects - aborting
+    // this test's first goto). Start from the app root (the shell's own origin) instead.
+    if (shellApp) await page.goto('/');
     // The play map (Pixi) asks "Use this PC's graphics card?" on first use and the modal would
     // swallow clicks: remember "allowed". Merged, not replaced, so a test's own seeding survives.
     // Not in the perf projects: they seed it themselves, and one of them tests that dialog.

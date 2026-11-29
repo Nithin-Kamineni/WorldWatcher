@@ -20,12 +20,24 @@ export interface PointerSample {
   ctrl: boolean;
 }
 
-export type ToolCursor = 'brush' | 'grab' | 'zoom' | 'default';
+export type ToolCursor = 'brush' | 'grab' | 'zoom' | 'crosshair' | 'default';
+
+/** A tool-specific slider beyond size/hardness/strength (the coast brush's roughness, ...). */
+export interface ExtraOptionSpec {
+  key: string;
+  label: string;
+  min: number;
+  max: number;
+  step: number;
+  default: number;
+  hint?: string;
+}
 
 export interface ToolOptionsSpec {
   size?: { min: number; max: number; step: number; default: number };
   hardness?: { default: number };
   strength?: { default: number };
+  extra?: ExtraOptionSpec[];
 }
 
 export interface Tool {
@@ -45,6 +57,11 @@ export interface Tool {
   onDown?(editor: Editor, s: PointerSample): void;
   onMove?(editor: Editor, s: PointerSample): void;
   onUp?(editor: Editor, s: PointerSample): void;
+  /** Pointer moving with no button down (the lasso's rubber band, the paste ghost). Called per
+   * sample - must not notify React. */
+  onHover?(editor: Editor, s: PointerSample): void;
+  /** A key while this tool is active, before the page's hotkeys. Return true when handled. */
+  onKey?(editor: Editor, e: { key: string; shift: boolean; alt: boolean; ctrl: boolean }): boolean;
   /** Pointer left / tool switched mid-gesture: finish cleanly. */
   onCancel?(editor: Editor): void;
 }
@@ -53,4 +70,6 @@ export interface ToolOptionValues {
   size: number;
   hardness: number;
   strength: number;
+  /** Extra sliders (ExtraOptionSpec.key). */
+  [key: string]: number;
 }

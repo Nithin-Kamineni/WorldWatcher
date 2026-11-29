@@ -30,7 +30,7 @@ import { wrap, transfer, type Remote } from 'comlink';
 import { MemoryGovernor, readHeap, type GovernorChange } from '../../engine/MemoryGovernor';
 import { FrameRecorder, type FrameSummary } from '../../engine/frameStats';
 import { StrokeSampler, tileCoords, tileKey, type DabMode, type SparseMaskTiles } from '../../engine/maskTiles';
-import { COAST_GL_FRAGMENT, COAST_GL_VERTEX, COAST_WGSL } from '../../engine/shaders/coast';
+import { COAST_GL_FRAGMENT, COAST_GL_VERTEX, COAST_WGSL, FIELD_DECODE_R8 } from '../../engine/shaders/coast';
 import type { DistanceFieldWorkerApi } from '../../engine/distanceField.worker';
 import { FIELD_FACTOR, FIELD_SIZE, SPRITE_FRAMES, SPRITE_FRAME_SIZE, type SpikeDocument } from './spikeDocument';
 
@@ -188,6 +188,8 @@ export class SpikeScene {
             coastUniforms: {
               uWorldSize: { value: new Float32Array([doc.worldSize, doc.worldSize]), type: 'vec2<f32>' },
               uTileOrigin: { value: new Float32Array([tx * tws, ty * tws]), type: 'vec2<f32>' },
+              // The spike keeps the CPU worker's R8 field (the editor has the GPU one).
+              uFieldDecode: { value: new Float32Array(FIELD_DECODE_R8), type: 'vec2<f32>' },
               uQuality: { value: this.quality, type: 'f32' },
             },
           },

@@ -37,5 +37,14 @@ export default defineConfig({
       testMatch: process.env.E2E_DESKTOP_FLOWS === 'all' ? [/desktop\/.*\.spec\.ts/, /flows\/.*\.spec\.ts/] : [/desktop\/.*\.spec\.ts/, /flows\/editor\.spec\.ts/],
       grepInvert: process.env.E2E_DESKTOP_FLOWS === 'all' ? /kill the tab|player view|C2:/ : /kill the tab/,
     },
+    {
+      // `npm run desktop:perf`: the browser perf specs inside the shell (Plan/07 1b exit: "the 8K
+      // budgets have more headroom than in the browser"). Results land in perf-results/ as
+      // *-desktop-perf-*.json next to the browser projects' files. The spike's consent-dialog
+      // test is browser-only.
+      name: 'desktop-perf',
+      testMatch: [/perf\/(editor|field|landmass|playmap)\.perf\.spec\.ts/],
+      timeout: 300_000,
+    },
   ],
 });

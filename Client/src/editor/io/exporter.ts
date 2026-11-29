@@ -1,12 +1,14 @@
 /** Export v1 (Plan/04 §4.4): render the map in 2048² chunks on the GPU, stream each chunk to a
  * backend job, let the backend stitch + encode the PNG + build the play-map pyramid.
  *
- * The browser never holds the whole 8K bitmap - at most one 16 MB chunk at a time - which is
+ * The browser never holds the whole 8K bitmap - one 16 MB chunk rendering plus IN_FLIGHT
+ * uploading - which is
  * what keeps a big export from crashing the tab. Between chunks it yields a frame so the page
  * stays interactive (U8), and an AbortSignal cancels both halves. */
-import { zlib } from 'fflate';
-import { cancelExportJob, createExportJob, finishExportJob, getExportJob, putExportChunk } from '../../api/resources/exportJobs';
+import { transfer, wrap, type Remote } from 'comlink';
+import { cancelExportJob, createExportJob, finishExportJob, getExportJob } from '../../api/resources/exportJobs';
 import type { EditorScene } from '../render/EditorScene';
+import type { ExportUploadWorkerApi } from '../workers/exportUpload.worker';
 
 export const EXPORT_CHUNK = 2048;
 
@@ -24,21 +26,28 @@ export interface ExportResult {
   pyramidLevels: number;
   ms: number;
   /** Where the time went (perf harness): GPU render + readback, chunk uploads, backend encode. */
-  timings: { prepareMs: number; renderMs: number; uploadWaitMs: number; serverMs: number };
+  timings: { prepareMs: number; renderMs: number; uploadWaitMs: number; serverMs: number; uploadsMs?: number[]; server?: Record<string, number> };
 }
 
 const nextFrame = () => new Promise<void>((r) => requestAnimationFrame(() => r()));
 
-/** zlib level 1 in fflate's own worker (off the main thread, S2). A rendered map is mostly smooth
- * colour, so a 16 MB chunk shrinks several-fold - raw chunks through the single-process backend
- * were the slowest part of an 8K export (measured 11 s of 22 s). The input is consumed. */
-function compressChunk(raw: Uint8Array): Promise<Uint8Array> {
-  return new Promise((resolve, reject) => zlib(raw, { level: 1, consume: true }, (err, out) => (err ? reject(err) : resolve(out))));
+/** Uploads in flight while the next chunk renders. Each holds one 16 MB chunk (S3); a raw chunk
+ * uploads in ~40 ms to the local backend, so two is already enough to never wait on it. */
+const IN_FLIGHT = 2;
+
+/** One upload worker per export, so an export never shares it and a finished one leaves no thread. */
+function createUploader(): { remote: Remote<ExportUploadWorkerApi>; dispose(): void } {
+  const worker = new Worker(new URL('../workers/exportUpload.worker.ts', import.meta.url), { type: 'module' });
+  return { remote: wrap<ExportUploadWorkerApi>(worker), dispose: () => worker.terminate() };
 }
 
-/** Uploads in flight while the next chunk renders. Two keeps the network busy; more would only
- * hold more 16 MB chunks in memory (S3). */
-const IN_FLIGHT = 2;
+/** The readback as a whole ArrayBuffer of its own, so it can be transferred, not copied. Pixi's
+ * extract hands back a fresh buffer on both WebGL and WebGPU, so this normally copies nothing. */
+function ownBuffer(pixels: Uint8Array): ArrayBuffer {
+  const { buffer, byteOffset, byteLength } = pixels;
+  if (buffer instanceof ArrayBuffer && byteOffset === 0 && byteLength === buffer.byteLength) return buffer;
+  return pixels.slice().buffer;
+}
 
 export async function exportMap(
   scene: EditorScene,
@@ -57,11 +66,17 @@ export async function exportMap(
 
   report('rendering', 0, 'Preparing…');
   await scene.fieldSettled();
+  await scene.look?.settled(); // theme textures, so no chunk captures the flat-colour stand-in
   const tPrep = performance.now();
   let renderMs = 0;
   let uploadWaitMs = 0;
+  const uploads: number[] = [];
   const { job_id: jobId } = await createExportJob({ project_id: projectId, width, height, chunk_size: EXPORT_CHUNK });
-  const abort = () => void cancelExportJob(jobId).catch(() => undefined);
+  const uploader = createUploader();
+  const abort = () => {
+    void uploader.remote.cancel();
+    void cancelExportJob(jobId).catch(() => undefined);
+  };
   signal.addEventListener('abort', abort, { once: true });
   try {
     const inFlight = new Set<Promise<void>>();
@@ -74,14 +89,18 @@ export async function exportMap(
         const w = Math.min(EXPORT_CHUNK, width - x);
         const h = Math.min(EXPORT_CHUNK, height - y);
         const r0 = performance.now();
-        const pixels = scene.renderRegion(x, y, w, h);
+        // Raw RGBA, transferred to the upload worker (see exportUpload.worker.ts and
+        // putExportChunk). No compression - it cost ~14 s of an 8K export to save upload time a
+        // local backend never needed.
+        const pixels = ownBuffer(scene.renderRegion(x, y, w, h));
         const r1 = performance.now();
         renderMs += r1 - r0;
         while (inFlight.size >= IN_FLIGHT) await Promise.race(inFlight);
         uploadWaitMs += performance.now() - r1;
-        const job: Promise<void> = compressChunk(pixels)
-          .then((body) => putExportChunk(jobId, cx, cy, body, signal, true))
+        const p0 = performance.now();
+        const job: Promise<void> = uploader.remote.put(jobId, cx, cy, transfer(pixels, [pixels]))
           .then(() => {
+            uploads.push(Math.round(performance.now() - p0));
             done++;
             report('rendering', (done / total) * 0.6, `Rendering ${done} / ${total}`);
           })
@@ -106,18 +125,19 @@ export async function exportMap(
           height: job.result.height,
           pyramidLevels: job.result.pyramid_levels,
           ms: performance.now() - t0,
-          timings: { prepareMs: tPrep - t0, renderMs, uploadWaitMs, serverMs: performance.now() - s0 },
+          timings: { prepareMs: tPrep - t0, renderMs, uploadWaitMs, serverMs: performance.now() - s0, uploadsMs: uploads, server: job.result.timings_ms },
         };
       }
       if (job.status === 'failed' || job.status === 'cancelled') throw new Error(job.message || `Export ${job.status}`);
       const phase = job.status === 'pyramid' ? 'pyramid' : 'encoding';
       report(phase, 0.6 + job.progress * 0.4, job.message || (phase === 'pyramid' ? 'Building play-map tiles…' : 'Encoding PNG…'));
-      await new Promise((r) => setTimeout(r, 100));
+      await new Promise((r) => setTimeout(r, 50));
     }
   } catch (e) {
     abort();
     throw e;
   } finally {
     signal.removeEventListener('abort', abort);
+    uploader.dispose();
   }
 }

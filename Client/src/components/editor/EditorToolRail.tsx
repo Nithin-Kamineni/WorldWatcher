@@ -8,7 +8,15 @@ import BrushIcon from '@mui/icons-material/Brush';
 import FormatColorResetIcon from '@mui/icons-material/FormatColorReset';
 import PanToolIcon from '@mui/icons-material/PanTool';
 import ZoomInIcon from '@mui/icons-material/ZoomIn';
-import { TOOL_ORDER } from '../../editor/core/tools/builtinTools';
+import AutoAwesomeIcon from '@mui/icons-material/AutoAwesome';
+import { landLayerId } from '../../editor/core/procgen/applyLandmass';
+import { openLandmassWizard } from '../../store/useLandmassWizardStore';
+import TerrainIcon from '@mui/icons-material/Terrain';
+import WaterIcon from '@mui/icons-material/Water';
+import OpenInFullIcon from '@mui/icons-material/OpenInFull';
+import CloseFullscreenIcon from '@mui/icons-material/CloseFullscreen';
+import GestureIcon from '@mui/icons-material/Gesture';
+import { TOOL_GROUPS } from '../../editor/core/tools/builtinTools';
 import { EDITOR_RAIL_WIDTH } from '../../theme/layout';
 import { su } from '../../theme/uiScale';
 import { useEditor, useEditorVersion } from './EditorContext';
@@ -18,17 +26,25 @@ const ICONS: Record<string, ReactElement> = {
   zoom: <ZoomInIcon fontSize="small" />,
   brush: <BrushIcon fontSize="small" />,
   eraser: <FormatColorResetIcon fontSize="small" />,
+  landBrush: <TerrainIcon fontSize="small" />,
+  landEraser: <WaterIcon fontSize="small" />,
+  raiseCoast: <OpenInFullIcon fontSize="small" />,
+  lowerCoast: <CloseFullscreenIcon fontSize="small" />,
+  lasso: <GestureIcon fontSize="small" />,
 };
 
-/** Left tool rail (Plan/06 §1). Tooltips carry name, hotkey and one line (U6). Later phases
- * add groups with flyouts; Phase 1 has four tools, so they sit flat. */
+/** Left tool rail (Plan/06 §1). Tooltips carry name, hotkey and one line (U6). Groups come from
+ * TOOL_GROUPS (navigate, land & water, paint); a tool whose `modes` exclude this map's mode is
+ * left out, so a battlemap never shows the land tools. */
 export function EditorToolRail() {
   const editor = useEditor();
   useEditorVersion();
-  const groups: Array<Array<(typeof TOOL_ORDER)[number]>> = [
-    ['pan', 'zoom'],
-    ['brush', 'eraser'],
-  ];
+  const mode = editor.doc.mode;
+  const shown = (id: string) => {
+    const t = editor.tools.get(id);
+    return !!t && (!t.modes || t.modes.includes(mode));
+  };
+  const groups = TOOL_GROUPS.map((ids) => ids.filter(shown)).filter((ids) => ids.length);
   return (
     <Box
       component="nav"
@@ -76,6 +92,31 @@ export function EditorToolRail() {
           })}
         </Box>
       ))}
+      {landLayerId(editor) && (
+        <>
+          <Divider flexItem sx={{ my: 0.5 }} />
+          <Tooltip
+            placement="right"
+            title={
+              <Box>
+                <Typography variant="body2" sx={{ fontWeight: 600 }}>
+                  Landmass wizard <span style={{ opacity: 0.7 }}>(Ctrl+G)</span>
+                </Typography>
+                <Typography variant="caption">Generate a continent, islands or a pangaea from a seed.</Typography>
+              </Box>
+            }
+          >
+            <IconButton
+              aria-label="Landmass wizard (Ctrl+G)"
+              data-testid="tool-landmass-wizard"
+              onClick={openLandmassWizard}
+              sx={{ width: su(40), height: su(40), borderRadius: 1.5, color: 'text.secondary', '&:hover': { bgcolor: 'action.hover' } }}
+            >
+              <AutoAwesomeIcon fontSize="small" />
+            </IconButton>
+          </Tooltip>
+        </>
+      )}
     </Box>
   );
 }
