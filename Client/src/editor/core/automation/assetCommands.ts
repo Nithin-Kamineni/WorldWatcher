@@ -5,6 +5,7 @@
  * browser panel writes. None of them touches the document, so none records an undo step. Pure. */
 import { catalogFacets, isSearchable, searchCatalog, type SearchableAssetCatalog } from '../assets/catalog';
 import { ART_STYLES, mapArtStyles } from '../assets/styles';
+import { mapKinds, mapKindsOf, suggestedTerms } from '../assets/suggest';
 import type { EditorAssetInfo } from '../assets/types';
 import { AutomationError, type AutomationContext, type CommandRegistry } from './registry';
 import { S } from './schema';
@@ -157,6 +158,29 @@ export function registerAssetCommands(registry: CommandRegistry): void {
       const ids = [...new Set((a.styles ?? []).filter((s) => typeof s === 'string' && s))];
       await ed.patch('Change art style', [{ path: ['artStyle'], value: ids.length ? ids : undefined }]);
       return { mapStyles: mapArtStyles(ed.doc), own: ed.doc.artStyle ?? null };
+    },
+  });
+
+  registry.register<{ tags?: string[] }>({
+    name: 'project.setMapTags',
+    description:
+      'Say what the map is (Plan/09 ART7), as map-library tags - battlemap e.g. "site:dungeon", "site:tavern", "env:forest", "site:ship"; atlas e.g. "env:coast", "env:mountain". Drives asset.suggest and the browser "Suggested" strip. [] clears. One undo step. Returns { mapTags, kinds }.',
+    args: S.obj({ tags: S.arr(S.str(), 'Tags (see asset.suggest `kinds`).', { maxItems: 16 }) }),
+    async run(ctx, a) {
+      const ed = ctx.editor();
+      const tags = [...new Set((a.tags ?? []).filter((t) => typeof t === 'string' && t.includes(':')))];
+      await ed.patch('Change map kind', [{ path: ['mapTags'], value: tags.length ? tags : undefined }]);
+      return { mapTags: ed.doc.mapTags ?? [], kinds: mapKindsOf(ed.doc).map((k) => k.label) };
+    },
+  });
+
+  registry.register<{ limit?: number }>({
+    name: 'asset.suggest',
+    description: 'What the browser suggests for the open map: search terms from its map tags (project.setMapTags), plus the map kinds available for its mode. Returns { terms, kinds: [{tag, label}], mapTags }.',
+    args: S.obj({ limit: S.int('Terms (default 10).', { minimum: 1, maximum: 40 }) }),
+    run(ctx, a) {
+      const doc = ctx.editor().doc;
+      return { terms: suggestedTerms(doc, a.limit ?? 10), kinds: mapKinds(doc.mode).map((k) => ({ tag: k.tag, label: k.label })), mapTags: doc.mapTags ?? [] };
     },
   });
 }

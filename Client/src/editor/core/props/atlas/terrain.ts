@@ -4,20 +4,20 @@
  * Side-on 3/4 symbols like WD's inked mountains: light from the left, so the right-hand lines are
  * heavier and the right flank carries wash and hatching; an opaque white body fading toward the
  * base (sample_color takes the land colour). Black ink only - the existing recolour tints it. */
-import { clamp01, cosT, noise1p, Rng, sinT, smooth } from '../math';
-import { along, InkCanvas, inkLine, jag, quad } from '../ink';
-import { newMask, type Mask } from '../raster';
+import { clamp, clamp01, cosT, noise1, noise1p, Rng, sinT, smooth } from '../math';
+import { along, InkCanvas, inkLine, jag, quad, type Box } from '../ink';
+import { fillPolygon, newMask, strokePolyline, type Mask } from '../raster';
 import { num, sizeOf, str, type PropImage, type PropParams } from '../types';
 
 /** Ground line as a fraction of the height: where the anchor sits (symbols stand on it). */
 export const INK_BASE = 0.86;
 
-function finish(c: InkCanvas, anchorY = INK_BASE): PropImage {
+export function finish(c: InkCanvas, anchorY = INK_BASE): PropImage {
   return { width: c.size, height: c.size, rgba: c.toRGBA8(), anchorX: 0.5, anchorY };
 }
 
 /** Short parallel strokes along (dx, dy), inside `body` (> 0.5), where `want(x, y)` passes. */
-function hatch(
+export function hatch(
   c: InkCanvas,
   rng: Rng,
   body: Mask,
@@ -52,7 +52,7 @@ function hatch(
   }
 }
 
-function stipple(c: InkCanvas, rng: Rng, body: Mask, box: [number, number, number, number], count: number, r: number, want: (x: number, y: number) => number): void {
+export function stipple(c: InkCanvas, rng: Rng, body: Mask, box: [number, number, number, number], count: number, r: number, want: (x: number, y: number) => number): void {
   const S = c.size;
   for (let i = 0; i < count; i++) {
     const x = rng.range(box[0], box[2]);
@@ -64,7 +64,7 @@ function stipple(c: InkCanvas, rng: Rng, body: Mask, box: [number, number, numbe
   }
 }
 
-const bbox = (pts: ArrayLike<number>): [number, number, number, number] => {
+export const bbox = (pts: ArrayLike<number>): [number, number, number, number] => {
   let a = Infinity;
   let b = Infinity;
   let c = -Infinity;
@@ -78,7 +78,7 @@ const bbox = (pts: ArrayLike<number>): [number, number, number, number] => {
   return [a, b, c, d];
 };
 
-const rev = (pts: number[]): number[] => {
+export const rev = (pts: number[]): number[] => {
   const out: number[] = [];
   for (let i = pts.length - 2; i >= 0; i -= 2) out.push(pts[i], pts[i + 1]);
   return out;
@@ -221,78 +221,188 @@ export function generateInkMesa(seed: number, params?: PropParams): PropImage {
 
 // ------------------------------------------------------------------------------ canyon segment
 
+/** A gorge running left-right, seen from above and in front. The FAR wall is the visible cliff:
+ * its rim is notched by gullies, and engraved hachures fall from the rim down the face - long,
+ * heavy and dense on the shaded right side of each buttress, short and sparse on the lit side,
+ * leaning into the nearest gully. At its foot a river threads the floor; the NEAR rim is a heavy
+ * edge with short hachures hanging from it into the cut. Both ends fade so segments chain. */
 export function generateInkCanyon(seed: number, params?: PropParams): PropImage {
   const S = sizeOf(params);
   const u = S / 512;
-  const rng = new Rng(seed, 0xca9e);
+  const rng = new Rng(seed, 0xca9f);
   const c = new InkCanvas(S);
   const x0 = S * 0.04;
   const x1 = S * 0.96;
-  const N = 8;
+  const yMid = S * 0.5 + rng.sym(8 * u);
+  const D = S * rng.range(0.17, 0.22); // far-face height
+  const bend = rng.sym(S * 0.05);
+  const ph = rng.sym(0.1);
+  const centre = (x: number): number => yMid + bend * sinT(((x - x0) / (x1 - x0)) * 0.5 + ph);
+  // gully notches across the rim
+  const ng = Math.round(num(params, 'gullies', 4 + rng.int(3), 2, 9));
+  const notch: number[] = [];
+  for (let i = 0; i < ng; i++) notch.push(x0 + ((x1 - x0) * (i + 0.5 + rng.sym(0.28))) / ng);
+  const notchDepth = notch.map(() => D * rng.range(0.06, 0.13));
+  const notchW = notch.map(() => ((x1 - x0) / ng) * rng.range(0.1, 0.18));
+  const rimAt = (x: number): number => {
+    let y = centre(x) - D * 0.55 + noise1(x / (90 * u), seed + 1) * 13 * u + noise1(x / (16 * u), seed + 8) * 3 * u + noise1(x / (6 * u), seed + 2) * 1.2 * u;
+    for (let i = 0; i < ng; i++) {
+      const d = Math.abs(x - notch[i]) / notchW[i];
+      if (d < 1) y += notchDepth[i] * (1 - d) * (1 - d * 0.5);
+    }
+    return y;
+  };
+  const floorAt = (x: number): number => centre(x) + D * 0.45 + noise1(x / (40 * u), seed + 3) * 3 * u;
+  const nearAt = (x: number): number => floorAt(x) + S * 0.045 + noise1(x / (30 * u), seed + 4) * 4 * u + noise1(x / (8 * u), seed + 5) * 1.5 * u;
+  const N = 96;
   const far: number[] = [];
   const floor: number[] = [];
   const near: number[] = [];
-  const yMid = S * 0.5 + rng.sym(10 * u);
-  const D = S * rng.range(0.16, 0.22);
-  const bendA = rng.sym(S * 0.06);
   for (let i = 0; i <= N; i++) {
-    const t = i / N;
-    const x = x0 + (x1 - x0) * t;
-    const meander = bendA * sinT(t * 0.5 + rng.sym(0.02)) + rng.sym(4 * u);
-    const yf = yMid - D * 0.65 + meander;
-    far.push(x, yf);
-    floor.push(x, yf + D + rng.sym(3 * u));
-    near.push(x, yf + D + S * 0.035 + rng.sym(4 * u));
+    const x = x0 + ((x1 - x0) * i) / N;
+    far.push(x, rimAt(x));
+    floor.push(x, floorAt(x));
+    near.push(x, nearAt(x));
   }
-  const farJ = jag(far, 10 * u, seed + 1, 3);
-  const nearJ = jag(near, 7 * u, seed + 2, 3);
-  const floorJ = jag(floor, 3 * u, seed + 3, 2);
-  const body = c.body([...farJ, ...rev(nearJ)]);
-  // fade both ends so segments chain
-  const S2 = S;
-  for (let y = 0; y < S2; y++)
-    for (let x = 0; x < S2; x++) {
-      const e = smooth(x0, x0 + S * 0.12, x) * (1 - smooth(x1 - S * 0.12, x1, x));
-      body[y * S2 + x] *= e;
+  // body: a strip of plateau above the far rim down to below the near rim, ends faded
+  const top = far.map((v, i) => (i % 2 ? v - 16 * u : v));
+  const bot = near.map((v, i) => (i % 2 ? v + 14 * u : v));
+  const body = c.body([...top, ...rev(bot)]);
+  const endFade = (x: number): number => smooth(x0, x0 + S * 0.1, x) * (1 - smooth(x1 - S * 0.1, x1, x));
+  // per-column caches (the body / wash loops would otherwise re-evaluate the rim noise per pixel)
+  const colRim = new Float32Array(S);
+  const colNear = new Float32Array(S);
+  const colFloor = new Float32Array(S);
+  const colFade = new Float32Array(S);
+  for (let x = 0; x < S; x++) {
+    colRim[x] = rimAt(x + 0.5);
+    colNear[x] = nearAt(x + 0.5);
+    colFloor[x] = floorAt(x + 0.5);
+    colFade[x] = endFade(x + 0.5);
+  }
+  for (let y = 0; y < S; y++)
+    for (let x = 0; x < S; x++) {
+      const k = y * S + x;
+      if (body[k] <= 0) continue;
+      // soft plateau edges above and below: the cut matters, not the strip
+      const yf = colRim[x];
+      const yn = colNear[x];
+      const v = y < yf ? smooth(yf - 16 * u, yf - 4 * u, y) : y > yn ? 1 - smooth(yn + 3 * u, yn + 14 * u, y) : 1;
+      body[k] *= colFade[x] * v;
     }
   c.occlude(body);
-  const wall = c.body([...farJ, ...rev(floorJ)]);
-  for (let k = 0; k < S * S; k++) wall[k] *= body[k] > 0 ? Math.min(1, body[k] / Math.max(1e-3, body[k])) : 0;
-  c.washIn(wall, (x, y) => {
-    const [, fy] = along(floorJ, clamp01((x - x0) / (x1 - x0)));
-    return 0.25 + 0.4 * clamp01(1 - (fy - y) / D);
-  });
-  // strata and gullies on the far wall
-  for (let i = 1; i <= 3; i++) {
-    const pts: number[] = [];
-    for (let j = 0; j <= 24; j++) {
-      const t = j / 24;
-      const [fx, fy] = along(farJ, t);
-      const [, gy] = along(floorJ, t);
-      pts.push(fx, fy + (gy - fy) * (i / 4) + rng.sym(1.5 * u));
+  const face = c.body([...far, ...rev(floor)]);
+  const cut = c.body([...floor, ...rev(near)]);
+  // gully phase: where x sits between its left and right notch (0 = just right of a gully)
+  const phase = (x: number): number => {
+    let l = x0 - (x1 - x0) / ng;
+    let r = x1 + (x1 - x0) / ng;
+    for (const n of notch) {
+      if (n <= x && n > l) l = n;
+      if (n > x && n < r) r = n;
     }
-    inkLine(c, pts, { width: 1.1 * u, seed: seed + 20 + i, clip: wall, opacity: 0.85 });
+    return (x - l) / Math.max(1, r - l);
+  };
+  const nearestGully = (x: number): number => {
+    let b = notch[0];
+    for (const n of notch) if (Math.abs(n - x) < Math.abs(b - x)) b = n;
+    return b;
+  };
+  c.washIn(face, (x, y) => {
+    const yf = colRim[x];
+    const yb = colFloor[x];
+    const down = clamp01((y - yf) / Math.max(1, yb - yf));
+    const p = phase(x + (y - yf) * 0.08);
+    return (0.1 + 0.28 * smooth(0.35, 0.95, p) * smooth(0, 0.1, p) + 0.25 * down) * colFade[x];
+  });
+  c.washIn(cut, (x) => 0.7 * colFade[x]);
+  // Two cliff tiers (Holmes' canyon engravings): rim -> a broken ledge -> floor. Hachures fall
+  // down each tier: long, heavy and dense on the shaded side of a buttress, short and thin on
+  // the lit side, leaning into the nearest gully.
+  const ledgeAt = (x: number): number => rimAt(x) + (floorAt(x) - rimAt(x)) * (0.5 + 0.08 * noise1(x / (50 * u), seed + 7));
+  const tier = (yTop: (x: number) => number, yBot: (x: number) => number, salt: number, gain: number): void => {
+    const step = 3.2 * u;
+    let i = 0;
+    for (let x = x0 + rng.f() * step; x < x1; x += step * rng.range(0.75, 1.25), i++) {
+      const e = endFade(x);
+      if (e < 0.05 || rng.f() > 0.3 + 0.7 * e) continue;
+      const shade = smooth(0.35, 0.95, phase(x));
+      const yf = yTop(x) + 1.2 * u;
+      const H = yBot(x) - yf;
+      if (H < 4 * u) continue;
+      if (rng.f() > 0.6 + 0.4 * shade) continue;
+      const L = H * (0.3 + 0.7 * shade) * rng.range(0.55, 1.0) * gain;
+      const g = nearestGully(x);
+      const lean = clamp((g - x) * 0.12, -7 * u, 7 * u);
+      const w = (0.7 + 0.9 * shade) * u;
+      inkLine(c, [x, yf, x + lean * 0.4 + rng.sym(0.8 * u), yf + L * 0.5, x + lean, yf + L], { width: w, seed: seed + salt + i, wobble: 0.6 * u, wave: 14 * u, taperIn: 0.05, taperOut: 0.85, clip: face, opacity: e });
+    }
+  };
+  tier(rimAt, ledgeAt, 100, 1);
+  tier(ledgeAt, floorAt, 700, 0.95);
+  // the ledge itself: broken, following the rim's shape
+  {
+    let x = x0 + rng.range(4, 20) * u;
+    let li = 0;
+    while (x < x1) {
+      const l = rng.range(30, 90) * u;
+      if (rng.chance(0.7)) {
+        const pts: number[] = [];
+        for (let j = 0; j <= 10; j++) {
+          const xx = Math.min(x1, x + (l * j) / 10);
+          pts.push(xx, ledgeAt(xx));
+        }
+        inkLine(c, pts, { width: 1.3 * u, seed: seed + 50 + li, taperIn: 0.25, taperOut: 0.25, clip: face, opacity: endFade(x + l / 2) });
+      }
+      x += l + rng.range(6, 24) * u;
+      li++;
+    }
   }
-  hatch(c, rng, wall, bbox([...farJ, ...floorJ]), 0.05, 1, 8 * u, 22 * u, 1.2 * u, (x) => 0.35 + 0.35 * smooth(x0, x1, x), seed + 40);
-  // the river on the floor
+  // gullies: from each notch partway down the face, wobbling
+  for (let gi = 0; gi < ng; gi++) {
+    const gx = notch[gi];
+    const e = endFade(gx);
+    if (e < 0.1) continue;
+    const yf = rimAt(gx);
+    const yb = floorAt(gx);
+    const L = (yb - yf) * rng.range(0.5, 0.85);
+    const pts = jag([gx, yf, gx + rng.sym(4 * u), yf + L * 0.5, gx + rng.sym(6 * u), yf + L], 4 * u, seed + 30 + gi, 2);
+    inkLine(c, pts, { width: 1.7 * u, seed: seed + 40 + gi, taperIn: 0, taperOut: 0.9, clip: face, opacity: e });
+  }
+  // the river threading the floor
   const riv: number[] = [];
-  for (let j = 0; j <= 30; j++) {
-    const t = j / 30;
-    const [fx, fy] = along(floorJ, t);
-    const [, ny] = along(nearJ, t);
-    riv.push(fx, fy + (ny - fy) * 0.45);
+  const riv2: number[] = [];
+  for (let j = 0; j <= 48; j++) {
+    const x = x0 + ((x1 - x0) * j) / 48;
+    const yb = floorAt(x);
+    const yn = nearAt(x);
+    const y = yb + (yn - yb) * (0.45 + 0.18 * sinT(j / 13 + ph));
+    riv.push(x, y - 1.6 * u);
+    riv2.push(x, y + 1.6 * u);
   }
-  inkLine(c, riv, { width: 1.2 * u, seed: seed + 50, clip: body, wobble: 2 * u, wave: 30 * u });
-  inkLine(c, riv.map((v, i) => (i % 2 ? v + 4 * u : v)), { width: 1 * u, seed: seed + 51, clip: body, wobble: 2 * u, wave: 30 * u });
   const fadeClip = newMask(S);
-  for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) fadeClip[y * S + x] = smooth(x0, x0 + S * 0.08, x) * (1 - smooth(x1 - S * 0.08, x1, x)) > 0.5 ? 1 : 0;
-  inkLine(c, farJ, { width: 3.2 * u, seed: seed + 60, clip: fadeClip });
-  inkLine(c, nearJ, { width: 2.4 * u, seed: seed + 61, clip: fadeClip });
-  // the near rim's lip: short ticks on the ground just beyond it
-  for (let j = 2; j < 38; j++) {
-    const t = j / 40;
-    const [nx, ny] = along(nearJ, t);
-    if (rng.chance(0.55)) inkLine(c, [nx, ny + 2 * u, nx + 1.5 * u, ny + rng.range(6, 11) * u], { width: 1.1 * u, seed: seed + 70 + j, clip: fadeClip, taperIn: 0, taperOut: 0.7 });
+  for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) fadeClip[y * S + x] = colFade[x] > 0.5 ? 1 : 0;
+  inkLine(c, riv, { width: 1 * u, seed: seed + 60, clip: fadeClip, wobble: 1 * u, wave: 24 * u });
+  inkLine(c, riv2, { width: 1 * u, seed: seed + 61, clip: fadeClip, wobble: 1 * u, wave: 24 * u });
+  // the rims: far rim medium, near rim heavy (it overhangs the cut)
+  inkLine(c, floor, { width: 1.3 * u, seed: seed + 62, clip: fadeClip, opacity: 0.8 });
+  inkLine(c, far, { width: 2.4 * u, seed: seed + 63, clip: fadeClip, wobble: 0.5 * u });
+  inkLine(c, near, { width: 3 * u, seed: seed + 64, clip: fadeClip, wobble: 0.5 * u });
+  // short hachures hanging from the near rim into the cut, and a few on the far plateau edge
+  let j = 0;
+  for (let x = x0 + 6 * u; x < x1 - 6 * u; x += rng.range(3, 10) * u, j++) {
+    const e = endFade(x);
+    if (rng.f() > e) continue;
+    const yn = nearAt(x);
+    const L = rng.range(4, 14) * u;
+    inkLine(c, [x, yn - 1 * u, x + rng.sym(1.2 * u), yn - L], { width: 1.2 * u, seed: seed + 200 + j, taperIn: 0, taperOut: 0.8, wobble: 0.2 * u });
+  }
+  j = 0;
+  for (let x = x0 + 8 * u; x < x1 - 8 * u; x += rng.range(8, 16) * u, j++) {
+    const e = endFade(x);
+    if (rng.f() > e * 0.7) continue;
+    const yf = rimAt(x);
+    inkLine(c, [x, yf - rng.range(4, 9) * u, x + rng.sym(1 * u), yf - 1.5 * u], { width: 0.9 * u, seed: seed + 400 + j, taperIn: 0.6, taperOut: 0.1, wobble: 0.2 * u });
   }
   return finish(c, 0.5);
 }
@@ -451,84 +561,199 @@ export function generateInkSwamp(seed: number, params?: PropParams): PropImage {
 
 // ------------------------------------------------------------------------------ jungle canopy
 
+/** One arching frond / leaf: a quadratic midrib from the crown out and down. */
+function frondRib(px: number, py: number, a: number, L: number, droop: number): number[] {
+  const ex = px + cosT(a) * L;
+  const ey = py + sinT(a) * L * 0.55 + L * droop;
+  const cx = px + cosT(a) * L * 0.55;
+  const cy = py + sinT(a) * L * 0.55 - L * 0.22;
+  return quad(px, py, cx, cy, ex, ey, 14);
+}
+
+/** A dense tropical stand, side-on like Blaeu's palm groves: rows of palms (feathered fronds
+ * arching out of a crown, ringed trunks) and broad-leaf "banana" crowns (long split leaves with
+ * a midrib) over a band of low scalloped undergrowth. Back rows first, each tree's silhouette
+ * hides what is behind it; shade and hatching on the right. Distinct from WD's round forest
+ * trees on purpose. */
 export function generateInkJungle(seed: number, params?: PropParams): PropImage {
   const S = sizeOf(params);
   const u = S / 512;
-  const rng = new Rng(seed, 0x1a9e);
+  const rng = new Rng(seed, 0x1a9f);
   const c = new InkCanvas(S);
-  const n = Math.round(num(params, 'crowns', 5 + rng.int(4), 2, 10));
-  type Crown = { x: number; y: number; r: number };
-  const crowns: Crown[] = [];
+  const yBase = S * 0.8;
+  const n = Math.round(num(params, 'trees', 7 + rng.int(4), 2, 12));
+  type Tree = { x: number; y: number; h: number; kind: 'palm' | 'broad'; s: number };
+  const trees: Tree[] = [];
   for (let i = 0; i < n; i++) {
-    const row = i < Math.ceil(n / 2) ? 0 : 1;
-    crowns.push({ x: S * 0.5 + rng.sym(S * (row === 0 ? 0.2 : 0.24)), y: S * (row === 0 ? rng.range(0.47, 0.53) : rng.range(0.6, 0.66)), r: rng.range(56, 80) * u });
+    const row = i % 3; // 0 back .. 2 front
+    const y = yBase - (2 - row) * 16 * u + rng.sym(4 * u);
+    const x = S * 0.5 + ((i + 0.5) / n - 0.5) * S * 0.64 + rng.sym(14 * u);
+    const s = rng.range(0.8, 1.1) * (0.82 + row * 0.1);
+    const kind = rng.chance(0.55) ? 'palm' : 'broad';
+    trees.push({ x, y, s, kind, h: (kind === 'palm' ? rng.range(120, 178) : rng.range(48, 86)) * u * s });
   }
-  crowns.sort((a, b) => a.y - b.y);
-  // palms poke out of the back
-  const palms = rng.chance(0.7) ? 1 + rng.int(2) : 0;
-  for (let p = 0; p < palms; p++) {
-    const host = crowns[rng.int(Math.ceil(n / 2))];
-    const px = host.x + rng.sym(host.r * 0.5);
-    const py = host.y - host.r * rng.range(1.15, 1.45);
-    const fr = 5 + rng.int(3);
-    for (let j = 0; j < fr; j++) {
-      const a = 0.5 + (j / (fr - 1)) * 0.5 + rng.sym(0.03); // left .. right across the top
-      const L = rng.range(36, 54) * u;
-      const ex = px + cosT(a) * L;
-      const ey = py + sinT(a) * L * 0.5 + L * 0.35;
-      const pts = quad(px, py, px + cosT(a) * L * 0.6, py + sinT(a) * L * 0.9, ex, ey, 10);
-      inkLine(c, pts, { width: 2 * u, seed: seed + p * 30 + j, taperIn: 0, taperOut: 0.8 });
-      for (let q = 2; q < 9; q++) {
-        const [lx, ly] = along(pts, q / 10);
-        inkLine(c, [lx, ly, lx + (ex - px) * 0.05, ly + 6 * u], { width: 1 * u, seed: seed + p * 70 + j * 9 + q, taperIn: 0, taperOut: 0.8, wobble: 0 });
+  trees.sort((p, q) => p.y - q.y);
+  const strokeBody = (m: Mask, pts: number[], r0: number, r1: number): Mask => {
+    const np = pts.length >> 1;
+    const radii: number[] = [];
+    for (let j = 0; j < np; j++) radii.push(r0 + ((r1 - r0) * j) / Math.max(1, np - 1));
+    strokePolyline(S, m, pts, radii);
+    return m;
+  };
+  for (let ti = 0; ti < trees.length; ti++) {
+    const t = trees[ti];
+    const sd = seed + ti * 977;
+    const lean = rng.sym(0.12) * t.h;
+    const topX = t.x + lean;
+    const topY = t.y - t.h;
+    const trunk = quad(t.x, t.y, t.x + lean * 0.2, t.y - t.h * 0.5, topX, topY, 12);
+    const tw = (t.kind === 'palm' ? 4.2 : 5) * u * t.s;
+    const body = strokeBody(newMask(S), trunk, tw * 1.25, tw * 0.75);
+    const fronds: number[][] = [];
+    const leafW: number[] = [];
+    if (t.kind === 'palm') {
+      const nf = 7 + rng.int(3);
+      for (let j = 0; j < nf; j++) {
+        // fan across the top: left .. up .. right, the outer ones droop most
+        const a = 0.5 + (j / (nf - 1)) * 0.5 + rng.sym(0.025);
+        const side = Math.abs(j / (nf - 1) - 0.5) * 2;
+        const L = rng.range(48, 66) * u * t.s * (0.75 + 0.25 * side);
+        fronds.push(frondRib(topX, topY, a, L, 0.15 + 0.45 * side));
+        leafW.push(9 * u * t.s);
+      }
+    } else {
+      const nl = 5 + rng.int(3);
+      for (let j = 0; j < nl; j++) {
+        const a = 0.52 + (j / (nl - 1)) * 0.46 + rng.sym(0.03);
+        const side = Math.abs(j / (nl - 1) - 0.5) * 2;
+        const L = rng.range(46, 64) * u * t.s;
+        fronds.push(frondRib(topX, topY, a, L, 0.2 + 0.5 * side));
+        leafW.push(rng.range(9, 12) * u * t.s);
       }
     }
-    inkLine(c, [px, py, px + rng.sym(4 * u), host.y - host.r * 0.6], { width: 2.4 * u, seed: seed + 99 + p, taperIn: 0, taperOut: 0.3 });
+    // the crown's silhouette: each frond as a thick stroke, tapering to the tip
+    for (let j = 0; j < fronds.length; j++) strokeBody(body, fronds[j], leafW[j] * 0.75, leafW[j] * 0.35);
+    const R = 90 * u * t.s;
+    const tb: Box = [Math.min(t.x, topX) - R, topY - R, Math.max(t.x, topX) + R, t.y + tw * 2];
+    c.occlude(body, tb);
+    c.washIn(body, (x, y) => smooth(topX - 10 * u, topX + 50 * u * t.s, x + (y - topY) * 0.3) * 0.45, tb);
+    // trunk: two sides (heavy right) and ring ticks (palms) / a few bark strokes
+    const tl = trunk.map((v, k) => (k % 2 ? v : v - tw * 0.75));
+    const tr = trunk.map((v, k) => (k % 2 ? v : v + tw * 0.75));
+    inkLine(c, tl, { width: 1.2 * u, seed: sd + 1, taperIn: 0, taperOut: 0.2 });
+    inkLine(c, tr, { width: 2 * u, seed: sd + 2, taperIn: 0, taperOut: 0.2 });
+    const rings = Math.round(t.h / (9 * u));
+    for (let r = 1; r < rings; r++) {
+      const [rx, ry] = along(trunk, r / rings);
+      if (t.kind === 'palm') inkLine(c, [rx - tw * 0.7, ry - 1 * u, rx, ry + 1.2 * u, rx + tw * 0.75, ry - 0.5 * u], { width: 0.9 * u, seed: sd + 10 + r, wobble: 0.2 * u, taperIn: 0.2, taperOut: 0.1, clip: body });
+      else if (r % 2 === 0) inkLine(c, [rx + tw * 0.2, ry - 3 * u, rx + tw * 0.3, ry + 3 * u], { width: 0.8 * u, seed: sd + 10 + r, wobble: 0.2 * u, clip: body });
+    }
+    // fronds / leaves
+    for (let j = 0; j < fronds.length; j++) {
+      const rib = fronds[j];
+      const right = rib[rib.length - 2] > topX;
+      if (t.kind === 'palm') {
+        inkLine(c, rib, { width: (right ? 1.9 : 1.4) * u, seed: sd + 30 + j, taperIn: 0, taperOut: 0.7 });
+        // leaflets: drooping strokes off both sides of the rib, shorter toward the tip
+        const nl = 11;
+        for (let q = 1; q < nl; q++) {
+          const tt = q / nl;
+          const [lx, ly] = along(rib, tt);
+          const [mx, my] = along(rib, Math.min(1, tt + 0.03));
+          let dx = mx - lx;
+          let dy = my - ly;
+          const dl = Math.sqrt(dx * dx + dy * dy) || 1;
+          dx /= dl;
+          dy /= dl;
+          const ll = leafW[j] * (1 - tt * 0.6) * rng.range(0.8, 1.1);
+          for (const sgn of [-1, 1]) {
+            // perpendicular, pulled down and forward (the leaflets hang)
+            const ex = lx + (-dy * sgn + dx * 0.6) * ll;
+            const ey = ly + (dx * sgn + dy * 0.6) * ll + ll * 0.55;
+            inkLine(c, [lx, ly, ex, ey], { width: (right ? 1.1 : 0.85) * u, seed: sd + 100 + j * 31 + q * 2 + (sgn > 0 ? 1 : 0), wobble: 0.15 * u, taperIn: 0, taperOut: 0.8 });
+          }
+        }
+      } else {
+        // a long leaf: two outline edges bulging from the rib, split here and there
+        const left: number[] = [];
+        const rgt: number[] = [];
+        const np = rib.length >> 1;
+        for (let q = 0; q < np; q++) {
+          const tt = q / (np - 1);
+          const i0 = Math.max(0, q - 1);
+          const i1 = Math.min(np - 1, q + 1);
+          let dx = rib[i1 * 2] - rib[i0 * 2];
+          let dy = rib[i1 * 2 + 1] - rib[i0 * 2 + 1];
+          const dl = Math.sqrt(dx * dx + dy * dy) || 1;
+          dx /= dl;
+          dy /= dl;
+          const w = leafW[j] * sinT(tt * 0.5) * (tt < 0.12 ? tt / 0.12 : 1) * 0.9;
+          left.push(rib[q * 2] + dy * w, rib[q * 2 + 1] - dx * w);
+          rgt.push(rib[q * 2] - dy * w, rib[q * 2 + 1] + dx * w);
+        }
+        const lt = right ? 0.35 : 0.08;
+        fillPolygon(S, [...left, ...rev(rgt)], (x, y, cc) => {
+          const k = y * S + x;
+          const v = lt * cc;
+          if (v > c.wash[k]) c.wash[k] = v;
+        });
+        inkLine(c, left, { width: (right ? 1.6 : 1.2) * u, seed: sd + 40 + j, taperIn: 0.1, taperOut: 0.3 });
+        inkLine(c, rgt, { width: (right ? 2.2 : 1.6) * u, seed: sd + 50 + j, taperIn: 0.1, taperOut: 0.3 });
+        inkLine(c, rib, { width: 0.9 * u, seed: sd + 60 + j, taperIn: 0, taperOut: 0.6 });
+        // side veins / tears
+        for (let q = 2; q < np - 2; q += 2) {
+          const sgn = q % 4 === 0 ? 1 : -1;
+          const ex = (sgn > 0 ? left : rgt)[q * 2 + 2];
+          const ey = (sgn > 0 ? left : rgt)[q * 2 + 3];
+          inkLine(c, [rib[q * 2], rib[q * 2 + 1], ex, ey], { width: 0.7 * u, seed: sd + 70 + j * 17 + q, wobble: 0, taperIn: 0.2, taperOut: 0.4 });
+        }
+      }
+    }
   }
-  const yLow = Math.max(...crowns.map((k) => k.y));
-  for (let i = 0; i < crowns.length; i++) {
-    const { x, y, r } = crowns[i];
-    const bumps = 5 + rng.int(3);
+  // undergrowth: a band of low scalloped bushes and fern tufts across the feet
+  const ux0 = S * 0.5 - S * 0.36;
+  const ux1 = S * 0.5 + S * 0.36;
+  let bx = ux0;
+  let bi = 0;
+  let brow = 0;
+  while (brow < 2) {
+    if (bx >= ux1 - (brow === 0 ? 20 * u : 0)) {
+      brow++;
+      bx = ux0 - rng.range(4, 14) * u;
+      continue;
+    }
+    const r = rng.range(16, 28) * u * (brow === 0 ? 0.9 : 1);
+    const cx = bx + r;
+    const cy = yBase + rng.sym(4 * u) + (brow === 0 ? -10 : 5) * u;
     const top: number[] = [];
-    for (let j = 0; j <= 48; j++) {
-      const t = j / 48; // 0 = left, 1 = right, over the top
-      const a = 0.5 + t * 0.5;
-      const f = t * bumps - Math.floor(t * bumps);
-      const scal = 1 - (2 * f - 1) * (2 * f - 1);
-      const rr = r * (0.86 + 0.14 * scal);
-      top.push(x + cosT(a) * rr, y + sinT(a) * rr);
+    const lobes = 3 + rng.int(2);
+    for (let j = 0; j <= 30; j++) {
+      const tt = j / 30;
+      const a = 0.5 + tt * 0.5;
+      const f = tt * lobes - Math.floor(tt * lobes);
+      const rr = r * (0.82 + 0.18 * (1 - (2 * f - 1) * (2 * f - 1)));
+      top.push(cx + cosT(a) * rr, cy + sinT(a) * rr * 0.75);
     }
-    const under: number[] = [];
-    for (let j = 0; j <= 16; j++) {
-      const t = j / 16;
-      const a = t * 0.5; // right .. left across the bottom, flattened
-      under.push(x + cosT(a) * r * 0.86, y + sinT(a) * r * 0.42);
+    const b = c.body([...top, cx + r * 0.9, cy + 6 * u, cx - r * 0.9, cy + 6 * u], cy, cy + 8 * u);
+    c.occlude(b);
+    c.washIn(b, (x) => smooth(cx - r * 0.2, cx + r, x) * 0.4);
+    const half = (top.length >> 2) << 1;
+    inkLine(c, top.slice(0, half + 2), { width: 1.3 * u, seed: seed + 500 + bi, taperIn: 0.5, taperOut: 0 });
+    inkLine(c, top.slice(half), { width: 2.2 * u, seed: seed + 600 + bi, taperIn: 0, taperOut: 0.3 });
+    for (let j = 0; j < 3; j++) {
+      const sx = cx + rng.range(0.05, 0.6) * r;
+      const sy = cy - rng.range(0.1, 0.5) * r * 0.75;
+      inkLine(c, quad(sx - 3 * u, sy - 3 * u, sx, sy, sx + 2 * u, sy + 4 * u, 4), { width: 0.9 * u, seed: seed + 700 + bi * 5 + j, clip: b, taperIn: 0.3, taperOut: 0.5 });
     }
-    const body = c.body([...top, ...under.slice(2)], y, y + r * 0.45 + (yLow - y) * 0.2);
-    c.occlude(body);
-    c.washIn(body, (px, py) => smooth(x - r * 0.1, x + r * 0.85, px + (py - y) * 0.4) * 0.6);
-    // leaf scallops inside, toward the upper left
-    const marks = 3 + rng.int(4);
-    for (let j = 0; j < marks; j++) {
-      const a = rng.range(0.55, 0.95);
-      const d = r * rng.range(0.25, 0.6);
-      const mx = x + cosT(a) * d;
-      const my = y + sinT(a) * d + r * 0.15;
-      const w = r * rng.range(0.16, 0.26);
-      inkLine(c, quad(mx - w, my, mx, my - w * 0.65, mx + w, my, 8), { width: 1.3 * u, seed: seed + i * 40 + j, clip: body, taperIn: 0.3, taperOut: 0.3 });
-    }
-    // curved shade strokes on the right
-    for (let j = 0; j < 9; j++) {
-      const a = 0.02 + j * 0.03 + rng.sym(0.01);
-      const d0 = r * 0.55;
-      const sx = x + cosT(-a + 0.04) * d0;
-      const sy = y - sinT(a) * d0 * 0.9 + r * 0.05;
-      inkLine(c, quad(sx, sy - r * 0.1, sx + r * 0.12, sy, sx + r * 0.05, sy + r * 0.18, 6), { width: 1.2 * u, seed: seed + i * 60 + j, clip: body, taperIn: 0.4, taperOut: 0.5 });
-    }
-    const half = (top.length >> 2) << 1; // an even index: points are (x, y) pairs
-    inkLine(c, top.slice(0, half + 2), { width: 2 * u, seed: seed + i * 7, taperIn: 0.4, taperOut: 0 });
-    inkLine(c, top.slice(half), { width: 3.2 * u, seed: seed + i * 7 + 1, taperIn: 0, taperOut: 0.05 });
-    inkLine(c, under.slice(0, 18), { width: 2.4 * u, seed: seed + i * 7 + 2, taperIn: 0, taperOut: 0.8 });
+    bx += r * rng.range(1.3, 1.7);
+    bi++;
+  }
+  // the ground line under it all, broken
+  for (let j = 0; j < 4; j++) {
+    const x = ux0 + ((ux1 - ux0) * j) / 4 + rng.sym(10 * u);
+    const l = rng.range(30, 60) * u;
+    const y = yBase + 12 * u + rng.sym(2 * u);
+    inkLine(c, [x, y, x + l * 0.5, y + rng.sym(1.5 * u), x + l, y], { width: 1.2 * u, seed: seed + 800 + j, taperIn: 0.4, taperOut: 0.4 });
   }
   return finish(c, 0.8);
 }

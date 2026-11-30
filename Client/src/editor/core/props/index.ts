@@ -72,12 +72,14 @@ import {
   generateInkVolcano,
   INK_BASE,
 } from './atlas/terrain';
+import { generateInkPortal, generateInkStandingStones } from './atlas/landmarks';
+import { generateInkReef, generateInkWhirlpool } from './atlas/sea';
 import type { PropGenerator, PropImage, PropParams } from './types';
 
 export type { PropImage, PropParams, PropPalette, PropGenerator } from './types';
 
 /** Bump when any generator's output changes (cache keys + goldens). */
-export const PROPS_VERSION = 1;
+export const PROPS_VERSION = 2;
 export const PROP_SIZE = 512;
 
 export type PropStyle = 'generated-painted' | 'generated-ink';
@@ -100,6 +102,11 @@ export interface PropDef {
   pxPerSquare?: number;
   /** Variant seeds the catalogue offers. */
   seeds: number[];
+  /** Wiring: catalogue `paintable` / drawMode. Omitted = the mode default (ink: true, drawn
+   * 'sample_color' - the white body takes the land colour; painted: false). false on ink props
+   * that sit on WATER (reef, whirlpool): they have no white body, only ink and a translucent
+   * greyscale tint, and must be placed with drawMode 'normal'. */
+  paintable?: boolean;
 }
 
 const SEEDS = [1, 2, 3, 4, 5, 6, 7, 8];
@@ -129,6 +136,10 @@ export const PROP_DEFS: readonly PropDef[] = [
   { id: 'ink-dunes', name: 'Dunes', mode: 'atlas', style: 'generated-ink', category: 'terrain', sub: ['dunes', 'desert'], generate: generateInkDunes, anchor: INK, shadow: false, seeds: SEEDS },
   { id: 'ink-swamp', name: 'Swamp tufts', mode: 'atlas', style: 'generated-ink', category: 'terrain', sub: ['swamp', 'marsh'], generate: generateInkSwamp, anchor: [0.5, 0.78], shadow: false, seeds: SEEDS },
   { id: 'ink-jungle', name: 'Jungle canopy', mode: 'atlas', style: 'generated-ink', category: 'terrain', sub: ['jungle', 'forest'], generate: generateInkJungle, anchor: [0.5, 0.8], shadow: false, seeds: SEEDS },
+  { id: 'ink-standing-stones', name: 'Standing stones', mode: 'atlas', style: 'generated-ink', category: 'symbols', sub: ['standing-stones', 'landmark'], generate: generateInkStandingStones, anchor: INK, shadow: false, seeds: SEEDS },
+  { id: 'ink-portal', name: 'Portal arch', mode: 'atlas', style: 'generated-ink', category: 'symbols', sub: ['portal', 'landmark'], generate: generateInkPortal, anchor: INK, shadow: false, seeds: SEEDS },
+  { id: 'ink-reef', name: 'Reef', mode: 'atlas', style: 'generated-ink', category: 'symbols', sub: ['reef', 'sea'], generate: generateInkReef, anchor: C, shadow: false, paintable: false, seeds: SEEDS },
+  { id: 'ink-whirlpool', name: 'Whirlpool', mode: 'atlas', style: 'generated-ink', category: 'symbols', sub: ['whirlpool', 'sea'], generate: generateInkWhirlpool, anchor: C, shadow: false, paintable: false, seeds: SEEDS },
 ];
 
 const BY_ID = new Map(PROP_DEFS.map((d) => [d.id, d]));

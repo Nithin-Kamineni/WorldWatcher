@@ -76,7 +76,8 @@ async function writeCached(key: string, w: number, h: number, ax: number, ay: nu
 async function toBitmap(rgba: Uint8ClampedArray, w: number, h: number): Promise<ImageBitmap> {
   const data = new Uint8ClampedArray(rgba.length);
   data.set(rgba);
-  return createImageBitmap(new ImageData(data as Uint8ClampedArray<ArrayBuffer>, w, h), { premultiplyAlpha: 'none', colorSpaceConversion: 'none' });
+  // Premultiplied, like every stamp bitmap (render/objectTextures.ts explains why).
+  return createImageBitmap(new ImageData(data as Uint8ClampedArray<ArrayBuffer>, w, h), { premultiplyAlpha: 'premultiply', colorSpaceConversion: 'none' });
 }
 
 const api = {

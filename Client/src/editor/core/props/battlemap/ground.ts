@@ -6,7 +6,7 @@
  * are pointed blades folded along a midrib; mushrooms and bones are domes and limbs. The flat
  * ones (puddle, blood, cracks, litter) must be placed with the layer's drop shadow OFF -
  * `PropDef.shadow = false` in index.ts. */
-import { clamp01, cosT, fbm, hexToRgb, mixRgb, Rng, sinT, smooth, vnoise, type RGB } from '../math';
+import { clamp01, cosT, fbm, hexToRgb, mixRgb, noise1p, Rng, sinT, smooth, vnoise, type RGB } from '../math';
 import { newFields, shadePainted } from '../painted';
 import { PropCanvas, strokeSegment, fillPolygon } from '../raster';
 import { num, palette, sizeOf, str, type PropImage, type PropParams } from '../types';
@@ -439,101 +439,189 @@ export function generateLeafLitter(seed: number, params?: PropParams): PropImage
 
 const MUSHROOM_KINDS = ['amanita', 'brown', 'pale', 'glow'] as const;
 
+/** A toadstool cap: a flat-ish crown that rolls over steeply at the rim (1 - q^4), not a ball. */
+const capProfile = (q: number): number => 1 - q * q * q * q;
+
+/** Pseudo-angle in [0, 4) (the "diamond angle"): monotonic in the true angle, no atan2. */
+function diamondAngle(x: number, y: number): number {
+  if (y >= 0) return x >= 0 ? y / (x + y + 1e-9) : 1 - x / (-x + y);
+  return x < 0 ? 2 - y / (-x - y) : 3 + x / (x - y + 1e-9);
+}
+
+/** A clump of toadstools seen from above: short stems leaning out from one base, each ending
+ * in a domed cap with its own painted outline, a paler gill lip peeking out on the shaded side,
+ * radial streaks / warts by kind, a few buttons at the foot and (often) a fallen cap lying
+ * gills-up. */
 export function generateMushrooms(seed: number, params?: PropParams): PropImage {
   const S = sizeOf(params);
   const u = S / 512;
-  const rng = new Rng(seed, 0x5400);
+  const rng = new Rng(seed, 0x5401);
   const kind = str(params, 'kind', MUSHROOM_KINDS, rng.pick(MUSHROOM_KINDS));
   const defs = {
-    amanita: { base: '#b8261c', shade: '#4a0e10', highlight: '#f2836a' },
-    brown: { base: '#9a6a3c', shade: '#3c2414', highlight: '#e6c08a' },
-    pale: { base: '#cfc2a4', shade: '#6a5a4a', highlight: '#fbf3e0' },
-    glow: { base: '#3aa59a', shade: '#16304a', highlight: '#b6fff0' },
+    amanita: { base: '#b4281c', shade: '#3e0c10', highlight: '#f0806a' },
+    brown: { base: '#94643a', shade: '#341f12', highlight: '#e8c48e' },
+    pale: { base: '#d2c6a8', shade: '#5e5044', highlight: '#fcf6e6' },
+    glow: { base: '#33a093', shade: '#132c44', highlight: '#b6fff0' },
   } as const;
   const pal = palette(params, defs[kind]);
   const f = newFields(S);
+  const dark = new Float32Array(S * S);
+  f.dark = dark;
   const base = hexToRgb(pal.base);
   const hi = hexToRgb(pal.highlight);
-  const c = S / 2;
-  const n = Math.round(num(params, 'count', 3 + rng.int(7), 1, 16));
-  type Cap = { x: number; y: number; r: number };
-  const caps: Cap[] = [];
+  const gill: RGB = kind === 'glow' ? [196, 236, 220] : kind === 'amanita' ? [238, 226, 200] : kind === 'brown' ? [214, 186, 136] : [222, 206, 178];
+  const stemCol: RGB = kind === 'glow' ? [170, 210, 196] : kind === 'brown' ? [206, 184, 146] : [228, 216, 192];
+  let bx = S / 2 + rng.sym(12 * u);
+  let by = S / 2 + rng.sym(12 * u);
+  const n = Math.round(num(params, 'count', 3 + rng.int(6), 1, 12));
+  type Shroom = { x: number; y: number; r: number; z: number; sx: number; sy: number; tone: number; streak: number };
+  const shrooms: Shroom[] = [];
+  const a0 = rng.f();
+  const lim = S * 0.44;
   for (let i = 0; i < n; i++) {
-    const a = rng.f();
-    const d = i === 0 ? 0 : S * rng.range(0.06, 0.3);
-    const r = (i === 0 ? rng.range(52, 78) : rng.range(18, 56) * (1 - d / S)) * u;
-    caps.push({ x: c + cosT(a) * d, y: c + sinT(a) * d, r });
+    const r = (i === 0 ? rng.range(48, 66) : rng.range(18, 44) * (1 - (i / n) * 0.3)) * u;
+    // the caps fan out over ~3/4 of a turn, so the clump reads as growing from one foot
+    const a = i === 0 ? a0 + 0.3 + rng.sym(0.06) : a0 + (0.6 * (i - 1)) / Math.max(1, n - 2) + rng.sym(0.04);
+    let len = i === 0 ? r * rng.range(0.95, 1.15) + 8 * u : r * rng.range(1.15, 1.6) + rng.range(14, 30) * u;
+    len = Math.max(0, Math.min(len, lim - r * 1.08));
+    const x = bx + cosT(a) * len;
+    const y = by + sinT(a) * len;
+    shrooms.push({ x, y, r, z: 8 * u + r * 0.75 + (i === 0 ? 10 * u : 0), sx: cosT(a), sy: sinT(a), tone: rng.range(0.9, 1.08), streak: rng.range(0.5, 1) });
   }
-  // little ones first; the big caps overlap them
-  caps.sort((p, q) => p.r - q.r);
-  const moss: RGB = [70, 84, 44];
-  // a moss / soil cushion under the cluster
-  for (const cp of caps)
-    dome(f, cp.x + rng.sym(4), cp.y + rng.sym(4), cp.r * 1.06, 0, 0.1, (k, x, y) => {
-      const m = 0.8 + 0.35 * vnoise(x * 0.4 / u, y * 0.4 / u, seed + 1);
-      f.albedo[k * 3] = moss[0] * m;
-      f.albedo[k * 3 + 1] = moss[1] * m;
-      f.albedo[k * 3 + 2] = moss[2] * m;
-    }, false, 0.25, 0.15 / u, seed + 2);
-  for (const cp of caps) {
-    const tone = rng.range(0.88, 1.1);
-    const ox = rng.sym(0.12) * cp.r; // the cap's crown, off-centre (a tilted cap)
-    const oy = rng.sym(0.12) * cp.r;
-    const z0 = cp.r * 0.25;
-    dome(
-      f,
-      cp.x,
-      cp.y,
-      cp.r,
-      z0,
-      0.2,
-      (k, x, y, _h, q) => {
-      const dx = x + 0.5 - cp.x - ox;
-      const dy = y + 0.5 - cp.y - oy;
-      const dc = Math.sqrt(dx * dx + dy * dy) / cp.r;
-      // darker crown for brown kinds, paler rim, faint radial streaks
-      let m = tone * (0.92 + 0.12 * fbm(x * 0.08 / u, y * 0.08 / u, 2, seed + 5));
+  // centre the clump's caps on the stamp (and clamp them inside it)
+  {
+    let x0 = Infinity;
+    let y0 = Infinity;
+    let x1 = -Infinity;
+    let y1 = -Infinity;
+    for (const m of shrooms) {
+      x0 = Math.min(x0, m.x - m.r);
+      x1 = Math.max(x1, m.x + m.r);
+      y0 = Math.min(y0, m.y - m.r);
+      y1 = Math.max(y1, m.y + m.r);
+    }
+    const dx = S / 2 - (x0 + x1) / 2;
+    const dy = S / 2 - (y0 + y1) / 2;
+    bx += dx;
+    by += dy;
+    for (const m of shrooms) {
+      m.x += dx;
+      m.y += dy;
+    }
+  }
+  // the soil the clump grows from: a low dark patch, ragged
+  const soil: RGB = [62, 50, 38];
+  dome(f, bx, by, (16 + n * 2) * u, 0, 0.12, (k, x, y) => {
+    const m = 0.75 + 0.5 * vnoise((x * 0.35) / u, (y * 0.35) / u, seed + 1);
+    f.albedo[k * 3] = soil[0] * m;
+    f.albedo[k * 3 + 1] = soil[1] * m;
+    f.albedo[k * 3 + 2] = soil[2] * m;
+  }, false, 0.18, 0.08 / u, 0x5402);
+  // stems: from the base out to under each cap (only the part between base and cap rim shows)
+  for (const m of shrooms) {
+    const sr = Math.max(4 * u, m.r * 0.28);
+    limb(f, [bx + m.sx * 4 * u, by + m.sy * 4 * u, m.x, m.y], [sr * 0.95, sr * 1.08], [6 * u, 7 * u], 0, (k, x, y, _h, q) => {
+      const v = 0.9 + 0.1 * vnoise((x * 0.6) / u, (y * 0.6) / u, seed + 3) - q * 0.12;
+      f.albedo[k * 3] = stemCol[0] * v;
+      f.albedo[k * 3 + 1] = stemCol[1] * v;
+      f.albedo[k * 3 + 2] = stemCol[2] * v;
+      dark[k] = smooth(0.82, 1, q) * 0.45;
+    });
+  }
+  // buttons: tiny young caps at the foot
+  const buttons = rng.int(4) + (n < 4 ? 2 : 0);
+  const buttonCaps: Shroom[] = [];
+  for (let i = 0; i < buttons; i++) {
+    const a = rng.f();
+    const d = rng.range(14, 30) * u;
+    buttonCaps.push({ x: bx + cosT(a) * d, y: by + sinT(a) * d, r: rng.range(6, 11) * u, z: 6 * u, sx: cosT(a), sy: sinT(a), tone: rng.range(0.85, 1), streak: 0 });
+  }
+  const all = [...buttonCaps, ...shrooms].sort((p, q) => p.z - q.z);
+  for (const m of all) {
+    const capFn = (k: number, x: number, y: number, _h: number, q: number): void => {
+      const dx = x + 0.5 - m.x;
+      const dy = y + 0.5 - m.y;
       let col: RGB = base;
-      if (kind === 'brown') col = mixRgb(mixRgb(base, [60, 36, 20], 0.5 * (1 - dc)), hi, smooth(0.75, 1, q) * 0.5);
-      if (kind === 'pale') col = mixRgb(base, [150, 120, 90], (1 - dc) * 0.35);
-      if (kind === 'glow') col = mixRgb(base, hi, (1 - dc) * 0.55);
-      if (kind === 'amanita') m *= 0.92 + 0.15 * (1 - dc);
-      // the rim curls under: a darker lip
-      m *= 1 - smooth(0.86, 1, q) * 0.35;
-      f.albedo[k * 3] = col[0] * m;
-      f.albedo[k * 3 + 1] = col[1] * m;
-      f.albedo[k * 3 + 2] = col[2] * m;
-      },
-      false,
-      0.04,
-      0.05 / u,
-      seed + 6,
-      true,
-    );
-    // spots / scales on top
-    if (kind === 'amanita' || (kind === 'pale' && rng.chance(0.5))) {
-      const ns = Math.round(cp.r * 0.22 / u);
+      let v = m.tone * (0.94 + 0.1 * fbm((x * 0.07) / u, (y * 0.07) / u, 2, seed + 5));
+      if (kind === 'brown') col = mixRgb(mixRgb(base, [74, 44, 24], 0.55 * (1 - q)), hi, smooth(0.6, 1, q) * 0.45);
+      if (kind === 'pale') col = mixRgb(base, [160, 132, 100], (1 - q) * (1 - q) * 0.5);
+      if (kind === 'glow') col = mixRgb(base, hi, (1 - q) * 0.45);
+      if (kind === 'amanita') col = mixRgb(base, [214, 84, 34], smooth(0.55, 1, q) * 0.45);
+      // radial streaks toward the rim
+      if (m.streak > 0 && q > 0.3) {
+        const p = diamondAngle(dx, dy);
+        const st = noise1p(p * 14, 56, seed + 9 + Math.floor(m.x));
+        v *= 1 + st * 0.12 * m.streak * smooth(0.3, 0.95, q);
+      }
+      // the lip: the cap's underside (gills) shows as a pale fringe on the shaded lower-right
+      const side = (dx * 0.7071 + dy * 0.7071) / Math.max(1, Math.sqrt(dx * dx + dy * dy));
+      const lip = smooth(0.8, 0.95, q) * smooth(-0.25, 0.5, side);
+      col = mixRgb(col, gill, lip * 0.85);
+      f.albedo[k * 3] = col[0] * v;
+      f.albedo[k * 3 + 1] = col[1] * v;
+      f.albedo[k * 3 + 2] = col[2] * v;
+      // each cap's own painted outline (over whatever it overlaps)
+      dark[k] = smooth(0.9, 1, q) * 0.85 + lip * smooth(0.97, 1, q) * 0.2;
+    };
+    dome(f, m.x, m.y, m.r, m.z, 0.34, capFn, false, 0.025, 0.05 / u, 0x5403, false, capProfile);
+    // a dark ring where the gill fringe meets the cap top
+    // warts / scales on top
+    if (m.r > 14 * u && (kind === 'amanita' || (kind === 'pale' && m.r > 30 * u))) {
+      const ns = Math.round((m.r * (kind === 'amanita' ? 0.3 : 0.18)) / u);
+      const wcol: RGB = kind === 'amanita' ? [244, 238, 222] : [168, 146, 112];
       for (let s = 0; s < ns; s++) {
         const a = rng.f();
-        const d = Math.sqrt(rng.f()) * cp.r * 0.8;
-        const sx = cp.x + cosT(a) * d;
-        const sy = cp.y + sinT(a) * d;
+        const d = Math.sqrt(rng.f()) * m.r * 0.78;
+        const sx = m.x + cosT(a) * d;
+        const sy = m.y + sinT(a) * d;
+        const sr = rng.range(2.2, 5.5) * u * (1 - (d / m.r) * 0.45);
         const k0 = Math.floor(sy) * S + Math.floor(sx);
-        const sr = rng.range(2.5, 6.5) * u * (1 - (d / cp.r) * 0.5);
-        const wcol: RGB = kind === 'amanita' ? [242, 236, 220] : [176, 156, 120];
-        dome(f, sx, sy, sr, f.height[k0], 0.5, (k) => {
+        dome(f, sx, sy, sr, f.height[k0], 0.45, (k) => {
           f.albedo[k * 3] = wcol[0];
           f.albedo[k * 3 + 1] = wcol[1];
           f.albedo[k * 3 + 2] = wcol[2];
+          dark[k] *= 0.3;
         }, true);
       }
     }
   }
-  const cv = shadePainted(f, { palette: pal, relief: 0.75, contrast: 1.35, ao: 1.0, aoR: Math.round(5 * u), outline: 0.6, outlineR: 1, seed, selfShadow: 0.6, brush: 0.3 });
+  // a fallen cap lying gills-up beside the clump
+  if (n >= 2 && num(params, 'fallen', rng.chance(0.55) ? 1 : 0, 0, 1) > 0.5) {
+    const a = a0 + 0.5 / Math.max(1, n - 1) + rng.sym(0.05);
+    const r = rng.range(24, 34) * u;
+    const d = Math.min(lim - r * 1.1, shrooms[0].r + r * 1.25 + rng.range(4, 14) * u);
+    const fx = bx + cosT(a) * d;
+    const fy = by + sinT(a) * d;
+    const G = Math.round(rng.range(30, 44));
+    dome(f, fx, fy, r, 2 * u, 0.22, (k, x, y, _h, q) => {
+      const dx = x + 0.5 - fx;
+      const dy = y + 0.5 - fy;
+      let col: RGB;
+      if (q > 0.86) col = mixRgb(base, gill, 0.2); // the cap's edge
+      else {
+        const p = diamondAngle(dx, dy) * G;
+        const g = p - Math.floor(p);
+        const line = smooth(0.25, 0, Math.abs(g - 0.5) - 0.25) * smooth(0.18, 0.4, q);
+        col = mixRgb(gill, [120, 96, 70], line * 0.6);
+      }
+      f.albedo[k * 3] = col[0];
+      f.albedo[k * 3 + 1] = col[1];
+      f.albedo[k * 3 + 2] = col[2];
+      dark[k] = smooth(0.9, 1, q) * 0.8 + smooth(0.86, 0.9, q) * smooth(0.95, 0.9, q) * 0.4;
+    }, false, 0.03, 0.08 / u, 0x5404, true);
+    // the snapped stem stub in the middle
+    dome(f, fx, fy, r * 0.24, 2 * u + r * 0.22, 0.4, (k, _x, _y, _h, q) => {
+      f.albedo[k * 3] = stemCol[0] * 0.95;
+      f.albedo[k * 3 + 1] = stemCol[1] * 0.92;
+      f.albedo[k * 3 + 2] = stemCol[2] * 0.88;
+      dark[k] = smooth(0.75, 1, q) * 0.6;
+    }, true);
+  }
+  const cv = shadePainted(f, { palette: pal, relief: 0.8, contrast: 1.3, ao: 0.8, aoR: Math.round(5 * u), outline: 0.7, outlineR: 1, seed, selfShadow: 0.6, brush: 0.3, darkR: 1, darkGain: 1.2 });
   if (kind === 'glow') {
     // a soft bioluminescent halo (baked: the play map has no bloom)
     const halo = new PropCanvas(S);
-    for (const cp of caps) {
+    for (const cp of shrooms) {
       const R = cp.r * 1.8;
       for (let y = Math.max(0, Math.floor(cp.y - R)); y < Math.min(S, cp.y + R); y++)
         for (let x = Math.max(0, Math.floor(cp.x - R)); x < Math.min(S, cp.x + R); x++) {

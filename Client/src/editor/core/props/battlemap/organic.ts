@@ -31,8 +31,8 @@ function put(f: PaintedFields, k: number, h: number, c: number, x: number, y: nu
 
 /** A dome of radius r on base height z0; `squash` = peak height / r. `always` paints over
  * regardless of height (decals on top of a cap); `ragged` wobbles the rim (raggedSeed is a fixed field salt, see fbmField); `parabolic` swaps the
- * hemisphere for a flatter cap. */
-export function dome(f: PaintedFields, cx: number, cy: number, r: number, z0: number, squash: number, col: AlbedoFn, always = false, ragged = 0, raggedFreq = 0.2, raggedSeed = 0, parabolic = false): void {
+ * hemisphere for a flatter cap; `profile(q)` (0 centre .. 1 rim, returns 0..1) overrides both. */
+export function dome(f: PaintedFields, cx: number, cy: number, r: number, z0: number, squash: number, col: AlbedoFn, always = false, ragged = 0, raggedFreq = 0.2, raggedSeed = 0, parabolic = false, profile?: (q: number) => number): void {
   const S = f.size;
   const R = r * (1 + ragged);
   const rf = ragged > 0 ? fbmField(S, raggedFreq, 1, raggedSeed) : null;
@@ -52,7 +52,7 @@ export function dome(f: PaintedFields, cx: number, cy: number, r: number, z0: nu
       const q = d / Math.max(0.5, rr);
       const qq = q < 1 ? 1 - q * q : 0;
       // parabolic = a flatter cap with a finite slope at the rim (mushroom caps, droplets)
-      const h = z0 + (parabolic ? qq : Math.sqrt(qq)) * r * squash;
+      const h = z0 + (profile ? profile(q < 1 ? q : 1) : parabolic ? qq : Math.sqrt(qq)) * r * squash;
       put(f, y * S + x, h, c > 1 ? 1 : c, x, y, q < 1 ? q : 1, col, always);
     }
   }

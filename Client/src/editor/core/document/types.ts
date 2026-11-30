@@ -169,6 +169,9 @@ export interface MapProjectDoc {
   /** Plan/09 ART1 (core/assets/styles.ts): the map's art style ids - the asset browser shows these
    * first. Omitted = the mode's house style. Edited with writeDoc (`['artStyle']`). */
   artStyle?: string[];
+  /** Plan/09 ART7 (core/assets/suggest.ts): what the map is, as map-library tags (`site:tavern`,
+   * `env:forest`) - drives "Suggested for this map". Omitted when empty. writeDoc `['mapTags']`. */
+  mapTags?: string[];
   /** Phase 7 (document/battle.ts): the `walls` / `doors` / `lights` vector collections
    * (writeVector). Walls and doors are the play map's shape and image-px space (types/fog.ts) plus
    * `layer`, so "send to map" is a copy (Plan/05 §5.1, battle/toMapFloor.ts). */

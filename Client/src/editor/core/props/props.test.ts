@@ -17,15 +17,19 @@ const GOLDEN: Record<string, string> = {
   'tree-palm': '11634e99',
   bush: '566b9d81',
   'leaf-litter': 'b17b3789',
-  mushrooms: '291ab778',
+  mushrooms: '958555f0',
   bones: '9d8b4066',
   'ink-volcano': '8bf8ab08',
   'ink-mesa': 'f425b4a1',
-  'ink-canyon': '76fda4fc',
+  'ink-canyon': '25ac763e',
   'ink-glacier': '3c16720e',
   'ink-dunes': '62a87111',
   'ink-swamp': 'b0c4c680',
-  'ink-jungle': '8fd300db',
+  'ink-jungle': 'b09477df',
+  'ink-standing-stones': 'ef283d74',
+  'ink-portal': 'c4f9cdd4',
+  'ink-reef': '24dbd1c4',
+  'ink-whirlpool': '9ceb74bf',
 };
 
 function alphaFraction(rgba: Uint8ClampedArray): { any: number; opaque: number } {
@@ -98,6 +102,58 @@ describe('procedural props', () => {
       expect(Math.abs(ink.rgba[i] - ink.rgba[i + 1])).toBeLessThanOrEqual(3);
       expect(Math.abs(ink.rgba[i + 1] - ink.rgba[i + 2])).toBeLessThanOrEqual(3);
     }
+  });
+
+  it('every ink prop is greyscale (the recolour / sample_color path tints it)', () => {
+    for (const def of PROP_DEFS) {
+      if (def.style !== 'generated-ink') continue;
+      const img = generateProp(def.id, 2, { size: 192 });
+      for (let i = 0; i < img.rgba.length; i += 4) {
+        if (img.rgba[i + 3] < 16) continue;
+        expect(Math.abs(img.rgba[i] - img.rgba[i + 1])).toBeLessThanOrEqual(3);
+        expect(Math.abs(img.rgba[i + 1] - img.rgba[i + 2])).toBeLessThanOrEqual(3);
+      }
+    }
+  });
+
+  it('sea props are not paintable and carry no opaque white land body', () => {
+    const sea = PROP_DEFS.filter((d) => d.paintable === false);
+    expect(sea.map((d) => d.id).sort()).toEqual(['ink-reef', 'ink-whirlpool']);
+    for (const def of sea) {
+      expect(def.mode).toBe('atlas');
+      expect(def.category).toBe('symbols');
+      expect(def.sub).toContain('sea');
+      for (const seed of [1, 2, 3]) {
+        const img = generateProp(def.id, seed, { size: 256 });
+        let opaqueLight = 0;
+        let tinted = 0;
+        const n = img.rgba.length / 4;
+        for (let i = 0; i < img.rgba.length; i += 4) {
+          const a = img.rgba[i + 3];
+          if (a > 240 && img.rgba[i] > 200) opaqueLight++;
+          if (a > 8 && a < 200) tinted++;
+        }
+        // the reef's rocks are the only opaque light pixels; the whirlpool has none
+        expect(opaqueLight / n).toBeLessThan(def.id === 'ink-reef' ? 0.06 : 0.001);
+        // and most of what it draws is a translucent tint, not a body
+        expect(tinted / n).toBeGreaterThan(0.02);
+      }
+    }
+    // land ink props keep the default (paintable sample_color body)
+    for (const def of PROP_DEFS) if (def.style === 'generated-ink' && !def.id.match(/reef|whirlpool/)) expect(def.paintable).toBeUndefined();
+  });
+
+  it('landmark symbols are filed under symbols with their sub tags', () => {
+    expect(getPropDef('ink-standing-stones')).toMatchObject({ category: 'symbols', sub: ['standing-stones', 'landmark'], mode: 'atlas' });
+    expect(getPropDef('ink-portal')).toMatchObject({ category: 'symbols', sub: ['portal', 'landmark'], mode: 'atlas' });
+  });
+
+  it('variant params still apply (mushroom kinds, stone ring vs row)', () => {
+    const kinds = ['amanita', 'brown', 'pale', 'glow'].map((k) => bytesHash(generateProp('mushrooms', 5, { size: 192, kind: k }).rgba));
+    expect(new Set(kinds).size).toBe(4);
+    const ring = generateProp('ink-standing-stones', 5, { size: 192, kind: 'ring' });
+    const row = generateProp('ink-standing-stones', 5, { size: 192, kind: 'row' });
+    expect(bytesHash(ring.rgba)).not.toBe(bytesHash(row.rgba));
   });
 
   it('cache keys are stable under param key order and change with params', () => {

@@ -44,6 +44,7 @@ import { Editor } from '../editor/core/Editor';
 import { createJournalStore, createSpillStore } from '../editor/core/io/opfs';
 import { registerBuiltinTools } from '../editor/core/tools/builtinTools';
 import { ApiAssetCatalog, docAssetIds } from '../editor/core/assets/catalog';
+import { generatedPropAssets } from '../editor/core/assets/generatedProps';
 import { editorAssetsApi } from '../api/resources/editorAssets';
 import { AssetBrowser } from '../components/editor/AssetBrowser';
 import { useEditorAssetUsageStore } from '../store/useEditorAssetUsageStore';
@@ -119,7 +120,8 @@ export function EditorPage() {
         setNameSource(ed, createApiNameSource({ campaignId: p.campaign_id, worldId: p.world_id }));
         // Phase 4 stamp catalogue: the real one, ranked with this user's pick history, and
         // every stamp the map already places fetched up front (one batched request).
-        const catalog = new ApiAssetCatalog(editorAssetsApi);
+        // Plan/09 ART5: the procedural props join the catalogue client-side (no DB rows).
+        const catalog = new ApiAssetCatalog(editorAssetsApi, 'stamp', generatedPropAssets());
         catalog.rankSignals = () => ({ usage: useEditorAssetUsageStore.getState().usage });
         ed.assets = catalog;
         void catalog.ensure(docAssetIds(ed.doc));

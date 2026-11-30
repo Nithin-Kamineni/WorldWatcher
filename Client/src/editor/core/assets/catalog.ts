@@ -9,6 +9,9 @@
  *   Favourites and recently used stamps are pulled up front (`preload`); ids a document places
  *   still resolve on demand through `ensure`. `loadAll()` (everything) is kept for small callers
  *   and tests, but nothing on the editor's open path calls it.
+ * - Client-side rows (`extras`: the procedural props, generatedProps.ts) have no DB row: they are
+ *   known from the start, and every page lists the ones matching its filters FIRST (they are few,
+ *   and they fill the gaps the imported art leaves), the server's rows after them.
  * - favourites / uploads / deletes / pack rescans go through here so every view sees the change
  *   (`subscribe`; `version` for useSyncExternalStore).
  *
@@ -17,6 +20,7 @@
 import type { AssetCatalog, EditorAssetInfo } from './types';
 import { assetFacets, filterAssets, rankAssets, searchAssets, type AssetFilters, type AssetRankSignals, type FacetCount } from './priority';
 import type { MapMode } from '../document/types';
+import { styleRank } from './styles';
 
 export interface UploadOptions {
   name?: string;
@@ -129,6 +133,25 @@ export function localFacets(rows: readonly EditorAssetInfo[], f: AssetFilters): 
 const BATCH = 1000;
 const PAGE_CACHE = 64;
 
+/** Sum two facet sets (server + client-side rows), re-sorted by count. */
+export function mergeFacets(a: AssetFacetSet, b: AssetFacetSet): AssetFacetSet {
+  const merge = (x: FacetCount[], y: FacetCount[], cap?: number) => {
+    const m = new Map<string, number>();
+    for (const f of [...x, ...y]) m.set(f.value, (m.get(f.value) ?? 0) + f.count);
+    const out = [...m].map(([value, count]) => ({ value, count })).sort((p, q) => q.count - p.count || p.value.localeCompare(q.value));
+    return cap ? out.slice(0, cap) : out;
+  };
+  return {
+    total: a.total + b.total,
+    sources: merge(a.sources, b.sources),
+    categories: merge(a.categories, b.categories),
+    packs: merge(a.packs, b.packs),
+    styles: merge(a.styles, b.styles),
+    sets: merge(a.sets, b.sets, 200),
+    tags: merge(a.tags, b.tags, 80),
+  };
+}
+
 export class ApiAssetCatalog implements SearchableAssetCatalog {
   private readonly byId = new Map<string, EditorAssetInfo>();
   private readonly missing = new Set<string>();
@@ -150,9 +173,14 @@ export class ApiAssetCatalog implements SearchableAssetCatalog {
   private readonly api: EditorAssetsApi;
   private readonly kind: string;
 
-  constructor(api: EditorAssetsApi, kind = 'stamp') {
+  /** Client-side rows merged into every search (the procedural props). */
+  private readonly extras: EditorAssetInfo[];
+
+  constructor(api: EditorAssetsApi, kind = 'stamp', extras: readonly EditorAssetInfo[] = []) {
     this.api = api;
     this.kind = kind;
+    this.extras = extras.filter((r) => r.kind === kind);
+    for (const r of this.extras) this.byId.set(r.id, r);
   }
 
   /** True when the server pages (the browser then never loads the whole catalogue). */
@@ -174,7 +202,12 @@ export class ApiAssetCatalog implements SearchableAssetCatalog {
   }
 
   ensure(ids: readonly string[]): Promise<void> {
-    for (const id of ids) if (id && !this.byId.has(id) && !this.missing.has(id)) this.queue.add(id);
+    for (const id of ids) {
+      if (!id || this.byId.has(id) || this.missing.has(id)) continue;
+      // A client-side id we don't have (a prop removed from PROP_DEFS): never ask the server.
+      if (id.startsWith('gen:')) this.missing.add(id);
+      else this.queue.add(id);
+    }
     if (!this.queue.size) return this.flushing ?? Promise.resolve();
     if (!this.flushing) {
       // One microtask so every ensure() of this tick lands in the same request.
@@ -241,6 +274,28 @@ export class ApiAssetCatalog implements SearchableAssetCatalog {
       const ranked = searchAssets(this.all(), filters, signals);
       return { items: ranked.slice(offset, offset + limit), total: ranked.length };
     }
+    // The client-side rows matching this search come first, then the server's (offsets shift).
+    let local = this.extras.length && (!filters.kind || filters.kind === this.kind) ? searchAssets(this.extras, filters, signals) : [];
+    // They lead the page, so they must really be what was asked for (ART8 dress-test: a fuzzy
+    // "counter" -> Blood, painted trees ahead of every ink tree on an atlas): with no explicit style
+    // filter only the map's styles, and with a query only whole-word hits on the name or a sub: tag.
+    if (!filters.styles?.length && signals.styles?.length) local = local.filter((a) => styleRank(a, signals.styles) === 0);
+    if (filters.query?.trim()) local = local.filter((a) => wholeWordHit(a, filters.query!));
+    // Plain browsing (no search, no category / set / tag): one variant per prop, so ~100 generated
+    // variants don't push the imported art off the first screen.
+    if (!filters.query?.trim() && !filters.categories?.length && !filters.sets?.length && !filters.tags?.length) {
+      const seen = new Set<string>();
+      local = local.filter((a) => !seen.has(a.set ?? a.id) && !!seen.add(a.set ?? a.id));
+    }
+    const head = local.slice(offset, offset + limit);
+    const sOffset = Math.max(0, offset - local.length);
+    const sLimit = Math.max(1, limit - head.length); // >= 1: the page still reports the server total
+    const server = await this.serverPage(filters, signals, sOffset, sLimit);
+    return { items: [...head, ...(head.length < limit ? server.items : [])].slice(0, limit), total: local.length + server.total };
+  }
+
+  private async serverPage(filters: AssetFilters, signals: AssetRankSignals, offset: number, limit: number): Promise<AssetPage> {
+    if (!this.api.page) return { items: [], total: 0 };
     const q: AssetPageQuery = { ...filters, kind: filters.kind ?? this.kind, offset, limit, mode: signals.mode, preferStyles: signals.styles };
     const key = JSON.stringify(q);
     let hit = this.pages.get(key);
@@ -273,7 +328,8 @@ export class ApiAssetCatalog implements SearchableAssetCatalog {
     const key = JSON.stringify(q);
     let hit = this.facetCache.get(key);
     if (!hit) {
-      hit = this.api.facets(q);
+      const extras = this.extras.length && q.kind === this.kind ? localFacets(this.extras, q) : null;
+      hit = this.api.facets(q).then((f) => (extras ? mergeFacets(f, extras) : f));
       hit.catch(() => this.facetCache.delete(key));
       this.remember(this.facetCache, key, hit);
     }
@@ -357,6 +413,7 @@ export class ApiAssetCatalog implements SearchableAssetCatalog {
     if (replaceKind) {
       // A full reload: drop rows of this kind that are gone (a pruned pack, a deleted upload).
       const keep = new Set(rows.map((r) => r.id));
+      for (const r of this.extras) keep.add(r.id);
       for (const [id, r] of this.byId) if (r.kind === this.kind && !keep.has(id)) this.byId.delete(id);
     }
     for (const r of rows) this.byId.set(r.id, r);
@@ -381,4 +438,14 @@ export function docAssetIds(doc: { objects?: Record<string, ReadonlyArray<{ asse
 export async function compassAssets(c: SearchableAssetCatalog): Promise<EditorAssetInfo[]> {
   const page = await searchCatalog(c, { kind: 'stamp', query: 'compass' }, {}, 0, 500);
   return page.items.filter((a) => /compass/i.test(a.set ?? '') || /compass/i.test(a.name)).sort((a, b) => a.name.localeCompare(b.name));
+}
+
+/** Every query token is a whole word of the name or of a `sub:` tag ("tree" hits "Broadleaf tree"
+ * and sub:tree; "port" does not hit "Portal"). */
+export function wholeWordHit(a: Pick<EditorAssetInfo, 'name' | 'tags'>, query: string): boolean {
+  const words = new Set<string>();
+  for (const w of a.name.toLowerCase().split(/[^a-z0-9]+/)) if (w) words.add(w);
+  for (const t of a.tags) if (t.startsWith('sub:')) for (const w of t.slice(4).toLowerCase().split(/[^a-z0-9]+/)) if (w) words.add(w);
+  const tokens = query.toLowerCase().split(/[^a-z0-9]+/).filter(Boolean);
+  return tokens.length > 0 && tokens.every((t) => words.has(t) || (t.endsWith('s') && words.has(t.slice(0, -1))));
 }

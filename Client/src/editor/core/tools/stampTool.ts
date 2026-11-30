@@ -48,6 +48,8 @@ export function stampAt(editor: Editor, x: number, y: number, o: ToolOptionValue
   if (rot > 1e-9) out.rot = rot;
   if (Math.abs(scale - 1) > 1e-9) out.scale = scale;
   if (flipX) out.flipX = true;
+  // Plan/09 ART5: flat decals (puddle, blood) never take the battlemap layer's drop shadow.
+  if (editor.doc.mode === 'battlemap' && editor.assets.get(asset)?.noShadow) out.shadow = null;
   return out;
 }
 

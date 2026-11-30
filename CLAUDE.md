@@ -790,6 +790,62 @@ definition of done, measured by `cd e2e; npm run perf` (discrete GPU) / `npm run
   `app.answerConsent`, `soak.sample`, `debug.loseContext`. The bridge re-sends a request lost to a page
   reload once the renderer reports `bridge.ready`.
 
+### Art and the asset catalogue (ART, Plan/09)
+
+Built 2026-11-29 (Sessions A + B). The stamp catalogue is ~40k `editor_assets` rows plus ~200
+procedural props; **the editor never loads it whole**.
+
+- **Sources** (`sourceKind`, `core/assets/types.ts` == the server's `source_kind()`): `artpack`
+  (`art-pack:*` / `dd-pack:*` - Forgotten Adventures, 22k rows), `symbols` (`bank:kma`,
+  `bank:sanson-1688`, `bank:kenney` - ink, 12.5k), `community` (`wd-pack:*`), `custom` (uploads),
+  `wonderdraft` (built-in), `generated` (procedural props, client-side only), `bank`
+  (`bank:game-icons`, always last unless favourited). Source order is per mode:
+  battlemap art packs first, atlas ink symbols first.
+- **Style is data**: `raw_data.style` mirrored as the tag `style:<id>`; registry in
+  `core/assets/styles.ts`. A map's style is `doc.artStyle`, else its mode's house style (battlemap
+  `fa-painted` + `generated-painted`; atlas `kma-ink` + `pd-engraving` + `wd-inked` +
+  `generated-ink`). The browser filters to it by default; ranking is **style match, then source,
+  then relevance**. An unstyled row (your uploads) is never hidden by a style filter and ranks as a
+  match.
+- **Paging** (`core/assets/catalog.ts`): `searchCatalog` / `catalogFacets` - the server pages,
+  ranks and counts (`/editor-assets`, `/editor-assets/facets`: each facet group ignores its own
+  filter; cached per filter set behind a `count(*), max(xmin)` table fingerprint). Anything new
+  that lists stamps goes through those two, **never `catalog.all()`** (that is only what is loaded
+  so far). `ensure(ids)` still resolves a document's stamps; favourites + recent preload idle.
+- **Procedural props** (`core/props`, `core/assets/generatedProps.ts`): no DB rows. Ids
+  `gen:<def>:<seed>` (never reuse one), merged into every page FIRST by `ApiAssetCatalog`
+  (`extras`); `objectTextures.ts` routes a `gen:` url to `workers/propsClient.ts` (OPFS cache per
+  `PROPS_VERSION`). Golden hashes pin each generator - change one on purpose, bump the version.
+  Automation `prop.list` / `prop.place`.
+- **Battlemap size** (`objects/footprint.ts`): a placement on a battlemap scales by project
+  `pxPerSquare` / the art's `pxPerSquare` (FA 200), applied ONCE at placement (stamp tool, scatter
+  `assetScales`, `stamp.place`) so geometry stays a pure function of object + asset. Flat decals
+  (`noShadow`) are placed with `shadow: null`.
+- **Hidden content**: `content:gore` rows (FA's horror biome) are excluded unless
+  `include_hidden` / the "Gore" chip, or a tag filter names the tag.
+- **Suggested for this map** (`core/assets/suggest.ts`): `doc.mapTags` (map-library vocabulary,
+  `site:tavern`, `env:forest`...) -> weighted search terms; saved filter sets per mode live in
+  `useAssetBrowserStore` (persist v1, `normalizeSavedFilter`).
+- **Files and seeds** (all git-ignored, personal use - keep them out of Docker images and the DB
+  backup): FA under `Database/Maintainance/assets/editor/art-packs/` (referenced in place),
+  ink under `assets/editor/bank/symbols/`. Licences per item in `art_packs/manifest.json`,
+  `asset_bank/manifest.json` + CREDITS.md; credits ride `raw_data.credit` into the export line
+  (`credits.ts`). Commands (back up first, `./scripts/backup.ps1`):
+  ```
+  Database/Maintainance/.venv/Scripts/python.exe -I Database/Maintainance/scripts/import_art_packs.py --write --prune --max-per-set 6
+  Database/Maintainance/.venv/Scripts/python.exe -I Database/Maintainance/scripts/seed_symbol_bank.py --exclude-set <east-asian + lumbia>
+  Database/Maintainance/.venv/Scripts/python.exe Database/Maintainance/scripts/backfill_asset_styles.py
+  Server/.venv/Scripts/python.exe Database/Maintainance/scripts/audit_editor_assets.py --style fa-painted   (or kma-ink; --mode)
+  ```
+  The re-seeders (`seed_editor_assets.py`, `import_wd_packs.py`, `seed_asset_bank.py`) apply the
+  same style mapping (`importer/asset_styles.py`), so a re-seed keeps styles.
+- **Licence rules**: the repo only fetches open-licence art (`fetch_asset_bank.py` checks each);
+  FA is a local import of your own download and is never bundled or served beyond localhost;
+  Inkarnate is never used (its terms forbid extraction).
+- Perf: `e2e/tests/perf/catalogue.perf.spec.ts` (open, browser, search, API with 40k rows); the
+  dress-test that proves coverage is `ART_DRESS=1 npx playwright test tests/flows/art-dress.spec.ts`
+  (screenshots in `e2e/art-dress/`).
+
 ### Play map on Pixi (Phase P, EDP)
 
 Built and made the only renderer 2026-11-28 - **Konva, react-konva and use-image are gone**.

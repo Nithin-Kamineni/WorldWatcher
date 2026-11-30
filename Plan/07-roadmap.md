@@ -66,6 +66,7 @@ and Phase 4 needs stamps.
 | 7 · Battlemap mode | ✅ done 2026-11-29 — follow-ups in `checklist.txt` ED7a |
 | 8 · Atlas mode | ✅ done 2026-11-29 — follow-ups in `checklist.txt` ED8a; player view = its own phase (PV) |
 | 9 · Polish, soak and performance | ✅ done 2026-11-29 — follow-ups in `checklist.txt` ED9a; the soak gate ran at 15 min per spec (your call) |
+| ART · Art expansion (Plan/09) | ✅ done 2026-11-29 — Sessions A + B: 22k FA + 12.5k ink stamps, paged catalogue, styles, grid-sized props, 24 procedural props, browser polish, 5-map dress-test; leftovers = `checklist.txt` ART-C (Session C) |
 
 Size key: **S** ≈ one focused session · **M** ≈ 2–3 · **L** ≈ 4–6 · **XL** ≈ 7+.
 These are relative sizes, not dates. Phase 0A is deliberately open-ended (R6).

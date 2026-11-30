@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore
 import Alert from '@mui/material/Alert';
 import Box from '@mui/material/Box';
 import Chip from '@mui/material/Chip';
+import CircularProgress from '@mui/material/CircularProgress';
 import IconButton from '@mui/material/IconButton';
 import Stack from '@mui/material/Stack';
 import ToggleButton from '@mui/material/ToggleButton';
@@ -14,12 +15,20 @@ import RefreshIcon from '@mui/icons-material/Refresh';
 import StarIcon from '@mui/icons-material/Star';
 import StarBorderIcon from '@mui/icons-material/StarBorder';
 import UploadFileIcon from '@mui/icons-material/UploadFile';
+import ArrowDropDownIcon from '@mui/icons-material/ArrowDropDown';
+import BookmarksOutlinedIcon from '@mui/icons-material/BookmarksOutlined';
+import Divider from '@mui/material/Divider';
+import Menu from '@mui/material/Menu';
+import MenuItem from '@mui/material/MenuItem';
 import DriveFolderUploadIcon from '@mui/icons-material/DriveFolderUpload';
 import { BROWSE_PAGE, ItemsBrowseSection } from '../play/items/ItemsBrowseSection';
 import { ItemsSearchFilterBar, type FilterGroupDef } from '../play/items/ItemsSearchFilterBar';
 import { ApiAssetCatalog, catalogFacets, isSearchable, searchCatalog, type AssetFacetSet } from '../../editor/core/assets/catalog';
 import type { AssetFilters } from '../../editor/core/assets/priority';
 import { artStyleLabel, mapArtStyles, styleChipOrder } from '../../editor/core/assets/styles';
+import { parsePropAssetId } from '../../editor/core/assets/generatedPropIds';
+import { mapKinds, mapKindsOf, suggestedTerms, type SavedAssetFilter } from '../../editor/core/assets/suggest';
+import { propThumbUrl } from '../../editor/workers/propsClient';
 import type { AssetSourceKind, EditorAssetInfo } from '../../editor/core/assets/types';
 import type { Editor } from '../../editor/core/Editor';
 import { ASSET_THUMB_SIZES, useAssetBrowserStore, type AssetThumbSize } from '../../store/useAssetBrowserStore';
@@ -100,7 +109,8 @@ function AssetBrowserDrawer({ editor }: { editor: Editor }) {
   // Plan/09 ART1: null = the map's art style (doc.artStyle or the house style), [] = all styles.
   const [styleSel, setStyleSel] = useState<string[] | null>(null);
   const [showHidden, setShowHidden] = useState(false);
-  const docArtStyle = editor.doc.artStyle;
+  // The doc fields the drawer shows, without re-rendering on every other edit.
+  const docArtStyle = useSyncExternalStore((cb) => editor.subscribe(cb), () => editor.doc.artStyle);
   const mapStyles = useMemo(() => mapArtStyles({ mode, artStyle: docArtStyle }), [mode, docArtStyle]);
   const styles = styleSel ?? mapStyles;
   const [limit, setLimit] = useState(BROWSE_PAGE);
@@ -246,6 +256,41 @@ function AssetBrowserDrawer({ editor }: { editor: Editor }) {
     void editor.patch('Change art style', [{ path: ['artStyle'], value: [...styles] }]);
     setStyleSel(null);
   }, [editor, styles]);
+
+  // Plan/09 ART7: "Suggested for this map" from what the map is (doc.mapTags).
+  const mapTags = useSyncExternalStore((cb) => editor.subscribe(cb), () => editor.doc.mapTags);
+  const suggestions = useMemo(() => suggestedTerms({ mode, mapTags }, 10), [mode, mapTags]);
+  const kinds = useMemo(() => mapKinds(mode), [mode]);
+  const [kindMenu, setKindMenu] = useState<HTMLElement | null>(null);
+  const toggleMapKind = useCallback(
+    (tag: string) => {
+      const cur = editor.doc.mapTags ?? [];
+      const next = cur.includes(tag) ? cur.filter((t) => t !== tag) : [...cur, tag];
+      void editor.patch('Change map kind', [{ path: ['mapTags'], value: next.length ? next : undefined }]);
+    },
+    [editor],
+  );
+
+  // The `sub:` facet row: what the current results are made of (table, barrel, tree...).
+  const subFacets = useMemo(() => facets.tags.filter((t) => t.value.startsWith('sub:')).slice(0, 16), [facets.tags]);
+  const toggleTag = useCallback((tag: string) => setFilters((f) => ({ ...f, tag: f.tag.includes(tag) ? f.tag.filter((t) => t !== tag) : [...f.tag, tag] })), []);
+
+  // Saved filter sets ("palettes"), per mode.
+  const savedFilters = useAssetBrowserStore((s) => s.savedFilters);
+  const mineSaved = useMemo(() => savedFilters.filter((f) => f.mode === mode), [savedFilters, mode]);
+  const [savedMenu, setSavedMenu] = useState<HTMLElement | null>(null);
+  const saveCurrentFilter = useCallback(() => {
+    const name = window.prompt('Name this filter set (styles, filters and search):', debounced || filters.category[0] || 'My stamps');
+    if (!name?.trim()) return;
+    useAssetBrowserStore.getState().saveFilter({ name: name.trim(), mode, styles: styleSel, filters, query });
+    setMessage({ text: `Saved "${name.trim()}".`, severity: 'success' });
+  }, [debounced, filters, mode, styleSel, query]);
+  const applySaved = useCallback((f: SavedAssetFilter) => {
+    setFilters({ ...NO_FILTERS, ...f.filters });
+    setStyleSel(f.styles);
+    setQuery(f.query);
+    setView('all');
+  }, [setView]);
 
   const picked = useMemo(() => new Set(editor.palette.assets), [editor.palette, paletteVersion]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -462,6 +507,47 @@ function AssetBrowserDrawer({ editor }: { editor: Editor }) {
           </ToggleButton>
         </ToggleButtonGroup>
         <Box sx={{ flex: 1 }} />
+        <Tooltip title="Saved filter sets">
+          <IconButton size="small" onClick={(e) => setSavedMenu(e.currentTarget)} aria-label="Saved filter sets" data-testid="asset-saved-filters">
+            <BookmarksOutlinedIcon fontSize="small" />
+          </IconButton>
+        </Tooltip>
+        <Menu anchorEl={savedMenu} open={!!savedMenu} onClose={() => setSavedMenu(null)}>
+          {mineSaved.map((f) => (
+            <MenuItem
+              key={f.id}
+              onClick={() => {
+                applySaved(f);
+                setSavedMenu(null);
+              }}
+              data-testid="asset-saved-filter"
+              sx={{ fontSize: su(13), gap: 1 }}
+            >
+              <Box sx={{ flex: 1 }}>{f.name}</Box>
+              <IconButton
+                size="small"
+                aria-label={`Delete ${f.name}`}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  useAssetBrowserStore.getState().deleteFilter(f.id);
+                }}
+                sx={{ p: 0.25 }}
+              >
+                <CloseIcon sx={{ fontSize: su(14) }} />
+              </IconButton>
+            </MenuItem>
+          ))}
+          {mineSaved.length > 0 && <Divider />}
+          <MenuItem
+            onClick={() => {
+              setSavedMenu(null);
+              saveCurrentFilter();
+            }}
+            sx={{ fontSize: su(13) }}
+          >
+            Save the current filter…
+          </MenuItem>
+        </Menu>
         <ToggleButtonGroup size="small" exclusive value={thumbSize} onChange={(_, v: AssetThumbSize | null) => v && setThumbSize(v)} aria-label="Thumbnail size">
           {ASSET_THUMB_SIZES.map((s) => (
             <ToggleButton key={s} value={s} sx={{ py: 0.25, px: 0.75, fontSize: su(11) }}>
@@ -515,6 +601,64 @@ function AssetBrowserDrawer({ editor }: { editor: Editor }) {
           />
         </Tooltip>
       </Stack>
+
+      <Stack direction="row" sx={{ alignItems: 'center', flexWrap: 'wrap', gap: 0.5, px: 1.5, pb: 0.5 }} data-testid="asset-suggested">
+        <Tooltip title="What is this map? Sets the suggestions">
+          <Chip
+            size="small"
+            variant="outlined"
+            label={mapKindsOf({ mode, mapTags }).map((k) => k.label).join(' + ') || 'What is this map?'}
+            onClick={(e) => setKindMenu(e.currentTarget)}
+            onDelete={(e) => setKindMenu((e.currentTarget as HTMLElement).parentElement)}
+            deleteIcon={<ArrowDropDownIcon />}
+            data-testid="asset-map-kind"
+            sx={{ height: su(22), fontSize: su(11), fontWeight: 600 }}
+          />
+        </Tooltip>
+        <Menu anchorEl={kindMenu} open={!!kindMenu} onClose={() => setKindMenu(null)}>
+          {kinds.map((k) => (
+            <MenuItem key={k.tag} onClick={() => toggleMapKind(k.tag)} selected={(mapTags ?? []).includes(k.tag)} data-testid="asset-map-kind-item" data-tag={k.tag} sx={{ fontSize: su(13) }}>
+              {(mapTags ?? []).includes(k.tag) ? '✓ ' : ''}
+              {k.label}
+            </MenuItem>
+          ))}
+        </Menu>
+        {suggestions.map((t) => (
+          <Chip
+            key={t}
+            size="small"
+            label={t}
+            variant={debounced === t ? 'filled' : 'outlined'}
+            color={debounced === t ? 'secondary' : 'default'}
+            onClick={() => setQuery(query === t ? '' : t)}
+            data-testid="asset-suggestion"
+            sx={{ height: su(22), fontSize: su(11) }}
+          />
+        ))}
+      </Stack>
+
+      {subFacets.length > 0 && (
+        <Stack direction="row" sx={{ alignItems: 'center', flexWrap: 'wrap', gap: 0.5, px: 1.5, pb: 0.5 }} data-testid="asset-sub-facets">
+          <Typography variant="caption" color="text.secondary" sx={{ mr: 0.5 }}>
+            Kind
+          </Typography>
+          {subFacets.map((f) => {
+            const on = filters.tag.includes(f.value);
+            return (
+              <Chip
+                key={f.value}
+                size="small"
+                label={`${f.value.slice(4).replace(/[-_]+/g, ' ')} (${f.count})`}
+                variant={on ? 'filled' : 'outlined'}
+                color={on ? 'primary' : 'default'}
+                onClick={() => toggleTag(f.value)}
+                data-testid="asset-sub-chip"
+                sx={{ height: su(20), fontSize: su(10.5) }}
+              />
+            );
+          })}
+        </Stack>
+      )}
 
       {(busy || message || fetchError) && (
         <Box sx={{ px: 1.5, pb: 0.5 }}>
@@ -619,7 +763,7 @@ ${asset.credit} (exports can carry the credit line)` : ''}`}
           backgroundPosition: `0 0, ${su(8)}px ${su(8)}px`,
         }}
       >
-        <img src={`${asset.thumbUrl}?size=${thumbParam}`} alt={label} loading="lazy" draggable={false} style={{ maxWidth: '92%', maxHeight: '92%', objectFit: 'contain' }} />
+        <AssetThumb asset={asset} label={label} thumbParam={thumbParam} />
       </Box>
       <Typography variant="caption" noWrap sx={{ display: 'block', px: 0.5, fontSize: su(11), lineHeight: 1.6 }}>
         {label}
@@ -663,6 +807,37 @@ ${asset.credit} (exports can carry the credit line)` : ''}`}
           {asset.footprint}
         </Typography>
       )}
+    </Box>
+  );
+}
+
+/** A tile's picture: the server thumbnail, or for a procedural prop (`gen:` id, Plan/09 ART5) one
+ * generated by the props worker - only once the tile scrolls into view. */
+function AssetThumb({ asset, label, thumbParam }: { asset: EditorAssetInfo; label: string; thumbParam: number }) {
+  const prop = parsePropAssetId(asset.thumbUrl);
+  const ref = useRef<HTMLDivElement | null>(null);
+  const [src, setSrc] = useState<string | null>(null);
+  useEffect(() => {
+    if (!prop) return;
+    const el = ref.current;
+    if (!el) return;
+    let live = true;
+    const io = new IntersectionObserver((entries) => {
+      if (!entries.some((e) => e.isIntersecting)) return;
+      io.disconnect();
+      void propThumbUrl(prop.defId, prop.seed, thumbParam).then((url) => live && setSrc(url));
+    });
+    io.observe(el);
+    return () => {
+      live = false;
+      io.disconnect();
+    };
+  }, [prop?.defId, prop?.seed, thumbParam]); // eslint-disable-line react-hooks/exhaustive-deps
+  const style = { maxWidth: '92%', maxHeight: '92%', objectFit: 'contain' as const };
+  if (!prop) return <img src={`${asset.thumbUrl}?size=${thumbParam}`} alt={label} loading="lazy" draggable={false} style={style} />;
+  return (
+    <Box ref={ref} sx={{ width: '100%', height: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+      {src ? <img src={src} alt={label} draggable={false} style={style} /> : <CircularProgress size={su(16)} />}
     </Box>
   );
 }

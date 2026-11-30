@@ -89,6 +89,8 @@ export interface EditorAssetInfo {
   pxPerSquare?: number | null;
   /** Grid footprint like "2x1", when the art pack names one. */
   footprint?: string | null;
+  /** Flat decals (a puddle, blood): placed on a battlemap without the layer's drop shadow. */
+  noShadow?: boolean;
   /** Phase 9 custom brush tips (kind 'brush'): stroke settings. */
   brush?: { spacing: number; scatter: number; rotationJitter: number } | null;
 }

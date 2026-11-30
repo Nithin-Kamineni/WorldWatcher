@@ -12,6 +12,14 @@
 import { clamp01, noise1 } from './math';
 import { fillPolygon, newMask, PropCanvas, strokeSegment, type Mask } from './raster';
 
+/** Pixel box [x0, y0, x1, y1], inclusive. */
+export type Box = [number, number, number, number];
+
+function clipBox(S: number, box?: Box): Box {
+  if (!box) return [0, 0, S - 1, S - 1];
+  return [Math.max(0, Math.floor(box[0])), Math.max(0, Math.floor(box[1])), Math.min(S - 1, Math.ceil(box[2])), Math.min(S - 1, Math.ceil(box[3]))];
+}
+
 export class InkCanvas {
   readonly fill: Mask;
   readonly wash: Mask;
@@ -24,16 +32,19 @@ export class InkCanvas {
     this.ink = newMask(size);
   }
 
-  /** Hide what is already drawn under a nearer body (fill coverage per pixel). */
-  occlude(body: Mask): void {
-    const n = this.size * this.size;
-    for (let k = 0; k < n; k++) {
-      const b = body[k];
-      if (b <= 0) continue;
-      this.ink[k] *= 1 - b;
-      this.wash[k] *= 1 - b;
-      this.fill[k] = this.fill[k] + b - this.fill[k] * b;
-    }
+  /** Hide what is already drawn under a nearer body (fill coverage per pixel). `box` (x0, y0,
+   * x1, y1, inclusive) limits the work to where the body can be - same result, less scanning. */
+  occlude(body: Mask, box?: Box): void {
+    const S = this.size;
+    const [bx0, by0, bx1, by1] = clipBox(S, box);
+    for (let y = by0; y <= by1; y++)
+      for (let x = bx0, k = y * S + bx0; x <= bx1; x++, k++) {
+        const b = body[k];
+        if (b <= 0) continue;
+        this.ink[k] *= 1 - b;
+        this.wash[k] *= 1 - b;
+        this.fill[k] = this.fill[k] + b - this.fill[k] * b;
+      }
   }
 
   /** A body polygon, opacity fading from full at `fadeFrom` (y) to zero at `fadeTo` (y > fadeFrom
@@ -50,10 +61,11 @@ export class InkCanvas {
   }
 
   /** Add grey wash inside `body` where `tone(x, y)` > 0. */
-  washIn(body: Mask, tone: (x: number, y: number) => number): void {
+  washIn(body: Mask, tone: (x: number, y: number) => number, box?: Box): void {
     const S = this.size;
-    for (let y = 0; y < S; y++)
-      for (let x = 0; x < S; x++) {
+    const [bx0, by0, bx1, by1] = clipBox(S, box);
+    for (let y = by0; y <= by1; y++)
+      for (let x = bx0; x <= bx1; x++) {
         const k = y * S + x;
         const b = body[k];
         if (b <= 0) continue;

@@ -650,7 +650,7 @@ ED9a ❌ Phase 9 follow-ups: (1) hillshade (P2) deferred by decision. (2)
         Tab, editor-river theme textures, editor-ux palette undo label. (15)
         the 60-minute soak (`npm run desktop:soak`) not yet run on the fixed
         build; soak:igpu not run.
-ART  ⚠️ Art expansion (placeable stamps), plan Plan/09-art-expansion.md,
+ART  ✅ Art expansion (placeable stamps), plan Plan/09-art-expansion.md,
         after Phase 9 lands. Gap audit 2026-11-29: battlemap has ZERO
         top-down props (every packUpload category empty); atlas has no
         single style covering terrain + settlements + landmarks; 2,115
@@ -690,8 +690,30 @@ ART  ⚠️ Art expansion (placeable stamps), plan Plan/09-art-expansion.md,
         volcano 3, canyon/mesa/glacier/dunes 0 (ART5 covers all but stones).
         Not seeded yet: the remaining FA variants (--max-per-set) and the
         east-asian / lumbia ink sets - seed later if wanted (perf headroom).
-        NEXT: Session B (props, browser polish, dress-test, docs); C only
-        if gaps.
+        ✅ Session B DONE 2026-11-29 - ART5 ✅ ART7 ✅ ART8 ✅ ART9 ✅: the
+        24 procedural props wired in (gen:<def>:<seed> client-side rows,
+        core/assets/generatedProps.ts, props worker + thumbnails,
+        prop.list / prop.place, no shadow on decals); mushrooms, ink canyon,
+        ink jungle redone; new ink standing stones, portal, reef, whirlpool
+        (PROPS_VERSION 2); game-icons re-categorised (icons 2,115 -> 163,
+        sub: tags); browser sub: chip row, "Suggested for this map"
+        (doc.mapTags, core/assets/suggest.ts, project.setMapTags /
+        asset.suggest), saved filter sets per mode; dress-test
+        (e2e/tests/flows/art-dress.spec.ts, ART_DRESS=1) built a dungeon,
+        tavern, forest, ship deck and atlas region in house style. It found
+        and fixed: stamp bitmaps were uploaded straight-alpha on WebGL, so
+        FA's white-transparent WebPs drew as white boxes (now premultiplied
+        at decode, objectTextures.ts); fuzzy-matched / off-style generated
+        props leading a search. CLAUDE.md "Art and the asset catalogue".
+ART-C ❌ Session C gaps (Plan/09 Session C - generator first, else ART6 /
+        PD art). No house-style art found by the dress-test for: ship's
+        wheel / helm, anchor (ship), bar counter (tavern), market stall;
+        FA has only 12 bush rows (bush 22/30 with the generator). Weaker
+        but usable: ink canyon (gullies can read as panels), jungle
+        broadleaf plants a bit symmetric. Not seeded yet (optional): the
+        other FA colour variants and the east-asian / lumbia ink sets.
+        Perf note: battlemap.perf "light drag" failed 1 of 3 runs on one
+        25.1 ms frame (25 ms budget) - borderline, not ART code.
 GLB  ❌ Globe view + unexplored blackout, plan Plan/10-globe-and-blackout.md
         (mock-ups Plan/screenshots/globe/), after Plan/09 Session B. User's
         calls 2026-11-29: globe maps are 2:1 equirectangular and wrap; globe
