@@ -25,6 +25,8 @@
   ./scripts/run-plan.ps1 -From 3      # start at session 3 (earlier unfinished rows are ignored)
   ./scripts/run-plan.ps1 -Unblock 4   # after fixing a "needs you": reset row 4 to not-started, commit, run on
   ./scripts/run-plan.ps1 -Skip 9      # mark row 9 skipped, commit, run on
+  ./scripts/run-plan.ps1 -Talk 4      # open session 4's chat HERE so you can answer it; when you
+                                      # /exit, it carries on with the remaining sessions by itself
 #>
 [CmdletBinding()]
 param(
@@ -36,6 +38,7 @@ param(
   [int]$MaxLimitWaitHours = 12,
   [int]$Unblock = 0,
   [int]$Skip = 0,
+  [int]$Talk = 0,
   [switch]$NoBackup,
   [switch]$DryRun
 )
@@ -100,6 +103,15 @@ function Set-RowStatus([int]$n, [string]$status, [string]$why) {
   if ($c.Code -ne 0) { throw "git commit failed: $($c.Out)" }
   $null = Invoke-Git @('push', 'origin', 'main')
   Say "Row $n set to '$status' and committed ($why)." 'Green'
+}
+
+function Find-SessionId([int]$n) {
+  $logs = Get-ChildItem -Path $LogDir -Filter ('session{0:00}-*.jsonl' -f $n) -ErrorAction SilentlyContinue | Sort-Object LastWriteTime -Descending
+  foreach ($f in $logs) {
+    $m = Select-String -Path $f.FullName -Pattern '"session_id":"([0-9a-fA-F-]{36})"' | Select-Object -First 1
+    if ($m) { return $m.Matches[0].Groups[1].Value }
+  }
+  return $null
 }
 
 function Get-Session([int]$n) { Get-Sessions | Where-Object { $_.N -eq $n } | Select-Object -First 1 }
@@ -199,6 +211,24 @@ if ($branch -ne 'main') { throw "On branch '$branch'. The sessions commit to mai
 $today = Get-Date -Format 'yyyy-MM-dd'
 if ($Unblock -gt 0) { Set-RowStatus $Unblock "$TODO unblocked $today" "unblock session $Unblock" }
 if ($Skip -gt 0) { Set-RowStatus $Skip "$SkipMark skipped $today" "skip session $Skip" }
+if ($Talk -gt 0) {
+  $id = Find-SessionId $Talk
+  if (-not $id) { throw "No session id for session $Talk in $LogDir. Type  claude --resume  (no id) and pick 'Run $Plan Session $Talk' from the list." }
+  Write-Host ''
+  Write-Host "Opening session $Talk in this window. Scroll up to read its last message (its question)." -ForegroundColor Cyan
+  Write-Host 'Type your answer at the > prompt at the bottom and press Enter. Type /exit when you are done;' -ForegroundColor Cyan
+  Write-Host 'this script then carries on with the remaining sessions by itself.' -ForegroundColor Cyan
+  Write-Host ''
+  $old = $ErrorActionPreference; $ErrorActionPreference = 'Continue'
+  try { & claude --resume $id --dangerously-skip-permissions } finally { $ErrorActionPreference = $old }
+  if ((Invoke-Git @('status', '--porcelain')).Out) {
+    $null = Invoke-Git @('add', '-A')
+    $null = Invoke-Git @('commit', '-m', "WIP: Plan/11 session $Talk after talking to it")
+    Say "Committed the session's unsaved work (WIP) so the next session can continue from it." 'Yellow'
+  }
+  Confirm-Pushed
+  if (-not (Get-Session $Talk).Done) { Set-RowStatus $Talk "$TODO unblocked $today" "unblock session $Talk after talking to it" }
+}
 $dirty = (Invoke-Git @('status', '--porcelain')).Out
 if ($dirty) { throw "The working tree has uncommitted changes. Commit or stash them first:`n$dirty" }
 $pull = Invoke-Git @('pull', '--ff-only', 'origin', 'main')

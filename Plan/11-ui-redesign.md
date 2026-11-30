@@ -2050,9 +2050,8 @@ in its window, then follow the matching branch:
 
 ```
 ┌──────────────────────────────────────────────────────────────────────────────────────┐
-│ A1. Read the reason: in the console, or in row N's Status at the top of this file.   │
-│     Note N (the session number) and the session id (console line "Talk to that       │
-│     session: claude --resume <id> ...", or command C6 if the window is gone).          │
+│ A1. Read the reason: the red line in the runner's window, or row N's Status at the   │
+│     top of this file. Note N, the session number.                                    │
 └───────────────┬───────────────────────────────┬──────────────────────────┬────────────┘
                 ▼                               ▼                          ▼
 ┌──────────────────────────────┐ ┌──────────────────────────────┐ ┌─────────────────────┐
@@ -2062,32 +2061,65 @@ in its window, then follow the matching branch:
 └──────────────┬───────────────┘ └──────────────┬───────────────┘ └──────────┬──────────┘
                ▼                                ▼                           ▼
 ┌──────────────────────────────┐ ┌──────────────────────────────┐ ┌─────────────────────┐
-│ A2. Fix it.                  │ │ A2. Open that session:  C4   │ │ A2. Skip it:   C3   │
-│ A3. Run on:            C2    │ │ A3. Answer its question.     │ │                     │
-│    (resets row N, commits,   │ │ A4. Tell it to finish:  C5   │ │ (row N becomes ⏭,   │
-│     continues the work)      │ │ A5. Wait until it says the   │ │  the runner moves   │
-│                              │ │     row is ✅ and pushed,    │ │  to the next row)   │
-│                              │ │     then type  /exit         │ │                     │
-│                              │ │ A6. Run on:            C1    │ │                     │
-│                              │ │  (row still not ✅? use C2)  │ │                     │
+│ A2. Fix it.                  │ │ A2. Type C4 (-Talk N).       │ │ A2. Skip it:   C3   │
+│ A3. Run on:            C2    │ │     The session's chat opens │ │                     │
+│    (resets row N, commits,   │ │     IN THE SAME WINDOW (see  │ │ (row N becomes ⏭,   │
+│     continues the work)      │ │     the picture below).      │ │  the runner moves   │
+│                              │ │ A3. Type your answer at the  │ │  to the next row)   │
+│                              │ │     > prompt, press Enter.   │ │                     │
+│                              │ │ A4. Optional: type C5 so it  │ │                     │
+│                              │ │     finishes the session now.│ │                     │
+│                              │ │ A5. Type  /exit  and press   │ │                     │
+│                              │ │     Enter. The runner then   │ │                     │
+│                              │ │     carries on by itself.    │ │                     │
 └──────────────┬───────────────┘ └──────────────┬───────────────┘ └──────────┬──────────┘
                └────────────────────────────────┼────────────────────────────┘
                                                 ▼
                        The runner carries on with the next unfinished session.
 ```
 
+**What C4 looks like: where you type.** C4 turns the PowerShell window into Claude Code's normal
+chat for that session. Everything is in this one window:
+
+```
+ PowerShell window after typing:  ...un-plan.ps1 -Talk 4
+┌──────────────────────────────────────────────────────────────────────────────────────┐
+│ Opening session 4 in this window. Scroll up to read its last message (its question). │
+│                                                                                       │
+│  ● (earlier work of session 4 scrolls past here: files it edited, tests it ran)       │
+│                                                                                       │
+│  ● Session 4 is blocked. The territory editing flow needs a decision:                 │ ◄─ ITS QUESTION
+│    should Ctrl+click start a new territory inside another one, or select it?          │    (its last
+│    I set the row to "needs you" and stopped.                                          │     message)
+│                                                                                       │
+│ ╭───────────────────────────────────────────────────────────────────────────────────╮ │
+│ │ > Ctrl+click starts a new one. Carry on.▌                                         │ │ ◄─ YOU TYPE HERE,
+│ ╰───────────────────────────────────────────────────────────────────────────────────╯ │    then press Enter
+│   ? for shortcuts                                                                     │
+└──────────────────────────────────────────────────────────────────────────────────────┘
+```
+
+- It answers and keeps working in the same window. You can type more messages the same way, at
+  the same `>` box.
+- When you're done, type `/exit` in that box and press Enter. Claude Code closes, and the runner
+  commits anything unsaved and moves on.
+  - If the session finished (row ✅), the runner goes to the next session.
+  - If it didn't finish, the runner starts a fresh session that continues the work.
+- Can't scroll? The question is also in the row's Status (top of this file) and in the runner's last
+  red line.
+
 **[B] "Session N failed 2 times"**: it stopped twice without finishing and without saying why.
 
 ```
 ┌────────────────────────────────────────────────────────────────────────────────┐
-│ B1. Ask the session what went wrong:  C4  then type:                           │
-│     "Why did you stop? What is left in this session?"                          │
+│ B1. Type C4 (-Talk N). At the > prompt type:                                   │
+│     Why did you stop? What is left in this session?                            │
 └───────────────────────┬──────────────────────────────────────┬─────────────────┘
                         ▼                                      ▼
         ┌──────────────────────────────┐        ┌───────────────────────────────┐
         │ It can finish with your help │        │ It was a one-off (a crash, a  │
-        │ → do [A] from A3 onward      │        │ flaky test) → try again:  C2  │
-        │   (answer, C5, /exit, C1)    │        │ (two more attempts)           │
+        │ → answer it, type C5,        │        │ flaky test) → type  /exit     │
+        │   then  /exit                │        │ (the runner retries it)       │
         └──────────────────────────────┘        └───────────────────────────────┘
 ```
 
@@ -2099,9 +2131,9 @@ in its window, then follow the matching branch:
 | C1 | Start, or carry on where it stopped | `powershell -ExecutionPolicy Bypass -File .\scripts\run-plan.ps1` |
 | C2 | Carry on after you fixed a "needs you" or a failure (resets row N to ⬜, commits, runs on) | `powershell -ExecutionPolicy Bypass -File .\scripts\run-plan.ps1 -Unblock N` |
 | C3 | Leave session N out (marks it ⏭, runs on) | `powershell -ExecutionPolicy Bypass -File .\scripts\run-plan.ps1 -Skip N` |
-| C4 | Talk to the session that stopped (opens it with everything it was doing) | `claude --resume <id> --dangerously-skip-permissions` |
-| C5 | Inside C4: tell it to finish | `Finish Plan/11 Session N now: complete the remaining work, run the gates, set the row to ✅ with today's date, commit and push.` |
-| C6 | Find the session id if the window is gone | `Select-String -Path .\logs\plan-runner\run-*.log -Pattern "session id" \| Select-Object -Last 3` |
+| C4 | Open the stopped session's chat in this window to answer it; after `/exit` the runner carries on by itself | `powershell -ExecutionPolicy Bypass -File .\scripts\run-plan.ps1 -Talk N` |
+| C5 | Typed at the `>` prompt inside C4: tell it to finish now | `Finish Plan/11 Session N now: complete the remaining work, run the gates, set the row to ✅ with today's date, commit and push.` |
+| C6 | Only if C4 says it has no session id: pick the session from Claude Code's list (choose "Run Plan/11-ui-redesign.md Session N" with the arrow keys and Enter) | `claude --resume` |
 | C7 | See what would run, without running anything | `powershell -ExecutionPolicy Bypass -File .\scripts\run-plan.ps1 -DryRun` |
 | C8 | Stop after the current session finishes | `New-Item .\logs\plan-runner\STOP` |
 | C9 | See progress (the Sessions table rows) | `Select-String -Path .\Plan\11-ui-redesign.md -Pattern '^\| \*\*\d+\*\* \|'` |
@@ -2113,7 +2145,7 @@ in its window, then follow the matching branch:
 | `PostgreSQL is not answering on …` | The database isn't running | In an **admin** PowerShell: `Get-Service *postgres* \| Start-Service` |
 | `The working tree has uncommitted changes` | A session was cut off mid-work (closed window, restart, Ctrl+C), or you edited files | Keep the half-done work so the next session continues from it: `git add -A; git commit -m "WIP: interrupted session"` |
 | `On branch 'x'` | The repo isn't on main | `git checkout main` |
-| `git pull --ff-only failed` | main was changed elsewhere and the two diverged | `git pull --rebase origin main`. If it reports conflicts: C4 on the last session, then ask it to "resolve the rebase conflicts" |
+| `git pull --ff-only failed` | main was changed elsewhere and the two diverged | `git pull --rebase origin main`. If it reports conflicts: C4 for the last session, then type "resolve the rebase conflicts" at its `>` prompt |
 | `claude (Claude Code) is not on PATH` | Claude Code is missing in this window | Open a new PowerShell window (C0). If it's still missing: `npm install -g @anthropic-ai/claude-code`, then run `claude` once to sign in |
 | `STOP file found` | You asked it to stop (C8) | Nothing: C1 removes the STOP file and runs on |
 | `Usage limit still hit after … min` | Your Claude plan's limit lasted more than 12 h | Wait, then C1 |
