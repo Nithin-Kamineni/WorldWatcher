@@ -2014,24 +2014,107 @@ The same command resumes at the first unfinished row.
 **Time and usage:** about 40-55 h of running, spread over days by usage-limit waits. Each session
 starts by reading the large CLAUDE.md, about 78k tokens before any work.
 
-### When a row says "🟡 needs you: …"
+### When it stops: what to do (flow + commands)
 
-The runner stops and prints three things:
-- the reason;
-- that session's id;
-- the two commands below.
+Every command below is typed in **PowerShell, in the repo folder**. If you opened a new window,
+type this first:
 
-1. **Read the reason** in the row or the console. Most are things only you can do: start a service,
-   free disk space, sign in, or make a design call the plan doesn't cover.
-2. **Fix it**, either:
-   - **yourself**, then go to step 3; or
-   - **talk to that exact session:** `claude --resume <session id> --dangerously-skip-permissions`.
-     It opens interactive, with everything it was doing. Answer its question, let it finish the
-     session (it marks the row ✅, commits and pushes), then exit.
-3. **Carry on** with `.\scripts\run-plan.ps1 -Unblock N`. This resets row N to ⬜, commits, and runs
-   on. The new session checks `git log` and continues the earlier work rather than starting over. If
-   you finished the session in step 2 (row is ✅), just run `.\scripts\run-plan.ps1`.
-4. **Or leave it out:** `.\scripts\run-plan.ps1 -Skip N` marks the row ⏭ and runs on.
+```powershell
+cd "C:\personal\Dungenons and Dragons books\WorldWatcher"
+```
 
-If a session **failed twice** (no "needs you"), do the same: read its `.jsonl` log or resume it by id,
-then `-Unblock N`.
+**Step 1: find out why it stopped.** The runner beeps when it stops. Read the **last coloured lines**
+in its window, then follow the matching branch:
+
+```
+                    ┌──────────────────────────────────────────────┐
+                    │  The runner stopped (beep).                  │
+                    │  Read the LAST red / yellow lines it printed.│
+                    │  Window gone? See "Window closed" in T2.     │
+                    └──────────────────────┬───────────────────────┘
+                                           │
+     ┌───────────────────┬─────────────────┼──────────────────┬──────────────────────┐
+     ▼                   ▼                 ▼                  ▼                      ▼
+┌──────────┐   ┌──────────────────┐ ┌──────────────┐ ┌─────────────────┐ ┌────────────────────┐
+│ "Nothing │   │ "Session N needs │ │ "Session N   │ │ "Usage limit    │ │ Anything else      │
+│  to run. │   │  you: <reason>"  │ │  failed 2    │ │  still hit"     │ │ (PostgreSQL, git,  │
+│  All     │   │                  │ │  times"      │ │                 │ │  STOP file, closed │
+│  done."  │   │                  │ │              │ │                 │ │  window...)        │
+└────┬─────┘   └────────┬─────────┘ └──────┬───────┘ └────────┬────────┘ └─────────┬──────────┘
+     ▼                  ▼                  ▼                  ▼                     ▼
+  FINISHED.          Go to [A]          Go to [B]       Wait a few hours,      Find the message
+  Nothing to do.                                        then run C1 again.     in table T2.
+```
+
+**[A] "Session N needs you"**: the session hit something only you can do.
+
+```
+┌──────────────────────────────────────────────────────────────────────────────────────┐
+│ A1. Read the reason: in the console, or in row N's Status at the top of this file.   │
+│     Note N (the session number) and the session id (console line "Talk to that       │
+│     session: claude --resume <id> ...", or command C6 if the window is gone).          │
+└───────────────┬───────────────────────────────┬──────────────────────────┬────────────┘
+                ▼                               ▼                          ▼
+┌──────────────────────────────┐ ┌──────────────────────────────┐ ┌─────────────────────┐
+│ Can YOU fix it yourself?     │ │ Does the session need an     │ │ Don't want this     │
+│ e.g. start a service, free   │ │ ANSWER from you? e.g. a      │ │ session at all?     │
+│ disk space, sign in, install │ │ question, a design choice    │ │                     │
+└──────────────┬───────────────┘ └──────────────┬───────────────┘ └──────────┬──────────┘
+               ▼                                ▼                           ▼
+┌──────────────────────────────┐ ┌──────────────────────────────┐ ┌─────────────────────┐
+│ A2. Fix it.                  │ │ A2. Open that session:  C4   │ │ A2. Skip it:   C3   │
+│ A3. Run on:            C2    │ │ A3. Answer its question.     │ │                     │
+│    (resets row N, commits,   │ │ A4. Tell it to finish:  C5   │ │ (row N becomes ⏭,   │
+│     continues the work)      │ │ A5. Wait until it says the   │ │  the runner moves   │
+│                              │ │     row is ✅ and pushed,    │ │  to the next row)   │
+│                              │ │     then type  /exit         │ │                     │
+│                              │ │ A6. Run on:            C1    │ │                     │
+│                              │ │  (row still not ✅? use C2)  │ │                     │
+└──────────────┬───────────────┘ └──────────────┬───────────────┘ └──────────┬──────────┘
+               └────────────────────────────────┼────────────────────────────┘
+                                                ▼
+                       The runner carries on with the next unfinished session.
+```
+
+**[B] "Session N failed 2 times"**: it stopped twice without finishing and without saying why.
+
+```
+┌────────────────────────────────────────────────────────────────────────────────┐
+│ B1. Ask the session what went wrong:  C4  then type:                           │
+│     "Why did you stop? What is left in this session?"                          │
+└───────────────────────┬──────────────────────────────────────┬─────────────────┘
+                        ▼                                      ▼
+        ┌──────────────────────────────┐        ┌───────────────────────────────┐
+        │ It can finish with your help │        │ It was a one-off (a crash, a  │
+        │ → do [A] from A3 onward      │        │ flaky test) → try again:  C2  │
+        │   (answer, C5, /exit, C1)    │        │ (two more attempts)           │
+        └──────────────────────────────┘        └───────────────────────────────┘
+```
+
+**T1: the commands** (copy them as they are; replace `N` and `<id>`):
+
+| # | Use it to | Type this |
+|---|---|---|
+| C0 | Go to the repo folder (a new window always starts elsewhere) | `cd "C:\personal\Dungenons and Dragons books\WorldWatcher"` |
+| C1 | Start, or carry on where it stopped | `powershell -ExecutionPolicy Bypass -File .\scripts\run-plan.ps1` |
+| C2 | Carry on after you fixed a "needs you" or a failure (resets row N to ⬜, commits, runs on) | `powershell -ExecutionPolicy Bypass -File .\scripts\run-plan.ps1 -Unblock N` |
+| C3 | Leave session N out (marks it ⏭, runs on) | `powershell -ExecutionPolicy Bypass -File .\scripts\run-plan.ps1 -Skip N` |
+| C4 | Talk to the session that stopped (opens it with everything it was doing) | `claude --resume <id> --dangerously-skip-permissions` |
+| C5 | Inside C4: tell it to finish | `Finish Plan/11 Session N now: complete the remaining work, run the gates, set the row to ✅ with today's date, commit and push.` |
+| C6 | Find the session id if the window is gone | `Select-String -Path .\logs\plan-runner\run-*.log -Pattern "session id" \| Select-Object -Last 3` |
+| C7 | See what would run, without running anything | `powershell -ExecutionPolicy Bypass -File .\scripts\run-plan.ps1 -DryRun` |
+| C8 | Stop after the current session finishes | `New-Item .\logs\plan-runner\STOP` |
+| C9 | See progress (the Sessions table rows) | `Select-String -Path .\Plan\11-ui-redesign.md -Pattern '^\| \*\*\d+\*\* \|'` |
+
+**T2: other messages that stop it** (they all print before any session starts, so nothing is lost):
+
+| You see | Why | Type this, then C1 |
+|---|---|---|
+| `PostgreSQL is not answering on …` | The database isn't running | In an **admin** PowerShell: `Get-Service *postgres* \| Start-Service` |
+| `The working tree has uncommitted changes` | A session was cut off mid-work (closed window, restart, Ctrl+C), or you edited files | Keep the half-done work so the next session continues from it: `git add -A; git commit -m "WIP: interrupted session"` |
+| `On branch 'x'` | The repo isn't on main | `git checkout main` |
+| `git pull --ff-only failed` | main was changed elsewhere and the two diverged | `git pull --rebase origin main`. If it reports conflicts: C4 on the last session, then ask it to "resolve the rebase conflicts" |
+| `claude (Claude Code) is not on PATH` | Claude Code is missing in this window | Open a new PowerShell window (C0). If it's still missing: `npm install -g @anthropic-ai/claude-code`, then run `claude` once to sign in |
+| `STOP file found` | You asked it to stop (C8) | Nothing: C1 removes the STOP file and runs on |
+| `Usage limit still hit after … min` | Your Claude plan's limit lasted more than 12 h | Wait, then C1 |
+| **Window closed / PC restarted / Ctrl+C** | The runner was cut off | C0, then C1. If C1 says "uncommitted changes", use that row of this table first |
