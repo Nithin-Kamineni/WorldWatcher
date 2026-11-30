@@ -5,12 +5,12 @@ import { fileURLToPath } from 'node:url';
 import type { Page } from '@playwright/test';
 import { test, expect } from './scratch';
 
-/** Plan/09 ART8 dress-test: build a dungeon, a tavern, a forest clearing, a ship deck and an atlas
- * region through the automation bridge, each in its HOUSE STYLE only (the map's default styles -
+/** Plan/09 ART8 dress-test: build a dungeon, a tavern, a forest clearing, a ship deck, a market
+ * street and an atlas region through the automation bridge, each in its HOUSE STYLE only (the map's default styles -
  * Forgotten Adventures + generated painted on battlemaps, KMA / Sanson / WD inked + generated ink on
  * the atlas), screenshot each, and write what was missing or only found off-style.
  *
- * Opt-in (it builds five maps): `ART_DRESS=1 npx playwright test tests/flows/art-dress.spec.ts
+ * Opt-in (it builds six maps): `ART_DRESS=1 npx playwright test tests/flows/art-dress.spec.ts
  * --project=flows`. Output: e2e/art-dress/<map>.png + report.json (git-ignored). */
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -76,7 +76,7 @@ async function shot(page: Page, name: string) {
   await page.screenshot({ path: path.join(OUT, `${name}.png`), clip: box });
 }
 
-test('ART8 dress-test: five maps in their house style', async ({ page, scratch }) => {
+test('ART8 dress-test: six maps in their house style', async ({ page, scratch }) => {
   test.skip(!process.env.ART_DRESS, 'opt-in: ART_DRESS=1');
   test.setTimeout(900_000);
   mkdirSync(OUT, { recursive: true });
@@ -115,7 +115,7 @@ test('ART8 dress-test: five maps in their house style', async ({ page, scratch }
   for (const [tx, ty] of [[3.5, 4], [7.5, 4], [3.5, 9.5], [7.5, 9.5]]) tables.push(['table', tx, ty], ['chair', tx - 1, ty, { rot: 90 }], ['chair', tx + 1, ty, { rot: 270 }], ['stool', tx, ty + 1.2], ['mug', tx, ty - 0.1]);
   await dress(page, 'tavern', [
     ...tables,
-    ['counter', 10.5, 6.5, { rot: 90 }], ['keg', 14, 2.2], ['keg', 15, 2.2, { seed: 2 }], ['barrel', 16, 2.2], ['shelf', 16.4, 5, { rot: 270 }], ['stove', 15, 11.8],
+    ['counter', 10.5, 6.5, { rot: 90 }], ['prop:bar-counter', 13.5, 8.6, { seed: 3 }], ['keg', 14, 2.2], ['keg', 15, 2.2, { seed: 2 }], ['barrel', 16, 2.2], ['shelf', 16.4, 5, { rot: 270 }], ['stove', 15, 11.8],
     ['fireplace', 1.6, 6.5, { rot: 90 }], ['rug', 5.5, 6.8], ['bottle', 10.6, 5.5], ['plate', 3.6, 9.4], ['crate', 13.5, 11.5], ['sack', 16, 11.5], ['chandelier', 5.5, 6.8],
   ], report);
   await shot(page, 'tavern');
@@ -136,7 +136,7 @@ test('ART8 dress-test: five maps in their house style', async ({ page, scratch }
     ...ring,
     ['campfire', 10, 8], ['log', 8.6, 8.2, { rot: 80 }], ['stump', 11.6, 9.2], ['tent', 12.5, 6.5], ['bedroll', 8.5, 6.5],
     ['bush', 4.5, 4], ['bush', 15.5, 12, { seed: 2 }], ['prop:bush', 5, 12], ['boulder', 16, 4], ['prop:rock-cluster', 3.5, 9],
-    ['fern', 6, 13], ['flower', 14, 3], ['prop:mushrooms', 13.5, 11.4], ['prop:leaf-litter', 7, 4], ['prop:leaf-litter', 14.5, 9, { seed: 2 }], ['prop:tree-dead', 17.5, 9],
+    ['fern', 6, 13], ['flower', 14, 3], ['prop:shrub', 3.2, 6.2], ['prop:shrub', 16.6, 6.8, { seed: 2 }], ['prop:fern', 6.6, 10.6, { seed: 3 }], ['prop:fern', 14.6, 4.6, { seed: 4 }], ['prop:shrub', 12.4, 13.2, { seed: 6 }], ['prop:mushrooms', 13.5, 11.4], ['prop:leaf-litter', 7, 4], ['prop:leaf-litter', 14.5, 9, { seed: 2 }], ['prop:tree-dead', 17.5, 9],
   ], report);
   await shot(page, 'forest');
 
@@ -154,11 +154,25 @@ test('ART8 dress-test: five maps in their house style', async ({ page, scratch }
   });
   await dress(page, 'ship', [
     ['mast', 8, 6], ['mast', 15, 6, { seed: 2 }], ['cannon', 6, 3.6, { rot: 0 }], ['cannon', 11, 3.4, { seed: 2 }], ['cannon', 6, 8.4, { rot: 180 }], ['cannon', 11, 8.6, { rot: 180, seed: 2 }],
-    ['wheel', 4.5, 6], ['anchor', 21, 6], ['rope', 17.5, 4], ['barrel', 12.6, 7.6], ['crate', 13.6, 7.8], ['crate', 13.4, 4.2, { seed: 2 }], ['net', 19, 8], ['lantern', 4.5, 4.5], ['grate', 11.5, 6], ['rowboat', 10, 10.8],
+    ['wheel', 4.5, 6], ['anchor', 21, 6, { rot: 90 }], ['prop:anchor', 18.2, 3.6, { seed: 2, rot: 270 }], ['rope', 17.5, 4], ['barrel', 12.6, 7.6], ['crate', 13.6, 7.8], ['crate', 13.4, 4.2, { seed: 2 }], ['net', 19, 8], ['lantern', 4.5, 4.5], ['grate', 11.5, 6], ['rowboat', 10, 10.8],
   ], report);
   await shot(page, 'ship');
 
-  // ---- 5. atlas region
+  // ---- 5. market street
+  track(await one(page, 'project.create', { worldId: scratch.world.id, name: 'Dress: market', mode: 'battlemap', squaresX: 18, squaresY: 12 }));
+  await ready();
+  await one(page, 'project.setMapTags', { tags: ['site:market'] });
+  await one(page, 'shape.add', { kind: 'rect', box: { cx: sq(9), cy: sq(6), rx: sq(9), ry: sq(6) }, fill: { material: 'grass', colour: '#5f7a3a', opacity: 1 }, border: false, select: false });
+  await one(page, 'shape.add', { kind: 'rect', box: { cx: sq(9), cy: sq(6), rx: sq(9), ry: sq(3.2) }, fill: { material: 'flagstone', colour: '#8a8278', opacity: 1 }, border: false, select: false });
+  await dress(page, 'market', [
+    ['stall', 3, 3.6], ['prop:market-stall', 6.5, 3.6, { seed: 2 }], ['prop:market-stall', 10, 3.6, { seed: 3 }], ['prop:market-stall', 13.5, 3.6, { seed: 4 }],
+    ['prop:market-stall', 4.5, 8.4, { seed: 5, rot: 180 }], ['prop:market-stall', 8.5, 8.4, { seed: 6, rot: 180 }], ['prop:market-stall', 12.5, 8.4, { seed: 1, rot: 180 }],
+    ['cart', 16, 6], ['barrel', 15.8, 3.2], ['crate', 16.6, 3.4], ['crate', 2, 6.4, { seed: 2 }], ['sack', 11.2, 6.2], ['well', 9, 6],
+    ['prop:shrub', 1.2, 1.2], ['prop:shrub', 17, 10.8, { seed: 3 }], ['prop:bush', 1.4, 10.6, { seed: 4 }], ['prop:fern', 16.8, 1.2, { seed: 2 }],
+  ], report);
+  await shot(page, 'market');
+
+  // ---- 6. atlas region
   track(await one(page, 'project.create', { worldId: scratch.world.id, name: 'Dress: atlas region', width: 3072, height: 2048 }));
   await ready();
   await one(page, 'project.setMapTags', { tags: ['env:kingdom', 'env:coast'] });

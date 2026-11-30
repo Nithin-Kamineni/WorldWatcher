@@ -705,15 +705,19 @@ ART  ✅ Art expansion (placeable stamps), plan Plan/09-art-expansion.md,
         FA's white-transparent WebPs drew as white boxes (now premultiplied
         at decode, objectTextures.ts); fuzzy-matched / off-style generated
         props leading a search. CLAUDE.md "Art and the asset catalogue".
-ART-C ❌ Session C gaps (Plan/09 Session C - generator first, else ART6 /
-        PD art). No house-style art found by the dress-test for: ship's
-        wheel / helm, anchor (ship), bar counter (tavern), market stall;
-        FA has only 12 bush rows (bush 22/30 with the generator). Weaker
-        but usable: ink canyon (gullies can read as panels), jungle
-        broadleaf plants a bit symmetric. Not seeded yet (optional): the
-        other FA colour variants and the east-asian / lumbia ink sets.
-        Perf note: battlemap.perf "light drag" failed 1 of 3 runs on one
-        25.1 ms frame (25 ms budget) - borderline, not ART code.
+ART-C ✅ DONE 2026-11-30: Session C gaps filled with generators (no ART6 /
+        PD art needed). New painted props (PROPS_VERSION 3, goldens):
+        ship's wheel, anchor, bar counter (straight / L), market stall
+        (striped awning, 5 kinds of goods) in battlemap/furniture.ts; leafy
+        shrub + fern in battlemap/plants.ts (+16 bush-like variants on
+        top of FA's 12 and the 8 generated bushes). Ink canyon (wandering ledge, soft gully shading) and
+        jungle (uneven broadleaf fans) reworked on purpose (new goldens).
+        Dress-test now has a market map and finds every term in house
+        style. Also: picking a stamp in the asset browser arms the stamp
+        tool (it used to leave the brush on); propsSheet.test.ts contact
+        sheets; flow editor-props.spec.ts (also passes on the dev server).
+ART-D ❌ Optional seeding, not done: the other FA colour variants and the
+        east-asian / lumbia ink sets (import_art_packs.py / seed_symbol_bank.py).
 GLB  ❌ Globe view + unexplored blackout, plan Plan/10-globe-and-blackout.md
         (mock-ups Plan/screenshots/globe/), after Plan/09 Session B. User's
         calls 2026-11-29: globe maps are 2:1 equirectangular and wrap; globe

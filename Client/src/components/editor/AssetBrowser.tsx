@@ -38,6 +38,10 @@ import { su } from '../../theme/uiScale';
 import { useEditor } from './EditorContext';
 import { planPackUpload, type PackFile } from '../../editor/core/assets/packUpload';
 import { filesFromDrop, filesFromInput } from './packDrop';
+import { STAMP_TOOL_ID } from '../../editor/core/tools/stampTool';
+import { AREA_FILL_TOOL_ID, SCATTER_TOOL_ID } from '../../editor/core/tools/scatterTool';
+
+const STAMP_PALETTE_TOOLS = new Set([STAMP_TOOL_ID, SCATTER_TOOL_ID, AREA_FILL_TOOL_ID]);
 
 const ASSET_BROWSER_WIDTH = su(540);
 const SOURCE_LABELS: Record<AssetSourceKind, string> = {
@@ -298,7 +302,13 @@ function AssetBrowserDrawer({ editor }: { editor: Editor }) {
     (a: EditorAssetInfo, multi: boolean) => {
       if (multi) editor.palette.toggle(a.id);
       else editor.palette.set([a.id]);
-      if (editor.palette.assets.includes(a.id)) useEditorAssetUsageStore.getState().recordUse(a.id);
+      if (editor.palette.assets.includes(a.id)) {
+        useEditorAssetUsageStore.getState().recordUse(a.id);
+        // Picking a stamp means "place this": arm the stamp tool unless a tool that already
+        // places from the palette (stamp, scatter, area fill) is active. Before this, picking with
+        // the brush active left the brush on and the next click painted the floor.
+        if (!STAMP_PALETTE_TOOLS.has(editor.activeToolId)) editor.setTool(STAMP_TOOL_ID);
+      }
     },
     [editor],
   );

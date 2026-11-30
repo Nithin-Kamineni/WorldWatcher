@@ -61,6 +61,8 @@
  */
 import { generateBlood, generateBones, generateCracks, generateLeafLitter, generateMushrooms, generatePuddle } from './battlemap/ground';
 import { generateRockCluster, generateRubble } from './battlemap/rocks';
+import { generateAnchor, generateBarCounter, generateMarketStall, generateShipWheel } from './battlemap/furniture';
+import { generateFern, generateShrub } from './battlemap/plants';
 import { generateBush, generateTreeBroadleaf, generateTreeConifer, generateTreeDead, generateTreePalm } from './battlemap/vegetation';
 import {
   generateInkCanyon,
@@ -79,7 +81,7 @@ import type { PropGenerator, PropImage, PropParams } from './types';
 export type { PropImage, PropParams, PropPalette, PropGenerator } from './types';
 
 /** Bump when any generator's output changes (cache keys + goldens). */
-export const PROPS_VERSION = 2;
+export const PROPS_VERSION = 3;
 export const PROP_SIZE = 512;
 
 export type PropStyle = 'generated-painted' | 'generated-ink';
@@ -128,6 +130,12 @@ export const PROP_DEFS: readonly PropDef[] = [
   { id: 'leaf-litter', name: 'Leaf litter', mode: 'battlemap', style: 'generated-painted', category: 'nature', sub: ['leaves', 'litter'], generate: generateLeafLitter, anchor: C, shadow: false, pxPerSquare: 200, seeds: SEEDS },
   { id: 'mushrooms', name: 'Mushrooms', mode: 'battlemap', style: 'generated-painted', category: 'nature', sub: ['mushroom', 'fungus'], generate: generateMushrooms, anchor: C, shadow: true, pxPerSquare: 400, seeds: SEEDS },
   { id: 'bones', name: 'Bones', mode: 'battlemap', style: 'generated-painted', category: 'clutter', sub: ['bones', 'skull'], generate: generateBones, anchor: C, shadow: true, pxPerSquare: 256, seeds: SEEDS },
+  { id: 'shrub', name: 'Leafy shrub', mode: 'battlemap', style: 'generated-painted', category: 'nature', sub: ['bush', 'shrub', 'leaves'], generate: generateShrub, anchor: C, shadow: true, pxPerSquare: 230, seeds: SEEDS },
+  { id: 'fern', name: 'Fern', mode: 'battlemap', style: 'generated-painted', category: 'nature', sub: ['fern', 'bush', 'undergrowth'], generate: generateFern, anchor: C, shadow: true, pxPerSquare: 270, seeds: SEEDS },
+  { id: 'ship-wheel', name: "Ship's wheel", mode: 'battlemap', style: 'generated-painted', category: 'props', sub: ['ship', 'wheel', 'helm'], generate: generateShipWheel, anchor: C, shadow: true, pxPerSquare: 390, seeds: SEEDS },
+  { id: 'anchor', name: 'Anchor', mode: 'battlemap', style: 'generated-painted', category: 'props', sub: ['ship', 'anchor'], generate: generateAnchor, anchor: C, shadow: true, pxPerSquare: 180, seeds: SEEDS },
+  { id: 'bar-counter', name: 'Bar counter', mode: 'battlemap', style: 'generated-painted', category: 'furniture', sub: ['counter', 'bar', 'tavern'], generate: generateBarCounter, anchor: C, shadow: true, pxPerSquare: 115, seeds: SEEDS },
+  { id: 'market-stall', name: 'Market stall', mode: 'battlemap', style: 'generated-painted', category: 'structures', sub: ['stall', 'market', 'awning'], generate: generateMarketStall, anchor: C, shadow: true, pxPerSquare: 210, seeds: SEEDS },
   // atlas, ink
   { id: 'ink-volcano', name: 'Volcano', mode: 'atlas', style: 'generated-ink', category: 'terrain', sub: ['volcano', 'mountain'], generate: generateInkVolcano, anchor: INK, shadow: false, seeds: SEEDS },
   { id: 'ink-mesa', name: 'Mesa', mode: 'atlas', style: 'generated-ink', category: 'terrain', sub: ['mesa', 'butte', 'badlands'], generate: generateInkMesa, anchor: INK, shadow: false, seeds: SEEDS },

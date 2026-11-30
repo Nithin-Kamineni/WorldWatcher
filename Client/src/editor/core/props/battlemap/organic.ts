@@ -9,7 +9,7 @@ import type { PaintedFields } from '../painted';
 /** Colour callback: write albedo for pixel k (x, y) at surface height h and q = 0 centre .. 1 rim. */
 export type AlbedoFn = (k: number, x: number, y: number, h: number, q: number) => void;
 
-function put(f: PaintedFields, k: number, h: number, c: number, x: number, y: number, q: number, col: AlbedoFn, always: boolean): void {
+export function put(f: PaintedFields, k: number, h: number, c: number, x: number, y: number, q: number, col: AlbedoFn, always: boolean): void {
   const a0 = f.alpha[k];
   if (always || a0 < 0.01 || h >= f.height[k]) {
     if (c >= 1 || a0 < 0.01) {

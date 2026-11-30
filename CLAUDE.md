@@ -816,7 +816,14 @@ procedural props; **the editor never loads it whole**.
   `gen:<def>:<seed>` (never reuse one), merged into every page FIRST by `ApiAssetCatalog`
   (`extras`); `objectTextures.ts` routes a `gen:` url to `workers/propsClient.ts` (OPFS cache per
   `PROPS_VERSION`). Golden hashes pin each generator - change one on purpose, bump the version.
-  Automation `prop.list` / `prop.place`.
+  Automation `prop.list` / `prop.place`. Session C (v3) added the built pieces no house-style art
+  had (`battlemap/furniture.ts`: ship's wheel, anchor, bar counter, market stall - hard shapes are
+  signed-distance solids, `sdfSolid`) and `battlemap/plants.ts` (leafy shrub, fern). **Look at a
+  generator before shipping it**: `$env:PROPS_SHEET='<dir>'; npx vitest run propsSheet`
+  (`PROPS_SHEET_IDS=a,b`) writes a contact sheet per prop on planks + grass with the layer's drop
+  shadow. `shadePainted`'s `smoothR` / `aoR` must be integers (a 1.5 blur radius turned a whole
+  prop black). Picking a tile in the asset browser arms the stamp tool (unless stamp / scatter /
+  area fill is active); `e2e/tests/flows/editor-props.spec.ts` covers browser -> click -> placed.
 - **Battlemap size** (`objects/footprint.ts`): a placement on a battlemap scales by project
   `pxPerSquare` / the art's `pxPerSquare` (FA 200), applied ONCE at placement (stamp tool, scatter
   `assetScales`, `stamp.place`) so geometry stays a pure function of object + asset. Flat decals
@@ -1099,7 +1106,7 @@ The gates are:
 ```powershell
 cd Client; npm test            # vitest     — unit tests, all pass
 cd Client; npx tsc -b          # type-check — clean, keep it that way
-cd Client; npx oxlint src      # lint       — 10 warnings, no errors
+cd Client; npx oxlint src      # lint       — 11 warnings, no errors
 cd Client; npm run build       # tsc -b + vite build, and it passes
 cd Server; .venv/Scripts/python.exe -m pytest -q   # backend, throwaway DB
 cd e2e; npm run flows          # browser flow tests on scratch data

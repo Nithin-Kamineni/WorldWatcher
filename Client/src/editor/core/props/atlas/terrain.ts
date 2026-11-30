@@ -312,14 +312,16 @@ export function generateInkCanyon(seed: number, params?: PropParams): PropImage 
     const yf = colRim[x];
     const yb = colFloor[x];
     const down = clamp01((y - yf) / Math.max(1, yb - yf));
-    const p = phase(x + (y - yf) * 0.08);
-    return (0.1 + 0.28 * smooth(0.35, 0.95, p) * smooth(0, 0.1, p) + 0.25 * down) * colFade[x];
+    // the shade ramps in softly after each gully and its edge wanders down the face, so the
+    // buttresses don't read as straight-sided panels
+    const p = phase(x + (y - yf) * 0.08 + noise1(y / (9 * u), seed + 21) * 7 * u);
+    return (0.1 + 0.28 * smooth(0.3, 0.95, p) * smooth(0, 0.32, p) + 0.25 * down) * colFade[x];
   });
   c.washIn(cut, (x) => 0.7 * colFade[x]);
   // Two cliff tiers (Holmes' canyon engravings): rim -> a broken ledge -> floor. Hachures fall
   // down each tier: long, heavy and dense on the shaded side of a buttress, short and thin on
   // the lit side, leaning into the nearest gully.
-  const ledgeAt = (x: number): number => rimAt(x) + (floorAt(x) - rimAt(x)) * (0.5 + 0.08 * noise1(x / (50 * u), seed + 7));
+  const ledgeAt = (x: number): number => rimAt(x) + (floorAt(x) - rimAt(x)) * (0.5 + 0.17 * noise1(x / (34 * u), seed + 7) + 0.05 * noise1(x / (9 * u), seed + 17));
   const tier = (yTop: (x: number) => number, yBot: (x: number) => number, salt: number, gain: number): void => {
     const step = 3.2 * u;
     let i = 0;
@@ -345,8 +347,8 @@ export function generateInkCanyon(seed: number, params?: PropParams): PropImage 
     let x = x0 + rng.range(4, 20) * u;
     let li = 0;
     while (x < x1) {
-      const l = rng.range(30, 90) * u;
-      if (rng.chance(0.7)) {
+      const l = rng.range(22, 70) * u;
+      if (rng.chance(0.55)) {
         const pts: number[] = [];
         for (let j = 0; j <= 10; j++) {
           const xx = Math.min(x1, x + (l * j) / 10);
@@ -365,9 +367,10 @@ export function generateInkCanyon(seed: number, params?: PropParams): PropImage 
     if (e < 0.1) continue;
     const yf = rimAt(gx);
     const yb = floorAt(gx);
-    const L = (yb - yf) * rng.range(0.5, 0.85);
-    const pts = jag([gx, yf, gx + rng.sym(4 * u), yf + L * 0.5, gx + rng.sym(6 * u), yf + L], 4 * u, seed + 30 + gi, 2);
-    inkLine(c, pts, { width: 1.7 * u, seed: seed + 40 + gi, taperIn: 0, taperOut: 0.9, clip: face, opacity: e });
+    const L = (yb - yf) * rng.range(0.32, 0.68);
+    const drift = rng.sym(10 * u);
+    const pts = jag([gx, yf, gx + drift * 0.3 + rng.sym(4 * u), yf + L * 0.5, gx + drift + rng.sym(5 * u), yf + L], 4 * u, seed + 30 + gi, 2);
+    inkLine(c, pts, { width: 1.35 * u, seed: seed + 40 + gi, taperIn: 0, taperOut: 0.9, clip: face, opacity: e });
   }
   // the river threading the floor
   const riv: number[] = [];
@@ -622,13 +625,27 @@ export function generateInkJungle(seed: number, params?: PropParams): PropImage 
         leafW.push(9 * u * t.s);
       }
     } else {
-      const nl = 5 + rng.int(3);
+      // an uneven fan: skewed to one side, irregular gaps, each leaf its own length and droop
+      // (an evenly spaced, mirror-image fan read as a stencil)
+      const nl = 4 + rng.int(4);
+      const skew = rng.sym(0.08);
+      const a0 = 0.52 + Math.max(0, skew);
+      const a1 = 0.98 + Math.min(0, skew);
+      const gaps: number[] = [];
+      let total = 0;
+      for (let j = 0; j < nl - 1; j++) {
+        const g = rng.range(0.55, 1.45);
+        gaps.push(g);
+        total += g;
+      }
+      let acc = 0;
       for (let j = 0; j < nl; j++) {
-        const a = 0.52 + (j / (nl - 1)) * 0.46 + rng.sym(0.03);
-        const side = Math.abs(j / (nl - 1) - 0.5) * 2;
-        const L = rng.range(46, 64) * u * t.s;
-        fronds.push(frondRib(topX, topY, a, L, 0.2 + 0.5 * side));
-        leafW.push(rng.range(9, 12) * u * t.s);
+        const pos = j === 0 ? 0 : (acc += gaps[j - 1]) / total;
+        const a = a0 + pos * (a1 - a0) + rng.sym(0.02);
+        const side = Math.abs(pos - 0.5) * 2;
+        const L = rng.range(40, 68) * u * t.s * (1 - side * rng.range(0, 0.25));
+        fronds.push(frondRib(topX, topY, a, L, (0.15 + 0.55 * side) * rng.range(0.7, 1.3)));
+        leafW.push(rng.range(8, 13) * u * t.s);
       }
     }
     // the crown's silhouette: each frond as a thick stroke, tapering to the tip
