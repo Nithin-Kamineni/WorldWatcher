@@ -12,12 +12,12 @@
  *     pointer; click or Enter puts it down.
  *
  * All noise is seeded and in world space, so the same samples give the same bytes. */
-import { StrokeSampler } from '../../../engine/maskTiles';
 import { allLayers } from '../document/createDocument';
 import type { Editor } from '../Editor';
 import { terrainNoise } from '../raster/noise';
 import { brushSpacing, customDab } from '../paint/customBrush';
 import { coastDab } from '../raster/regionOps';
+import { brushDabs, seamNoise, strokeSamplerFor, type DabSampler } from '../globe/globeBrush';
 import type { SelectMode } from '../raster/polygon';
 import { colourBrushForKey } from './colourTools';
 import { beginPastePlacement, lassoClear, lassoCopy, lassoCut, lassoErase, lassoFill, lassoPaste, lassoSelect } from './lassoActions';
@@ -34,7 +34,7 @@ const pressureOf = (s: PointerSample) => brushPressure(s);
 
 /** Shared stroke plumbing: dab spacing, begin/end on the land layer. */
 function landStrokeTool(spec: Omit<Tool, 'onDown' | 'onMove' | 'onUp' | 'onCancel' | 'layerKinds' | 'cursor' | 'group' | 'modes'>, label: string, dab: (editor: Editor, x: number, y: number, s: PointerSample) => void): Tool {
-  let sampler: StrokeSampler | null = null;
+  let sampler: DabSampler | null = null;
   const end = (editor: Editor) => {
     if (!sampler) return;
     sampler = null;
@@ -46,6 +46,7 @@ function landStrokeTool(spec: Omit<Tool, 'onDown' | 'onMove' | 'onUp' | 'onCance
     cursor: 'brush',
     layerKinds: ['land'],
     modes: ['atlas'],
+    globe: true, // Plan/10 §4.6: ellipse dabs by latitude, split across the seam (globe/globeBrush.ts)
     onDown(editor, s) {
       if (s.button !== 0) return;
       const id = landLayerId(editor);
@@ -56,7 +57,7 @@ function landStrokeTool(spec: Omit<Tool, 'onDown' | 'onMove' | 'onUp' | 'onCance
       if (editor.activeLayerId !== id) editor.setActiveLayer(id);
       if (!editor.beginStroke(id, label)) return;
       // Phase 9: a custom brush brings its own spacing (land brush / eraser only).
-      sampler = new StrokeSampler(editor.toolOptions(spec.id).size / 2, spec.id === 'landBrush' || spec.id === 'landEraser' ? brushSpacing(editor, 0.25) : 0.25);
+      sampler = strokeSamplerFor(editor, editor.toolOptions(spec.id).size / 2, spec.id === 'landBrush' || spec.id === 'landEraser' ? brushSpacing(editor, 0.25) : 0.25);
       for (const p of sampler.begin(s.x, s.y)) dab(editor, p.x, p.y, s);
     },
     onMove(editor, s) {
@@ -82,7 +83,10 @@ function landBrush(id: 'landBrush' | 'landEraser', mode: 'add' | 'erase'): Tool 
     (editor, x, y, s) => {
       const o = editor.toolOptions(id);
       const cd = customDab(editor, x, y, o.size / 2); // Phase 9 custom brush tip, else round
-      editor.strokeDab({ x: cd?.x ?? x, y: cd?.y ?? y, radius: o.size / 2, hardness: o.hardness, mode, strength: o.strength * pressureOf(s), roughness: o.roughness ?? 0, noise, ...(cd ? { tip: cd.tip, cos: cd.cos, sin: cd.sin } : {}) });
+      // Flat: the one round dab. Globe: the latitude ellipse, plus a copy across the seam.
+      for (const g of brushDabs(editor, cd?.x ?? x, cd?.y ?? y, o.size / 2)) {
+        editor.strokeDab({ x: g.x, y: g.y, radius: o.size / 2, hardness: o.hardness, mode, strength: o.strength * pressureOf(s), roughness: o.roughness ?? 0, noise: seamNoise(noise, g.shift), ...(cd ? { tip: cd.tip, cos: cd.cos, sin: cd.sin } : {}), ...(g.stretch !== 1 ? { stretchX: g.stretch } : {}) });
+      }
     },
   );
 }
@@ -100,7 +104,9 @@ function coastBrush(id: 'raiseCoast' | 'lowerCoast', mode: 'raise' | 'lower'): T
     mode === 'raise' ? 'Raise coast' : 'Lower coast',
     (editor, x, y, s) => {
       const o = editor.toolOptions(id);
-      editor.strokeEdit((store) => coastDab(store, { x, y, radius: o.size / 2, hardness: o.hardness, strength: o.strength * pressureOf(s), roughness: o.roughness ?? 0, mode, noise }));
+      for (const g of brushDabs(editor, x, y, o.size / 2, 0.1)) {
+        editor.strokeEdit((store) => coastDab(store, { x: g.x, y: g.y, radius: o.size / 2, hardness: o.hardness, strength: o.strength * pressureOf(s), roughness: o.roughness ?? 0, mode, noise: seamNoise(noise, g.shift), ...(g.stretch !== 1 ? { stretchX: g.stretch } : {}) }));
+      }
     },
   );
 }

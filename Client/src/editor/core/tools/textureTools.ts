@@ -6,12 +6,12 @@
  * A stroke is one Editor multi-store stroke (Editor.beginMultiStroke): raising one material
  * lowers the others in the same step, so it undoes as one. All randomness (jitter) is a hash of
  * the dab number, so the same samples give the same bytes. */
-import { StrokeSampler } from '../../../engine/maskTiles';
 import type { Editor } from '../Editor';
 import { getMaterial } from '../paint/materials';
 import { SplatStroke, jitterOffset, type SplatDab } from '../paint/splatBrush';
 import { materialsOf, texturePaintLayer } from '../paint/texturePaintActions';
 import { brushSpacing, customDab } from '../paint/customBrush';
+import { brushDabs, strokeSamplerFor, type DabSampler } from '../globe/globeBrush';
 import { brushPressure } from './pressure';
 import type { PointerSample, Tool } from './types';
 
@@ -23,7 +23,7 @@ export const isTextureTool = (id: string): boolean => id === TEXTURE_BRUSH_ID ||
 const pressureOf = (s: PointerSample) => brushPressure(s);
 
 function textureTool(id: string, erase: boolean): Tool {
-  let sampler: StrokeSampler | null = null;
+  let sampler: DabSampler | null = null;
   let stroke: SplatStroke | null = null;
   let dabs = 0;
   const end = (editor: Editor) => {
@@ -47,7 +47,12 @@ function textureTool(id: string, erase: boolean): Tool {
   const paint = (editor: Editor, pts: Iterable<{ x: number; y: number }>, s: PointerSample) => {
     if (!stroke) return;
     const list: SplatDab[] = [];
-    for (const p of pts) list.push(dab(editor, p.x, p.y, s));
+    const r = editor.toolOptions(id).size / 2;
+    for (const p of pts) {
+      const d = dab(editor, p.x, p.y, s);
+      // Plan/10 §4.6: on the globe, the latitude ellipse plus a copy across the seam.
+      for (const g of brushDabs(editor, d.x, d.y, r, 0)) list.push(g.stretch === 1 && g.shift === 0 ? d : { ...d, x: g.x, y: g.y, stretchX: g.stretch });
+    }
     stroke.dabs(list);
   };
   return {
@@ -58,6 +63,7 @@ function textureTool(id: string, erase: boolean): Tool {
     hint: erase ? 'Erase materials from the active texture layer' : 'Paint the picked material onto the active texture layer; materials blend softly',
     cursor: 'brush',
     layerKinds: ['texturePaint'],
+    globe: true,
     options: {
       size: { min: 8, max: 2048, step: 8, default: 256 },
       hardness: { default: 0.3 },
@@ -83,7 +89,7 @@ function textureTool(id: string, erase: boolean): Tool {
       if (!editor.beginMultiStroke(layer.id, what)) return;
       stroke = new SplatStroke(editor, layer.id, materials.length, slot, o.opacity ?? 1);
       dabs = 0;
-      sampler = new StrokeSampler(o.size / 2, brushSpacing(editor, Math.max(0.05, o.spacing ?? 0.2)));
+      sampler = strokeSamplerFor(editor, o.size / 2, brushSpacing(editor, Math.max(0.05, o.spacing ?? 0.2)));
       paint(editor, sampler.begin(s.x, s.y), s);
     },
     onMove(editor, s) {

@@ -3,8 +3,9 @@
  * takes a few texture tiles per frame, nearest the view first.
  *
  * The texture is the whole map at `scale` (texture px per image px), cut into `tile`-px squares.
- * A rect crossing the seam is NOT wrapped here - in image px nothing crosses it yet (Session 2's
- * seam audit adds the second copy). */
+ * With `wrapX` (Plan/10 GLB7, the globe view sets it - a globe map wraps left-right) a rect that
+ * reaches past x = 0 or x = W also dirties its copy one period over, since the texture draws what
+ * crosses the seam on both sides (core/globe/seamWrap.ts). */
 
 export interface DirtyRect {
   x: number;
@@ -37,6 +38,8 @@ export class GlobeDirtyTiles {
   private readonly dirty = new Set<number>();
   /** Everything needs drawing (a fresh texture, a theme change). */
   full = true;
+  /** GLB7: the image wraps left-right (a rect past an edge dirties the other side too). */
+  wrapX = false;
 
   constructor(texWidth: number, texHeight: number, imageWidth: number, imageHeight: number, tile = GLOBE_TILE_PX) {
     this.texWidth = Math.max(1, Math.round(texWidth));
@@ -69,6 +72,16 @@ export class GlobeDirtyTiles {
       this.markAll();
       return 0;
     }
+    let n = this.markOne(r, pad);
+    if (this.wrapX) {
+      const W = this.imageWidth;
+      if (r.x - pad < 0) n += this.markOne({ ...r, x: r.x + W }, pad);
+      if (r.x + r.width + pad > W) n += this.markOne({ ...r, x: r.x - W }, pad);
+    }
+    return n;
+  }
+
+  private markOne(r: DirtyRect, pad: number): number {
     const s = this.scale;
     const x0 = Math.max(0, Math.floor(((r.x - pad) * s) / this.tile));
     const y0 = Math.max(0, Math.floor(((r.y - pad) * s) / this.tile));

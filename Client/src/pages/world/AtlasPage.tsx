@@ -65,8 +65,24 @@ export function AtlasPage() {
 
   // `?preview=players` / `?preview=gm` sets the preview toggle (shareable, and how the automation
   // demo screenshots the players' view).
-  const [searchParams] = useSearchParams();
+  const [searchParams, setSearchParams] = useSearchParams();
   const previewParam = searchParams.get('preview');
+  // Plan/10 GLB8: `?view=globe` opens a globe map on the globe (bookmarkable). The switch writes
+  // it back (replace, so Back still leaves the page).
+  const globe = searchParams.get('view') === 'globe';
+  const onGlobeChange = useCallback(
+    (on: boolean) =>
+      setSearchParams(
+        (prev) => {
+          const next = new URLSearchParams(prev);
+          if (on) next.set('view', 'globe');
+          else next.delete('view');
+          return next;
+        },
+        { replace: true },
+      ),
+    [setSearchParams],
+  );
   useEffect(() => {
     if (worldId && (previewParam === 'players' || previewParam === 'gm')) setPlayerPreview(worldId, previewParam === 'players');
   }, [worldId, previewParam, setPlayerPreview]);
@@ -167,7 +183,7 @@ export function AtlasPage() {
           <IconButton
             size="small"
             component={RouterLink}
-            to={atlasPath(worldId, shownId)}
+            to={atlasPath(worldId, shownId, globe ? '?view=globe' : '')}
             aria-label="Open full size"
             data-testid="atlas-open-full"
             sx={(t) => ({ width: su(32), height: su(32), borderRadius: `${su(8)}px`, bgcolor: alpha(t.palette.background.paper, 0.92), border: 1, borderColor: 'divider', '&:hover': { bgcolor: t.palette.background.paper } })}
@@ -203,6 +219,8 @@ export function AtlasPage() {
         editHref={editorPath(worldId, shownId)}
         onLoaded={setLoadedView}
         framed
+        globe={globe}
+        onGlobeChange={onGlobeChange}
       />
     </Suspense>
   ) : null;

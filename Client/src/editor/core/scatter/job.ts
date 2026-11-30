@@ -13,10 +13,11 @@
  * Pure: no DOM, no Pixi. */
 import { floodFill } from '../paint/colourFill';
 import { pathsBounds, rasterizePaths, type Paths } from '../raster/polygon';
-import { acceptedCells, candidatesFor, cellRectFor, eligibility, greedyFinish, MAX_CELLS, normalizeScatterParams, scatterGrid, type Candidates, type CellRect, type ScatterGrid, type ScatterParams } from './placement';
+import { acceptedCells, candidatesFor, cellRectFor, eligibility, greedyFinish, MAX_CELLS, normalizeScatterParams, scatterGrid, UNITS, WRAP_REACH, wrapColumns, type CandidateWrap, type Candidates, type CellRect, type ScatterGrid, type ScatterParams } from './placement';
 
 export type ScatterRegion =
-  | { kind: 'circle'; x: number; y: number; r: number }
+  /** `rx` (Plan/10 GLB6): an axis-aligned ellipse, half-width rx, half-height r (a globe dab). */
+  | { kind: 'circle'; x: number; y: number; r: number; rx?: number }
   | { kind: 'rect'; x: number; y: number; w: number; h: number }
   | { kind: 'paths'; paths: Paths }
   | { kind: 'connected'; x: number; y: number };
@@ -41,6 +42,10 @@ export interface ScatterJobInput {
   blockers: Float64Array;
   /** Most NEW objects to place (the brush's rate cap), highest priority first. */
   limit?: number;
+  /** Plan/10 GLB7: a globe (equirect) map - x wraps at canvas.width. Candidate cells wrap
+   * (placement.ts CandidateWrap), a brush circle crossing the seam fills both sides, a connected
+   * land patch floods across it, and blockers on the other side count. Omitted = flat. */
+  wrapX?: boolean;
 }
 
 export interface ScatterJobOutput {
@@ -99,14 +104,21 @@ interface Box {
   maxY: number;
 }
 
-function regionBox(r: ScatterRegion, canvas: { width: number; height: number }): Box | null {
+function regionBox(r: ScatterRegion, canvas: { width: number; height: number }, wrapX = false): Box | null {
   let b: Box | null;
-  if (r.kind === 'circle') b = { minX: r.x - r.r, minY: r.y - r.r, maxX: r.x + r.r, maxY: r.y + r.r };
+  if (r.kind === 'circle') b = { minX: r.x - (r.rx ?? r.r), minY: r.y - r.r, maxX: r.x + (r.rx ?? r.r), maxY: r.y + r.r };
   else if (r.kind === 'rect') b = { minX: r.x, minY: r.y, maxX: r.x + r.w, maxY: r.y + r.h };
   else if (r.kind === 'paths') b = pathsBounds(r.paths);
   else b = { minX: 0, minY: 0, maxX: canvas.width, maxY: canvas.height };
   if (!b) return null;
-  const out = { minX: Math.max(0, b.minX), minY: Math.max(0, b.minY), maxX: Math.min(canvas.width, b.maxX), maxY: Math.min(canvas.height, b.maxY) };
+  // A globe's brush circle keeps its unwrapped x extent (at most one period): it fills across the seam.
+  const free = wrapX && r.kind === 'circle';
+  const out = {
+    minX: free ? Math.max(b.minX, b.maxX - canvas.width) : Math.max(0, b.minX),
+    minY: Math.max(0, b.minY),
+    maxX: free ? b.maxX : Math.min(canvas.width, b.maxX),
+    maxY: Math.min(canvas.height, b.maxY),
+  };
   return out.maxX > out.minX && out.maxY > out.minY ? out : null;
 }
 
@@ -169,16 +181,25 @@ export interface PreparedScatter {
 export function prepareScatter(input: ScatterJobInput): PreparedScatter | null {
   const params = normalizeScatterParams(input.params);
   const grid = scatterGrid(params);
-  const box = regionBox(input.region, input.canvas);
+  const wrapX = !!input.wrapX;
+  const box = regionBox(input.region, input.canvas, wrapX);
   if (!box) return null;
-  const rect: CellRect = cellRectFor(grid, box.minX, box.minY, box.maxX, box.maxY);
-  if (rect.w * rect.h > MAX_CELLS) throw new Error(`Too many candidates (${rect.w * rect.h}); raise the spacing or fill a smaller area.`);
-  const cand = candidatesFor(grid, rect);
   const { width, height } = input.canvas;
+  let rect: CellRect;
+  let wrap: CandidateWrap | undefined;
+  if (wrapX) {
+    ({ rect, wrap } = wrapCellRect(grid, box, width));
+  } else rect = cellRectFor(grid, box.minX, box.minY, box.maxX, box.maxY);
+  if (rect.w * rect.h > MAX_CELLS) throw new Error(`Too many candidates (${rect.w * rect.h}); raise the spacing or fill a smaller area.`);
+  const cand = candidatesFor(grid, rect, wrap);
   const sample = input.land ? landSampler(input.land) : null;
   const r = input.region;
   let inRegion: (x: number, y: number) => boolean;
-  if (r.kind === 'circle') {
+  if (r.kind === 'circle' && r.rx !== undefined && r.rx !== r.r) {
+    const k = r.r / r.rx;
+    const r2 = r.r * r.r;
+    inRegion = (x, y) => (x - r.x) * k * ((x - r.x) * k) + (y - r.y) * (y - r.y) <= r2;
+  } else if (r.kind === 'circle') {
     const r2 = r.r * r.r;
     inRegion = (x, y) => (x - r.x) * (x - r.x) + (y - r.y) * (y - r.y) <= r2;
   } else if (r.kind === 'rect') inRegion = (x, y) => x >= r.x && y >= r.y && x < r.x + r.w && y < r.y + r.h;
@@ -191,14 +212,17 @@ export function prepareScatter(input: ScatterJobInput): PreparedScatter | null {
       const seed = { x: Math.floor(r.x * scale) - rc.x, y: Math.floor(r.y * scale) - rc.y };
       if (seed.x < 0 || seed.y < 0 || seed.x >= rc.w || seed.y >= rc.h) return new Uint8Array(rc.w * rc.h);
       const side = land[seed.y * rc.w + seed.x];
+      // Globe: the patch continues across the seam (the grid's columns 0..ceil(W*scale)-1 wrap).
+      if (wrapX) return floodFillWrapX(rc.w, rc.h, Math.max(1, Math.min(rc.w, Math.ceil(width * scale) - rc.x)), seed, (i) => land[i] === side);
       return floodFill(rc.w, rc.h, seed, (i) => land[i] === side);
     });
   }
-  const blocked = blockerTest(input.blockers, params.spacing);
+  const blocked = blockerTest(wrapX ? wrapBlockers(input.blockers, params.spacing, width) : input.blockers, params.spacing);
   const clip = input.clip;
-  const inside = (x: number, y: number): boolean => {
+  // x = the candidate's real map position; vx = where the region sees it (unwrapped near the seam).
+  const inside = (x: number, y: number, vx: number): boolean => {
     if (x < 0 || y < 0 || x >= width || y >= height) return false;
-    if (!inRegion(x, y)) return false;
+    if (!inRegion(vx, y)) return false;
     if (clip !== 'all') {
       const isLand = sample ? sample(x, y) >= 128 : true;
       if ((clip === 'land') !== isLand) return false;
@@ -218,6 +242,59 @@ export function runScatterJobCpu(input: ScatterJobInput): ScatterJobOutput {
   if (!p) return { cells: new Int32Array(0), candidates: 0, eligible: 0, ms: 0, backend: 'cpu' };
   const state = p.elig.slice();
   greedyFinish(p.grid, p.cand, state, input.limit ?? Infinity);
-  const cells = acceptedCells(p.grid, p.cand.rect, state);
+  const cells = acceptedCells(p.grid, p.cand.rect, state, p.cand.wrap);
   return { cells, candidates: state.length, eligible: p.eligible, ms: (typeof performance !== 'undefined' ? performance.now() : Date.now()) - t0, backend: 'cpu' };
+}
+
+/** Globe maps: the candidate rect for a (possibly seam-crossing) world box - a virtual window of
+ * unwrapped columns, or the whole period (cyclic) when the window would come within reach of
+ * itself across the seam. See placement.ts CandidateWrap. */
+export function wrapCellRect(g: ScatterGrid, box: Box, widthPx: number): { rect: CellRect; wrap: CandidateWrap } {
+  const cols = wrapColumns(g, widthPx);
+  const widthUnits = Math.round(widthPx * UNITS);
+  const gy0 = Math.max(0, Math.floor((box.minY * UNITS) / g.C));
+  const gy1 = Math.max(gy0, Math.floor((box.maxY * UNITS) / g.C));
+  const gx0 = Math.floor((box.minX * UNITS) / g.C);
+  const gx1 = Math.max(gx0, Math.floor((box.maxX * UNITS) / g.C));
+  const h = gy1 - gy0 + 1;
+  if (gx1 - gx0 + 1 + 2 * WRAP_REACH >= cols) return { rect: { gx0: 0, gy0, w: cols, h }, wrap: { cols, widthUnits, cyclic: true } };
+  return { rect: { gx0, gy0, w: gx1 - gx0 + 1, h }, wrap: { cols, widthUnits, cyclic: false } };
+}
+
+/** Globe maps: blockers within `spacing` of either edge also count from the other side. */
+export function wrapBlockers(blockers: Float64Array, spacing: number, widthPx: number): Float64Array {
+  const extra: number[] = [];
+  for (let i = 0; i < blockers.length; i += 2) {
+    const x = blockers[i];
+    if (x < spacing) extra.push(x + widthPx, blockers[i + 1]);
+    if (x > widthPx - spacing) extra.push(x - widthPx, blockers[i + 1]);
+  }
+  if (!extra.length) return blockers;
+  const out = new Float64Array(blockers.length + extra.length);
+  out.set(blockers);
+  out.set(extra, blockers.length);
+  return out;
+}
+
+/** 4-connected flood fill whose first `period` columns wrap (column period-1 touches column 0);
+ * columns past the period (off the canvas) never fill. 255 = filled, like colourFill's floodFill. */
+export function floodFillWrapX(w: number, h: number, period: number, seed: { x: number; y: number }, same: (i: number) => boolean): Uint8Array {
+  const out = new Uint8Array(w * h);
+  if (seed.x < 0 || seed.y < 0 || seed.x >= period || seed.y >= h) return out;
+  const start = seed.y * w + seed.x;
+  if (!same(start)) return out;
+  const stack = [start];
+  out[start] = 255;
+  while (stack.length) {
+    const i = stack.pop()!;
+    const x = i % w;
+    const y = (i - x) / w;
+    const ns = [y * w + (x === 0 ? period - 1 : x - 1), y * w + (x + 1 >= period ? 0 : x + 1), y > 0 ? i - w : -1, y < h - 1 ? i + w : -1];
+    for (const n of ns) {
+      if (n < 0 || out[n] || !same(n)) continue;
+      out[n] = 255;
+      stack.push(n);
+    }
+  }
+  return out;
 }

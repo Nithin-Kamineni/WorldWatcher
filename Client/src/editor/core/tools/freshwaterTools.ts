@@ -9,12 +9,12 @@
  *     the seed, so the next click makes a different lake. One undo step per lake.
  *
  * All noise is seeded and in world space, so the same samples give the same bytes. */
-import { StrokeSampler } from '../../../engine/maskTiles';
 import { ensureFreshwaterLayer, findFreshwaterLayer } from '../document/freshwater';
 import type { Editor } from '../Editor';
 import { addLake } from '../procgen/applyLake';
 import { LAKE_DEFAULTS, LAKE_SIZE_MAX, LAKE_SIZE_MIN, nextLakeSeed, type LakeParams } from '../procgen/lake';
 import { terrainNoise } from '../raster/noise';
+import { brushDabs, seamNoise, strokeSamplerFor, type DabSampler } from '../globe/globeBrush';
 import { brushPressure } from './pressure';
 import type { PointerSample, Tool } from './types';
 
@@ -27,10 +27,13 @@ const pressureOf = (s: PointerSample) => brushPressure(s);
 
 function freshwaterBrush(id: 'freshwaterBrush' | 'freshwaterEraser', mode: 'add' | 'erase'): Tool {
   const noise = terrainNoise(FRESHWATER_NOISE_SEED, 48);
-  let sampler: StrokeSampler | null = null;
+  let sampler: DabSampler | null = null;
   const dab = (editor: Editor, x: number, y: number, s: PointerSample) => {
     const o = editor.toolOptions(id);
-    editor.strokeDab({ x, y, radius: o.size / 2, hardness: o.hardness, mode, strength: o.strength * pressureOf(s), roughness: o.roughness ?? 0, noise });
+    // Plan/10 §4.6: on the globe, the latitude ellipse plus a copy across the seam.
+    for (const g of brushDabs(editor, x, y, o.size / 2)) {
+      editor.strokeDab({ x: g.x, y: g.y, radius: o.size / 2, hardness: o.hardness, mode, strength: o.strength * pressureOf(s), roughness: o.roughness ?? 0, noise: seamNoise(noise, g.shift), ...(g.stretch !== 1 ? { stretchX: g.stretch } : {}) });
+    }
   };
   const end = (editor: Editor) => {
     if (!sampler) return;
@@ -47,6 +50,7 @@ function freshwaterBrush(id: 'freshwaterBrush' | 'freshwaterEraser', mode: 'add'
     hint: mode === 'add' ? 'Paint lakes and rivers onto the land (always the freshwater mask)' : 'Erase lakes and rivers back to land',
     cursor: 'brush',
     layerKinds: ['freshwater'],
+    globe: true,
     options: {
       size: { min: 4, max: 1024, step: 4, default: 64 },
       hardness: { default: 0.6 },
@@ -61,7 +65,7 @@ function freshwaterBrush(id: 'freshwaterBrush' | 'freshwaterEraser', mode: 'add'
       if (!layer) return;
       if (editor.activeLayerId !== layer.id) editor.setActiveLayer(layer.id);
       if (!editor.beginStroke(layer.id, mode === 'add' ? 'Paint freshwater' : 'Erase freshwater')) return;
-      sampler = new StrokeSampler(editor.toolOptions(id).size / 2, 0.25);
+      sampler = strokeSamplerFor(editor, editor.toolOptions(id).size / 2, 0.25);
       for (const p of sampler.begin(s.x, s.y)) dab(editor, p.x, p.y, s);
     },
     onMove(editor, s) {

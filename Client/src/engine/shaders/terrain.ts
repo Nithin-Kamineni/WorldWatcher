@@ -31,6 +31,8 @@
  * fwidth / textureGrad don't exist, and every tile silently draws nothing. WGSL: every
  * textureSample / dpdx is at the top level (uniform control flow); branches use select(). */
 
+import { COAST_EDGE_GLSL, COAST_EDGE_WGSL } from './coastEdge';
+
 export const TERRAIN_GL_VERTEX = /* glsl */ `#version 300 es
 in vec2 aPosition;
 in vec2 aUV;
@@ -105,6 +107,7 @@ vec3 hsv2rgb(vec3 c) {
 float blurG(float d, float s) {
   return 1.0 - smoothstep(-2.0 * s, 2.0 * s, d);
 }
+${COAST_EDGE_GLSL}
 // Texture without visible repetition: two samples at offsets picked by low-frequency noise k.
 vec4 noTile(sampler2D s, vec2 uv, vec2 dx, vec2 dy, float k, float seed) {
   float l = k * 8.0;
@@ -119,7 +122,10 @@ vec4 noTile(sampler2D s, vec2 uv, vec2 dx, vec2 dy, float k, float seed) {
 void main() {
   float m = texture(uLand, vUV).r;
   float sd = fieldDistance(vWorld);
-  float n = vnoise(vWorld / 48.0) * 0.6 + vnoise(vWorld / 13.0) * 0.4;
+  // Plan/10 GLB7: on a globe map (uParams2.w = canvas width) every noise lattice and texture repeat
+  // wraps at the seam (coastEdge.ts coastNoiseW / coastWrapSize); 0 = flat, as before.
+  float wrapW = uParams2.w;
+  float n = coastNoiseW(vWorld, 48.0, vec2(0.0), wrapW) * 0.6 + coastNoiseW(vWorld, 13.0, vec2(0.0), wrapW) * 0.4;
   float noiseOff = (n - 0.5) * 56.0;
   // The crisp edge: mask offset from 0.5 / its gradient per world px (1 texel = 2 world px), plus
   // noise - a signed distance in world px, + = land.
@@ -147,7 +153,8 @@ void main() {
 
   // 1 water: texture (or its flat colour) -> stain -> HSV shift (Wonderdraft water.shader)
   vec2 wSize = max(uTexInfo.xy, vec2(1.0)) * scale;
-  vec4 wt = noTile(uWater, vWorld / wSize + seedOff, dpx / wSize, dpy / wSize, vnoise(vWorld / (wSize.x * 0.7) + seed * 3.1), seed);
+  wSize *= coastWrapSize(wSize.x, wrapW) / wSize.x;
+  vec4 wt = noTile(uWater, vWorld / wSize + seedOff, dpx / wSize, dpy / wSize, coastNoiseW(vWorld, wSize.x * 0.7, vec2(seed * 3.1), wrapW), seed);
   vec4 wsrc = mix(vec4(uWaterFlat.rgb, 1.0), wt, uWaterFlat.a);
   vec3 water = max(wsrc.rgb + 0.5 * uWaterHsv.w * (wsrc.a - 1.0), 0.0);
   vec3 hsv = rgb2hsv(water) + uWaterHsv.xyz;
@@ -155,7 +162,8 @@ void main() {
 
   // 3 land: ground texture colorized by the ground colour (Wonderdraft colorize.shader)
   vec2 gSize = max(uTexInfo.zw, vec2(1.0)) * scale;
-  vec4 gt = noTile(uGround, vWorld / gSize + seedOff * 0.37, dpx / gSize, dpy / gSize, vnoise(vWorld / (gSize.x * 0.7) + 17.0), 0.0);
+  gSize *= coastWrapSize(gSize.x, wrapW) / gSize.x;
+  vec4 gt = noTile(uGround, vWorld / gSize + seedOff * 0.37, dpx / gSize, dpy / gSize, coastNoiseW(vWorld, gSize.x * 0.7, vec2(17.0), wrapW), 0.0);
   vec3 gsrc = mix(uGroundFlat.rgb, gt.rgb, uGroundFlat.a);
   float lum = (gsrc.r + gsrc.g + gsrc.b) / 3.0;
   vec3 ground = mix(lum * uGroundTint.rgb, max(vec3(lum) + uGroundTint.rgb - 1.0, 0.0), 0.5);
@@ -189,6 +197,7 @@ void main() {
   }
   vec3 seaCol = mix(water, uCoast.rgb, clamp(uCoast.a * a, 0.0, 1.0));
   vec2 pSize = max(uPatternInfo.xy, vec2(1.0)) * max(uPatternInfo.w, 0.01);
+  pSize *= coastWrapSize(pSize.x, wrapW) / pSize.x;
   float pat = textureGrad(uPattern, vWorld / pSize, dpx / pSize, dpy / pSize).a * uPatternInfo.z;
   if (style > 4.5) {
     float cap = style > 5.5 ? 0.8 : 1.0;
@@ -304,6 +313,7 @@ fn hsv2rgb(c: vec3<f32>) -> vec3<f32> {
 fn blurG(d: f32, s: f32) -> f32 {
   return 1.0 - smoothstep(-2.0 * s, 2.0 * s, d);
 }
+${COAST_EDGE_WGSL}
 fn noTileWater(uv: vec2<f32>, dx: vec2<f32>, dy: vec2<f32>, k: f32, seed: f32) -> vec4<f32> {
   let l = k * 8.0;
   let f = fract(l);
@@ -329,7 +339,8 @@ fn mainFrag(@location(0) vUV: vec2<f32>, @location(1) vWorld: vec2<f32>) -> @loc
   let quality = coastUniforms.uQuality;
   let m = textureSample(uLand, uLandSampler, vUV).r;
   let sd = fieldDistance(vWorld);
-  let n = vnoise(vWorld / 48.0) * 0.6 + vnoise(vWorld / 13.0) * 0.4;
+  let wrapW = L.uParams2.w; // Plan/10 GLB7 (see the GLSL)
+  let n = coastNoiseW(vWorld, 48.0, vec2<f32>(0.0), wrapW) * 0.6 + coastNoiseW(vWorld, 13.0, vec2<f32>(0.0), wrapW) * 0.4;
   let noiseOff = (n - 0.5) * 56.0;
   let tx = 1.0 / 512.0;
   let gx = textureSample(uLand, uLandSampler, vUV + vec2<f32>(tx, 0.0)).r - textureSample(uLand, uLandSampler, vUV - vec2<f32>(tx, 0.0)).r;
@@ -351,16 +362,18 @@ fn mainFrag(@location(0) vUV: vec2<f32>, @location(1) vWorld: vec2<f32>) -> @loc
   let dpy = dpdy(vWorld);
 
   // 1 water
-  let wSize = max(L.uTexInfo.xy, vec2<f32>(1.0)) * scale;
-  let wt = noTileWater(vWorld / wSize + seedOff, dpx / wSize, dpy / wSize, vnoise(vWorld / (wSize.x * 0.7) + seed * 3.1), seed);
+  let wSize0 = max(L.uTexInfo.xy, vec2<f32>(1.0)) * scale;
+  let wSize = wSize0 * (coastWrapSize(wSize0.x, wrapW) / wSize0.x);
+  let wt = noTileWater(vWorld / wSize + seedOff, dpx / wSize, dpy / wSize, coastNoiseW(vWorld, wSize.x * 0.7, vec2<f32>(seed * 3.1), wrapW), seed);
   let wsrc = mix(vec4<f32>(L.uWaterFlat.rgb, 1.0), wt, L.uWaterFlat.a);
   var water = max(wsrc.rgb + 0.5 * L.uWaterHsv.w * (wsrc.a - 1.0), vec3<f32>(0.0));
   let hsv = rgb2hsv(water) + L.uWaterHsv.xyz;
   water = hsv2rgb(vec3<f32>(hsv.x, clamp(hsv.y, 0.0, 1.0), clamp(hsv.z, 0.0, 1.0)));
 
   // 3 land
-  let gSize = max(L.uTexInfo.zw, vec2<f32>(1.0)) * scale;
-  let gt = noTileGround(vWorld / gSize + seedOff * 0.37, dpx / gSize, dpy / gSize, vnoise(vWorld / (gSize.x * 0.7) + 17.0), 0.0);
+  let gSize0 = max(L.uTexInfo.zw, vec2<f32>(1.0)) * scale;
+  let gSize = gSize0 * (coastWrapSize(gSize0.x, wrapW) / gSize0.x);
+  let gt = noTileGround(vWorld / gSize + seedOff * 0.37, dpx / gSize, dpy / gSize, coastNoiseW(vWorld, gSize.x * 0.7, vec2<f32>(17.0), wrapW), 0.0);
   let gsrc = mix(L.uGroundFlat.rgb, gt.rgb, L.uGroundFlat.a);
   let lum = (gsrc.r + gsrc.g + gsrc.b) / 3.0;
   var ground = mix(lum * L.uGroundTint.rgb, max(vec3<f32>(lum) + L.uGroundTint.rgb - 1.0, vec3<f32>(0.0)), 0.5);
@@ -388,7 +401,8 @@ fn mainFrag(@location(0) vUV: vec2<f32>, @location(1) vWorld: vec2<f32>) -> @loc
   a = select(a, aRipple, style > 3.5 && style < 4.5);
   a = select(a, gl * 2.0, style > 4.5);
   var seaCol = mix(water, L.uCoast.rgb, clamp(L.uCoast.a * a, 0.0, 1.0));
-  let pSize = max(L.uPatternInfo.xy, vec2<f32>(1.0)) * max(L.uPatternInfo.w, 0.01);
+  let pSize0 = max(L.uPatternInfo.xy, vec2<f32>(1.0)) * max(L.uPatternInfo.w, 0.01);
+  let pSize = pSize0 * (coastWrapSize(pSize0.x, wrapW) / pSize0.x);
   let pat = textureSampleGrad(uPattern, uPatternSampler, vWorld / pSize, dpx / pSize, dpy / pSize).a * L.uPatternInfo.z;
   let cap = select(1.0, 0.8, style > 5.5);
   let patA = select(0.0, clamp(pat * gl * gl * 4.0, 0.0, cap), style > 4.5);

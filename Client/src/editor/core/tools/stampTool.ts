@@ -80,6 +80,8 @@ export function stampTool(): Tool {
     hint: 'Click to place the picked stamp ([ ] scale, , . rotate); shuffle picks a random one from the palette',
     cursor: 'crosshair',
     layerKinds: ['stamps'],
+    // Plan/10 §4.6: placed at the globe's projected point, at the stamp's normal scale.
+    globe: true,
     options: {
       extra: [
         { key: 'scale', label: 'Scale', min: STAMP_SCALE_MIN, max: 4, step: 0.05, default: 1 },

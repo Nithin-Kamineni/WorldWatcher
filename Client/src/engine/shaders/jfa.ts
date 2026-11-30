@@ -29,7 +29,8 @@ struct Params {
   scale: f32,
   worldPerTexel: f32,
   range: f32,
-  pad: f32,
+  // Plan/10 GLB7: > 0 = the grid wraps left-right with this period in texels (jfa.ts WRAP).
+  wrap: f32,
 }
 
 @group(0) @binding(0) var<uniform> P: Params;
@@ -57,6 +58,15 @@ fn crossing(c: f32, land: bool, lo: f32, hi: f32) -> f32 {
 fn seedPos(s: u32) -> vec2<f32> {
   return vec2<f32>(f32(s & 0xffffu), f32(s >> 16u)) / P.scale;
 }
+// jfa.ts wrapDx: the x difference the shorter way round (wrapped grids only).
+fn wrapDelta(v: vec2<f32>) -> vec2<f32> {
+  if (P.wrap > 0.0) { return vec2<f32>(v.x - P.wrap * floor(v.x / P.wrap + 0.5), v.y); }
+  return v;
+}
+fn wrapColumn(x: i32) -> i32 {
+  let w = i32(P.wrap);
+  return x - w * i32(floor(f32(x) / P.wrap));
+}
 
 @compute @workgroup_size(${JFA_WORKGROUP}, ${JFA_WORKGROUP})
 fn seed(@builtin(global_invocation_id) id: vec3<u32>) {
@@ -67,6 +77,11 @@ fn seed(@builtin(global_invocation_id) id: vec3<u32>) {
   var l = -1.0; var r = -1.0; var u = -1.0; var d = -1.0;
   if (p.x > 0) { l = cov(p - vec2<i32>(1, 0)); }
   if (p.x < P.size.x - 1) { r = cov(p + vec2<i32>(1, 0)); }
+  if (P.wrap > 0.0) {
+    let wl = i32(P.wrap) - 1;
+    if (p.x == 0) { l = cov(vec2<i32>(wl, p.y)); }
+    if (p.x == wl) { r = cov(vec2<i32>(0, p.y)); }
+  }
   if (p.y > 0) { u = cov(p - vec2<i32>(0, 1)); }
   if (p.y < P.size.y - 1) { d = cov(p + vec2<i32>(0, 1)); }
   let ax = crossing(c, land, l, r);
@@ -77,7 +92,9 @@ fn seed(@builtin(global_invocation_id) id: vec3<u32>) {
     let k = ax * ax + ay * ay;
     o = vec2<f32>(ax * ay * ay, ay * ax * ax) / k;
   }
-  let s = (vec2<f32>(p) + 0.5 + o) * P.scale;
+  var sp = vec2<f32>(p) + 0.5 + o;
+  if (P.wrap > 0.0) { sp.x = sp.x - P.wrap * floor(sp.x / P.wrap); }
+  let s = sp * P.scale;
   let hiQ = vec2<f32>(P.size) * P.scale - 1.0;
   let q = vec2<u32>(clamp(floor(s + 0.5), vec2<f32>(0.0), hiQ));
   storeSeed(p, q.x | (q.y << 16u));
@@ -94,11 +111,11 @@ fn jump(@builtin(global_invocation_id) id: vec3<u32>) {
     let qy = p.y + dy * P.step;
     if (qy < 0 || qy >= P.size.y) { continue; }
     for (var dx = -1; dx <= 1; dx++) {
-      let qx = p.x + dx * P.step;
-      if (qx < 0 || qx >= P.size.x) { continue; }
+      var qx = p.x + dx * P.step;
+      if (P.wrap > 0.0) { qx = wrapColumn(qx); } else if (qx < 0 || qx >= P.size.x) { continue; }
       let s = loadSeed(vec2<i32>(qx, qy));
       if (s == NO_SEED) { continue; }
-      let v = seedPos(s) - pc;
+      let v = wrapDelta(seedPos(s) - pc);
       let dd = dot(v, v);
       if (dd < bestD) { bestD = dd; best = s; }
     }
@@ -109,7 +126,7 @@ fn jump(@builtin(global_invocation_id) id: vec3<u32>) {
 fn signedDistance(p: vec2<i32>) -> f32 {
   let s = loadSeed(p);
   var d = P.range;
-  if (s != NO_SEED) { d = min(P.range, length(seedPos(s) - (vec2<f32>(p) + 0.5)) * P.worldPerTexel); }
+  if (s != NO_SEED) { d = min(P.range, length(wrapDelta(seedPos(s) - (vec2<f32>(p) + 0.5))) * P.worldPerTexel); }
   if (isLand(cov(p))) { return -d; }
   return d;
 }
@@ -142,7 +159,11 @@ precision highp usampler2D;
 const uint NO_SEED = 0xffffffffu;
 uniform ivec2 uSize;
 uniform float uScale;
+// Plan/10 GLB7: > 0 = the grid wraps left-right with this period in texels (jfa.ts WRAP).
+uniform float uWrap;
 vec2 seedPos(uint s) { return vec2(float(s & 0xffffu), float(s >> 16u)) / uScale; }
+vec2 wrapDelta(vec2 v) { return uWrap > 0.0 ? vec2(v.x - uWrap * floor(v.x / uWrap + 0.5), v.y) : v; }
+int wrapColumn(int x) { return x - int(uWrap) * int(floor(float(x) / uWrap)); }
 bool isLand(float c) { return c >= 0.5; }
 `;
 
@@ -165,6 +186,11 @@ void main() {
   bool land = isLand(c);
   float l = p.x > 0 ? cov(p - ivec2(1, 0)) : -1.0;
   float r = p.x < uSize.x - 1 ? cov(p + ivec2(1, 0)) : -1.0;
+  if (uWrap > 0.0) {
+    int wl = int(uWrap) - 1;
+    if (p.x == 0) l = cov(ivec2(wl, p.y));
+    if (p.x == wl) r = cov(ivec2(0, p.y));
+  }
   float u = p.y > 0 ? cov(p - ivec2(0, 1)) : -1.0;
   float d = p.y < uSize.y - 1 ? cov(p + ivec2(0, 1)) : -1.0;
   float ax = crossing(c, land, l, r);
@@ -172,7 +198,9 @@ void main() {
   if (ax == 0.0 && ay == 0.0) { outSeed = NO_SEED; return; }
   vec2 o = vec2(ax, ay);
   if (ax != 0.0 && ay != 0.0) o = vec2(ax * ay * ay, ay * ax * ax) / (ax * ax + ay * ay);
-  vec2 s = (vec2(p) + 0.5 + o) * uScale;
+  vec2 sp = vec2(p) + 0.5 + o;
+  if (uWrap > 0.0) sp.x -= uWrap * floor(sp.x / uWrap);
+  vec2 s = sp * uScale;
   uvec2 q = uvec2(clamp(floor(s + 0.5), vec2(0.0), vec2(uSize) * uScale - 1.0));
   outSeed = q.x | (q.y << 16u);
 }
@@ -192,10 +220,11 @@ void main() {
     if (qy < 0 || qy >= uSize.y) continue;
     for (int dx = -1; dx <= 1; dx++) {
       int qx = p.x + dx * uStep;
-      if (qx < 0 || qx >= uSize.x) continue;
+      if (uWrap > 0.0) qx = wrapColumn(qx);
+      else if (qx < 0 || qx >= uSize.x) continue;
       uint s = texelFetch(uSrc, ivec2(qx, qy), 0).r;
       if (s == NO_SEED) continue;
-      vec2 v = seedPos(s) - pc;
+      vec2 v = wrapDelta(seedPos(s) - pc);
       float dd = dot(v, v);
       if (dd < bestD) { bestD = dd; best = s; }
     }
@@ -214,7 +243,7 @@ void main() {
   ivec2 p = ivec2(gl_FragCoord.xy);
   uint s = texelFetch(uSrc, p, 0).r;
   float d = uRange;
-  if (s != NO_SEED) d = min(uRange, length(seedPos(s) - (vec2(p) + 0.5)) * uWorldPerTexel);
+  if (s != NO_SEED) d = min(uRange, length(wrapDelta(seedPos(s) - (vec2(p) + 0.5))) * uWorldPerTexel);
   outField = vec4(isLand(texelFetch(uMask, p, 0).r) ? -d : d, 0.0, 0.0, 1.0);
 }
 `;

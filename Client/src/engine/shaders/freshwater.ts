@@ -23,6 +23,8 @@
  * The GLSL MUST start with `#version 300 es` (CLAUDE.md). WGSL: every textureSample / dpdx is at
  * the top level (uniform control flow); no branches. */
 
+import { COAST_EDGE_GLSL, COAST_EDGE_WGSL } from './coastEdge';
+
 export const FRESH_GL_VERTEX = /* glsl */ `#version 300 es
 in vec2 aPosition;
 in vec2 aUV;
@@ -81,6 +83,7 @@ vec3 hsv2rgb(vec3 c) {
   vec3 p = abs(fract(c.xxx + K.xyz) * 6.0 - K.www);
   return c.z * mix(K.xxx, clamp(p - K.xxx, 0.0, 1.0), c.y);
 }
+${COAST_EDGE_GLSL}
 vec4 noTile(sampler2D s, vec2 uv, vec2 dx, vec2 dy, float k, float seed) {
   float l = k * 8.0;
   float f = fract(l);
@@ -104,13 +107,15 @@ float edgeDist(sampler2D s, vec2 uv, float noiseOff) {
 void main() {
   float pxWorld = max(fwidth(vWorld.x), 0.0001);
   // Land coverage - the terrain shader's edge, same noise, so the clip lands on the drawn coast.
-  float nL = vnoise(vWorld / 48.0) * 0.6 + vnoise(vWorld / 13.0) * 0.4;
+  // Plan/10 GLB7: globe maps wrap every lattice / repeat at the seam (uParams2.w = width; 0 = flat).
+  float wrapW = uParams2.w;
+  float nL = coastNoiseW(vWorld, 48.0, vec2(0.0), wrapW) * 0.6 + coastNoiseW(vWorld, 13.0, vec2(0.0), wrapW) * 0.4;
   float land = smoothstep(-0.7 * pxWorld, 0.7 * pxWorld, edgeDist(uLand, vUV, (nL - 0.5) * 56.0));
   // Freshwater edge: finer noise than the coast (rivers are narrow). Band-limited by zoom: each
   // octave fades out before a screen px spans half its period, or it aliases into per-pixel
   // speckle that, at +-5 world px, punches holes through a river only a few screen px wide.
-  float nF = (vnoise(vWorld / 24.0 + 31.0) - 0.5) * 0.6 * (1.0 - smoothstep(4.0, 10.0, pxWorld))
-           + (vnoise(vWorld / 7.0 - 11.0) - 0.5) * 0.4 * (1.0 - smoothstep(1.0, 3.0, pxWorld));
+  float nF = (coastNoiseW(vWorld, 24.0, vec2(31.0), wrapW) - 0.5) * 0.6 * (1.0 - smoothstep(4.0, 10.0, pxWorld))
+           + (coastNoiseW(vWorld, 7.0, vec2(-11.0), wrapW) - 0.5) * 0.4 * (1.0 - smoothstep(1.0, 3.0, pxWorld));
   float dF = edgeDist(uFresh, vUV, nF * uFreshParams.w);
   float water = smoothstep(-0.7 * pxWorld, 0.7 * pxWorld, dF);
 
@@ -121,7 +126,8 @@ void main() {
   vec2 dpx = dFdx(vWorld);
   vec2 dpy = dFdy(vWorld);
   vec2 wSize = max(uTexInfo.xy, vec2(1.0)) * scale;
-  vec4 wt = noTile(uWater, vWorld / wSize + seedOff, dpx / wSize, dpy / wSize, vnoise(vWorld / (wSize.x * 0.7) + seed * 3.1), seed);
+  wSize *= coastWrapSize(wSize.x, wrapW) / wSize.x;
+  vec4 wt = noTile(uWater, vWorld / wSize + seedOff, dpx / wSize, dpy / wSize, coastNoiseW(vWorld, wSize.x * 0.7, vec2(seed * 3.1), wrapW), seed);
   vec4 wsrc = mix(vec4(uWaterFlat.rgb, 1.0), wt, uWaterFlat.a);
   vec3 wcol = max(wsrc.rgb + 0.5 * uWaterHsv.w * (wsrc.a - 1.0), 0.0);
   vec3 hsv = rgb2hsv(wcol) + uWaterHsv.xyz;
@@ -234,6 +240,7 @@ fn hsv2rgb(c: vec3<f32>) -> vec3<f32> {
   let p = abs(fract(c.xxx + K.xyz) * 6.0 - K.www);
   return c.z * mix(K.xxx, clamp(p - K.xxx, vec3<f32>(0.0), vec3<f32>(1.0)), c.y);
 }
+${COAST_EDGE_WGSL}
 fn noTileWater(uv: vec2<f32>, dx: vec2<f32>, dy: vec2<f32>, k: f32, seed: f32) -> vec4<f32> {
   let l = k * 8.0;
   let f = fract(l);
@@ -254,15 +261,16 @@ fn mainFrag(@location(0) vUV: vec2<f32>, @location(1) vWorld: vec2<f32>) -> @loc
   let mL = textureSample(uLand, uLandSampler, vUV).r;
   let gxL = textureSample(uLand, uLandSampler, vUV + vec2<f32>(tx, 0.0)).r - textureSample(uLand, uLandSampler, vUV - vec2<f32>(tx, 0.0)).r;
   let gyL = textureSample(uLand, uLandSampler, vUV + vec2<f32>(0.0, tx)).r - textureSample(uLand, uLandSampler, vUV - vec2<f32>(0.0, tx)).r;
-  let nL = vnoise(vWorld / 48.0) * 0.6 + vnoise(vWorld / 13.0) * 0.4;
+  let wrapW = L.uParams2.w; // Plan/10 GLB7 (see the GLSL)
+  let nL = coastNoiseW(vWorld, 48.0, vec2<f32>(0.0), wrapW) * 0.6 + coastNoiseW(vWorld, 13.0, vec2<f32>(0.0), wrapW) * 0.4;
   let dL = (mL - 0.5) / max(length(vec2<f32>(gxL, gyL)) * 0.25, 0.0001) + (nL - 0.5) * 56.0;
   let land = smoothstep(-0.7 * pxWorld, 0.7 * pxWorld, dL);
 
   let mF = textureSample(uFresh, uFreshSampler, vUV).r;
   let gxF = textureSample(uFresh, uFreshSampler, vUV + vec2<f32>(tx, 0.0)).r - textureSample(uFresh, uFreshSampler, vUV - vec2<f32>(tx, 0.0)).r;
   let gyF = textureSample(uFresh, uFreshSampler, vUV + vec2<f32>(0.0, tx)).r - textureSample(uFresh, uFreshSampler, vUV - vec2<f32>(0.0, tx)).r;
-  let nF = (vnoise(vWorld / 24.0 + 31.0) - 0.5) * 0.6 * (1.0 - smoothstep(4.0, 10.0, pxWorld))
-         + (vnoise(vWorld / 7.0 - 11.0) - 0.5) * 0.4 * (1.0 - smoothstep(1.0, 3.0, pxWorld));
+  let nF = (coastNoiseW(vWorld, 24.0, vec2<f32>(31.0), wrapW) - 0.5) * 0.6 * (1.0 - smoothstep(4.0, 10.0, pxWorld))
+         + (coastNoiseW(vWorld, 7.0, vec2<f32>(-11.0), wrapW) - 0.5) * 0.4 * (1.0 - smoothstep(1.0, 3.0, pxWorld));
   let dF = (mF - 0.5) / max(length(vec2<f32>(gxF, gyF)) * 0.25, 0.0001) + nF * F.uFreshParams.w;
   let water = smoothstep(-0.7 * pxWorld, 0.7 * pxWorld, dF);
 
@@ -271,8 +279,9 @@ fn mainFrag(@location(0) vUV: vec2<f32>, @location(1) vWorld: vec2<f32>) -> @loc
   let seedOff = vec2<f32>(fract(sin(seed * 12.9898 + 1.0) * 43758.5453), fract(sin(seed * 78.233 + 2.0) * 43758.5453)) * step(0.5, seed);
   let dpx = dpdx(vWorld);
   let dpy = dpdy(vWorld);
-  let wSize = max(L.uTexInfo.xy, vec2<f32>(1.0)) * scale;
-  let wt = noTileWater(vWorld / wSize + seedOff, dpx / wSize, dpy / wSize, vnoise(vWorld / (wSize.x * 0.7) + seed * 3.1), seed);
+  let wSize0 = max(L.uTexInfo.xy, vec2<f32>(1.0)) * scale;
+  let wSize = wSize0 * (coastWrapSize(wSize0.x, wrapW) / wSize0.x);
+  let wt = noTileWater(vWorld / wSize + seedOff, dpx / wSize, dpy / wSize, coastNoiseW(vWorld, wSize.x * 0.7, vec2<f32>(seed * 3.1), wrapW), seed);
   let wsrc = mix(vec4<f32>(L.uWaterFlat.rgb, 1.0), wt, L.uWaterFlat.a);
   var wcol = max(wsrc.rgb + 0.5 * L.uWaterHsv.w * (wsrc.a - 1.0), vec3<f32>(0.0));
   let hsv = rgb2hsv(wcol) + L.uWaterHsv.xyz;

@@ -7,13 +7,15 @@
 import { SparseMaskTiles, type MaskTilesOptions } from '../../../engine/maskTiles';
 import { ensureFreshwaterLayer } from '../document/freshwater';
 import type { Editor } from '../Editor';
-import { LAKE_WORKER_PX, lakeBounds, lakeRegion, normalizeLakeParams, type LakeParams } from './lake';
+import { LAKE_WORKER_PX, lakeBounds, lakeRegion, lakeWrapShifts, normalizeLakeParams, type LakeParams } from './lake';
 
 export interface LakeJobInput {
   params: LakeParams;
   geometry: MaskTilesOptions;
-  /** Copies of the existing freshwater tiles the lake's rect overlaps. */
+  /** Copies of the existing freshwater tiles the lake's rect overlaps (and its wrapped copies'). */
   tiles: Array<[number, Uint8Array]>;
+  /** Plan/10 GLB7: a globe map - a lake past either edge is also written across the seam. */
+  wrapX?: boolean;
 }
 
 export interface LakeJobOutput {
@@ -29,8 +31,17 @@ export function lakeJob(input: LakeJobInput): LakeJobOutput {
   const scratch = new SparseMaskTiles(input.geometry);
   for (const [k, t] of input.tiles) scratch.putTile(k, t);
   const r = lakeRegion(input.params, scratch.scale);
-  const changed = scratch.writeRegion(r.mx, r.my, r.w, r.h, r.data, 'max');
+  const changed = writeLake(scratch, r, !!input.wrapX);
   return { tiles: changed.map((k) => [k, scratch.getTileByKey(k) ?? null]), ms: performance.now() - t0 };
+}
+
+/** Write a lake region ('max'), plus its copies across the seam on a globe map. Changed keys. */
+function writeLake(s: Pick<SparseMaskTiles, 'writeRegion' | 'width' | 'scale'>, r: ReturnType<typeof lakeRegion>, wrapX: boolean): number[] {
+  const changed = s.writeRegion(r.mx, r.my, r.w, r.h, r.data, 'max');
+  if (!wrapX) return changed;
+  const keys = new Set(changed);
+  for (const dx of lakeWrapShifts(r, s.width * s.scale)) for (const k of s.writeRegion(r.mx + dx, r.my, r.w, r.h, r.data, 'max')) keys.add(k);
+  return [...keys];
 }
 
 type LakeRunner = (input: LakeJobInput) => Promise<LakeJobOutput>;
@@ -79,23 +90,27 @@ export async function addLake(editor: Editor, raw: Partial<LakeParams>): Promise
   const layerId = await ensureFreshwaterLayer(editor);
   const store = editor.rasterFor(layerId);
   const b = lakeBounds(params, store.scale);
+  const wrapX = editor.doc.canvas.projection === 'equirect';
   const run = b.w * b.h > LAKE_WORKER_PX ? workerRunner() : null;
   if (!run) {
     return editor.editRaster(layerId, 'Add lake', (s) => {
       const r = lakeRegion(params, s.scale);
-      s.writeRegion(r.mx, r.my, r.w, r.h, r.data, 'max');
+      writeLake(s, r, wrapX);
     });
   }
   return editor.editRasterAsync(layerId, 'Add lake', async (s) => {
     // Read synchronously (before the first await): the layer is busy, so this is still what is
     // there when the writer runs.
     const tiles: Array<[number, Uint8Array]> = [];
-    for (const k of s.keysInRect(b.mx, b.my, b.w, b.h)) {
-      const t = s.getTileByKey(k);
-      if (t) tiles.push([k, t.slice()]);
-    }
+    const seen = new Set<number>();
+    for (const dx of [0, ...(wrapX ? lakeWrapShifts(b, s.width * s.scale) : [])])
+      for (const k of s.keysInRect(b.mx + dx, b.my, b.w, b.h)) {
+        const t = seen.has(k) ? null : s.getTileByKey(k);
+        seen.add(k);
+        if (t) tiles.push([k, t.slice()]);
+      }
     const geometry: MaskTilesOptions = { width: s.width, height: s.height, scale: s.scale, tileSize: s.tileSize };
-    const out = await run({ params, geometry, tiles });
+    const out = await run({ params, geometry, tiles, ...(wrapX ? { wrapX } : {}) });
     return (w) => {
       for (const [k, t] of out.tiles) w.replaceTile(k, t);
     };

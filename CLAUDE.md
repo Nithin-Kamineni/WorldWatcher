@@ -792,8 +792,7 @@ definition of done, measured by `cd e2e; npm run perf` (discrete GPU) / `npm run
 
 ### Globe and unexplored blackout (GLB, Plan/10)
 
-Session 1 built 2026-11-30; Session 2 (brushes / stamps on the globe, seam audit, Atlas page
-globe) and the full write-up are still to come.
+Sessions 1 and 2 built 2026-11-30 (GLB1-GLB9). Leftovers are checklist `GLB-S3` (Session 3).
 
 - **Unexplored = one R8 mask layer** (`document/unexplored.ts`, kind `unexplored`, fixed id,
   atlas only, 255 = hidden, 1:4). Added by `ensureUnexploredLayer` (journaled, not an undo step);
@@ -816,6 +815,32 @@ globe) and the full write-up are still to come.
   bounds. Tools opt in with `Tool.globe`; `CanvasInput` maps points through an `InputProjector`.
   **Perf runs need the profile set**: `globe.perf.spec.ts` forces High on `perf` (else e2e gets
   Balanced and measures the 4096 texture).
+- **Anything that anchors UI to a map point goes through `imageToCanvas` / `canvasToImage`**
+  (`globeState.ts`), never `editor.camera` alone: on the globe that camera is only the tangent at
+  the centre. Pin hit tests run in screen px against each pin's projection (`hitPinOnGlobe`); the
+  pin name tag is redrawn by GlobeView (`PinRenderer.tagTarget`, shared `createPinTag`). An in-place
+  label edit / style preview keeps its draft in the globe texture (`beginRegionRender({keepDraft})`);
+  the X tool's placement ghost does not.
+- **Brushes on the globe** (`core/globe/globeBrush.ts`): while the globe shows, a dab is an ellipse
+  rx = r / cos φ (clamped 85°, rx <= W/2) via `Dab.stretchX` -> `maskTiles.stampEllipseDab` (the
+  round dab path and its goldens are untouched), copied at x ± W when it crosses the seam (same
+  RasterCommand; `seamNoise` keeps a rough edge continuous), and `SphereStrokeSampler` spaces dabs on
+  the sphere the short way round. Colour / splat / coast / scatter dabs take the same stretch. Flat
+  strokes on globe maps are unchanged. `globe.stroke` automation drives the real pointer path.
+- **Seams (equirect only; flat byte-identical)**: the JFA field and CPU EDT take `wrapX`
+  (`EditorScene.fieldWrapX` follows `canvas.projection`); coast / unexplored noise lattices and
+  every texture repeat are snapped so W is whole periods (`coastNoiseW`, `coastWrapSize`, the width
+  rides `uParams2.w`); objects and vectors overhanging an edge are drawn again shifted ±W
+  (`core/globe/seamWrap.ts`, `EditorScene.drawWrapped`, used by globe tiles AND `renderRegion`);
+  scatter cells, rivers and lakes wrap. `editor-globe-seam.spec.ts` checks first vs last column on
+  WebGPU and WebGL2. The 1 px line you may see at lon 180 is the graticule's meridian; the
+  horizontal dashes off every coast in the Adventure theme are its `water_hatch` coast style.
+- **Atlas page globe** (`components/atlas/render/AtlasGlobe.ts`, `globeTexture.ts`): Flat | Globe
+  on `projection: 'equirect'` views, `?view=globe` (via `atlasPath`). Texture from the published
+  render's pyramid (player render for players), 8192 on a discrete GPU else 4096; pins / detail
+  outlines projected and clickable; the 1:16 mask hides outlines and names. GLSL only - the viewer
+  stays WebGL2 and editor-free (`viewerChunk.test.ts` walks its import graph). `/children?player=true`
+  drops detail maps entirely under the blackout server-side (`rect_fully_unexplored`).
 
 ### Art and the asset catalogue (ART, Plan/09)
 

@@ -9,6 +9,8 @@ import { editorBindings } from '../keymap/bindings';
 import { effectiveKey } from '../keymap/keymap';
 import { globeAvailable, globeShown, globeUi, hideGlobe, leaveGlobeFor, setGlobeSurface, showGlobe, toggleGlobe, toolOnGlobe } from '../globe/globeState';
 import { tangentCamera } from '../globe/globeMath';
+import { canvasToImage, imageToCanvas } from '../globe/globeState';
+import { PIN_HEAD_ABOVE_PX, hitPin } from '../atlas/pinActions';
 import { createAutomationRegistry, type AutomationHost } from './index';
 import type { CommandRegistry } from './registry';
 
@@ -118,16 +120,17 @@ describe('globe availability and switching', () => {
 });
 
 describe('tools on the globe', () => {
-  it('pin, label, select and pan work on the globe; picking any other tool goes Flat', () => {
-    for (const id of ['pin', 'label', 'select', 'pan']) expect(toolOnGlobe(editor.tools.get(id)), id).toBe(true);
-    for (const id of ['landBrush', 'stamp', 'path', 'territory', 'lasso', 'measure', 'zoom']) {
+  it('pin, label, select, pan and (Session 2) the brushes and stamps work on the globe; picking any other tool goes Flat', () => {
+    for (const id of ['pin', 'label', 'select', 'pan', 'landBrush', 'stamp', 'scatter']) expect(toolOnGlobe(editor.tools.get(id)), id).toBe(true);
+    for (const id of ['path', 'territory', 'lasso', 'measure', 'zoom']) {
       const t = editor.tools.get(id);
       if (t) expect(toolOnGlobe(t), id).toBe(false);
     }
     showGlobe(editor, VIEW);
     expect(leaveGlobeFor(editor, editor.tools.get('pin'))).toBe(false);
     expect(globeShown(editor)).toBe(true);
-    expect(leaveGlobeFor(editor, editor.tools.get('landBrush'))).toBe(true);
+    expect(leaveGlobeFor(editor, editor.tools.get('landBrush'))).toBe(false);
+    expect(leaveGlobeFor(editor, editor.tools.get('lasso'))).toBe(true);
     expect(globeShown(editor)).toBe(false);
   });
 });
@@ -169,6 +172,28 @@ describe('globe.pointer / lookAt', () => {
     expect(s.y).toBeCloseTo(260, 3);
     expect(s.depth).toBeGreaterThan(0);
   });
+
+  it('hits a pin by its projected marker anywhere on the globe, not by the tangent camera (GLB-S1)', async () => {
+    await run('globe.show', { lon: 0, lat: 0, zoom: 1.5 });
+    // Far from the centre, near the limb: the tangent camera's zoom is wrong here.
+    const { result: p } = await run('globe.pointer', { x: 640, y: 180 });
+    await run('pin.add', { x: p.x as number, y: p.y as number });
+    const pin = editor.doc.pins[0];
+    const tip = imageToCanvas(editor, pin.x, pin.y)!;
+    expect(tip.x).toBeCloseTo(640, 3);
+    // The marker's head stands PIN_HEAD_ABOVE_PX above the tip IN SCREEN PX.
+    const head = canvasToImage(editor, tip.x, tip.y - PIN_HEAD_ABOVE_PX)!;
+    expect(hitPin(editor, head.x, head.y)?.id).toBe(pin.id);
+    const beside = canvasToImage(editor, tip.x + 40, tip.y - PIN_HEAD_ABOVE_PX)!;
+    expect(hitPin(editor, beside.x, beside.y)).toBeNull();
+    // Turned to the far side: no hit and no canvas point.
+    await run('globe.lookAt', { lon: 180, lat: 0 });
+    expect(imageToCanvas(editor, pin.x, pin.y)).toBeNull();
+    expect(hitPin(editor, pin.x, pin.y)).toBeNull();
+    // Flat view: the flat camera again.
+    hideGlobe(editor);
+    expect(imageToCanvas(editor, pin.x, pin.y)).toEqual(editor.camera.worldToScreen({ x: pin.x, y: pin.y }));
+  });
 });
 
 describe('globe.screenshot / options / state', () => {
@@ -203,6 +228,22 @@ describe('globe.screenshot / options / state', () => {
   });
 
   it('every globe command is registered', () => {
-    for (const n of ['globe.show', 'globe.hide', 'globe.lookAt', 'globe.pointer', 'globe.screenshot', 'globe.options', 'globe.state']) expect(registry.has(n), n).toBe(true);
+    for (const n of ['globe.show', 'globe.hide', 'globe.lookAt', 'globe.pointer', 'globe.stroke', 'globe.screenshot', 'globe.options', 'globe.state']) expect(registry.has(n), n).toBe(true);
+  });
+});
+
+describe('globe.stroke (GLB6)', () => {
+  it('drags the land brush across the seam as one undo step; refuses flat-only tools', async () => {
+    await expect(run('globe.stroke', { tool: 'landBrush', points: [{ x: 400, y: 300 }] })).rejects.toThrow(/not showing/);
+    await run('globe.show', { lon: 180, lat: 0, zoom: 1 }); // the seam runs down the middle
+    await expect(run('globe.stroke', { tool: 'lasso', points: [{ x: 400, y: 300 }] })).rejects.toThrow(/flat view only/);
+    const { result, steps } = await run('globe.stroke', { tool: 'landBrush', options: { size: 40, hardness: 0.9, strength: 1, roughness: 0 }, points: [{ x: 370, y: 300 }, { x: 385, y: 300 }, { x: 415, y: 300 }, { x: 430, y: 300 }] });
+    expect(result.samples).toBe(4);
+    expect(steps).toBe(1);
+    const land = editor.rasterFor(editor.doc.groups.flatMap((g) => g.layers).find((l) => l.kind === 'land')!.id);
+    expect(land.sample(2047, 512)).toBe(255);
+    expect(land.sample(0, 512)).toBe(255);
+    expect(land.sample(1024, 512)).toBe(0);
+    expect(editor.history.snapshot().labels).toEqual(['Paint land (via automation)']);
   });
 });

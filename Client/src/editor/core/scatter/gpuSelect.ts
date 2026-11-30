@@ -120,6 +120,13 @@ export class GpuScatterSelector {
     const { gl } = this;
     const { w, h } = c.rect;
     const t0 = performance.now();
+    if (c.wrap) {
+      // Globe candidates (Plan/10 GLB7): the shader's neighbourhood doesn't wrap, so these never
+      // run here (the worker routes them to the CPU); if one does, the CPU result is THE result.
+      const state = elig.slice();
+      greedyFinish(g, c, state);
+      return { state, rounds: 0, cpuFinished: w * h, gpuMs: 0 };
+    }
     gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
     gl.pixelStorei(gl.PACK_ALIGNMENT, 1);
     // Candidates: (x, y, prio, 0) as RGBA32I.

@@ -218,6 +218,19 @@ export function lakeOutline(params: LakeParams, rays = 96): Array<{ x: number; y
   return out;
 }
 
+/** Plan/10 GLB7: on a globe (equirect) map, the mask-px x offsets (+-one period, the canvas width
+ * in mask px) at which a lake region must ALSO be written because it runs past the left or right
+ * edge. Its bytes were computed at the unwrapped positions, so the copy continues the shore across
+ * the seam exactly. Empty on a lake clear of both edges (or a period that isn't positive). */
+export function lakeWrapShifts(r: { mx: number; w: number }, maskWidth: number): number[] {
+  const P = Math.round(maskWidth);
+  if (!(P > 0)) return [];
+  const out: number[] = [];
+  if (r.mx < 0) out.push(P);
+  if (r.mx + r.w > P) out.push(-P);
+  return out;
+}
+
 /** FNV-1a over a region's rect and bytes (golden hashes in lake.test.ts). */
 export function hashLakeRegion(r: LakeRegion): string {
   let h = 0x811c9dc5;

@@ -11,10 +11,10 @@
  * `registerUnexploredTools` also installs the layer guard (an undo of an older overlay-group edit
  * can't drop the layer while it hides something) and applies New Map's "Start with everything
  * unexplored" for a project that asked for it. */
-import { StrokeSampler } from '../../../engine/maskTiles';
 import { ensureUnexploredLayer, findUnexploredLayer, installUnexploredGuard } from '../document/unexplored';
 import type { Editor } from '../Editor';
 import { applyPendingUnexplored } from '../unexplored/unexploredActions';
+import { brushDabs, strokeSamplerFor, type DabSampler } from '../globe/globeBrush';
 import { brushPressure } from './pressure';
 import type { PointerSample, Tool } from './types';
 
@@ -30,10 +30,13 @@ export function isUnexploredTool(id: string | null | undefined): boolean {
 export const unexploredHardness = (softness: number) => Math.max(0, Math.min(0.95, 1 - softness));
 
 function unexploredBrush(id: string, reveal: boolean): Tool {
-  let sampler: StrokeSampler | null = null;
+  let sampler: DabSampler | null = null;
   const dab = (editor: Editor, x: number, y: number, s: PointerSample) => {
     const o = editor.toolOptions(id);
-    editor.strokeDab({ x, y, radius: o.size / 2, hardness: unexploredHardness(o.softness ?? 0.5), mode: reveal ? 'erase' : 'add', strength: Math.min(1, 0.35 + 0.65 * brushPressure(s)) });
+    // Plan/10 §4.6: on the globe, the latitude ellipse plus a copy across the seam.
+    for (const g of brushDabs(editor, x, y, o.size / 2, 0)) {
+      editor.strokeDab({ x: g.x, y: g.y, radius: o.size / 2, hardness: unexploredHardness(o.softness ?? 0.5), mode: reveal ? 'erase' : 'add', strength: Math.min(1, 0.35 + 0.65 * brushPressure(s)), ...(g.stretch !== 1 ? { stretchX: g.stretch } : {}) });
+    }
   };
   const end = (editor: Editor) => {
     if (!sampler) return;
@@ -49,6 +52,7 @@ function unexploredBrush(id: string, reveal: boolean): Tool {
     hint: reveal ? 'Reveal the map to players: erase the unexplored blackout' : 'Hide part of the map from players: paint the unexplored blackout',
     cursor: 'brush',
     layerKinds: ['unexplored'],
+    globe: true,
     options: {
       size: { min: 8, max: 4096, step: 8, default: 192 },
       extra: [{ key: 'softness', label: 'Softness', min: 0, max: 1, step: 0.05, default: 0.5, hint: 'How soft the brush edge is (the drawn edge also has its own torn noise)' }],
@@ -65,7 +69,7 @@ function unexploredBrush(id: string, reveal: boolean): Tool {
       if (!layer) return;
       if (editor.activeLayerId !== layer.id) editor.setActiveLayer(layer.id);
       if (!editor.beginStroke(layer.id, reveal ? 'Reveal' : 'Hide (unexplored)')) return;
-      sampler = new StrokeSampler(editor.toolOptions(id).size / 2, 0.2);
+      sampler = strokeSamplerFor(editor, editor.toolOptions(id).size / 2, 0.2);
       for (const p of sampler.begin(s.x, s.y)) dab(editor, p.x, p.y, s);
     },
     onMove(editor, s) {

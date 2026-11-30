@@ -24,6 +24,9 @@ export interface InputProjector {
   home?(): void;
   /** Whether the flat brush cursor is drawn. */
   brushCursor: boolean;
+  /** The view draws its own brush cursor (the globe's projected sphere circle, GLB6): canvas px
+   * and the brush radius in image px, or null to hide it. */
+  drawBrushCursor?(p: { x: number; y: number } | null, worldRadius: number): void;
 }
 
 export function attachCanvasInput(canvas: HTMLCanvasElement, editor: Editor, scene: EditorScene): () => void {
@@ -69,8 +72,10 @@ export function attachCanvasInput(canvas: HTMLCanvasElement, editor: Editor, sce
             : tool?.cursor === 'crosshair'
               ? 'crosshair'
               : 'default';
-    if (tool?.cursor === 'brush' && hover && !panning && !space && pr.brushCursor) scene.drawCursor(hover, editor.toolOptions().size / 2);
+    const brush = tool?.cursor === 'brush' && hover && !panning && !space ? hover : null;
+    if (brush && pr.brushCursor) scene.drawCursor(brush, editor.toolOptions().size / 2);
     else scene.drawCursor(null, 0);
+    pr.drawBrushCursor?.(brush && !pr.leftNavigates?.() ? brush : null, editor.toolOptions().size / 2);
   };
 
   const onWheel = (e: WheelEvent) => {

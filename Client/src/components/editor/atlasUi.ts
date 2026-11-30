@@ -3,6 +3,7 @@
  * popovers next to a map point. Per editor (WeakMap), with listeners for useSyncExternalStore. */
 import { useSyncExternalStore } from 'react';
 import type { Editor } from '../../editor/core/Editor';
+import { imageToCanvas } from '../../editor/core/globe/globeState';
 import { PIN_HEAD_ABOVE_PX, pinUi, subscribePinUi } from '../../editor/core/atlas/pinActions';
 
 interface FactionPickerRequest {
@@ -57,12 +58,13 @@ export function editorCanvasRect(): DOMRect | null {
   return el?.getBoundingClientRect() ?? null;
 }
 
-/** Viewport px of a world point (null when the canvas isn't mounted). */
+/** Viewport px of a world point (null when the canvas isn't mounted, or the point is on the
+ * globe's far side). Follows the globe's projection while it shows (GLB-S1). */
 export function worldToViewport(editor: Editor, x: number, y: number): { x: number; y: number } | null {
   const r = editorCanvasRect();
   if (!r) return null;
-  const s = editor.camera.worldToScreen({ x, y });
-  return { x: r.left + s.x, y: r.top + s.y };
+  const s = imageToCanvas(editor, x, y);
+  return s ? { x: r.left + s.x, y: r.top + s.y } : null;
 }
 
 /** Viewport px of a pin's marker head (where its popovers attach). */

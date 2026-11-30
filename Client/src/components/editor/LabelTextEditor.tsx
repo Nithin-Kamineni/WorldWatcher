@@ -7,6 +7,7 @@ import CheckIcon from '@mui/icons-material/Check';
 import CloseIcon from '@mui/icons-material/Close';
 import { LABEL_TOOL_ID, beginLabelEdit, endLabelEdit, hitLabel, labelBoxCorners, labelUi, nameKindFor, replaceEditText, setLabelEditText, worldPx } from '../../editor/core/labels/labelActions';
 import { clearLabelGhost } from '../../editor/core/tools/labelTool';
+import { canvasToImage, globeShown, globeUi, imageToCanvas } from '../../editor/core/globe/globeState';
 import { su } from '../../theme/uiScale';
 import { useEditor, useEditorVersion } from './EditorContext';
 import { NameGeneratorButton } from './NameGeneratorButton';
@@ -42,8 +43,8 @@ export function LabelTextEditor() {
     const onDbl = (e: MouseEvent) => {
       if (!isCanvas(e.target) || !DOUBLE_CLICK_TOOLS.has(editor.activeToolId)) return;
       const r = (e.target as HTMLCanvasElement).getBoundingClientRect();
-      const w = editor.camera.screenToWorld({ x: e.clientX - r.left, y: e.clientY - r.top });
-      const hit = hitLabel(editor, w.x, w.y, worldPx(editor, 6));
+      const w = canvasToImage(editor, e.clientX - r.left, e.clientY - r.top);
+      const hit = w ? hitLabel(editor, w.x, w.y, worldPx(editor, 6)) : null;
       if (!hit) return;
       editor.setTool(LABEL_TOOL_ID);
       beginLabelEdit(editor, hit.id);
@@ -89,7 +90,8 @@ export function LabelTextEditor() {
         ta.setSelectionRange(Math.min(e.selStart, e.selEnd), Math.max(e.selStart, e.selEnd));
       }
       const cam = editor.camera;
-      const key = `${cam.version}|${s.version}`;
+      const globe = globeShown(editor);
+      const key = `${cam.version}|${s.version}|${globe ? globeUi(editor).camera.version : -1}`;
       if (key === lastKey) return;
       lastKey = key;
       const box = labelBoxCorners({ ...e.base, text: e.text || ' ' });
@@ -97,12 +99,14 @@ export function LabelTextEditor() {
       let minY = Infinity;
       let maxX = -Infinity;
       for (let i = 0; i < box.length; i += 2) {
-        const x = box[i] * cam.zoom + cam.x;
-        const y = box[i + 1] * cam.zoom + cam.y;
-        minX = Math.min(minX, x);
-        maxX = Math.max(maxX, x);
-        minY = Math.min(minY, y);
+        // On the globe, the corners' projection (GLB-S1) - the flat camera is only its tangent.
+        const p = globe ? imageToCanvas(editor, box[i], box[i + 1]) : { x: box[i] * cam.zoom + cam.x, y: box[i + 1] * cam.zoom + cam.y };
+        if (!p) continue;
+        minX = Math.min(minX, p.x);
+        maxX = Math.max(maxX, p.x);
+        minY = Math.min(minY, p.y);
       }
+      if (!Number.isFinite(minX)) return; // the label is on the globe's far side
       // The textarea sits on the label (the IME candidate window opens there).
       ta.style.left = `${(minX + maxX) / 2}px`;
       ta.style.top = `${minY}px`;

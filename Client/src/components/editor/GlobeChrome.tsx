@@ -3,7 +3,7 @@
  * input) runs outside React (editor/render/GlobeView.ts); these only read `globeUi` and re-render
  * on a switch / option change, plus a 4 Hz poll of the centre readout while it shows - never per
  * frame. */
-import { useEffect, useState, useSyncExternalStore } from 'react';
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import Box from '@mui/material/Box';
 import Button from '@mui/material/Button';
 import IconButton from '@mui/material/IconButton';
@@ -63,7 +63,7 @@ export function GlobeViewSwitch() {
           Flat
         </ToggleButton>
       </Tooltip>
-      <Tooltip title={withKey('The map wrapped on a globe - drag rotates, wheel zooms, double-click centres, Home resets. Pins, labels and select work here', key)}>
+      <Tooltip title={withKey('The map wrapped on a globe - drag rotates, wheel zooms, double-click centres, Home resets. Land, paint, freshwater and unexplored brushes, stamps, scatter, pins and labels work here', key)}>
         <ToggleButton value="globe" data-testid="globe-switch-globe">
           <PublicIcon fontSize="small" />
           Globe
@@ -97,6 +97,47 @@ export function GlobeControls() {
     tick();
     const t = window.setInterval(tick, 250);
     return () => window.clearInterval(t);
+  }, [editor, shown]);
+  // Where the pointer is (GLB-S1): one text write per animation frame at most, no React.
+  const cursorRef = useRef<HTMLSpanElement | null>(null);
+  useEffect(() => {
+    if (!shown) return;
+    const canvas = document.querySelector<HTMLCanvasElement>('canvas[data-testid="editor-canvas"]');
+    if (!canvas) return;
+    const cam = globeUi(editor).camera;
+    let raf = 0;
+    let at: { x: number; y: number } | null = null;
+    let last = '';
+    const write = () => {
+      raf = 0;
+      const el = cursorRef.current;
+      if (!el) return;
+      const ll = at ? cam.screenToLonLat(at.x, at.y) : null;
+      const text = ll ? formatLonLat(ll, 1) : '—';
+      if (text !== last) el.textContent = last = text;
+    };
+    const queue = () => {
+      if (!raf) raf = requestAnimationFrame(write);
+    };
+    const onMove = (e: PointerEvent) => {
+      const r = canvas.getBoundingClientRect();
+      at = { x: e.clientX - r.left, y: e.clientY - r.top };
+      queue();
+    };
+    const onLeave = () => {
+      at = null;
+      queue();
+    };
+    canvas.addEventListener('pointermove', onMove);
+    canvas.addEventListener('pointerleave', onLeave);
+    // The globe turning under a still pointer changes the point too.
+    const t = window.setInterval(queue, 100);
+    return () => {
+      canvas.removeEventListener('pointermove', onMove);
+      canvas.removeEventListener('pointerleave', onLeave);
+      window.clearInterval(t);
+      if (raf) cancelAnimationFrame(raf);
+    };
   }, [editor, shown]);
   if (!shown) return null;
   const ui = globeUi(editor);
@@ -161,6 +202,14 @@ export function GlobeControls() {
         </Tooltip>
         <Typography variant="caption" sx={{ opacity: 0.75, px: spx(2) }} data-testid="globe-readout">
           Centred {readout}
+        </Typography>
+        <Typography variant="caption" sx={{ px: spx(2), mt: spx(-4), fontVariantNumeric: 'tabular-nums' }}>
+          <Box component="span" sx={{ opacity: 0.75 }}>
+            Cursor{' '}
+          </Box>
+          <Box component="span" ref={cursorRef} data-testid="globe-cursor-readout" sx={{ color: '#f2b84b' }}>
+            —
+          </Box>
         </Typography>
         <Typography variant="caption" sx={{ opacity: 0.55, px: spx(2), maxWidth: su(190), lineHeight: 1.35 }}>
           Drag rotates, wheel zooms, double-click centres. Space-drag rotates while a tool is active.

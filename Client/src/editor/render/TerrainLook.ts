@@ -189,7 +189,9 @@ export class TerrainLook {
     set('uTexInfo', W.width, W.height, G.width, G.height);
     set('uPatternInfo', P.width, P.height, P.source && P.bound === P.want && P.want ? 1 : 0, FX_WORLD_PER_UNIT);
     set('uParams', u.style, u.fxWorld, u.glow, u.seed);
-    set('uParams2', u.outlineWidth, u.outlineBlend, u.textureScale, 0);
+    // .w (Plan/10 GLB7): a globe map's width in world px - every shader on this group wraps its
+    // noise lattices and texture repeats at the seam (coastEdge.ts coastNoiseW); 0 = flat.
+    set('uParams2', u.outlineWidth, u.outlineBlend, u.textureScale, doc.canvas.projection === 'equirect' ? doc.canvas.width : 0);
     g.update();
 
     const gg = this.gradeGroup!;

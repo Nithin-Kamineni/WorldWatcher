@@ -162,19 +162,74 @@ export function cellRectFor(g: ScatterGrid, minX: number, minY: number, maxX: nu
   return { gx0, gy0, w: gx1 - gx0 + 1, h: gy1 - gy0 + 1 };
 }
 
+/** Plan/10 GLB7: how a candidate rect wraps on a globe (equirect) map, whose x wraps at the
+ * canvas width W. Cells stay keyed by their whole-map position (gx in 0..cols-1, `cols =
+ * ceil(W*UNITS / C)`; the last column is PARTIAL when W isn't a whole number of cells - its
+ * candidates past W are off the canvas and never eligible). Two shapes:
+ *   - virtual (`cyclic` false): the rect is a window of UNWRAPPED columns that may run past
+ *     either edge (a brush dab at the seam). Virtual column v is real cell `mod(v, cols)`, its
+ *     candidate shifted by a whole number of periods (+-W*UNITS) - so plain distances are the
+ *     wrapped ones. Only used while the window is narrower than `cols - 2 * WRAP_REACH`, so no
+ *     real cell appears twice and the window's two ends are never within reach of each other.
+ *   - cyclic: the rect is exactly one period (gx0 0, w cols); neighbours index modulo `cols` and
+ *     x differences are wrapped into (-W/2, W/2].
+ * Either way the neighbour reach is WRAP_REACH (3): across a partial last column a point within D
+ * of another can be 3 columns away (2 everywhere else; looking further changes nothing).
+ * Flat maps never get a `wrap` and run exactly the code they always did (goldens unchanged). */
+export interface CandidateWrap {
+  /** Columns in one period. */
+  cols: number;
+  /** The period, units (canvas width x UNITS). */
+  widthUnits: number;
+  cyclic: boolean;
+}
+
+export const WRAP_REACH = 3;
+
 /** Per-cell candidate positions for a rect (units), computed once. */
 export interface Candidates {
   rect: CellRect;
   x: Int32Array;
   y: Int32Array;
   prio: Uint32Array;
+  /** Globe maps only (see CandidateWrap); `x` is then the virtual (shifted) position. */
+  wrap?: CandidateWrap;
+  /** Globe maps only: each candidate's REAL x (units, 0..W*UNITS on the map). */
+  rx?: Int32Array;
 }
 
-export function candidatesFor(g: ScatterGrid, rect: CellRect): Candidates {
+/** Columns in one period of a globe map `widthPx` wide. */
+export function wrapColumns(g: ScatterGrid, widthPx: number): number {
+  return Math.max(1, Math.ceil((widthPx * UNITS) / g.C));
+}
+
+const modInt = (v: number, n: number) => ((v % n) + n) % n;
+
+/** The real (whole-map) column of a rect column. */
+export function realColumn(gx: number, wrap: CandidateWrap | undefined): number {
+  return wrap ? modInt(gx, wrap.cols) : gx;
+}
+
+export function candidatesFor(g: ScatterGrid, rect: CellRect, wrap?: CandidateWrap): Candidates {
   const n = rect.w * rect.h;
   const x = new Int32Array(n);
   const y = new Int32Array(n);
   const prio = new Uint32Array(n);
+  if (wrap) {
+    const rx = new Int32Array(n);
+    for (let j = 0, i = 0; j < rect.h; j++) {
+      const gy = rect.gy0 + j;
+      for (let k = 0; k < rect.w; k++, i++) {
+        const v = rect.gx0 + k;
+        const gx = modInt(v, wrap.cols);
+        rx[i] = candX(g, gx, gy);
+        x[i] = rx[i] + ((v - gx) / wrap.cols) * wrap.widthUnits;
+        y[i] = candY(g, gx, gy);
+        prio[i] = candPrio(g, gx, gy);
+      }
+    }
+    return { rect, x, y, prio, wrap, rx };
+  }
   for (let j = 0, i = 0; j < rect.h; j++) {
     const gy = rect.gy0 + j;
     for (let k = 0; k < rect.w; k++, i++) {
@@ -187,18 +242,59 @@ export function candidatesFor(g: ScatterGrid, rect: CellRect): Candidates {
   return { rect, x, y, prio };
 }
 
-/** Eligibility: `inside(xPx, yPx)` (region / clip / existing objects). 1 = eligible. Always
- * computed on the CPU (JS), shared by the CPU and GPU selection. Density is NOT applied here:
+/** Eligibility: `inside(xPx, yPx, virtualXPx)` (region / clip / existing objects). 1 = eligible.
+ * `xPx` is the candidate's real map position; `virtualXPx` the unwrapped one a region near the
+ * seam is tested with (the same as xPx on flat maps). Always computed on the CPU (JS), shared by
+ * the CPU and GPU selection. Density is NOT applied here:
  * thinning candidates before the selection barely changes the count (there are ~4 per D^2), so
  * it thins the ACCEPTED set instead (`acceptedCells`) - linear in `density`, spacing intact. */
-export function eligibility(c: Candidates, inside: (xPx: number, yPx: number) => boolean): Uint8Array {
+export function eligibility(c: Candidates, inside: (xPx: number, yPx: number, virtualXPx: number) => boolean): Uint8Array {
   const out = new Uint8Array(c.x.length);
-  for (let i = 0; i < out.length; i++) if (inside(c.x[i] / UNITS, c.y[i] / UNITS)) out[i] = 1;
+  const rx = c.rx ?? c.x;
+  for (let i = 0; i < out.length; i++) if (inside(rx[i] / UNITS, c.y[i] / UNITS, c.x[i] / UNITS)) out[i] = 1;
   return out;
 }
 
 /** Neighbourhood reach in cells: with C >= D/2, anything closer than D is within +-2 cells. */
 export const REACH = 2;
+
+/** Wrapped neighbour lookup for globe candidates: the rect index of column cx+dx (or -1) and
+ * the x difference to it, both by the CandidateWrap rules. */
+function wrapNeighbour(c: Candidates, cx: number, dx: number): number {
+  const w = c.rect.w;
+  const nx = cx + dx;
+  if (c.wrap!.cyclic) return modInt(nx, w);
+  return nx < 0 || nx >= w ? -1 : nx;
+}
+
+function wrapDx(c: Candidates, ex: number): number {
+  if (!c.wrap!.cyclic) return ex;
+  const W = c.wrap!.widthUnits;
+  if (ex > W / 2) return ex - W;
+  if (ex <= -W / 2) return ex + W;
+  return ex;
+}
+
+/** Globe twin of the neighbour test in greedyFinish / lubyRound: is there a cell within D of
+ * cell i (at column cx, row cy) whose state passes `want`? */
+function wrapHit(g: ScatterGrid, c: Candidates, i: number, cx: number, cy: number, want: (ni: number) => boolean): boolean {
+  const { w, h } = c.rect;
+  for (let dy = -WRAP_REACH; dy <= WRAP_REACH; dy++) {
+    const ny = cy + dy;
+    if (ny < 0 || ny >= h) continue;
+    for (let dx = -WRAP_REACH; dx <= WRAP_REACH; dx++) {
+      if (dx === 0 && dy === 0) continue;
+      const nx = wrapNeighbour(c, cx, dx);
+      if (nx < 0) continue;
+      const ni = ny * w + nx;
+      if (ni === i || !want(ni)) continue;
+      const ex = wrapDx(c, c.x[ni] - c.x[i]);
+      const ey = c.y[ni] - c.y[i];
+      if (ex * ex + ey * ey < g.D2) return true;
+    }
+  }
+  return false;
+}
 
 /** CPU reference selection: the greedy MIS by (priority desc, index asc). Takes `state` per cell
  * (0 dead, 1 undecided, 2 already accepted - e.g. by GPU rounds) and finishes it in place:
@@ -227,6 +323,13 @@ export function greedyFinish(g: ScatterGrid, c: Candidates, state: Uint8Array, l
     const cy = (i - cx) / w;
     const px = c.x[i];
     const py = c.y[i];
+    if (c.wrap) {
+      if (!wrapHit(g, c, i, cx, cy, (ni) => state[ni] === 2)) {
+        state[i] = 2;
+        if (candDense(g, realColumn(c.rect.gx0 + cx, c.wrap), c.rect.gy0 + cy)) accepted++;
+      } else state[i] = 0;
+      continue;
+    }
     let ok = true;
     for (let dy = -REACH; dy <= REACH && ok; dy++) {
       const ny = cy + dy;
@@ -264,6 +367,12 @@ export function lubyRound(g: ScatterGrid, c: Candidates, state: Uint8Array): num
       if (src[i] !== 1) continue;
       const cx = i % w;
       const cy = (i - cx) / w;
+      if (c.wrap) {
+        const hitW = wrapHit(g, c, i, cx, cy, (ni) => (pass === 0 ? src[ni] === 1 && beats(ni, i) : src[ni] === 2));
+        if (pass === 0) state[i] = hitW ? 1 : 2;
+        else state[i] = hitW ? 0 : 1;
+        continue;
+      }
       let hit = false;
       for (let dy = -REACH; dy <= REACH && !hit; dy++) {
         const ny = cy + dy;
@@ -292,13 +401,14 @@ export function lubyRound(g: ScatterGrid, c: Candidates, state: Uint8Array): num
 }
 
 /** Accepted cells (state 2) that survive the density thinning, as global (gx, gy) pairs,
- * row-major order. */
-export function acceptedCells(g: ScatterGrid, rect: CellRect, state: Uint8Array): Int32Array {
+ * row-major order. `wrap` (globe maps, the candidates' own): columns are mapped back to their
+ * real whole-map column. */
+export function acceptedCells(g: ScatterGrid, rect: CellRect, state: Uint8Array, wrap?: CandidateWrap): Int32Array {
   const tmp: number[] = [];
   for (let i = 0; i < state.length; i++) {
     if (state[i] !== 2) continue;
     const x = i % rect.w;
-    const gx = rect.gx0 + x;
+    const gx = realColumn(rect.gx0 + x, wrap);
     const gy = rect.gy0 + (i - x) / rect.w;
     if (g.densityT < 16777216 && !candDense(g, gx, gy)) continue;
     tmp.push(gx, gy);

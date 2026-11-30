@@ -93,11 +93,29 @@ export function scatterLand(editor: Editor, copy: boolean): LandTiles | null {
   return { scale: store.scale, tileSize: store.tileSize, tiles };
 }
 
-/** Existing anchors in a world box that block placement. */
+/** Plan/10 GLB7: a globe (equirect) map, whose x wraps at the canvas width. */
+export const scatterWrapsX = (editor: Editor): boolean => editor.doc.canvas.projection === 'equirect';
+
+/** Existing anchors in a world box that block placement. On a globe map a box running past
+ * either edge also finds the objects on the other side (real positions; the job wraps them). */
 export function scatterBlockers(editor: Editor, layerId: string, avoid: 0 | 1 | 2, box: { minX: number; minY: number; maxX: number; maxY: number }, margin: number): Float64Array {
   if (avoid === 0) return new Float64Array(0);
   const q = { minX: box.minX - margin, minY: box.minY - margin, maxX: box.maxX + margin, maxY: box.maxY + margin };
-  const hits = editor.objectIndex.search(q, avoid === 1 ? layerId : undefined);
+  const layer = avoid === 1 ? layerId : undefined;
+  const hits = editor.objectIndex.search(q, layer);
+  if (scatterWrapsX(editor)) {
+    const W = editor.doc.canvas.width;
+    const seen = new Set(hits.map((e) => e.obj));
+    for (const shift of [W, -W]) {
+      const s = { ...q, minX: q.minX + shift, maxX: q.maxX + shift };
+      if (s.maxX < 0 || s.minX > W) continue;
+      for (const e of editor.objectIndex.search(s, layer)) {
+        if (seen.has(e.obj)) continue;
+        seen.add(e.obj);
+        hits.push(e);
+      }
+    }
+  }
   const out = new Float64Array(hits.length * 2);
   let k = 0;
   for (const e of hits) {
@@ -122,21 +140,23 @@ export function scatterNoun(editor: Editor, assets: readonly string[]): string {
 
 // ------------------------------------------------------------------------------ brush
 
-/** One brush dab: the objects to add inside the circle (sync). `limit` caps new ones. */
-export function scatterDab(editor: Editor, layerId: string, x: number, y: number, radius: number, o: ScatterOptions, assets: readonly string[], limit?: number): PlacedObject[] {
+/** One brush dab: the objects to add inside the circle (sync). `limit` caps new ones. `stretchX`
+ * (Plan/10 GLB6, the globe) widens the circle into an ellipse rx = radius x stretchX. */
+export function scatterDab(editor: Editor, layerId: string, x: number, y: number, radius: number, o: ScatterOptions, assets: readonly string[], limit?: number, stretchX = 1): PlacedObject[] {
   const params = scatterParamsFor(editor, o, assets);
   // Budget: a dab looks at ~16 r^2 / spacing^2 cells; spacing >= r / 32 keeps that under ~16K
   // (a few ms) however big the brush and small the stamps (charter S2: < 4 ms on the main thread).
   params.spacing = Math.max(params.spacing, radius / 32);
-  const box = { minX: x - radius, minY: y - radius, maxX: x + radius, maxY: y + radius };
+  const box = { minX: x - radius * stretchX, minY: y - radius, maxX: x + radius * stretchX, maxY: y + radius };
   const input: ScatterJobInput = {
     params,
     canvas: { width: editor.doc.canvas.width, height: editor.doc.canvas.height },
-    region: { kind: 'circle', x, y, r: radius },
+    region: stretchX !== 1 ? { kind: 'circle', x, y, r: radius, rx: radius * stretchX } : { kind: 'circle', x, y, r: radius },
     clip: o.clip,
     land: o.clip === 'all' ? null : scatterLand(editor, false),
     blockers: scatterBlockers(editor, layerId, o.avoid, box, params.spacing),
     limit,
+    ...(scatterWrapsX(editor) ? { wrapX: true } : {}),
   };
   return cellsToObjects(params, runScatterJobCpu(input).cells);
 }
@@ -153,8 +173,15 @@ export function scatterSingle(editor: Editor, layerId: string, x: number, y: num
   }
   if (o.avoid !== 0) {
     const s2 = params.spacing * params.spacing;
-    const near = editor.objectIndex.withinRadius(x, y, params.spacing, o.avoid === 1 ? layerId : undefined);
+    const layer = o.avoid === 1 ? layerId : undefined;
+    const near = editor.objectIndex.withinRadius(x, y, params.spacing, layer);
     if (near.some((n) => (n.x - x) ** 2 + (n.y - y) ** 2 < s2)) return null;
+    // Globe map: a symbol just across the seam is just as near (Plan/10 GLB7).
+    if (scatterWrapsX(editor)) {
+      const W = editor.doc.canvas.width;
+      const shift = x < params.spacing ? W : x > W - params.spacing ? -W : 0;
+      if (shift && editor.objectIndex.withinRadius(x + shift, y, params.spacing, layer).some((n) => (n.x - x - shift) ** 2 + (n.y - y) ** 2 < s2)) return null;
+    }
   }
   const xu = Math.round(x * UNITS);
   const yu = Math.round(y * UNITS);
@@ -283,6 +310,7 @@ export async function scatterFill(editor: Editor, req: FillRequest): Promise<Fil
     clip: o.clip,
     land: needsLand ? scatterLand(editor, !!run) : null,
     blockers: layerId ? scatterBlockers(editor, layerId, o.avoid, { minX: 0, minY: 0, maxX: canvas.width, maxY: canvas.height }, 0) : new Float64Array(0),
+    ...(scatterWrapsX(editor) ? { wrapX: true } : {}),
   };
   const backend = req.backend ?? scatterBackendPref();
   const out = run ? await run(input, backend) : runScatterJobCpu(input);

@@ -12,10 +12,10 @@
  *
  * Per pointer sample this does a few hundred integer hashes and one rbush query - no React
  * (the stroke's count reaches the panel on pointer-up). */
-import { StrokeSampler } from '../../../engine/maskTiles';
 import type { Editor } from '../Editor';
 import { scatterAssets, scatterDab, scatterLayerId, scatterNoun, scatterSingle, scatterSpacingPx, SCATTER_OPTION_DEFAULTS, type ScatterOptions } from '../scatter/applyScatter';
 import { SPACING_FACTOR_DEFAULT } from '../scatter/placement';
+import { brushDabs, strokeSamplerFor } from '../globe/globeBrush';
 import type { ExtraOptionSpec, PointerSample, Tool, ToolOptionValues } from './types';
 
 export const SCATTER_TOOL_ID = 'scatter';
@@ -102,20 +102,28 @@ export function beginScatterStroke(editor: Editor, v: ToolOptionValues, opts: { 
   const limit = dabLimit(scatterCapacity(editor, r, o, assets), rate);
   // Spray: a dab every quarter brush radius; single: one symbol every spacing / rate.
   const step = spray || erase ? 0.25 : scatterSpacingPx(editor, assets, o) / rate / r;
-  const sampler = new StrokeSampler(r, step);
+  // Plan/10 §4.6: on the globe, spacing on the sphere, the dab's circle is the latitude ellipse and
+  // a dab crossing the seam scatters on both edges (one object stroke = one undo step).
+  const sampler = strokeSamplerFor(editor, r, step);
   let placed = 0;
   let removed = 0;
   let open = true;
   const dab = (x: number, y: number) => {
     if (!open || !editor.objectStroking) return;
     if (erase) {
-      const ids = editor.objectIndex.withinRadius(x, y, r, layerId).map((q) => q.id);
-      if (ids.length) {
-        editor.objectStrokeAdd({ put: [], remove: ids });
-        removed += ids.length;
+      const ids = new Set<string>();
+      for (const g of brushDabs(editor, x, y, r, 0)) {
+        for (const q of editor.objectIndex.withinRadius(g.x, g.y, r * g.stretch, layerId)) {
+          const dx = (q.x - g.x) / g.stretch;
+          if (dx * dx + (q.y - g.y) ** 2 <= r * r) ids.add(q.id);
+        }
+      }
+      if (ids.size) {
+        editor.objectStrokeAdd({ put: [], remove: [...ids] });
+        removed += ids.size;
       }
     } else if (spray) {
-      const put = scatterDab(editor, layerId, x, y, r, o, assets, limit);
+      const put = brushDabs(editor, x, y, r, 0).flatMap((g) => scatterDab(editor, layerId, g.x, g.y, r, o, assets, limit, g.stretch));
       if (put.length) {
         editor.objectStrokeAdd({ put, remove: [] });
         placed += put.length;
@@ -158,6 +166,7 @@ export function scatterTool(): Tool {
     hint: "Drag to scatter the picked stamps (trees, mountains...). Alt-drag erases this layer's objects under the brush.",
     cursor: 'brush',
     layerKinds: ['stamps'],
+    globe: true,
     options: {
       size: { min: 16, max: 2048, step: 8, default: 256 },
       extra: [{ key: 'rate', label: 'Placement rate', min: 0.1, max: 4, step: 0.1, default: 1, hint: 'How fast the brush fills while you drag (4 = the whole circle at once)' }, ...SCATTER_EXTRA],

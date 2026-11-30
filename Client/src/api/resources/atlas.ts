@@ -34,8 +34,9 @@ export async function getAtlasBreadcrumb(projectId: string): Promise<BreadcrumbI
   return apiGet<ApiBreadcrumbItem[]>(`/atlas/projects/${projectId}/breadcrumb`);
 }
 
-export async function getAtlasChildren(projectId: string): Promise<AtlasProjectCard[]> {
-  return (await apiGet<ApiAtlasProjectCard[]>(`/atlas/projects/${projectId}/children`)).map(adaptAtlasProjectCard);
+/** Detail maps of a map. `player`: those entirely under the blackout are left out (Plan/10 GLB8). */
+export async function getAtlasChildren(projectId: string, opts: { player?: boolean } = {}): Promise<AtlasProjectCard[]> {
+  return (await apiGet<ApiAtlasProjectCard[]>(`/atlas/projects/${projectId}/children`, opts.player ? { player: 'true' } : {})).map(adaptAtlasProjectCard);
 }
 
 /** The document through the server's player filter + the player render only. */

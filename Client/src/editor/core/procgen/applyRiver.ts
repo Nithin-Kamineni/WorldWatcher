@@ -20,6 +20,7 @@ import {
   planRiver,
   riverSeedFor,
   runRiverJob,
+  unwrapRiverPoints,
   RIVER_DEFAULTS,
   type RiverGeometry,
   type RiverJobInput,
@@ -78,7 +79,10 @@ export function riverParamsFor(points: ReadonlyArray<RiverPoint>, p: Partial<Riv
 }
 
 export function riverGeometry(editor: Editor): RiverGeometry {
-  return { width: editor.doc.canvas.width, height: editor.doc.canvas.height, scale: editor.doc.raster.scale, tileSize: editor.doc.raster.tileSize };
+  const g: RiverGeometry = { width: editor.doc.canvas.width, height: editor.doc.canvas.height, scale: editor.doc.raster.scale, tileSize: editor.doc.raster.tileSize };
+  // Plan/10 GLB7: on a globe map a river may cross the left-right seam (river.ts "GLOBE MAPS").
+  if (editor.doc.canvas.projection === 'equirect') g.wrapX = true;
+  return g;
 }
 
 /** The tool options (`editor.toolOptions('river')`) as river params; fadeIn/taper are 0/1. */
@@ -117,7 +121,8 @@ export async function addRiver(editor: Editor, points: ReadonlyArray<RiverPoint>
     return none;
   }
   const geometry = riverGeometry(editor);
-  const big = !!runner && (courseLength(pts) > SYNC_MAX_COURSE || estimateRiverWork(pts, params, geometry) > SYNC_MAX_AREA);
+  const course = geometry.wrapX ? unwrapRiverPoints(pts, geometry.width) : pts; // for the size estimate
+  const big = !!runner && (courseLength(course) > SYNC_MAX_COURSE || estimateRiverWork(course, params, geometry) > SYNC_MAX_AREA);
   const layerId = await ensureFreshwaterLayer(editor);
   let out: RiverJobOutput | null = null;
   let stroke: RiverStroke | null = null;

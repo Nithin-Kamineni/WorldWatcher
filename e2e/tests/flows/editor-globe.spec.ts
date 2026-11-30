@@ -62,9 +62,10 @@ test('globe view: new globe map, landmass, rotate, pin through globe.pointer, re
   expect(shown.texture.fullDraws).toBeGreaterThanOrEqual(1);
   expect(shown.texture.dirtyTiles).toBe(0);
 
-  // Flat-only tools are greyed; pin / label / select are not.
-  await expect(page.getByTestId('tool-landBrush')).toHaveAttribute('data-flat-only', 'true');
+  // Flat-only tools are greyed; pin / label / select (and, since Session 2, the brushes) are not.
+  await expect(page.getByTestId('tool-lasso')).toHaveAttribute('data-flat-only', 'true');
   await expect(page.getByTestId('tool-pin')).not.toHaveAttribute('data-flat-only', 'true');
+  await expect(page.getByTestId('tool-landBrush')).not.toHaveAttribute('data-flat-only', 'true');
 
   // Rotate with a real middle-drag (drags rotate whatever the tool).
   const box = (await page.getByTestId('editor-canvas').boundingBox())!;
@@ -107,7 +108,7 @@ test('globe view: new globe map, landmass, rotate, pin through globe.pointer, re
   }
 
   // Picking a flat-only tool by key goes back to Flat; Alt+G comes back to the globe.
-  await page.keyboard.press('b');
+  await page.keyboard.press('l');
   await expect.poll(async () => (await one(page, 'globe.state')).shown).toBe(false);
   await page.keyboard.press('Alt+g');
   await expect.poll(async () => (await one(page, 'globe.state')).shown).toBe(true);

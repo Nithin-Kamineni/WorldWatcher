@@ -3,9 +3,16 @@
  * terrain shader draws (terrain.ts main(): mask offset / mask gradient + the same value noise -
  * kept verbatim; change one, change both).
  *
- *   coastDistance(land, uv, world)  signed distance in world px to the drawn coast, + = land.
+ *   coastDistance(land, uv, world, wrapW)  signed distance in world px to the drawn coast, + = land.
  *                                   `land` is the 512² R8 land tile under the quad (1:2), `uv` the
- *                                   quad's 0..1 uv over it.
+ *                                   quad's 0..1 uv over it, `wrapW` the look group's uParams2.w.
+ *   coastNoiseW(world, cell, off, wrapW)  Plan/10 GLB7: value noise at world / cell + off whose
+ *                                   lattice wraps in x on a globe map (`wrapW` = the canvas width in
+ *                                   world px; the cell is snapped - both axes, so it stays square -
+ *                                   so W is a whole number of cells). wrapW 0 = flat = exactly
+ *                                   coastNoise(world / cell + off).
+ *   coastWrapSize(size, wrapW)      a texture / pattern repeat in world px snapped the same way, so
+ *                                   W is a whole number of repeats (unchanged when flat).
  *   coastClip(d, px, tgt, w, a)     what the layer keeps: tgt 0 all / 1 land / 2 water; the land
  *                                   outline (width w world px, alpha a - the look group's
  *                                   uParams2.x / uOutline.a) fades it out, so the outline reads
@@ -28,12 +35,28 @@ float coastNoise(vec2 p) {
   vec2 u = f * f * (3.0 - 2.0 * f);
   return mix(mix(coastHash(i), coastHash(i + vec2(1.0, 0.0)), u.x), mix(coastHash(i + vec2(0.0, 1.0)), coastHash(i + vec2(1.0, 1.0)), u.x), u.y);
 }
-float coastDistance(sampler2D land, vec2 uv, vec2 world) {
+float coastNoiseP(vec2 p, float period) {
+  vec2 i = floor(p);
+  vec2 f = fract(p);
+  vec2 u = f * f * (3.0 - 2.0 * f);
+  float x0 = i.x - period * floor(i.x / period);
+  float x1 = x0 + 1.0 >= period ? 0.0 : x0 + 1.0;
+  return mix(mix(coastHash(vec2(x0, i.y)), coastHash(vec2(x1, i.y)), u.x), mix(coastHash(vec2(x0, i.y + 1.0)), coastHash(vec2(x1, i.y + 1.0)), u.x), u.y);
+}
+float coastNoiseW(vec2 world, float cell, vec2 off, float wrapW) {
+  if (wrapW <= 0.0) return coastNoise(world / cell + off);
+  float n = max(1.0, floor(wrapW / cell + 0.5));
+  return coastNoiseP(world * (n / wrapW) + off, n);
+}
+float coastWrapSize(float size, float wrapW) {
+  return wrapW > 0.0 ? wrapW / max(1.0, floor(wrapW / size + 0.5)) : size;
+}
+float coastDistance(sampler2D land, vec2 uv, vec2 world, float wrapW) {
   float m = texture(land, uv).r;
   float tx = 1.0 / 512.0;
   float gx = texture(land, uv + vec2(tx, 0.0)).r - texture(land, uv - vec2(tx, 0.0)).r;
   float gy = texture(land, uv + vec2(0.0, tx)).r - texture(land, uv - vec2(0.0, tx)).r;
-  float n = coastNoise(world / 48.0) * 0.6 + coastNoise(world / 13.0) * 0.4;
+  float n = coastNoiseW(world, 48.0, vec2(0.0), wrapW) * 0.6 + coastNoiseW(world, 13.0, vec2(0.0), wrapW) * 0.4;
   float noiseOff = (n - 0.5) * 56.0;
   float g = max(length(vec2(gx, gy)) * 0.25, 0.0001);
   return (m - 0.5) / g + noiseOff;
@@ -59,12 +82,28 @@ fn coastNoise(p: vec2<f32>) -> f32 {
   let u = f * f * (3.0 - 2.0 * f);
   return mix(mix(coastHash(i), coastHash(i + vec2<f32>(1.0, 0.0)), u.x), mix(coastHash(i + vec2<f32>(0.0, 1.0)), coastHash(i + vec2<f32>(1.0, 1.0)), u.x), u.y);
 }
-fn coastDistance(land: texture_2d<f32>, smp: sampler, uv: vec2<f32>, world: vec2<f32>) -> f32 {
+fn coastNoiseP(p: vec2<f32>, period: f32) -> f32 {
+  let i = floor(p);
+  let f = fract(p);
+  let u = f * f * (3.0 - 2.0 * f);
+  let x0 = i.x - period * floor(i.x / period);
+  let x1 = select(x0 + 1.0, 0.0, x0 + 1.0 >= period);
+  return mix(mix(coastHash(vec2<f32>(x0, i.y)), coastHash(vec2<f32>(x1, i.y)), u.x), mix(coastHash(vec2<f32>(x0, i.y + 1.0)), coastHash(vec2<f32>(x1, i.y + 1.0)), u.x), u.y);
+}
+fn coastNoiseW(world: vec2<f32>, cell: f32, off: vec2<f32>, wrapW: f32) -> f32 {
+  if (wrapW <= 0.0) { return coastNoise(world / cell + off); }
+  let n = max(1.0, floor(wrapW / cell + 0.5));
+  return coastNoiseP(world * (n / wrapW) + off, n);
+}
+fn coastWrapSize(size: f32, wrapW: f32) -> f32 {
+  return select(size, wrapW / max(1.0, floor(wrapW / size + 0.5)), wrapW > 0.0);
+}
+fn coastDistance(land: texture_2d<f32>, smp: sampler, uv: vec2<f32>, world: vec2<f32>, wrapW: f32) -> f32 {
   let m = textureSampleLevel(land, smp, uv, 0.0).r;
   let tx = 1.0 / 512.0;
   let gx = textureSampleLevel(land, smp, uv + vec2<f32>(tx, 0.0), 0.0).r - textureSampleLevel(land, smp, uv - vec2<f32>(tx, 0.0), 0.0).r;
   let gy = textureSampleLevel(land, smp, uv + vec2<f32>(0.0, tx), 0.0).r - textureSampleLevel(land, smp, uv - vec2<f32>(0.0, tx), 0.0).r;
-  let n = coastNoise(world / 48.0) * 0.6 + coastNoise(world / 13.0) * 0.4;
+  let n = coastNoiseW(world, 48.0, vec2<f32>(0.0), wrapW) * 0.6 + coastNoiseW(world, 13.0, vec2<f32>(0.0), wrapW) * 0.4;
   let noiseOff = (n - 0.5) * 56.0;
   let g = max(length(vec2<f32>(gx, gy)) * 0.25, 0.0001);
   return (m - 0.5) / g + noiseOff;

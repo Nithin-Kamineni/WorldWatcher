@@ -238,3 +238,51 @@ def test_item_usage_world_scope_constraint(world):
         raise AssertionError("duplicate world-scoped row accepted")
     except psycopg2.errors.UniqueViolation:
         pass
+
+
+async def test_children_drop_detail_maps_under_the_blackout_for_players(client, ok, world):
+    """Plan/10 GLB8: a detail map's outline whose rect lies ENTIRELY under the parent's blackout is
+    dropped from the player read of /children (the rule player_document applies to a territory's
+    detail link); partly covered ones and rect-less ones stay; the GM read keeps everything."""
+    from tests.test_unexplored import _project_with_mask
+
+    parent = await _project_with_mask(client, ok, world)  # image x >= 1024 is unexplored
+    doc = {"schemaVersion": 1, "mode": "atlas", "raster": {"tileSize": 512, "tiles": []}}
+
+    def child(name, rect):
+        d = {**doc, "parent": {"projectId": parent["id"], "rect": rect}} if rect else doc
+        return _project(client, ok, world, d, name=name, parent_project_id=parent["id"])
+
+    await child("A Hidden City", {"x": 2000, "y": 300, "width": 500, "height": 400})
+    await child("B Known Town", {"x": 200, "y": 300, "width": 400, "height": 300})
+    await child("C Border Fort", {"x": 900, "y": 300, "width": 400, "height": 300})
+    await child("D No Rect", None)
+
+    gm = await ok(await client.get(f"/atlas/projects/{parent['id']}/children"))
+    assert [k["name"] for k in gm] == ["A Hidden City", "B Known Town", "C Border Fort", "D No Rect"]
+    pl = await ok(await client.get(f"/atlas/projects/{parent['id']}/children", params={"player": "true"}))
+    assert [k["name"] for k in pl] == ["B Known Town", "C Border Fort", "D No Rect"]
+    assert "A Hidden City" not in json.dumps(pl)
+
+    # A parent without an Unexplored layer hides nothing, player or not.
+    plain = await _project(client, ok, world, doc, name="Plain")
+    await child_of(client, ok, world, plain, {"x": 2000, "y": 300, "width": 500, "height": 400})
+    assert len(await ok(await client.get(f"/atlas/projects/{plain['id']}/children", params={"player": "true"}))) == 1
+
+
+def child_of(client, ok, world, parent, rect):
+    doc = {"schemaVersion": 1, "mode": "atlas", "raster": {"tileSize": 512, "tiles": []}, "parent": {"projectId": parent["id"], "rect": rect}}
+    return _project(client, ok, world, doc, name="Child", parent_project_id=parent["id"])
+
+
+def test_rect_fully_unexplored_rule():
+    from app.services.atlas_visibility import rect_fully_unexplored
+
+    def right_half(x, y):
+        return x >= 1000
+
+    assert rect_fully_unexplored({"x": 1200, "y": 0, "width": 300, "height": 300}, right_half)
+    assert not rect_fully_unexplored({"x": 900, "y": 0, "width": 300, "height": 300}, right_half)
+    assert not rect_fully_unexplored({"x": 1200, "y": 0, "width": 300, "height": 300}, None)
+    assert not rect_fully_unexplored(None, right_half)
+    assert not rect_fully_unexplored({"x": "1200", "y": 0, "width": 300, "height": 300}, right_half)

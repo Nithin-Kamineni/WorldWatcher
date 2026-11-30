@@ -24,6 +24,40 @@ import { PIN_TOOL_ID, pinDisplay, pinTargetLayer, pinUi } from '../core/atlas/pi
 import { editorLinkResolver } from '../core/atlas/editorLinks';
 import { MARKER_ANCHOR, MARKER_TEX_PX, MARKER_UNITS, MarkerCache, type MarkerLook, type MarkerState } from './pinMarkers';
 
+/** A pin's name tag (flat: PinRenderer; globe: GlobeView), in screen px with its bottom centre at
+ * (0, 0). */
+export function createPinTag(): { c: Container; bg: Graphics; text: Text } {
+  const bg = new Graphics();
+  const text = new Text({ text: '', style: { fontFamily: 'Roboto, "Segoe UI", system-ui, sans-serif', fontSize: 13, fontWeight: '600', fill: '#ffffff', letterSpacing: 0.2 }, resolution: 3 });
+  text.anchor.set(0.5, 1);
+  text.position.set(0, -4);
+  const c = new Container({ label: 'pin-name-tag' });
+  c.addChild(bg, text);
+  c.visible = false;
+  return { c, bg, text };
+}
+
+/** Repaints the tag when its text / state changed since `lastLook`; returns the new look key. */
+export function paintPinTag(tag: { bg: Graphics; text: Text }, d: { text: string; state: string }, lastLook: string): string {
+  const look = `${d.text}|${d.state}`;
+  if (look === lastLook) return look;
+  const { bg, text } = tag;
+  text.text = d.text;
+  text.style.fill = d.state === 'missing' ? '#ff8a80' : d.state === 'unlinked' ? '#cfd8dc' : '#ffffff';
+  text.style.fontStyle = d.state === 'ok' ? 'normal' : 'italic';
+  const w = text.width + 16;
+  const h = text.height + 8;
+  bg.clear();
+  bg.roundRect(-w / 2, -h, w, h, 7).fill({ color: 0x151a21, alpha: 0.88 }).stroke({ width: 1, color: d.state === 'missing' ? 0xd32f2f : 0xffffff, alpha: d.state === 'missing' ? 0.9 : 0.18 });
+  return look;
+}
+
+/** Screen px from a pin's tip to the bottom of its name tag: above the marker's top (head top =
+ * 22 units above the tip), scaled with the hover ease. */
+export function pinTagAbovePx(k: number): number {
+  return 22 * (PIN_MARKER_SCREEN_PX / 24) * k + 6;
+}
+
 /** Screen px of the whole marker texture (the teardrop is PIN_MARKER_SCREEN_PX of it). */
 const SPRITE_SCREEN_PX = (MARKER_UNITS / 24) * PIN_MARKER_SCREEN_PX;
 const HOVER_SCALE = 1.18;
@@ -87,12 +121,10 @@ export class PinRenderer {
     this.ghost.anchor.set(MARKER_ANCHOR.x, MARKER_ANCHOR.y);
     this.ghost.alpha = 0.55;
     this.ghost.visible = false;
-    this.tagBg = new Graphics();
-    this.tagText = new Text({ text: '', style: { fontFamily: 'Roboto, "Segoe UI", system-ui, sans-serif', fontSize: 13, fontWeight: '600', fill: '#ffffff', letterSpacing: 0.2 }, resolution: 3 });
-    this.tagText.anchor.set(0.5, 1);
-    this.tag = new Container({ label: 'pin-name-tag' });
-    this.tag.addChild(this.tagBg, this.tagText);
-    this.tag.visible = false;
+    const tag = createPinTag();
+    this.tagBg = tag.bg;
+    this.tagText = tag.text;
+    this.tag = tag.c;
     this.tagFor = '#';
     this.tagLook = '';
     this.all = true;
@@ -340,24 +372,22 @@ export class PinRenderer {
     if (tag.parent !== this.container) this.container.addChild(tag);
     else this.container.setChildIndex(tag, this.container.children.length - 1);
     const d = pinDisplay(ed, n.pin);
-    const look = `${d.text}|${d.state}`;
-    if (look !== this.tagLook) {
-      this.tagLook = look;
-      text.text = d.text;
-      text.style.fill = d.state === 'missing' ? '#ff8a80' : d.state === 'unlinked' ? '#cfd8dc' : '#ffffff';
-      text.style.fontStyle = d.state === 'ok' ? 'normal' : 'italic';
-      const w = text.width + 16;
-      const h = text.height + 8;
-      bg.clear();
-      bg.roundRect(-w / 2, -h, w, h, 7).fill({ color: 0x151a21, alpha: 0.88 }).stroke({ width: 1, color: d.state === 'missing' ? 0xd32f2f : 0xffffff, alpha: d.state === 'missing' ? 0.9 : 0.18 });
-    }
-    text.position.set(0, -4);
+    this.tagLook = paintPinTag({ bg, text }, d, this.tagLook);
     const zoom = Math.max(1e-6, ed.camera.zoom);
-    // Above the marker's top (head top = 22 units above the tip), scaled with the hover ease.
-    const above = (22 * (PIN_MARKER_SCREEN_PX / 24) * n.k + 6) / zoom;
-    tag.position.set(n.pin.x, n.pin.y - above);
+    tag.position.set(n.pin.x, n.pin.y - pinTagAbovePx(n.k) / zoom);
     tag.scale.set(1 / zoom);
     tag.visible = true;
+  }
+
+  /** The pin whose name tag shows (hover, else the pin tool's selection) with its tip, hover scale
+   * factor and display - the Globe view draws the same tag at the projected point (GLB-S1). */
+  tagTarget(): { id: string; x: number; y: number; k: number; display: ReturnType<typeof pinDisplay> } | null {
+    const ed = this.editor;
+    const ui = pinUi(ed);
+    const id = ui.hover ?? (ed.activeToolId === PIN_TOOL_ID ? ui.selected : null);
+    const n = id ? this.nodes.get(id) : undefined;
+    if (!id || !n || !n.sprite.parent?.visible) return null;
+    return { id, x: n.pin.x, y: n.pin.y, k: n.k, display: pinDisplay(ed, n.pin) };
   }
 
   /** Plan/10 globe view (render/GlobeView.ts): every marker as drawn - pins of visible groups and

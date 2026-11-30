@@ -23,7 +23,17 @@
  *      So any split (tiles, worker vs main thread) gives identical bytes.
  *
  * DETERMINISM. Only + - * /, Math.sqrt (IEEE correctly rounded), floor/abs/min/max/round and
- * Math.imul. No Math.random, no sin/cos/pow. */
+ * Math.imul. No Math.random, no sin/cos/pow.
+ *
+ * GLOBE MAPS (Plan/10 GLB7, checklist GLB-S1). On an equirect map (`RiverGeometry.wrapX`) x wraps
+ * at the canvas width W. The clicked course is UNWRAPPED first (`unwrapRiverPoints`: each point
+ * takes the shorter way round from the one before, so a course from x = 0.95 W to x = 0.05 W
+ * crosses the seam instead of running back across the whole map), the stroke is built from it as
+ * usual (arc-length maths don't care where the seam is), and the raster pass runs once per copy
+ * of the stroke shifted by a whole number of periods (k W) that reaches the map. Each copy samples
+ * its bank noise at the UNWRAPPED position (pixel x - k W), so the banks continue across the seam
+ * instead of switching noise there; the copies are max-ed together like any river. With no wrap
+ * (and on flat maps) only the k = 0 copy runs - the same bytes as before (goldens unchanged). */
 
 export interface RiverPoint {
   x: number;
@@ -430,6 +440,40 @@ export interface RiverGeometry {
   scale: number;
   /** Mask px per tile side. */
   tileSize: number;
+  /** Plan/10 GLB7: a globe (equirect) map - x wraps at `width`. Omitted = flat. */
+  wrapX?: boolean;
+}
+
+/** Globe maps: the course with each point moved by whole periods (+-W) to be the shorter way
+ * round from the point before it. The source point never moves (it seeds the river). */
+export function unwrapRiverPoints(points: ReadonlyArray<RiverPoint>, width: number): RiverPoint[] {
+  const out: RiverPoint[] = [];
+  for (const p of points) {
+    const q = out[out.length - 1];
+    if (!q) {
+      out.push({ x: p.x, y: p.y });
+      continue;
+    }
+    const k = Math.round((q.x - p.x) / width);
+    out.push({ x: p.x + k * width, y: p.y });
+  }
+  return out;
+}
+
+/** The period shifts (multiples of W) at which a copy of the stroke reaches the map: [0] unless
+ * the geometry wraps. 0 (when present) first. */
+export function riverShifts(stroke: Pick<RiverStroke, 'bounds'>, g: RiverGeometry): number[] {
+  if (!g.wrapX) return [0];
+  const W = g.width;
+  const out: number[] = [];
+  const k0 = Math.floor(-stroke.bounds.x1 / W);
+  const k1 = Math.ceil((W - stroke.bounds.x0) / W);
+  for (let k = k0; k <= k1; k++) {
+    const sx = k * W;
+    if (stroke.bounds.x1 + sx > 0 && stroke.bounds.x0 + sx < W) out.push(sx);
+  }
+  out.sort((a, b) => Math.abs(a) - Math.abs(b) || a - b);
+  return out;
 }
 
 const tileKeyOf = (tx: number, ty: number) => ty * 65536 + tx;
@@ -438,7 +482,7 @@ const tileKeyOf = (tx: number, ty: number) => ty * 65536 + tx;
 const AA_MASK_PX = 1.5;
 
 /** Segment indices per tile key the river touches (with its margin). */
-export function riverTileBuckets(stroke: RiverStroke, g: RiverGeometry): Map<number, number[]> {
+export function riverTileBuckets(stroke: RiverStroke, g: RiverGeometry, shiftX = 0): Map<number, number[]> {
   const buckets = new Map<number, number[]>();
   const s = g.scale;
   const tws = g.tileSize / s;
@@ -449,14 +493,15 @@ export function riverTileBuckets(stroke: RiverStroke, g: RiverGeometry): Map<num
   for (let i = 0; i < n - 1; i++) {
     const m = Math.max(stroke.hw[i], stroke.hw[i + 1]);
     const r = m + roughAmp(m, stroke.roughness) + aaW + 1 / s;
-    const ax = stroke.xy[2 * i];
+    const ax = stroke.xy[2 * i] + shiftX;
     const ay = stroke.xy[2 * i + 1];
-    const bx = stroke.xy[2 * i + 2];
+    const bx = stroke.xy[2 * i + 2] + shiftX;
     const by = stroke.xy[2 * i + 3];
     const tx0 = Math.max(0, Math.floor((Math.min(ax, bx) - r) / tws));
     const ty0 = Math.max(0, Math.floor((Math.min(ay, by) - r) / tws));
     const tx1 = Math.min(tilesX - 1, Math.floor((Math.max(ax, bx) + r) / tws));
     const ty1 = Math.min(tilesY - 1, Math.floor((Math.max(ay, by) + r) / tws));
+    if (shiftX !== 0 && tx1 < tx0) continue; // a shifted (globe) copy's segment off the map
     for (let ty = ty0; ty <= ty1; ty++)
       for (let tx = tx0; tx <= tx1; tx++) {
         const k = tileKeyOf(tx, ty);
@@ -498,7 +543,7 @@ function newScratch(ts: number): Scratch {
 
 /** The river's coverage on one tile, max-ed into `existing` (which is not modified). Returns the
  * new tile bytes, or null when the river adds nothing there. */
-export function rasterizeRiverTile(stroke: RiverStroke, g: RiverGeometry, key: number, segs: ReadonlyArray<number>, existing: Uint8Array | null, scratch?: Scratch): Uint8Array | null {
+export function rasterizeRiverTile(stroke: RiverStroke, g: RiverGeometry, key: number, segs: ReadonlyArray<number>, existing: Uint8Array | null, scratch?: Scratch, shiftX = 0): Uint8Array | null {
   const ts = g.tileSize;
   const s = g.scale;
   const tx = key % 65536;
@@ -523,9 +568,9 @@ export function rasterizeRiverTile(stroke: RiverStroke, g: RiverGeometry, key: n
   for (const i of segs) {
     const m = Math.max(stroke.hw[i], stroke.hw[i + 1]);
     const r = m + roughAmp(m, stroke.roughness) + aaW;
-    const ax = stroke.xy[2 * i];
+    const ax = stroke.xy[2 * i] + shiftX;
     const ay = stroke.xy[2 * i + 1];
-    const dx = stroke.xy[2 * i + 2] - ax;
+    const dx = stroke.xy[2 * i + 2] + shiftX - ax;
     const dy = stroke.xy[2 * i + 3] - ay;
     const ly0 = Math.max(0, Math.floor((Math.min(ay, ay + dy) - r) * s) - oy);
     const ly1 = Math.min(limY - 1, Math.ceil((Math.max(ay, ay + dy) + r) * s) - oy);
@@ -590,7 +635,8 @@ export function rasterizeRiverTile(stroke: RiverStroke, g: RiverGeometry, key: n
       if (rough > 0) {
         const amp = roughAmp(H[idx], rough);
         if (e - amp >= aaW * 0.5) continue;
-        if (e + amp > -aaW) e -= amp * bankNoise((ox + lx + 0.5) / s, (oy + ly + 0.5) / s, nf, seed);
+        // Noise at the unwrapped position (globe copies): the banks continue across the seam.
+        if (e + amp > -aaW) e -= amp * bankNoise((ox + lx + 0.5) / s - shiftX, (oy + ly + 0.5) / s, nf, seed);
       }
       const cov = 0.5 - e / aaW;
       if (cov <= 0) continue;
@@ -677,8 +723,13 @@ export interface RiverPlan {
 
 /** Plan a river: its stroke and the tile keys its raster segments reach. */
 export function planRiver(points: ReadonlyArray<RiverPoint>, params: RiverParams, geometry: RiverGeometry): RiverPlan {
-  const stroke = buildRiverStroke(points, params);
-  return { stroke, keys: stroke ? [...riverTileBuckets(rasterSegmentsFor(stroke, geometry), geometry).keys()] : [] };
+  const stroke = buildRiverStroke(geometry.wrapX ? unwrapRiverPoints(points, geometry.width) : points, params);
+  if (!geometry.wrapX) return { stroke, keys: stroke ? [...riverTileBuckets(rasterSegmentsFor(stroke, geometry), geometry).keys()] : [] };
+  if (!stroke) return { stroke, keys: [] };
+  const segs = rasterSegmentsFor(stroke, geometry);
+  const keys = new Set<number>();
+  for (const sx of riverShifts(stroke, geometry)) for (const k of riverTileBuckets(segs, geometry, sx).keys()) keys.add(k);
+  return { stroke, keys: [...keys] };
 }
 
 export interface RiverJobInput {
@@ -703,10 +754,23 @@ export function runRiverJob(input: RiverJobInput): RiverJobOutput {
   const scratch = newScratch(ts);
   const out: Array<[number, Uint8Array]> = [];
   const segs = rasterSegmentsFor(input.stroke, input.geometry);
-  const buckets = riverTileBuckets(segs, input.geometry);
-  for (const key of [...buckets.keys()].sort((a, b) => a - b)) {
-    const t = rasterizeRiverTile(segs, input.geometry, key, buckets.get(key)!, existing.get(key) ?? null, scratch);
-    if (t) out.push([key, t]);
+  if (!input.geometry.wrapX) {
+    const buckets = riverTileBuckets(segs, input.geometry);
+    for (const key of [...buckets.keys()].sort((a, b) => a - b)) {
+      const t = rasterizeRiverTile(segs, input.geometry, key, buckets.get(key)!, existing.get(key) ?? null, scratch);
+      if (t) out.push([key, t]);
+    }
+  } else {
+    // Globe: one pass per period copy of the stroke, each max-ed over what the ones before wrote.
+    const written = new Map<number, Uint8Array>();
+    for (const sx of riverShifts(input.stroke, input.geometry)) {
+      const buckets = riverTileBuckets(segs, input.geometry, sx);
+      for (const key of [...buckets.keys()].sort((a, b) => a - b)) {
+        const t = rasterizeRiverTile(segs, input.geometry, key, buckets.get(key)!, written.get(key) ?? existing.get(key) ?? null, scratch, sx);
+        if (t) written.set(key, t);
+      }
+    }
+    for (const key of [...written.keys()].sort((a, b) => a - b)) out.push([key, written.get(key)!]);
   }
   return { tiles: out, ms: (typeof performance !== 'undefined' ? performance.now() : 0) - t0 };
 }

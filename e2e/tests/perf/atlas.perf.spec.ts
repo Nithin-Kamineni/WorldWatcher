@@ -91,3 +91,47 @@ for (let i = 0; i < 4; i++) await page.keyboard.press('+');
   expect(panZoomed.fps, 'pan zoomed in, labels on').toBeGreaterThanOrEqual(55);
   expect(labels, 'labels show past the zoom threshold').toBeGreaterThan(0);
 });
+
+/** Plan/10 GLB8: the Atlas page's globe - the same 8K render on a 2:1 globe map with 500 pins,
+ * opened with `?view=globe`. Rotating with a real drag (pins re-projected, labels decluttered
+ * while it moves): at display rate on the RTX, frame p95 <= 16.7 ms on the iGPU; the viewer's own
+ * work per frame p95 <= 8 ms. Numbers land in perf-results/atlas-globe-<project>.json. */
+test('atlas viewer: globe, 8K render, 500 pins - rotate', async ({ page, scratch }) => {
+  test.setTimeout(240_000);
+  const pins = scatterPins(500, W, H, [PIN_GROUPS.cities.id, PIN_GROUPS.dungeons.id], [undefined]);
+  const doc = atlasDocument(W, H, { pins }) as { canvas: Record<string, unknown> };
+  doc.canvas.projection = 'equirect';
+  const map = await scratch.create('map-projects', { world_id: scratch.world.id, campaign_id: null, mode: 'atlas', name: 'Perf Globe', width: W, height: H, document: doc });
+  await publishGeneratedRender(scratch.api, map.id, W, H, { variant: 'gm', seed: 3 });
+
+  type Globe = { scene: AtlasPerf['scene'] & { mode: string; globe: { stats: { quality: string; textureWidth: number; pinsShown: number } } } };
+  const t0 = Date.now();
+  await page.goto(scratch.worldUrl(`/atlas/${map.slug ?? map.id}?view=globe`));
+  await page.waitForFunction(() => {
+    const s = (window as unknown as { __wwAtlas?: Globe }).__wwAtlas?.scene;
+    return s?.mode === 'globe' && s.globe.stats.quality === 'full';
+  }, null, { timeout: 60_000 });
+  const textureMs = Date.now() - t0;
+  await page.waitForFunction(async () => (await (window as unknown as { __wwAtlas: AtlasPerf }).__wwAtlas.scene.settled(200)) === true, null, { timeout: 30_000 });
+  const stats = await page.evaluate(() => (window as unknown as { __wwAtlas: Globe }).__wwAtlas.scene.globe.stats);
+
+  const vsync = await measureVsync(page);
+  await page.evaluate(() => (window as unknown as { __wwAtlas: AtlasPerf }).__wwAtlas.scene.recorder.reset());
+  await startFrames(page);
+  // Rotate there and back (a real drag: dragBy per move, inertia at the end).
+  await pan(page, 240, 380, 120);
+  await page.waitForTimeout(400);
+  const rotate = await stopFrames(page, vsync);
+  const rotateWork = await page.evaluate(() => (window as unknown as { __wwAtlas: AtlasPerf }).__wwAtlas.scene.recorder.summary()) as { workP95: number };
+  await page.screenshot({ path: path.join(PERF_OUT, `atlas-globe-${project()}.png`) });
+
+  const result = { textureMs, texture: stats, vsyncMs: vsync, rotate, rotateWork };
+  writePerf(`atlas-globe-${project()}`, result);
+  console.log(JSON.stringify(result));
+
+  expect(stats.textureWidth, 'globe texture').toBeGreaterThanOrEqual(4096);
+  expect(stats.pinsShown, 'pins on the near side are drawn').toBeGreaterThan(0);
+  expect(rotateWork.workP95, 'viewer work per rotate frame, p95').toBeLessThanOrEqual(8);
+  if (project() === 'perf-igpu') expect(rotate.intervalP95, 'rotate p95 on the iGPU').toBeLessThanOrEqual(16.7);
+  else expect(rotate.dropped, 'rotate at display rate').toBeLessThanOrEqual(Math.ceil(rotate.frames * 0.02));
+});

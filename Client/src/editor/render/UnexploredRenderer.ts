@@ -272,6 +272,7 @@ export class UnexploredRenderer {
           uMaskInfo: { value: new Float32Array(4), type: 'vec4<f32>' },
           uPaperInfo: { value: new Float32Array([1024, 0, LABEL_W, LABEL_H]), type: 'vec4<f32>' },
           uParams2: { value: new Float32Array([0, LABEL_SPACING[0], LABEL_SPACING[1], 1 / WORLD_PER_TEXEL]), type: 'vec4<f32>' },
+          uWrap: { value: new Float32Array(4), type: 'vec4<f32>' },
         },
       },
     });
@@ -295,11 +296,23 @@ export class UnexploredRenderer {
     if (!sh || !p || !mask) return;
     const g = sh.resources.ueUniforms as UniformGroupLike;
     const u = g.uniforms;
+    // Plan/10 GLB7: a globe map wraps the blackout's noise, paper, hatching and label tiling at the
+    // seam (the label spacing snapped so W is a whole number of labels), and its mask filters across it.
+    const canvas = this.editor.doc.canvas;
+    const wrapW = canvas.projection === 'equirect' ? canvas.width : 0;
+    const spacingX = wrapW > 0 ? wrapW / Math.max(1, Math.round(wrapW / LABEL_SPACING[0])) : LABEL_SPACING[0];
+    const maskSrc = mask.texture();
+    const addressU = wrapW > 0 && mask.width * WORLD_PER_TEXEL === wrapW ? 'repeat' : 'clamp-to-edge';
+    if (maskSrc.style.addressModeU !== addressU) {
+      maskSrc.style.addressModeU = addressU;
+      maskSrc.style.update();
+    }
     const vals: Array<[Float32Array, number[]]> = [
       [u.uParams, [UNEXPLORED_STYLE_INDEX[p.style], this.playerLook() ? 1 : 0, p.edge, p.gmOpacity]],
       [u.uMaskInfo, [1 / (WORLD_PER_TEXEL * mask.width), 1 / (WORLD_PER_TEXEL * mask.height), 1 / mask.width, 1 / mask.height]],
       [u.uPaperInfo, [this.paperBitmap?.width ?? 1024, this.paperSource ? 1 : 0, LABEL_W, LABEL_H]],
-      [u.uParams2, [p.label && this.labelSource ? 1 : 0, LABEL_SPACING[0], LABEL_SPACING[1], 1 / WORLD_PER_TEXEL]],
+      [u.uParams2, [p.label && this.labelSource ? 1 : 0, spacingX, LABEL_SPACING[1], 1 / WORLD_PER_TEXEL]],
+      [u.uWrap, [wrapW, 512, 0, 0]],
     ];
     let changed = false;
     for (const [arr, next] of vals) {

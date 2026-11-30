@@ -10,7 +10,6 @@
  * All of them act on RGBA colour layers (`params.format === 'rgba'`). A pre-Phase-3 colour layer
  * (R8 mask x flat colour) keeps the generic Brush / Eraser, which is what B / E pick there.
  * Pointer handlers never notify React mid-stroke (charter S1); the stroke is one undo step. */
-import { StrokeSampler } from '../../../engine/maskTiles';
 import type { Editor } from '../Editor';
 import { COLOUR_BRUSH_ID, COLOUR_ERASER_ID, COLOUR_FILL_ID, EYEDROPPER_ID, FILL_MODE_ORDER, brushColour, colourFill, pickColour, setBrushColour } from '../paint/colourActions';
 import { COLOUR_SPACING, COLOUR_TIPS, ColourStroke, REF_DWELL_MS, velocityFlow } from '../paint/colourBrush';
@@ -18,6 +17,7 @@ import { isRgbaColourLayer } from '../paint/colourLayer';
 import { pushRecentColour } from '../paint/colourPalette';
 import { activeCustomBrush, brushSpacing, customDab } from '../paint/customBrush';
 import { brushPressure } from './pressure';
+import { brushDabs, strokeSamplerFor, type DabSampler } from '../globe/globeBrush';
 import type { PointerSample, Tool } from './types';
 
 export const COLOUR_TOOL_ORDER = [COLOUR_BRUSH_ID, COLOUR_ERASER_ID, COLOUR_FILL_ID, EYEDROPPER_ID] as const;
@@ -40,7 +40,7 @@ function eyedrop(editor: Editor, s: PointerSample): void {
 }
 
 function colourStrokeTool(id: typeof COLOUR_BRUSH_ID | typeof COLOUR_ERASER_ID, mode: 'paint' | 'erase'): Tool {
-  let sampler: StrokeSampler | null = null;
+  let sampler: DabSampler | null = null;
   let stroke: ColourStroke | null = null;
   let lastTime = 0;
   const end = (editor: Editor) => {
@@ -68,8 +68,14 @@ function colourStrokeTool(id: typeof COLOUR_BRUSH_ID | typeof COLOUR_ERASER_ID, 
       });
       for (const p of pts) {
         const cd = customDab(editor, p.x, p.y, o.size / 2); // Phase 9 custom brush tip
-        if (cd) stroke.dab(cd.x, cd.y, flow, pressure, cd.cos, cd.sin);
-        else stroke.dab(p.x, p.y, flow, pressure);
+        // Plan/10 §4.6: on the globe, the latitude ellipse plus a copy across the seam (the copy
+        // samples the cloud noise at the original's position, so the cloud runs across it).
+        for (const g of brushDabs(editor, cd?.x ?? p.x, cd?.y ?? p.y, o.size / 2, 0)) {
+          if (g.stretch === 1 && g.shift === 0) {
+            if (cd) stroke.dab(cd.x, cd.y, flow, pressure, cd.cos, cd.sin);
+            else stroke.dab(p.x, p.y, flow, pressure);
+          } else stroke.dab(g.x, g.y, flow, pressure, cd?.cos ?? 1, cd?.sin ?? 0, g.stretch, g.shift);
+        }
       }
     });
   };
@@ -81,6 +87,7 @@ function colourStrokeTool(id: typeof COLOUR_BRUSH_ID | typeof COLOUR_ERASER_ID, 
     hint: mode === 'paint' ? 'Tint the map with per-pixel colour (B on a colour layer). Alt+click picks a colour.' : 'Erase colour paint (E on a colour layer)',
     cursor: 'brush',
     layerKinds: ['colourPaint'],
+    globe: true,
     options: {
       size: { min: 8, max: 2048, step: 8, default: 256 },
       strength: { default: mode === 'paint' ? 0.6 : 1, label: 'Opacity' },
@@ -93,7 +100,7 @@ function colourStrokeTool(id: typeof COLOUR_BRUSH_ID | typeof COLOUR_ERASER_ID, 
       if (!layer) return;
       if (!editor.beginStroke(layer.id, `${mode === 'paint' ? 'Paint colour on' : 'Erase colour on'} ${layer.name}`)) return;
       stroke = null;
-      sampler = new StrokeSampler(editor.toolOptions(id).size / 2, brushSpacing(editor, COLOUR_SPACING));
+      sampler = strokeSamplerFor(editor, editor.toolOptions(id).size / 2, brushSpacing(editor, COLOUR_SPACING));
       lastTime = s.time;
       dabs(editor, sampler.begin(s.x, s.y), s, REF_DWELL_MS);
     },
@@ -142,6 +149,7 @@ function eyedropperTool(): Tool {
     group: 'paint',
     hint: 'Click to take the colour under the cursor for the colour brush and fill (or hold Alt with them)',
     cursor: 'crosshair',
+    globe: true, // a single point read: the globe's projector gives the image px
     onDown(editor, s) {
       if (s.button !== 0) return;
       eyedrop(editor, s);

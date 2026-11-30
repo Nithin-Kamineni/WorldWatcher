@@ -27,12 +27,14 @@ const api = {
     tileSize: number,
     factor: number,
     worldPerTexel: number,
+    /** Plan/10 GLB7: globe maps wrap left-right with this period in field texels; 0 = flat. */
+    wrapX = 0,
   ): { field: Uint8Array; rows: [number, number] | null; width: number; height: number; ms: number } {
     const t0 = performance.now();
     const land = landGridFromTiles(tiles, tilesX, tilesY, tileSize, factor, grid);
     grid = land.grid;
     const { width, height } = land;
-    const full = encodeSignedField(land.grid, width, height, worldPerTexel);
+    const full = encodeSignedField(land.grid, width, height, worldPerTexel, undefined, wrapX);
     const rowDiffers = (y: number) => {
       const row = y * width;
       for (let x = 0; x < width; x++) if (full[row + x] !== previous![row + x]) return true;

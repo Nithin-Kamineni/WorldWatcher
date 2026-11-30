@@ -130,7 +130,28 @@ export function renderChunk(W: number, H: number, cx0: number, cy0: number, cw: 
 }
 
 /** Publishes a generated render for a project through the real export job. */
-export async function publishGeneratedRender(api: Api, projectId: string, width: number, height: number, opts: { variant?: 'gm' | 'player' | 'both'; seed?: number } = {}): Promise<void> {
+/** Plan/10 GLB2: paint a parchment "terra incognita" (faint hatching, a ragged edge) over every
+ * pixel with x >= fromX - what a player render looks like where the map isn't explored yet. */
+function paintBlackout(buf: Buffer, cx0: number, cy0: number, cw: number, ch: number, fromX: number, seed: number): void {
+  for (let y = 0; y < ch; y++) {
+    const gy = cy0 + y;
+    // A ragged, deterministic edge (+-24 px).
+    const edge = fromX + (hash(0, gy >> 4, seed + 7) - 0.5) * 48;
+    for (let x = 0; x < cw; x++) {
+      const gx = cx0 + x;
+      if (gx < edge) continue;
+      const i = (y * cw + x) * 4;
+      const hatch = (gx + gy) % 11 === 0 ? 0.86 : 1;
+      const g = (1 + (hash(gx, gy, seed + 31) - 0.5) * 0.04) * hatch;
+      const torn = gx - edge < 6 ? 0.72 : 1;
+      buf[i] = Math.min(255, 226 * g * torn);
+      buf[i + 1] = Math.min(255, 208 * g * torn);
+      buf[i + 2] = Math.min(255, 168 * g * torn);
+    }
+  }
+}
+
+export async function publishGeneratedRender(api: Api, projectId: string, width: number, height: number, opts: { variant?: 'gm' | 'player' | 'both'; seed?: number; blackoutFromX?: number } = {}): Promise<void> {
   const chunk = 2048;
   const seed = opts.seed ?? 7;
   const G = 384;
@@ -143,6 +164,7 @@ export async function publishGeneratedRender(api: Api, projectId: string, width:
       const cw = Math.min(chunk, width - cx * chunk);
       const ch = Math.min(chunk, height - cy * chunk);
       const raw = renderChunk(width, height, cx * chunk, cy * chunk, cw, ch, field, G, seed);
+      if (opts.blackoutFromX !== undefined) paintBlackout(raw, cx * chunk, cy * chunk, cw, ch, opts.blackoutFromX, seed);
       const body = deflateSync(raw, { level: 1 });
       const res = await fetch(`${API_URL}/jobs/${job.job_id}/chunks/${cx}/${cy}`, { method: 'PUT', headers: { 'content-encoding': 'deflate', 'content-type': 'application/octet-stream' }, body });
       if (!res.ok) throw new Error(`chunk ${cx},${cy}: ${res.status} ${await res.text()}`);

@@ -206,9 +206,11 @@ export class LabelRenderer {
     return lv ? [lv.root] : [];
   }
 
-  beginRegionRender(): () => void {
+  beginRegionRender(opts: { keepDraft?: boolean } = {}): () => void {
     this.update();
-    const d = this.draft?.c;
+    // The globe texture keeps an in-place edit's draft (GLB-S1: typing shows on the globe before
+    // Enter); exports never do.
+    const d = opts.keepDraft ? undefined : this.draft?.c;
     const was = d?.visible ?? false;
     if (d) d.visible = false;
     return () => {

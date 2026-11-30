@@ -3,6 +3,7 @@
  * goes through the scene's `GlobeSurface` (editor/render/GlobeView.ts); without one (node tests)
  * those parts are skipped or refused. */
 import type { Editor } from '../Editor';
+import type { PointerSample } from '../tools/types';
 import { formatLonLat, type GlobeCamera } from '../globe/globeMath';
 import { globeAvailable, globeShown, globeSurface, globeUi, hideGlobe, setGlobeOptions, showGlobe } from '../globe/globeState';
 import { AutomationError, type CommandRegistry } from './registry';
@@ -96,6 +97,51 @@ export function registerGlobeCommands(r: CommandRegistry): void {
       if (!ll) return { onGlobe: false };
       const p = cam.screenToImage(a.x, a.y, ed.doc.canvas.width, ed.doc.canvas.height)!;
       return { onGlobe: true, x: p.x, y: p.y, lon: ll.lon, lat: ll.lat };
+    },
+  });
+
+  r.register<{ tool: string; points: Array<{ x: number; y: number }>; options?: Record<string, number>; pressure?: number }>({
+    name: 'globe.stroke',
+    title: 'Drag a tool on the globe',
+    description:
+      'Run a globe tool (land brush, coast, colour / texture brush, freshwater, unexplored, stamp, scatter, eyedropper ...) along canvas points (CSS px from the canvas\'s top-left, like pointer events) on the Globe view: pointer down on the first point, a move per point, up on the last. One point = a click (a stamp). Points off the sphere are skipped, as a real drag holds its last point. The tool sees exactly what it would from the mouse: image px through the globe\'s projector, so dabs follow the globe rules (ellipse by latitude, split across the seam - one undo step). `options` sets the tool\'s options first. Returns { tool, samples, image: [{x, y}] }.',
+    args: S.obj(
+      {
+        tool: S.str('Tool id (e.g. landBrush, landEraser, raiseCoast, colourBrush, textureBrush, freshwaterBrush, unexploredHide, unexploredReveal, stamp, scatter).'),
+        points: S.arr(S.obj({ x: S.num('Canvas x, CSS px.'), y: S.num('Canvas y, CSS px.') }, ['x', 'y']), 'Canvas points, in order.'),
+        options: { type: 'object', description: 'Tool options to set first (size, hardness, strength, ...).', additionalProperties: { type: 'number' } },
+        pressure: S.num('Pen pressure 0..1 (default: a mouse, full).', { minimum: 0, maximum: 1 }),
+      },
+      ['tool', 'points'],
+    ),
+    run: async (ctx, a) => {
+      const ed = ctx.editor();
+      needGlobe(ed);
+      if (!globeShown(ed)) throw new AutomationError(NOT_SHOWN);
+      const tool = ed.tools.get(a.tool);
+      if (!tool) throw new AutomationError(`No tool "${a.tool}".`);
+      if (!tool.globe) throw new AutomationError(`"${tool.label}" works in the flat view only.`);
+      if (!a.points.length) throw new AutomationError('Give at least one point.');
+      if (ed.activeTool?.id !== tool.id) ed.setTool(tool.id);
+      if (a.options) ed.setToolOptions(tool.id, a.options);
+      const cam = globeUi(ed).camera;
+      const { width, height } = ed.doc.canvas;
+      const samples: Array<PointerSample> = [];
+      let t = performance.now();
+      for (const p of a.points) {
+        const w = cam.screenToImage(p.x, p.y, width, height);
+        if (!w) continue;
+        t += 16;
+        samples.push({ x: w.x, y: w.y, sx: p.x, sy: p.y, pressure: a.pressure ?? 0.5, pointerType: a.pressure === undefined ? 'mouse' : 'pen', time: t, button: 0, shift: false, alt: false, ctrl: false });
+      }
+      if (!samples.length) throw new AutomationError('No point is on the globe.');
+      ed.pointerDown(samples[0]);
+      for (const s of samples.slice(1)) ed.pointerMove(s);
+      ed.pointerUp(samples[samples.length - 1]);
+      // A click tool (stamp) places asynchronously (its layer may be added first).
+      await new Promise((r) => setTimeout(r, 0));
+      await ed.idle();
+      return { tool: tool.id, samples: samples.length, image: samples.map((s) => ({ x: s.x, y: s.y })) };
     },
   });
 

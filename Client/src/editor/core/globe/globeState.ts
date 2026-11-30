@@ -81,6 +81,23 @@ export function globeShown(editor: Editor): boolean {
   return globeUi(editor).shown && globeAvailable(editor);
 }
 
+/** Canvas px of an image point in whichever view shows: the globe's projection (null on its far
+ * side) or the flat camera. Popovers and in-place editors anchor through this (GLB-S1), never
+ * through `editor.camera` alone - that is only the globe's tangent, right near its centre. */
+export function imageToCanvas(editor: Editor, x: number, y: number): { x: number; y: number } | null {
+  if (!globeShown(editor)) return editor.camera.worldToScreen({ x, y });
+  const { width, height } = editor.doc.canvas;
+  const hit = globeUi(editor).camera.imageToScreen(x, y, width, height);
+  return hit.depth > 0.01 ? { x: hit.x, y: hit.y } : null;
+}
+
+/** Image px under a canvas point in whichever view shows (null off the globe). */
+export function canvasToImage(editor: Editor, sx: number, sy: number): { x: number; y: number } | null {
+  if (!globeShown(editor)) return editor.camera.screenToWorld({ x: sx, y: sy });
+  const { width, height } = editor.doc.canvas;
+  return globeUi(editor).camera.screenToImage(sx, sy, width, height);
+}
+
 /** Whether a tool works on the globe (Session 1: select, pan, pin, label). */
 export function toolOnGlobe(tool: Pick<Tool, 'globe'> | undefined | null): boolean {
   return !!tool?.globe;

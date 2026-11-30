@@ -18,6 +18,7 @@
  *     uMaskInfo (uv per world px x, y, texel u, texel v)
  *     uPaperInfo(repeat world px, paper loaded 0/1, label world width, label world height)
  *     uParams2  (label on 0/1, label spacing x, label spacing y, mask px per world px)
+ *     uWrap     (Plan/10 GLB7: globe map width in world px or 0, seam cross-fade band px, -, -)
  *
  * Looks (6-blackout-styles.png): parchment = aged paper (texture + low-frequency stains + fibre
  * noise), faint broken diagonal hatching, a darker burnt rim and a soft shadow on the explored
@@ -55,6 +56,7 @@ uniform vec4 uParams;
 uniform vec4 uMaskInfo;
 uniform vec4 uPaperInfo;
 uniform vec4 uParams2;
+uniform vec4 uWrap;
 ${COAST_EDGE_GLSL}
 // Each octave rotated (~37 deg, ~-61 deg) so value noise's axis-aligned lattice never lines up into
 // rounded-square blobs (it read as camouflage once thresholded).
@@ -62,6 +64,21 @@ float ueFbm(vec2 p) {
   vec2 p2 = mat2(0.8, 0.6, -0.6, 0.8) * p * 2.07 + 11.3;
   vec2 p3 = mat2(0.485, -0.875, 0.875, 0.485) * p * 4.13 + 5.1;
   return coastNoise(p) * 0.5 + coastNoise(p2) * 0.3 + coastNoise(p3) * 0.2;
+}
+// Plan/10 GLB7: on a globe map (uWrap.x = width, world px) the rotated fbm can't wrap its lattice,
+// so within uWrap.y px of the seam it is cross-faded with its value one period over: equal at
+// x = 0 and x = W, continuous everywhere. Flat (0): exactly ueFbm(w / cell + off).
+float ueFbmW(vec2 w, float cell, vec2 off) {
+  float a = ueFbm(w / cell + off);
+  float W = uWrap.x;
+  if (W <= 0.0) return a;
+  float band = min(uWrap.y, W * 0.25);
+  float t = 0.0;
+  float sx = 0.0;
+  if (w.x < band) { t = 0.5 * (1.0 - w.x / band); sx = W; }
+  else if (w.x > W - band) { t = 0.5 * (1.0 - (W - w.x) / band); sx = -W; }
+  if (t <= 0.0) return a;
+  return mix(a, ueFbm((w + vec2(sx, 0.0)) / cell + off), t);
 }
 float ueTap(vec2 uv, vec2 o) {
   return textureLod(uMask, uv + o * uMaskInfo.zw, 0.0).r;
@@ -79,14 +96,16 @@ void main() {
   vec2 g = vec2(gx, gy) / 6.0 * s;
   float glen = max(length(g), 0.01 * s);
   float edge = uParams.z;
-  float n = coastNoise(w / 90.0) * 0.55 + coastNoise(w / 23.0) * 0.3 + coastNoise(w / 7.0) * 0.15;
+  float wrapW = uWrap.x;
+  float n = coastNoiseW(w, 90.0, vec2(0.0), wrapW) * 0.55 + coastNoiseW(w, 23.0, vec2(0.0), wrapW) * 0.3 + coastNoiseW(w, 7.0, vec2(0.0), wrapW) * 0.15;
   float d = clamp((m - 0.5) / glen, -400.0, 400.0) + (n - 0.5) * mix(6.0, 26.0, edge);
   float px = max(fwidth(d), 1e-4);
-  vec4 paperTex = texture(uPaper, w / uPaperInfo.x);
+  vec4 paperTex = texture(uPaper, w / coastWrapSize(uPaperInfo.x, wrapW));
   vec2 lofs = vec2(mod(floor(w.y / uParams2.z), 2.0) * 0.5 * uParams2.y, 0.0);
   vec2 lpos = (w + lofs) - floor((w + lofs) / uParams2.yz) * uParams2.yz;
   float labelA = texture(uLabel, clamp(lpos / uPaperInfo.zw, 0.0, 1.0)).a * step(lpos.x, uPaperInfo.z) * step(lpos.y, uPaperInfo.w);
   float hu = (w.x + w.y) * 0.70710678 / 15.0;
+  if (wrapW > 0.0) hu = w.x * (max(1.0, floor(wrapW * 0.70710678 / 15.0 + 0.5)) / wrapW) + w.y * 0.70710678 / 15.0;
   float hfw = fwidth(hu);
   float style = uParams.x;
   float mode = uParams.y;
@@ -102,12 +121,12 @@ void main() {
     vec3 base = vec3(0.905, 0.835, 0.665);
     float lum = dot(paperTex.rgb, vec3(0.299, 0.587, 0.114));
     vec3 paper = mix(base, base * (0.62 + 0.45 * lum), uPaperInfo.y);
-    float stain = ueFbm(w / 900.0);
+    float stain = ueFbmW(w, 900.0, vec2(0.0));
     paper *= 0.93 + 0.1 * stain;
     // Water stains: large, soft, faint - a wide ramp so they never read as cut-out shapes.
-    paper *= 1.0 - 0.07 * smoothstep(0.5, 0.95, ueFbm(w / 700.0 + 13.0));
-    paper *= 0.97 + 0.06 * coastNoise(w / 2.5);
-    float hatch = (1.0 - smoothstep(0.38, 0.47, abs(fract(hu) - 0.5))) * (0.35 + 0.65 * smoothstep(0.3, 0.8, ueFbm(w / 420.0 + 3.0)));
+    paper *= 1.0 - 0.07 * smoothstep(0.5, 0.95, ueFbmW(w, 700.0, vec2(13.0)));
+    paper *= 0.97 + 0.06 * coastNoiseW(w, 2.5, vec2(0.0), wrapW);
+    float hatch = (1.0 - smoothstep(0.38, 0.47, abs(fract(hu) - 0.5))) * (0.35 + 0.65 * smoothstep(0.3, 0.8, ueFbmW(w, 420.0, vec2(3.0))));
     hatch *= 1.0 - smoothstep(0.12, 0.4, hfw);
     paper = mix(paper, vec3(0.43, 0.32, 0.19), hatch * 0.12);
     float rim = 1.0 - smoothstep(0.0, mix(4.0, 22.0, edge), d);
@@ -118,14 +137,14 @@ void main() {
     shadow = (1.0 - smoothstep(0.0, mix(8.0, 22.0, edge), -d)) * 0.3;
   } else if (style < 1.5) {
     // Black: near-black with a wide soft edge.
-    col = vec3(0.035, 0.034, 0.04) + (ueFbm(w / 300.0) - 0.5) * 0.03;
+    col = vec3(0.035, 0.034, 0.04) + (ueFbmW(w, 300.0, vec2(0.0)) - 0.5) * 0.03;
     col = mix(col, vec3(0.5, 0.5, 0.53), labelA * 0.22 * uParams2.x * smoothstep(wpx * 2.0, wpx * 6.0, d));
     cov = smoothstep(-wpx * 1.6, wpx * 1.6, d);
     shadow = (1.0 - smoothstep(0.0, mix(10.0, 28.0, edge), -d)) * 0.25;
   } else {
     // Mist: layered cloud, very soft wisps.
-    float c1 = ueFbm(w / 380.0 + vec2(3.1, 7.7));
-    float c2 = ueFbm(w / 120.0 + 21.0);
+    float c1 = ueFbmW(w, 380.0, vec2(3.1, 7.7));
+    float c2 = ueFbmW(w, 120.0, vec2(21.0));
     col = mix(vec3(0.84, 0.865, 0.89), vec3(0.975, 0.98, 0.985), clamp(c1 * 0.8 + c2 * 0.35, 0.0, 1.0));
     col = mix(col, vec3(0.52, 0.55, 0.6), labelA * 0.3 * uParams2.x * smoothstep(wpx * 3.0, wpx * 8.0, d));
     float wisp = (c2 - 0.5) * mix(14.0, 40.0, edge);
@@ -136,7 +155,7 @@ void main() {
   if (mode < 0.5) {
     // GM: a dark sepia veil + a dashed gold line where the players' edge falls.
     float a = cov * uParams.w;
-    vec3 veil = vec3(0.13, 0.115, 0.1) * (0.92 + 0.1 * ueFbm(w / 300.0));
+    vec3 veil = vec3(0.13, 0.115, 0.1) * (0.92 + 0.1 * ueFbmW(w, 300.0, vec2(0.0)));
     vec2 t = normalize(vec2(-g.y, g.x) + vec2(1e-6, 0.0));
     float dash = step(0.45, fract(dot(w, t) / (px * 9.0)));
     float line = (1.0 - smoothstep(px * 1.0, px * 2.0, abs(d))) * dash;
@@ -170,6 +189,7 @@ struct UeUniforms {
   uMaskInfo: vec4<f32>,
   uPaperInfo: vec4<f32>,
   uParams2: vec4<f32>,
+  uWrap: vec4<f32>,
 }
 @group(0) @binding(0) var<uniform> globalUniforms: GlobalUniforms;
 @group(1) @binding(0) var<uniform> localUniforms: LocalUniforms;
@@ -200,6 +220,19 @@ fn ueFbm(p: vec2<f32>) -> f32 {
   let p3 = mat2x2<f32>(0.485, -0.875, 0.875, 0.485) * p * 4.13 + 5.1;
   return coastNoise(p) * 0.5 + coastNoise(p2) * 0.3 + coastNoise(p3) * 0.2;
 }
+// Plan/10 GLB7 (see the GLSL).
+fn ueFbmW(w: vec2<f32>, cell: f32, off: vec2<f32>) -> f32 {
+  let a = ueFbm(w / cell + off);
+  let W = ueUniforms.uWrap.x;
+  if (W <= 0.0) { return a; }
+  let band = min(ueUniforms.uWrap.y, W * 0.25);
+  var t = 0.0;
+  var sx = 0.0;
+  if (w.x < band) { t = 0.5 * (1.0 - w.x / band); sx = W; }
+  else if (w.x > W - band) { t = 0.5 * (1.0 - (W - w.x) / band); sx = -W; }
+  if (t <= 0.0) { return a; }
+  return mix(a, ueFbm((w + vec2<f32>(sx, 0.0)) / cell + off), t);
+}
 fn ueTap(uv: vec2<f32>, o: vec2<f32>) -> f32 {
   return textureSampleLevel(uMask, uMaskSampler, uv + o * ueUniforms.uMaskInfo.zw, 0.0).r;
 }
@@ -217,14 +250,16 @@ fn mainFrag(@builtin(position) frag: vec4<f32>, @location(0) vWorld: vec2<f32>) 
   let g = vec2<f32>(gx, gy) / 6.0 * s;
   let glen = max(length(g), 0.01 * s);
   let edge = U.uParams.z;
-  let n = coastNoise(w / 90.0) * 0.55 + coastNoise(w / 23.0) * 0.3 + coastNoise(w / 7.0) * 0.15;
+  let wrapW = U.uWrap.x;
+  let n = coastNoiseW(w, 90.0, vec2<f32>(0.0), wrapW) * 0.55 + coastNoiseW(w, 23.0, vec2<f32>(0.0), wrapW) * 0.3 + coastNoiseW(w, 7.0, vec2<f32>(0.0), wrapW) * 0.15;
   let d = clamp((m - 0.5) / glen, -400.0, 400.0) + (n - 0.5) * mix(6.0, 26.0, edge);
   let px = max(fwidth(d), 1e-4);
-  let paperTex = textureSample(uPaper, uPaperSampler, w / U.uPaperInfo.x);
+  let paperTex = textureSample(uPaper, uPaperSampler, w / coastWrapSize(U.uPaperInfo.x, wrapW));
   let lofs = vec2<f32>((floor(w.y / U.uParams2.z) % 2.0) * 0.5 * U.uParams2.y, 0.0);
   let lpos = (w + lofs) - floor((w + lofs) / U.uParams2.yz) * U.uParams2.yz;
   let labelA = textureSample(uLabel, uLabelSampler, clamp(lpos / U.uPaperInfo.zw, vec2<f32>(0.0), vec2<f32>(1.0))).a * step(lpos.x, U.uPaperInfo.z) * step(lpos.y, U.uPaperInfo.w);
-  let hu = (w.x + w.y) * 0.70710678 / 15.0;
+  var hu = (w.x + w.y) * 0.70710678 / 15.0;
+  if (wrapW > 0.0) { hu = w.x * (max(1.0, floor(wrapW * 0.70710678 / 15.0 + 0.5)) / wrapW) + w.y * 0.70710678 / 15.0; }
   let hfw = fwidth(hu);
   let style = U.uParams.x;
   let mode = U.uParams.y;
@@ -238,10 +273,10 @@ fn mainFrag(@builtin(position) frag: vec4<f32>, @location(0) vWorld: vec2<f32>) 
   let base = vec3<f32>(0.905, 0.835, 0.665);
   let lum = dot(paperTex.rgb, vec3<f32>(0.299, 0.587, 0.114));
   var paper = mix(base, base * (0.62 + 0.45 * lum), U.uPaperInfo.y);
-  paper = paper * (0.93 + 0.1 * ueFbm(w / 900.0));
-  paper = paper * (1.0 - 0.07 * smoothstep(0.5, 0.95, ueFbm(w / 700.0 + 13.0)));
-  paper = paper * (0.97 + 0.06 * coastNoise(w / 2.5));
-  var hatch = (1.0 - smoothstep(0.38, 0.47, abs(fract(hu) - 0.5))) * (0.35 + 0.65 * smoothstep(0.3, 0.8, ueFbm(w / 420.0 + 3.0)));
+  paper = paper * (0.93 + 0.1 * ueFbmW(w, 900.0, vec2<f32>(0.0)));
+  paper = paper * (1.0 - 0.07 * smoothstep(0.5, 0.95, ueFbmW(w, 700.0, vec2<f32>(13.0))));
+  paper = paper * (0.97 + 0.06 * coastNoiseW(w, 2.5, vec2<f32>(0.0), wrapW));
+  var hatch = (1.0 - smoothstep(0.38, 0.47, abs(fract(hu) - 0.5))) * (0.35 + 0.65 * smoothstep(0.3, 0.8, ueFbmW(w, 420.0, vec2<f32>(3.0))));
   hatch = hatch * (1.0 - smoothstep(0.12, 0.4, hfw));
   paper = mix(paper, vec3<f32>(0.43, 0.32, 0.19), hatch * 0.12);
   let rim = 1.0 - smoothstep(0.0, mix(4.0, 22.0, edge), d);
@@ -251,14 +286,14 @@ fn mainFrag(@builtin(position) frag: vec4<f32>, @location(0) vWorld: vec2<f32>) 
   let shP = (1.0 - smoothstep(0.0, mix(8.0, 22.0, edge), -d)) * 0.3;
 
   // Black.
-  var black = vec3<f32>(0.035, 0.034, 0.04) + vec3<f32>((ueFbm(w / 300.0) - 0.5) * 0.03);
+  var black = vec3<f32>(0.035, 0.034, 0.04) + vec3<f32>((ueFbmW(w, 300.0, vec2<f32>(0.0)) - 0.5) * 0.03);
   black = mix(black, vec3<f32>(0.5, 0.5, 0.53), labelA * 0.22 * labelOn * smoothstep(wpx * 2.0, wpx * 6.0, d));
   let covB = smoothstep(-wpx * 1.6, wpx * 1.6, d);
   let shB = (1.0 - smoothstep(0.0, mix(10.0, 28.0, edge), -d)) * 0.25;
 
   // Mist.
-  let c1 = ueFbm(w / 380.0 + vec2<f32>(3.1, 7.7));
-  let c2 = ueFbm(w / 120.0 + 21.0);
+  let c1 = ueFbmW(w, 380.0, vec2<f32>(3.1, 7.7));
+  let c2 = ueFbmW(w, 120.0, vec2<f32>(21.0));
   var mist = mix(vec3<f32>(0.84, 0.865, 0.89), vec3<f32>(0.975, 0.98, 0.985), clamp(c1 * 0.8 + c2 * 0.35, 0.0, 1.0));
   mist = mix(mist, vec3<f32>(0.52, 0.55, 0.6), labelA * 0.3 * labelOn * smoothstep(wpx * 3.0, wpx * 8.0, d));
   let covM = smoothstep(-wpx * 3.0, wpx * 1.5, d + (c2 - 0.5) * mix(14.0, 40.0, edge));
@@ -271,7 +306,7 @@ fn mainFrag(@builtin(position) frag: vec4<f32>, @location(0) vWorld: vec2<f32>) 
 
   // GM veil + dashed gold edge.
   let a = cov * U.uParams.w;
-  let veil = vec3<f32>(0.13, 0.115, 0.1) * (0.92 + 0.1 * ueFbm(w / 300.0));
+  let veil = vec3<f32>(0.13, 0.115, 0.1) * (0.92 + 0.1 * ueFbmW(w, 300.0, vec2<f32>(0.0)));
   let t = normalize(vec2<f32>(-g.y, g.x) + vec2<f32>(1e-6, 0.0));
   let dash = step(0.45, fract(dot(w, t) / (px * 9.0)));
   let line = (1.0 - smoothstep(px * 1.0, px * 2.0, abs(d))) * dash;

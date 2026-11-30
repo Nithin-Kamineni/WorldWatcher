@@ -35,7 +35,7 @@ from app.schemas.atlas import (
 )
 from app.services.atlas_links import resolve_links
 from app.services import unexplored_mask
-from app.services.atlas_visibility import player_document
+from app.services.atlas_visibility import player_document, rect_fully_unexplored
 from app.services.map_publish import project_state
 
 router = APIRouter(prefix="/atlas", tags=["atlas"])
@@ -157,12 +157,21 @@ async def breadcrumb(project_id: uuid.UUID, db: AsyncSession = Depends(get_db)):
 
 
 @router.get("/projects/{project_id}/children", response_model=list[AtlasProjectCard])
-async def children(project_id: uuid.UUID, db: AsyncSession = Depends(get_db)):
-    await get_or_404(db, MapProject, project_id)
+async def children(project_id: uuid.UUID, player: bool = False, db: AsyncSession = Depends(get_db)):
+    """Detail maps of this map (their outlines on it). `player=true` drops the ones whose rect
+    lies ENTIRELY under this map's blackout (Plan/10 GLB8) - the same rule `player_document`
+    applies to a territory's detail link, so an unexplored city's outline never reaches players."""
+    parent = await get_or_404(db, MapProject, project_id)
     rows = (await db.execute(
         select(MapProject).where(MapProject.parent_project_id == project_id).order_by(MapProject.name, MapProject.id)
     )).scalars().all()
-    return await _cards(db, list(rows))
+    cards = await _cards(db, list(rows))
+    doc = parent.document or {}
+    if player and cards and unexplored_mask.unexplored_layer(doc):
+        mask = await run_in_threadpool(unexplored_mask.load_mask, parent.id, doc)
+        under = unexplored_mask.sampler(mask)
+        cards = [c for c in cards if not rect_fully_unexplored(c.parent_rect, under)]
+    return cards
 
 
 VIEW_LAYER_KINDS = ("pins", "regions")

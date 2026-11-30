@@ -25,6 +25,7 @@ import type { Editor, UndoStepHandle } from '../Editor';
 import { ensureVectorLayer, vectorTargetLayer } from '../vector/vectorLayers';
 import { pinTitle, type ResolvedEntity } from './links';
 import { resolvedLink } from './editorLinks';
+import { globeShown, imageToCanvas } from '../globe/globeState';
 
 export const PIN_TOOL_ID = 'pin';
 
@@ -60,6 +61,7 @@ export function pinMarkerDistance(p: Pick<PinItem, 'x' | 'y'>, x: number, y: num
 /** The topmost visible pin under (x, y) (image px) at the current zoom, or null. Draw order =
  * layer order, then y (southern pins draw over northern ones), then id - so the topmost wins. */
 export function hitPin(editor: Editor, x: number, y: number): PinItem | null {
+  if (globeShown(editor)) return hitPinOnGlobe(editor, x, y);
   const zoom = editor.camera.zoom;
   const k = 1 / Math.max(1e-6, zoom);
   const rx = (PIN_HEAD_RADIUS_PX + HIT_SLACK_PX) * k;
@@ -74,6 +76,28 @@ export function hitPin(editor: Editor, x: number, y: number): PinItem | null {
     if (li === undefined) continue; // hidden group
     if (pinMarkerDistance(p, x, y, zoom) === null) continue;
     if (!best || comparePinDrawOrder(p, best, order) > 0) best = p;
+  }
+  return best;
+}
+
+/** `hitPin` on the Globe view (GLB-S1): markers stand at their PROJECTED tip at constant screen
+ * size, so the test runs in screen px against every visible pin's projection (the tangent camera's
+ * zoom is only right at the globe's centre). A few hundred projections per pointer move. */
+function hitPinOnGlobe(editor: Editor, x: number, y: number): PinItem | null {
+  const at = imageToCanvas(editor, x, y);
+  if (!at) return null;
+  const order = pinLayerOrder(editor);
+  let best: PinItem | null = null;
+  let bestY = -Infinity;
+  for (const p of editor.doc.pins) {
+    if (!order.has(p.layer)) continue;
+    const tip = imageToCanvas(editor, p.x, p.y);
+    if (!tip || pinMarkerDistance(tip, at.x, at.y, 1) === null) continue;
+    // Drawn order on the globe: lower on screen draws over (GlobeView zIndex = screen y).
+    if (!best || tip.y > bestY || (tip.y === bestY && comparePinDrawOrder(p, best, order) > 0)) {
+      best = p;
+      bestY = tip.y;
+    }
   }
   return best;
 }

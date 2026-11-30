@@ -6,6 +6,10 @@
  * imports only the pure `editor/core/atlas/*`, `document/pins.ts`, `document/vector.ts` (types)
  * and `vector/polygon.ts` (maths), plus PixiHost / BackgroundLayer, which the play map shares.
  *
+ * Plan/10 GLB8: a globe map (`projection: 'equirect'`) gets a Flat | Globe switch; the globe is
+ * `render/AtlasGlobe.ts` (the shared globe shader + globeMath only - still no editor bundle). Drag
+ * rotates with inertia, the wheel zooms, a double-click centres, Home / 0 resets.
+ *
  * Smooth: the camera lives in a ref and goes straight to the Pixi scene (render on demand);
  * React re-renders only when the hovered thing, the data or a toggle changes - never per pan
  * frame. */
@@ -21,6 +25,11 @@ import { alpha } from '@mui/material/styles';
 import AddIcon from '@mui/icons-material/Add';
 import RemoveIcon from '@mui/icons-material/Remove';
 import FitScreenIcon from '@mui/icons-material/FitScreen';
+import HomeIcon from '@mui/icons-material/Home';
+import MapIcon from '@mui/icons-material/Map';
+import PublicIcon from '@mui/icons-material/Public';
+import ToggleButton from '@mui/material/ToggleButton';
+import ToggleButtonGroup from '@mui/material/ToggleButtonGroup';
 import PublishIcon from '@mui/icons-material/Publish';
 import { getAtlasChildren, getAtlasView } from '../../api/resources/atlas';
 import { PixiHost } from '../../engine/PixiHost';
@@ -32,6 +41,7 @@ import { collectLinks, pinTitle, territoryColour, type LinkResolver, type Resolv
 import { isPinPlayerVisible } from '../../editor/core/atlas/visibility';
 import { PIN_MARKER_SCREEN_PX, pinGlyph, pinGroupStyle, type PinItem, type PinLink } from '../../editor/core/document/pins';
 import { chaikin, pointInPolygon, smoothRounds } from '../../editor/core/vector/polygon';
+import { globeZoomForFlat, imageToLonLat, tangentCamera } from '../../editor/core/globe/globeMath';
 import { AtlasScene, type AtlasSceneData, type SceneHover, type ScenePin, type SceneTerritory } from './render/AtlasScene';
 import { AtlasLegend, type LegendGroup } from './AtlasLegend';
 import { PinPreviewCard, ATLAS_DISPLAY_FONT } from './PinPreviewCard';
@@ -76,6 +86,10 @@ export interface AtlasViewerProps {
   onLoaded?: (view: AtlasView) => void;
   /** Rounded frame (the hero on the Atlas page) or flush (a full-height map page). */
   framed?: boolean;
+  /** Plan/10 GLB8: show a globe map on the globe (`?view=globe`). Ignored on a flat map. */
+  globe?: boolean;
+  /** The Flat | Globe switch was used (the page keeps it in the URL). */
+  onGlobeChange?: (on: boolean) => void;
 }
 
 export type HoverTarget =
@@ -84,10 +98,11 @@ export type HoverTarget =
   | { kind: 'outline'; id: string };
 
 const DRAG_SLOP = 4;
+/** WebGL2 only - the globe (render/AtlasGlobe.ts) ships just the GLSL program. */
 const ATLAS_RENDERER = 'webgl' as const;
 const WHEEL_STEP = 1.0018; // per wheel delta px: ~1.2x per notch, smooth on trackpads
 
-export default function AtlasViewer({ worldId, projectId, player = false, resolver, onNavigate, toolbar, editHref, onLoaded, framed = true }: AtlasViewerProps) {
+export default function AtlasViewer({ worldId, projectId, player = false, resolver, onNavigate, toolbar, editHref, onLoaded, framed = true, globe: globeProp, onGlobeChange }: AtlasViewerProps) {
   const hostRef = useRef<HTMLDivElement | null>(null);
   const wrapRef = useRef<HTMLDivElement | null>(null);
   const sceneRef = useRef<AtlasScene | null>(null);
@@ -129,7 +144,8 @@ export default function AtlasViewer({ worldId, projectId, player = false, resolv
         onLoaded?.(v);
       })
       .catch((e: unknown) => !cancelled && setLoadError(e instanceof Error ? e.message : 'Could not load this map'));
-    getAtlasChildren(projectId)
+    // Players: detail maps entirely under the blackout are dropped server-side (GLB8).
+    getAtlasChildren(projectId, { player })
       .then((c) => !cancelled && setChildren(c))
       .catch(() => undefined);
     return () => {
@@ -294,6 +310,24 @@ export default function AtlasViewer({ worldId, projectId, player = false, resolv
     [world, background, bgState, scenePins, territories, outlines, unexploredMask],
   );
 
+  // ---- Plan/10 GLB8: flat or globe (only a 2:1 globe map has the switch)
+  const isGlobeMap = view?.projection === 'equirect';
+  const [globeLocal, setGlobeLocal] = useState(false);
+  const globeOn = isGlobeMap && (globeProp ?? globeLocal);
+  const globeOnRef = useRef(false);
+  globeOnRef.current = globeOn;
+  /** The globe camera was moved by the user (switching back to flat then keeps the spot). */
+  const globeMovedRef = useRef(false);
+  const setGlobe = useCallback(
+    (on: boolean) => {
+      setGlobeLocal(on);
+      onGlobeChange?.(on);
+    },
+    [onGlobeChange],
+  );
+  const globeCam = () => sceneRef.current?.globe.camera ?? null;
+  const kick = () => sceneRef.current?.invalidate();
+
   // ---- camera
   const limits = useCallback(() => {
     const w = world ?? { width: 1, height: 1 };
@@ -343,6 +377,13 @@ export default function AtlasViewer({ worldId, projectId, player = false, resolv
 
   const zoomBy = useCallback(
     (factor: number) => {
+      const gc = globeOnRef.current ? sceneRef.current?.globe.camera : null;
+      if (gc) {
+        globeMovedRef.current = true;
+        gc.easeTo(gc.lon, gc.lat, gc.zoom * factor);
+        sceneRef.current?.invalidate();
+        return;
+      }
       userMovedRef.current = true;
       const vp = viewportRef.current;
       const v = animTargetRef.current ?? viewRef.current;
@@ -390,6 +431,34 @@ export default function AtlasViewer({ worldId, projectId, player = false, resolv
     if (sceneData) sceneRef.current?.setData(sceneData);
   }, [sceneData]);
 
+  // Flat <-> globe: the camera follows across (the globe centres on the flat view's centre, flat
+  // opens on the globe's centre at the same scale), unless it was never moved.
+  useEffect(() => {
+    const scene = sceneRef.current;
+    if (!scene || !world) return;
+    const next = globeOn ? 'globe' : 'flat';
+    if (scene.mode === next) return;
+    const cam = scene.globe.camera;
+    const vp = viewportRef.current;
+    cam.setViewport(vp.width, vp.height);
+    if (next === 'globe') {
+      if (userMovedRef.current) {
+        const v = viewRef.current;
+        const ll = imageToLonLat((vp.width / 2 - v.x) / v.scale, (vp.height / 2 - v.y) / v.scale, world.width, world.height);
+        cam.lookAt(ll.lon, ll.lat, globeZoomForFlat(cam, v.scale, world.height));
+        globeMovedRef.current = true;
+      }
+    } else if (globeMovedRef.current) {
+      const t = tangentCamera(cam, world.width, world.height);
+      userMovedRef.current = true;
+      applyView({ scale: t.zoom, x: t.x, y: t.y });
+    }
+    setHoverTarget(null, null);
+    scene.setMode(next);
+    // applyView / setHoverTarget are stable enough; the switch is what matters.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [globeOn, world]);
+
   // Viewport: follow the element; refit until the user moves the camera.
   useLayoutEffect(() => {
     const el = hostRef.current;
@@ -419,23 +488,35 @@ export default function AtlasViewer({ worldId, projectId, player = false, resolv
       const v = viewRef.current;
       const headDy = (markerSize * (23 - 9)) / 24;
       const headR = markerSize * 0.4;
-      for (const p of pinsFrontFirst) {
-        const px = p.x * v.scale + v.x;
-        const py = p.y * v.scale + v.y;
-        if (Math.abs(px - sx) > markerSize || py - sy > markerSize * 1.3 || sy - py > 8) continue;
+      const pinAt = (px: number, py: number) => {
+        if (Math.abs(px - sx) > markerSize || py - sy > markerSize * 1.3 || sy - py > 8) return false;
         const dh = Math.hypot(sx - px, sy - (py - headDy));
         const body = sy <= py && sy >= py - headDy && Math.abs(sx - px) <= headR * (1 - (sy - (py - headDy)) / headDy) + 2;
-        if (dh <= headR + 1 || body) return { kind: 'pin', id: p.id };
-      }
-      const w = { x: (sx - v.x) / v.scale, y: (sy - v.y) / v.scale };
-      const edgeTol = 8 / v.scale;
-      for (const o of outlines) {
-        if (distToOutline(o.points, w.x, w.y) <= edgeTol) return { kind: 'outline', id: o.projectId };
-        // The name plate above the top-left corner.
-        const b = boundsOfPoints(o.points);
-        const bx = b.minX * v.scale + v.x;
-        const by = b.minY * v.scale + v.y;
-        if (sx >= bx && sx <= bx + 200 && sy >= by - su(22) && sy <= by) return { kind: 'outline', id: o.projectId };
+        return dh <= headR + 1 || body;
+      };
+      const globe = globeOnRef.current ? sceneRef.current?.globe : null;
+      let w: { x: number; y: number } | null;
+      if (globe) {
+        // Plan/10 GLB8: pins at their projected tip (the far side is never hit), the rest through
+        // the inverse projection.
+        for (const p of globe.visiblePins()) if (pinAt(p.x, p.y)) return { kind: 'pin', id: p.id };
+        for (const n of globe.namePlates()) if (sx >= n.x && sx <= n.x + n.w && sy >= n.y && sy <= n.y + n.h) return { kind: 'outline', id: n.id };
+        w = globe.screenToWorld(sx, sy);
+        if (!w) return null;
+        const edgeTol = 8 / globe.localScale();
+        for (const o of outlines) if (distToOutline(o.points, w.x, w.y) <= edgeTol) return { kind: 'outline', id: o.projectId };
+      } else {
+        for (const p of pinsFrontFirst) if (pinAt(p.x * v.scale + v.x, p.y * v.scale + v.y)) return { kind: 'pin', id: p.id };
+        w = { x: (sx - v.x) / v.scale, y: (sy - v.y) / v.scale };
+        const edgeTol = 8 / v.scale;
+        for (const o of outlines) {
+          if (distToOutline(o.points, w.x, w.y) <= edgeTol) return { kind: 'outline', id: o.projectId };
+          // The name plate above the top-left corner.
+          const b = boundsOfPoints(o.points);
+          const bx = b.minX * v.scale + v.x;
+          const by = b.minY * v.scale + v.y;
+          if (sx >= bx && sx <= bx + 200 && sy >= by - su(22) && sy <= by) return { kind: 'outline', id: o.projectId };
+        }
       }
       if (prefs.showTerritories) {
         for (const { region, outline } of regionOutlines) {
@@ -492,7 +573,7 @@ export default function AtlasViewer({ worldId, projectId, player = false, resolv
   useEffect(() => {
     const el = hostRef.current;
     if (!el) return;
-    let down: { x: number; y: number; vx: number; vy: number; id: number } | null = null;
+    let down: { x: number; y: number; vx: number; vy: number; id: number; lx: number; ly: number } | null = null;
     let moved = false;
     const local = (e: { clientX: number; clientY: number }) => {
       const r = el.getBoundingClientRect();
@@ -503,8 +584,9 @@ export default function AtlasViewer({ worldId, projectId, player = false, resolv
       const p = local(e);
       cancelAnimationFrame(animRef.current);
       animTargetRef.current = null;
-      down = { x: p.x, y: p.y, vx: viewRef.current.x, vy: viewRef.current.y, id: e.pointerId };
+      down = { x: p.x, y: p.y, vx: viewRef.current.x, vy: viewRef.current.y, id: e.pointerId, lx: p.x, ly: p.y };
       moved = false;
+      if (globeOnRef.current) sceneRef.current?.globe.camera.stop();
       try {
         el.setPointerCapture(e.pointerId);
       } catch {
@@ -519,6 +601,16 @@ export default function AtlasViewer({ worldId, projectId, player = false, resolv
           moved = true;
           setDragging(true);
           setHoverTarget(null, null);
+        }
+        const gc = globeOnRef.current ? sceneRef.current?.globe.camera : null;
+        if (gc) {
+          // Plan/10 GLB8: the point under the pointer follows it; inertia on release.
+          globeMovedRef.current = true;
+          gc.dragBy(p.x - down.lx, p.y - down.ly, performance.now());
+          down.lx = p.x;
+          down.ly = p.y;
+          sceneRef.current?.invalidate();
+          return;
         }
         userMovedRef.current = true;
         applyView({ ...viewRef.current, x: down.vx + (p.x - down.x), y: down.vy + (p.y - down.y) });
@@ -536,7 +628,13 @@ export default function AtlasViewer({ worldId, projectId, player = false, resolv
       moved = false;
       setDragging(false);
       if (el.hasPointerCapture(e.pointerId)) el.releasePointerCapture(e.pointerId);
-      if (wasDrag) return;
+      if (wasDrag) {
+        if (globeOnRef.current) {
+          sceneRef.current?.globe.camera.release(performance.now());
+          sceneRef.current?.invalidate();
+        }
+        return;
+      }
       const t = hitTestRef.current(p.x, p.y);
       if (t) openTargetRef.current(t);
     };
@@ -550,8 +648,23 @@ export default function AtlasViewer({ worldId, projectId, player = false, resolv
       userMovedRef.current = true;
       const p = local(e);
       const dy = e.deltaMode === 1 ? e.deltaY * 33 : e.deltaY;
-      applyView(zoomAt(viewRef.current, Math.pow(WHEEL_STEP, -dy), p, limitsRef.current()));
+      const gc = globeOnRef.current ? sceneRef.current?.globe.camera : null;
+      if (gc) {
+        globeMovedRef.current = true;
+        gc.zoomAt(p.x, p.y, Math.pow(WHEEL_STEP, -dy));
+        sceneRef.current?.invalidate();
+      } else applyView(zoomAt(viewRef.current, Math.pow(WHEEL_STEP, -dy), p, limitsRef.current()));
       setHoverTarget(null, null);
+    };
+    const onDblClick = (e: MouseEvent) => {
+      const gc = globeOnRef.current ? sceneRef.current?.globe.camera : null;
+      if (!gc) return;
+      const p = local(e);
+      if (gc.centreOn(p.x, p.y)) {
+        globeMovedRef.current = true;
+        setHoverTarget(null, null);
+        sceneRef.current?.invalidate();
+      }
     };
     el.addEventListener('pointerdown', onDown);
     el.addEventListener('pointermove', onMove);
@@ -559,7 +672,9 @@ export default function AtlasViewer({ worldId, projectId, player = false, resolv
     el.addEventListener('pointercancel', onUp);
     el.addEventListener('pointerleave', onLeave);
     el.addEventListener('wheel', onWheel, { passive: false });
+    el.addEventListener('dblclick', onDblClick);
     return () => {
+      el.removeEventListener('dblclick', onDblClick);
       el.removeEventListener('pointerdown', onDown);
       el.removeEventListener('pointermove', onMove);
       el.removeEventListener('pointerup', onUp);
@@ -575,6 +690,22 @@ export default function AtlasViewer({ worldId, projectId, player = false, resolv
 
   const onKeyDown = (e: React.KeyboardEvent) => {
     if ((e.target as HTMLElement).closest('input, textarea')) return;
+    const gc = globeOn ? globeCam() : null;
+    if (gc && (e.key === '0' || e.key === 'Home')) {
+      globeMovedRef.current = false;
+      gc.home();
+      kick();
+      e.preventDefault();
+      return;
+    }
+    if (gc && e.key.startsWith('Arrow')) {
+      globeMovedRef.current = true;
+      const k = 1 / gc.zoom;
+      gc.easeTo(gc.lon + (e.key === 'ArrowLeft' ? -20 : e.key === 'ArrowRight' ? 20 : 0) * k, gc.lat + (e.key === 'ArrowUp' ? 12 : e.key === 'ArrowDown' ? -12 : 0) * k);
+      kick();
+      e.preventDefault();
+      return;
+    }
     if (e.key === '+' || e.key === '=') zoomBy(1.4);
     else if (e.key === '-' || e.key === '_') zoomBy(1 / 1.4);
     else if (e.key === '0') {
@@ -595,6 +726,18 @@ export default function AtlasViewer({ worldId, projectId, player = false, resolv
       const p = view?.pins.find((x) => x.id === id);
       if (!p || !world) return;
       if (prefs.hiddenGroups.includes(p.layer)) toggleGroup(projectId, p.layer);
+      const gc = globeOnRef.current ? sceneRef.current?.globe.camera : null;
+      if (gc) {
+        globeMovedRef.current = true;
+        const ll = imageToLonLat(p.x, p.y, world.width, world.height);
+        gc.easeTo(ll.lon, ll.lat, Math.max(gc.zoom, 2.5));
+        sceneRef.current?.invalidate();
+        window.setTimeout(() => {
+          const sp = sceneRef.current?.pinScreenPoint(id);
+          if (sp) setHoverTarget({ kind: 'pin', id }, sp);
+        }, 700);
+        return;
+      }
       userMovedRef.current = true;
       const f = fitView(world, viewportRef.current).scale;
       const target = centreOn({ x: p.x, y: p.y - (markerSize * 0.5) / Math.max(viewRef.current.scale, f * 2.5) }, Math.max(viewRef.current.scale, f * 2.5), viewportRef.current);
@@ -747,7 +890,48 @@ export default function AtlasViewer({ worldId, projectId, player = false, resolv
       <AtlasStatusBanner view={view} player={player} worldId={worldId} />
 
       {/* Toolbar (top-right) */}
-      <Box sx={{ position: 'absolute', top: su(12), right: su(12), display: 'flex', gap: 0.75, alignItems: 'center' }}>{toolbar}</Box>
+      <Box sx={{ position: 'absolute', top: su(12), right: su(12), display: 'flex', gap: 0.75, alignItems: 'center' }}>
+        {isGlobeMap && (
+          <ToggleButtonGroup
+            exclusive
+            size="small"
+            value={globeOn ? 'globe' : 'flat'}
+            onChange={(_, v: 'flat' | 'globe' | null) => v && setGlobe(v === 'globe')}
+            aria-label="Flat map or globe"
+            data-testid="atlas-view-switch"
+            sx={(t) => ({
+              height: su(32),
+              borderRadius: `${su(8)}px`,
+              bgcolor: alpha(t.palette.background.paper, 0.92),
+              backdropFilter: 'blur(6px)',
+              border: 1,
+              borderColor: 'divider',
+              '& .MuiToggleButton-root': { px: 1.25, gap: 0.6, fontSize: su(12.5), textTransform: 'none', border: 0, borderRadius: `${su(8)}px` },
+              '& .MuiToggleButton-root.Mui-selected': { bgcolor: t.palette.primary.main, color: t.palette.primary.contrastText, '&:hover': { bgcolor: t.palette.primary.dark } },
+            })}
+          >
+            <ToggleButton value="flat" data-testid="atlas-view-flat">
+              <MapIcon sx={{ fontSize: su(16) }} />
+              Flat
+            </ToggleButton>
+            <ToggleButton value="globe" data-testid="atlas-view-globe">
+              <PublicIcon sx={{ fontSize: su(16) }} />
+              Globe
+            </ToggleButton>
+          </ToggleButtonGroup>
+        )}
+        {toolbar}
+      </Box>
+
+      {/* Globe hint (bottom-left) */}
+      {globeOn && view && bgState === 'ready' && (
+        <Typography
+          data-testid="atlas-globe-hint"
+          sx={{ position: 'absolute', left: su(14), bottom: su(12), px: 1.25, py: 0.5, borderRadius: `${su(8)}px`, fontSize: su(11.5), color: alpha('#f4ecdc', 0.82), bgcolor: alpha('#0b0d14', 0.55), backdropFilter: 'blur(4px)', border: `1px solid ${alpha('#fff', 0.08)}`, pointerEvents: 'none' }}
+        >
+          Drag to spin · wheel to zoom · double-click to centre
+        </Typography>
+      )}
 
       {/* Zoom (bottom-right) */}
       {view && bgState === 'ready' && (
@@ -762,20 +946,38 @@ export default function AtlasViewer({ worldId, projectId, player = false, resolv
               <RemoveIcon sx={{ fontSize: su(20) }} />
             </IconButton>
           </Tooltip>
-          <Tooltip title="Fit (0)" placement="left">
-            <IconButton
-              size="small"
-              onClick={() => {
-                userMovedRef.current = false;
-                fit(true);
-              }}
-              aria-label="Fit map"
-              data-testid="atlas-fit"
-              sx={{ borderRadius: 0, width: su(36), height: su(36), borderTop: 1, borderColor: 'divider' }}
-            >
-              <FitScreenIcon sx={{ fontSize: su(18) }} />
-            </IconButton>
-          </Tooltip>
+          {globeOn ? (
+            <Tooltip title="Reset the globe (0)" placement="left">
+              <IconButton
+                size="small"
+                onClick={() => {
+                  globeMovedRef.current = false;
+                  globeCam()?.home();
+                  kick();
+                }}
+                aria-label="Reset the globe"
+                data-testid="atlas-globe-home"
+                sx={{ borderRadius: 0, width: su(36), height: su(36), borderTop: 1, borderColor: 'divider' }}
+              >
+                <HomeIcon sx={{ fontSize: su(18) }} />
+              </IconButton>
+            </Tooltip>
+          ) : (
+            <Tooltip title="Fit (0)" placement="left">
+              <IconButton
+                size="small"
+                onClick={() => {
+                  userMovedRef.current = false;
+                  fit(true);
+                }}
+                aria-label="Fit map"
+                data-testid="atlas-fit"
+                sx={{ borderRadius: 0, width: su(36), height: su(36), borderTop: 1, borderColor: 'divider' }}
+              >
+                <FitScreenIcon sx={{ fontSize: su(18) }} />
+              </IconButton>
+            </Tooltip>
+          )}
         </Paper>
       )}
 

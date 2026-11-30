@@ -718,7 +718,7 @@ ART-C ✅ DONE 2026-11-30: Session C gaps filled with generators (no ART6 /
         sheets; flow editor-props.spec.ts (also passes on the dev server).
 ART-D ❌ Optional seeding, not done: the other FA colour variants and the
         east-asian / lumbia ink sets (import_art_packs.py / seed_symbol_bank.py).
-GLB  ❌ Globe view + unexplored blackout, plan Plan/10-globe-and-blackout.md
+GLB  ✅ Globe view + unexplored blackout (Sessions 1-2 done 2026-11-30; leftovers GLB-S3), plan Plan/10-globe-and-blackout.md
         (mock-ups Plan/screenshots/globe/), after Plan/09 Session B. User's
         calls 2026-11-29: globe maps are 2:1 equirectangular and wrap; globe
         editing = pins, labels, stamps, terrain + paint brushes (territories,
@@ -749,14 +749,37 @@ GLB5 ✅ DONE 2026-11-30: Globe view (core/globe/, shaders/globe.ts, render/Glob
         GlobeChrome.tsx, Alt+G, globe.* automation); perf RTX 8192 tex 240 fps rotate,
         switch 113 ms, iGPU 4096 tex 240 fps. GLB6 first half (input projector, pin /
         label / select on the globe) done too.
-GLB-S1 ⚠️ Session 1 leftovers for Session 2: pin hover name + cursor lat/lon on the
-        globe; pin picker / label editor placed right only near the globe centre; label
-        typing shows the old text on the globe until commit; each globe tile draw rebuilds
-        the world container's instructions (fine at 8K in perf, watch it); unexplored
-        pins drawn faded for the GM (mock-up) not built; /children detail outlines not
-        filtered server-side by the blackout (viewer masks them visually); New Map
-        "Generate land now" checkbox from the mock-up not built; a river crossing the
-        globe seam is not handled.
+GLB6 ✅ DONE 2026-11-30: brushes / stamps on the globe - land, coast, texture, colour, eyedropper,
+        freshwater, unexplored, stamp, scatter (core/globe/globeBrush.ts, stampEllipseDab, seam
+        copies in one RasterCommand, sphere stroke spacing, projected brush ring, globe.stroke).
+GLB7 ✅ DONE 2026-11-30: seam audit - wrapped JFA / EDT, coast + unexplored noise, texture repeats,
+        objects / labels / vectors drawn ±W (seamWrap.ts, drawWrapped), scatter, rivers, lakes;
+        editor-globe-seam.spec.ts (WebGPU + WebGL2).
+GLB8 ✅ DONE 2026-11-30: Atlas page globe (AtlasGlobe.ts, ?view=globe, player render, projected
+        pins / outlines, mask), /children filtered by the blackout server-side.
+GLB9 ✅ DONE 2026-11-30: CLAUDE.md, Plan/07, Plan/10. GLB-S1 leftovers closed: pin hover name +
+        cursor lat/lon, picker / hover card / label editor anchored through the projection, label
+        typing drawn on the globe, /children filter, river across the seam.
+GLB-S3 ❌ Session 3 (Plan/10): stamp ghost, scatter / lake / river previews not drawn on the globe;
+        coast brush neighbourhood filter not stretched by latitude; lake (K), legacy R8 brush,
+        bucket / area fill flat-only; near-pole dab is an axis-aligned ellipse, not the exact
+        projected circle; no scatter-on-globe unit test; exports of globe maps still apply
+        grade / vignette / paper (the published render the Atlas globe shows); territory coast
+        snap doesn't wrap; flipping a map to a globe without remount keeps clamp addressing on
+        the field / mask textures until rebuild; unexplored fbm cross-fade halves contrast at the
+        seam; GPU field self-test only checks wrap 0; shifted stamp copies draw over in-place
+        overObjects paths; lasso / polygon scatter regions and GPU Luby selection don't wrap
+        (CPU fallback); lake copy up to half a mask px off on odd widths; label caret / selection
+        not drawn on the globe while typing; each globe tile draw rebuilds the world container's
+        instructions (watch); unexplored pins drawn faded for the GM not built; New Map "Generate
+        land now" checkbox not built. Atlas viewer: "Unexplored 46%" legend + hidden-count banner,
+        lighting / graticule toggles, camera resets on player preview, no e2e for search fly-to /
+        territory hover / context loss on the globe.
+E2E-PINS ❌ editor-pins.spec.ts fails its reload canvas comparison (largest channel difference 3,
+        limit 2) - reproduced on the committed Session 1 code (09c34f4) on 2026-11-30, so it predates
+        GLB Session 2. Find what draws 1 level differently after a reload (or whether 3 is noise).
+PERF-IGPU-DRAG ❌ perf:igpu WebGL label drag (labels.perf) and path drag (vector.perf) flake: 0-12
+        frames over 25 ms per run (limit 0); also fails on 09c34f4, so it predates GLB Session 2.
 ED2-JFA ✅ DONE 2026-11-28: GPU distance field (jump flooding). engine/jfa.ts
         (TS reference + incremental regions), shaders/jfa.ts (WGSL compute,
         GLSL ping-pong), GpuDistanceField.ts, wired in EditorScene with a

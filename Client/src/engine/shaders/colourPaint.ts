@@ -50,7 +50,7 @@ uniform vec4 uParams2;
 ${COAST_EDGE_GLSL}
 void main() {
   vec4 paint = texture(uPaint, uPaintUv.xy + vUV * uPaintUv.zw);
-  float dWorld = coastDistance(uLand, vUV, vWorld);
+  float dWorld = coastDistance(uLand, vUV, vWorld, uParams2.w);
   float pxWorld = max(fwidth(vWorld.x), 0.0001);
   float clip = coastClip(dWorld, pxWorld, uPaintParams.y, uParams2.x, uOutline.a);
   finalColor = paint * (clip * uPaintParams.x);
@@ -107,7 +107,7 @@ fn mainFrag(@location(0) vUV: vec2<f32>, @location(1) vWorld: vec2<f32>) -> @loc
   let L = lookUniforms;
   let paint = textureSample(uPaint, uPaintSampler, P.uPaintUv.xy + vUV * P.uPaintUv.zw);
   let pxWorld = max(fwidth(vWorld.x), 0.0001);
-  let dWorld = coastDistance(uLand, uLandSampler, vUV, vWorld);
+  let dWorld = coastDistance(uLand, uLandSampler, vUV, vWorld, L.uParams2.w);
   let clip = coastClip(dWorld, pxWorld, P.uPaintParams.y, L.uParams2.x, L.uOutline.a);
   return paint * (clip * P.uPaintParams.x);
 }

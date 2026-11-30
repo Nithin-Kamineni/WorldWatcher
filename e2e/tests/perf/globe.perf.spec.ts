@@ -115,6 +115,29 @@ test('globe view: 8192 x 4096, 500 pins - switch, rotate, live texture update', 
   const after = await stats(page);
   const update = { tiles: after.tilesDrawn - before.tilesDrawn, maxUpdateMs: after.maxUpdateMs };
 
+  // ---- GLB6: painting ON the globe - a real mouse drag with the land brush (ellipse dabs, texture
+  // dirty rects redrawn while the stroke runs). Frame p95 while painting + the per-frame texture work.
+  await one(page, 'globe.lookAt', { lon: 20, lat: 30, zoom: 2 });
+  await one(page, 'layer.select', { layerId: 'land' });
+  await one(page, 'tool.set', { toolId: 'landBrush' });
+  await page.evaluate(() => window.__wwEditor!.editor.setToolOptions('landBrush', { size: 160, hardness: 0.6, roughness: 0.3 }));
+  await page.waitForTimeout(300);
+  const paintBefore = await stats(page);
+  {
+    const box = (await page.getByTestId('editor-canvas').boundingBox())!;
+    const cx = box.x + box.width / 2;
+    const cy = box.y + box.height / 2;
+    await startFrames(page);
+    await page.mouse.move(cx - 240, cy);
+    await page.mouse.down();
+    for (let i = 1; i <= 160; i++) await page.mouse.move(cx - 240 + i * 3, cy + Math.sin(i / 12) * 90);
+    await page.mouse.up();
+  }
+  const paintFrames = await stopFrames(page, vsync);
+  await page.waitForFunction(() => (window.__wwEditor!.scene as unknown as SceneLike).globe.stats().dirtyTiles === 0, null, { timeout: 10_000 });
+  const paintAfter = await stats(page);
+  const paint = { tiles: paintAfter.tilesDrawn - paintBefore.tilesDrawn, maxUpdateMs: paintAfter.maxUpdateMs, fullDraws: paintAfter.fullDraws - paintBefore.fullDraws };
+
   // ---- back to Flat is instant (the flat scene was kept)
   const backMs = await page.evaluate(async () => {
     const t0 = performance.now();
@@ -135,6 +158,8 @@ test('globe view: 8192 x 4096, 500 pins - switch, rotate, live texture update', 
     rotateWork,
     rotateZoomed,
     update,
+    paintFrames,
+    paint,
   };
   writePerf(`globe-${project()}`, result);
   console.log(JSON.stringify(result));
@@ -143,6 +168,13 @@ test('globe view: 8192 x 4096, 500 pins - switch, rotate, live texture update', 
   if (high) expect(afterSwitch.textureWidth, 'High profile: the 8192 globe texture').toBe(8192);
   expect(pinsShown, 'pins are drawn on the globe').toBeGreaterThan(0);
   expect(switchMs, 'Flat -> Globe switch').toBeLessThanOrEqual(300);
+  // GLB6 (Session 2): a stroke on the globe redraws dirty tiles, never the whole texture, within the
+  // per-frame budget (Plan/10 §5: texture dirty-rect update <= 4 ms).
+  expect(paint.tiles, 'the globe stroke redrew texture tiles').toBeGreaterThan(0);
+  expect(paint.fullDraws, 'a globe stroke never redraws the whole texture').toBe(0);
+  expect(paint.maxUpdateMs, 'globe texture dirty-rect update per frame').toBeLessThanOrEqual(4);
+  if (project() === 'perf-igpu') expect(paintFrames.intervalP95, 'painting on the globe, p95 on the iGPU').toBeLessThanOrEqual(16.7);
+  else expect(paintFrames.dropped, 'painting on the globe at display rate').toBeLessThanOrEqual(Math.ceil(paintFrames.frames * 0.02));
   if (project() === 'perf-igpu') {
     expect(rotateFrames.intervalP95, 'rotate p95 on the iGPU').toBeLessThanOrEqual(16.7);
     expect(rotateZoomed.intervalP95, 'rotate zoomed in, p95 on the iGPU').toBeLessThanOrEqual(16.7);

@@ -58,6 +58,7 @@ import { setScenePicker } from '../core/paint/colourActions';
 import { pixiBlendMode, syncBackBuffer } from './blendModes';
 import { FloorHider } from './floorHider';
 import { GlobeView } from './GlobeView';
+import { seamOverhang, seamShifts, type SeamOverhang } from '../core/globe/seamWrap';
 import type { Texture as GlobeTexture } from 'pixi.js';
 
 const FIELD_THROTTLE_MS = 300;
@@ -250,6 +251,8 @@ export class EditorScene {
   private fieldBusy = false;
   private fieldPending = false;
   private lastFieldAt = 0;
+  /** The wrap period the worker's last result used (GLB7). */
+  private cpuFieldWrap = 0;
   private fieldIdle: Promise<void> = Promise.resolve();
   /** Last recompute: GPU submit -> done, or the worker's compute time. */
   fieldMs = 0;
@@ -333,6 +336,14 @@ export class EditorScene {
   /** The CPU R8 field (fallback only). */
   get field(): Uint8Array | null {
     return this.fieldCpu;
+  }
+
+  /** Plan/10 GLB7: a globe map (canvas.projection 'equirect') wraps left-right, so its coast field
+   * does too - the period in field texels; 0 = flat. Read per run, so flipping a map to a globe
+   * map (same size, no new scene) recomputes the field wrapped. */
+  get fieldWrapX(): number {
+    const c = this.editor.doc.canvas;
+    return c.projection === 'equirect' ? Math.min(this.fieldWidth, Math.round(c.width / FIELD_WORLD_PER_TEXEL)) : 0;
   }
 
   // ---------------------------------------------------------------------------- build
@@ -824,7 +835,9 @@ export class EditorScene {
         height: this.fieldHeight,
         format: 'r16float',
         scaleMode: 'linear',
-        addressMode: 'clamp-to-edge',
+        // GLB7: a globe map whose field is exactly one period wide filters across the seam.
+        addressModeU: this.fieldWrapX === this.fieldWidth ? 'repeat' : 'clamp-to-edge',
+        addressModeV: 'clamp-to-edge',
         label: 'ww-field',
       });
       const gpu = createGpuDistanceField(app.renderer, target, FIELD_WORLD_PER_TEXEL);
@@ -833,6 +846,7 @@ export class EditorScene {
         this.gpuTarget = target;
         this.fieldSource = target;
         this.fieldMode = gpu.backend;
+        gpu.setWrap(this.fieldWrapX);
         // A fresh device has nothing: the whole coverage grid goes up and the field is recomputed
         // before the first frame draws (S4).
         const pending = land.drain('field');
@@ -914,7 +928,8 @@ export class EditorScene {
       height: this.fieldHeight,
       format: 'r8unorm',
       scaleMode: 'linear',
-      addressMode: 'clamp-to-edge',
+      addressModeU: this.fieldWrapX === this.fieldWidth ? 'repeat' : 'clamp-to-edge',
+      addressModeV: 'clamp-to-edge',
     });
   }
 
@@ -926,9 +941,14 @@ export class EditorScene {
     if (dirty && !this.fieldDirtyAt) this.fieldDirtyAt = performance.now();
     if (this.fieldMode === 'cpu') {
       if (dirty) this.requestField();
+      else if (this.cpuFieldWrap !== this.fieldWrapX) this.requestField(true);
       return;
     }
     const gpu = this.gpuField;
+    if (gpu && gpu.wrapX !== this.fieldWrapX) {
+      gpu.setWrap(this.fieldWrapX); // the next run is a full one
+      this.gpuNeedsRun = true;
+    }
     // Backpressure: never queue a second recompute behind one the GPU hasn't finished.
     if (!gpu || (!dirty && !this.gpuNeedsRun) || gpu.busy) return;
     let rect: Rect | null = null;
@@ -989,7 +1009,9 @@ export class EditorScene {
     const entries: Array<[number, Uint8Array | null]> = land.drain('field').map((k) => [k, land.getTileByKey(k)?.slice() ?? null]);
     try {
       if (entries.length) await api.putTiles(transfer(entries, entries.flatMap(([, d]) => (d ? [d.buffer as ArrayBuffer] : []))));
-      const r = await api.compute(land.tilesX, land.tilesY, land.tileSize, FIELD_FACTOR, FIELD_WORLD_PER_TEXEL);
+      const wrapX = this.fieldWrapX;
+      const r = await api.compute(land.tilesX, land.tilesY, land.tileSize, FIELD_FACTOR, FIELD_WORLD_PER_TEXEL, wrapX);
+      this.cpuFieldWrap = wrapX;
       this.fieldMs = r.ms;
       if (r.rows && this.fieldCpu) {
         const [first, end] = r.rows;
@@ -1072,7 +1094,7 @@ export class EditorScene {
     const h = this.fieldHeight;
     const tiles = new Map<number, Uint8Array>();
     for (const [k, t] of land.entries()) tiles.set(k, t);
-    const edt = encodeSignedField(landGridFromTiles(tiles, land.tilesX, land.tilesY, land.tileSize, FIELD_FACTOR).grid, w, h, FIELD_WORLD_PER_TEXEL);
+    const edt = encodeSignedField(landGridFromTiles(tiles, land.tilesX, land.tilesY, land.tileSize, FIELD_FACTOR).grid, w, h, FIELD_WORLD_PER_TEXEL, undefined, this.fieldWrapX);
     const errs: number[] = [];
     let sum = 0;
     for (let i = 0; i < got.length; i++) {
@@ -1085,7 +1107,7 @@ export class EditorScene {
     errs.sort((a, b) => a - b);
     let vsJfa: { max: number; mean: number } | null = null;
     if (this.cover && this.fieldMode !== 'cpu') {
-      const ref = jfaField({ cover: this.cover, width: w, height: h }, FIELD_WORLD_PER_TEXEL).field;
+      const ref = jfaField({ cover: this.cover, width: w, height: h }, FIELD_WORLD_PER_TEXEL, this.fieldWrapX).field;
       let max = 0;
       let s = 0;
       for (let i = 0; i < ref.length; i++) {
@@ -1170,7 +1192,9 @@ export class EditorScene {
       // An explicit `transform` REPLACES the render group's local transform (Pixi
       // RenderGroupSystem), so it must carry the chunk offset: an identity matrix rendered the
       // canvas's top-left chunk for every chunk.
-      app.renderer.render({ container: world, target: rt, clear: true, transform: new Matrix(scale, 0, 0, scale, -x, -y) });
+      // GLB7: on a globe map, what crosses the seam is drawn again one period over.
+      const shifts = seamShifts(x / scale, (x + w) / scale, this.editor.doc.canvas.width, this.seamOverhang());
+      this.drawWrapped(app, world, rt, new Matrix(scale, 0, 0, scale, -x, -y), true, shifts);
       const { pixels } = app.renderer.extract.pixels(rt);
       return new Uint8Array(pixels.buffer, pixels.byteOffset, pixels.byteLength);
     } finally {
@@ -1240,7 +1264,7 @@ export class EditorScene {
    * frame renders into that sub-rect only). The canvas-space grade (vignette, grading, paper) is
    * left out: it is flat-map framing, not the map. The caller hides what else must not show (its
    * own pass setup) around the call. False when the scene can't draw right now. */
-  renderWorldPasses(passes: ReadonlyArray<{ target: GlobeTexture; transform: Matrix; clear: boolean }>): boolean {
+  renderWorldPasses(passes: ReadonlyArray<{ target: GlobeTexture; transform: Matrix; clear: boolean; shifts?: readonly number[] }>): boolean {
     const app = this.app;
     const world = this.world;
     const lookRoot = this.lookRoot;
@@ -1251,12 +1275,72 @@ export class EditorScene {
     const was = filters.map((f) => f.enabled);
     for (const f of filters) f.enabled = false;
     try {
-      for (const p of passes) app.renderer.render({ container: world, target: p.target, clear: p.clear, transform: p.transform });
+      for (const p of passes) this.drawWrapped(app, world, p.target, p.transform, p.clear, p.shifts ?? []);
     } finally {
       filters.forEach((f, i) => (f.enabled = was[i]));
       this.lastCameraVersion = -1;
     }
     return true;
+  }
+
+  /** Plan/10 GLB7: on a globe map, how far stamps / labels / paths / territories overhang each edge
+   * (image px) - null on a flat map. From the spatial indexes, cheap enough to ask per update. */
+  seamOverhang(): SeamOverhang | null {
+    const c = this.editor.doc.canvas;
+    return c.projection === 'equirect' ? seamOverhang(this.editor, c.width) : null;
+  }
+
+  /** Draw the world into `target` through `base` (image px -> target px). With `shifts` (image px,
+   * GLB7 - see core/globe/seamWrap.ts) the stamps, paths, territories, shapes, boxes and labels are
+   * drawn again moved by each shift, so what crosses the seam shows on the other side too. Raster
+   * layers and the background are never shifted (their copies are the wrapped shaders' job), and
+   * the order stays right: the map below the labels, its shifted copy, the labels (both), then
+   * the blackout over everything. The shifted map copy is drawn without the canvas-space grade. */
+  private drawWrapped(app: Application, world: Container, target: RenderTexture | GlobeTexture, base: Matrix, clear: boolean, shifts: readonly number[]): void {
+    const render = (m: Matrix, c: boolean) => app.renderer.render({ container: world, target, clear: c, transform: m });
+    const lookRoot = this.lookRoot;
+    if (!shifts.length || !lookRoot) {
+      render(base, clear);
+      return;
+    }
+    const os = this.overlaySlots;
+    const shifted = (k: number) => new Matrix(base.a, base.b, base.c, base.d, base.tx + k * base.a, base.ty + k * base.b);
+    const kids = world.children.slice();
+    const saved = kids.map((c) => c.visible);
+    const lookKids = lookRoot.children.slice();
+    const lookSaved = lookKids.map((c) => c.visible);
+    const keepLook = new Set<Container>([this.vectorSlots.shapes, this.vectorSlots.paths, this.vectorSlots.regions, this.objects.container, this.vectorSlots.pathsOver]);
+    const top: Container[] = [os.boxes, os.labels];
+    const only = (set: readonly Container[]) => kids.forEach((c, i) => (c.visible = saved[i] && set.includes(c)));
+    const filters = lookRoot.filters ?? [];
+    const filterWas = filters.map((f) => f.enabled);
+    try {
+      // 1 the map under the labels
+      kids.forEach((c, i) => (c.visible = saved[i] && !top.includes(c) && c !== os.unexplored));
+      render(base, clear);
+      // 2 its stamps / paths / territories / shapes one period over
+      only([lookRoot]);
+      lookKids.forEach((c, i) => (c.visible = lookSaved[i] && keepLook.has(c)));
+      for (const f of filters) f.enabled = false;
+      for (const k of shifts) render(shifted(k), false);
+      filters.forEach((f, i) => (f.enabled = filterWas[i]));
+      lookKids.forEach((c, i) => (c.visible = lookSaved[i]));
+      // 3 boxes and labels, in place and one period over
+      only(top);
+      render(base, false);
+      for (const k of shifts) render(shifted(k), false);
+      // 4 the blackout over everything
+      only([os.unexplored]);
+      render(base, false);
+    } finally {
+      filters.forEach((f, i) => (f.enabled = filterWas[i]));
+      lookKids.forEach((c, i) => {
+        if (!c.destroyed) c.visible = lookSaved[i];
+      });
+      kids.forEach((c, i) => {
+        if (!c.destroyed) c.visible = saved[i];
+      });
+    }
   }
 
   /** Every container drawing layer `id` (each renderer's `containersFor` + registered sources). */

@@ -24,7 +24,7 @@
  *   - Context loss: teardown + build like every renderer; the texture is redrawn from the world
  *     (the CPU copy is the truth).
  * React never runs in here (S1). */
-import { Container, Matrix, Mesh, MeshGeometry, Rectangle, Shader, Sprite, Texture, TextureSource, type Application, type Renderer } from 'pixi.js';
+import { Container, Graphics, Matrix, Mesh, MeshGeometry, Rectangle, Shader, Sprite, Texture, TextureSource, type Application, type Renderer } from 'pixi.js';
 import { GLOBE_GL_FRAGMENT, GLOBE_GL_VERTEX, GLOBE_SUN, GLOBE_WGSL } from '../../engine/shaders/globe';
 import { tileCoords } from '../../engine/maskTiles';
 import type { Editor } from '../core/Editor';
@@ -38,12 +38,22 @@ import type { ObjectDelta } from '../core/document/objects';
 import { PIN_MARKER_SCREEN_PX } from '../core/document/pins';
 import { getLookPreview } from '../core/theme/lookPreview';
 import { unexploredUi } from '../core/unexplored/unexploredActions';
+import { labelUi } from '../core/labels/labelActions';
+import type { LabelItem } from '../core/document/labels';
+import { vectorDrafts } from '../core/vector/drafts';
+import { sphereCircleImage } from '../core/globe/globeBrush';
+import { seamShifts } from '../core/globe/seamWrap';
 import { MARKER_ANCHOR, MARKER_TEX_PX, MARKER_UNITS } from './pinMarkers';
+import { createPinTag, paintPinTag, pinTagAbovePx } from './PinRenderer';
 import type { InputProjector } from './CanvasInput';
 import type { EditorScene } from './EditorScene';
 
 /** CPU ms of texture work per frame while editing (Plan/10 §4.5). The first tile always draws. */
 export const GLOBE_UPDATE_BUDGET_MS = 4;
+/** ... but never more than this share of the display's frame interval: at 240 Hz a 4 ms update is
+ * the whole 4.2 ms frame and painting dropped ~5% of frames (perf, 2026-11-30). */
+const GLOBE_UPDATE_FRAME_SHARE = 0.4;
+const GLOBE_UPDATE_MIN_MS = 1.5;
 /** Coast effects read the distance field up to 256 world px from the shore. */
 const COAST_PAD = 260;
 /** Objects: shadows and art whose real size arrives late. */
@@ -83,6 +93,13 @@ export class GlobeView {
   private shader: Shader | null = null;
   private geometry: MeshGeometry | null = null;
   private pinLayer: Container | null = null;
+  /** GLB6: the brush cursor - the sphere circle under the pointer, projected (one Graphics). */
+  private brushRing: Graphics | null = null;
+  private brushAt: { p: { x: number; y: number }; r: number } | null = null;
+  private brushDrawn = '';
+  /** The hovered pin's name tag (GLB-S1), above every marker. */
+  private pinTag: ReturnType<typeof createPinTag> | null = null;
+  private pinTagLook = '';
   private pinPool: Sprite[] = [];
   private geomKey = '';
   private uniformKey = '';
@@ -95,6 +112,8 @@ export class GlobeView {
   active = false;
   private governorStep = 0;
   private lastFrame = 0;
+  /** Smoothed frame interval (ms), for the texture update budget. */
+  private frameMs = 16.7;
   private lastTangentVersion = -1;
   private watched: WatchedDoc | null = null;
   private readonly watches: Array<{ read: () => unknown; last: unknown }> = [];
@@ -104,6 +123,7 @@ export class GlobeView {
   private readonly objBounds = new Map<string, DirtyRect>();
   private readonly vecBounds = new Map<string, DirtyRect>();
   private pendingRects: DirtyRect[] = [];
+  private lastLabelDraft: LabelItem | null = null;
   private late: Array<{ at: number; rect: DirtyRect }> = [];
   private fieldWait: Array<{ version: number; rect: DirtyRect }> = [];
   private readonly unsubs: Array<() => void> = [];
@@ -133,6 +153,10 @@ export class GlobeView {
       doubleClick: (p) => (navigates() ? cam().centreOn(p.x, p.y) : false),
       home: () => cam().home(),
       brushCursor: false,
+      drawBrushCursor: (p, r) => {
+        this.brushAt = p ? { p: { x: p.x, y: p.y }, r } : null;
+        this.syncBrushCursor();
+      },
     };
     this.unsubs.push(editor.onObjects((layerId, delta) => this.onObjects(layerId, delta)));
     this.unsubs.push(editor.onVector((coll, delta) => this.onVector(coll, delta)));
@@ -181,7 +205,12 @@ export class GlobeView {
     this.quad.label = 'globe';
     this.pinLayer = new Container({ label: 'globe-pins', sortableChildren: true });
     this.pinPool = [];
-    this.stage.addChild(this.quad, this.pinLayer);
+    this.pinTag = createPinTag();
+    this.pinTagLook = '';
+    this.stage.addChild(this.quad, this.pinLayer, this.pinTag.c);
+    this.brushRing = new Graphics({ label: 'globe-brush' });
+    this.brushDrawn = '';
+    this.stage.addChild(this.brushRing);
     // A new device has nothing: the texture is made again on the first globe frame.
     this.dropTexture();
   }
@@ -194,6 +223,8 @@ export class GlobeView {
     this.stage = null;
     this.quad = null;
     this.pinLayer = null;
+    this.pinTag = null;
+    this.brushRing = null;
     this.pinPool = [];
     this.shader?.destroy();
     this.shader = null;
@@ -253,6 +284,8 @@ export class GlobeView {
     const ed = this.editor;
     const dt = this.lastFrame ? now - this.lastFrame : 16;
     this.lastFrame = now;
+    // The display's frame interval, smoothed; hitches (> 50 ms) don't count.
+    if (dt > 0 && dt < 50) this.frameMs += (dt - this.frameMs) * 0.1;
     this.collectDirty(now);
     const want = globeShown(ed);
     if (want !== this.active) {
@@ -270,6 +303,39 @@ export class GlobeView {
     this.syncGeometry(app.screen.width, app.screen.height);
     this.syncUniforms(app);
     this.syncPins();
+    this.syncBrushCursor();
+  }
+
+  /** Redraw the brush ring when the pointer, the size or the globe's rotation / zoom changed: the
+   * outline of the sphere circle (radius = brush radius in image px) projected to the screen, its
+   * far-side part left out. ~65 points, only when something moved. */
+  private syncBrushCursor(): void {
+    const g = this.brushRing;
+    if (!g) return;
+    const at = this.active ? this.brushAt : null;
+    const cam = globeUi(this.editor).camera;
+    const key = at ? `${at.p.x},${at.p.y},${at.r},${cam.version}` : '';
+    if (key === this.brushDrawn) return;
+    this.brushDrawn = key;
+    g.clear();
+    if (!at) return;
+    const { width: W, height: H } = this.editor.doc.canvas;
+    const c = cam.screenToImage(at.p.x, at.p.y, W, H);
+    if (!c) return;
+    const ring = sphereCircleImage(c.x, c.y, Math.max(1, at.r), W, H, 64);
+    let pen = false;
+    for (const q of ring) {
+      const s = cam.imageToScreen(q.x, q.y, W, H);
+      if (s.depth <= 0) {
+        pen = false;
+        continue;
+      }
+      if (pen) g.lineTo(s.x, s.y);
+      else g.moveTo(s.x, s.y);
+      pen = true;
+    }
+    g.stroke({ width: 3, color: 0x000000, alpha: 0.5 });
+    g.stroke({ width: 1.5, color: 0xffffff, alpha: 0.95 });
   }
 
   private enter(app: Application): void {
@@ -286,6 +352,8 @@ export class GlobeView {
   private leave(app: Application): void {
     if (this.flatStage) app.stage = this.flatStage;
     this.active = false;
+    this.brushAt = null;
+    this.syncBrushCursor();
     globeUi(this.editor).camera.stop();
     this.scene.drawCursor(null, 0);
   }
@@ -326,6 +394,7 @@ export class GlobeView {
     });
     this.texture = new Texture({ source: this.source, label: 'ww-globe-map' });
     this.tiles = new GlobeDirtyTiles(size.width, size.height, W, H);
+    this.tiles.wrapX = true; // GLB7: an edit at one edge redraws the other (the seam copies)
     if (this.shader) {
       this.shader.resources.uMap = this.source;
       this.shader.resources.uMapSampler = this.source.style;
@@ -369,12 +438,15 @@ export class GlobeView {
     }
     const t0 = performance.now();
     const s = tiles.scale;
+    // GLB7: what crosses the seam is drawn a second time one period over (EditorScene.drawWrapped).
+    const imageW = this.editor.doc.canvas.width;
+    const overhang = this.scene.seamOverhang();
     const restore = this.beginPass();
     let drew = false;
     let full = false;
     try {
       if (tiles.full) {
-        if (this.scene.renderWorldPasses([{ target: texture, transform: new Matrix(s, 0, 0, s, 0, 0), clear: true }])) {
+        if (this.scene.renderWorldPasses([{ target: texture, transform: new Matrix(s, 0, 0, s, 0, 0), clear: true, shifts: seamShifts(0, imageW, imageW, overhang) }])) {
           tiles.doneAll();
           drew = full = true;
           this.stat.fullDraws++;
@@ -392,11 +464,12 @@ export class GlobeView {
         });
         for (const key of order) {
           const r = tiles.tileRect(key);
-          if (!this.scene.renderWorldPasses([{ target: this.tileTexture(key), transform: new Matrix(s, 0, 0, s, -r.x, -r.y), clear: false }])) break;
+          const shifts = seamShifts(r.x / s, (r.x + r.width) / s, imageW, overhang);
+          if (!this.scene.renderWorldPasses([{ target: this.tileTexture(key), transform: new Matrix(s, 0, 0, s, -r.x, -r.y), clear: false, shifts }])) break;
           tiles.done(key);
           drew = true;
           this.stat.tilesDrawn++;
-          if (performance.now() - t0 > GLOBE_UPDATE_BUDGET_MS) break;
+          if (performance.now() - t0 > this.updateBudgetMs()) break;
         }
       }
     } finally {
@@ -409,6 +482,18 @@ export class GlobeView {
     else if (drew && ms > this.stat.maxUpdateMs) this.stat.maxUpdateMs = ms;
   }
 
+  /** An in-place label edit or a label style preview is showing its draft (drawn into the texture);
+   * the X tool's placement ghost is not (it would redraw tiles on every pointer move). */
+  private labelEditing(): boolean {
+    const u = labelUi(this.editor);
+    return !!(u.edit || u.preview);
+  }
+
+  /** CPU ms the dirty-tile update may take this frame (the first tile always draws). */
+  private updateBudgetMs(): number {
+    return Math.max(GLOBE_UPDATE_MIN_MS, Math.min(GLOBE_UPDATE_BUDGET_MS, this.frameMs * GLOBE_UPDATE_FRAME_SHARE));
+  }
+
   /** Hide what the globe texture must not show; returns the restore. */
   private beginPass(): () => void {
     const sc = this.scene;
@@ -418,7 +503,7 @@ export class GlobeView {
     const slots = [os.traceUnder, os.traceOver, os.measure, os.pins, os.gridUnder, os.gridOver, os.overlays];
     const saved = slots.map((c) => c.visible);
     for (const c of slots) c.visible = false;
-    const restores = [sc.objects.beginRegionRender(), sc.regions.beginRegionRender(), sc.overlays.beginRegionRender(), sc.labels.beginRegionRender()];
+    const restores = [sc.objects.beginRegionRender(), sc.regions.beginRegionRender(), sc.overlays.beginRegionRender(), sc.labels.beginRegionRender({ keepDraft: this.labelEditing() })];
     return () => {
       slots.forEach((c, i) => {
         if (!c.destroyed) c.visible = saved[i];
@@ -456,6 +541,20 @@ export class GlobeView {
         tiles.markImageRect(w.rect, COAST_PAD);
         return false;
       });
+    }
+    // A label typed in place (or a style slider's preview) is a draft until Enter: follow it into
+    // the texture, where it was and where it is (GLB-S1).
+    const draft = this.labelEditing() ? vectorDrafts(ed).label : null;
+    if (draft !== this.lastLabelDraft) {
+      const prev = this.lastLabelDraft;
+      this.lastLabelDraft = draft;
+      for (const it of [prev, draft]) {
+        const r = it ? this.vectorRect('labels', it) : null;
+        if (r) this.pendingRects.push(r);
+      }
+      // Once more after a new font's atlas lands (the draft's layout changes with it).
+      const r = draft ? this.vectorRect('labels', draft) : null;
+      if (r) this.late.push({ at: now + LATE_REDIRTY_MS[0], rect: r });
     }
     if (this.pendingRects.length) {
       if (tiles) for (const r of this.pendingRects) tiles.markImageRect(r, 0);
@@ -655,6 +754,19 @@ export class GlobeView {
     });
     for (let j = i; j < this.pinPool.length; j++) this.pinPool[j].visible = false;
     this.stat.pinsShown = i;
+    // The hovered pin's name, above its marker (the flat view's tag, at the projected tip).
+    const tag = this.pinTag;
+    if (!tag) return;
+    const t = this.scene.pins.tagTarget();
+    const hit = t ? cam.imageToScreen(t.x, t.y, W, H) : null;
+    if (!t || !hit || hit.depth <= 0.01) {
+      tag.c.visible = false;
+      return;
+    }
+    this.pinTagLook = paintPinTag(tag, t.display, this.pinTagLook);
+    tag.c.position.set(Math.round(hit.x), Math.round(hit.y - pinTagAbovePx(t.k)));
+    tag.c.alpha = Math.min(1, hit.depth / 0.12);
+    tag.c.visible = true;
   }
 
   // ---------------------------------------------------------------------------- surface

@@ -56,6 +56,10 @@ export interface Dab {
   tip?: DabTip;
   cos?: number;
   sin?: number;
+  /** Plan/10 §4.6 (GLB6): horizontal stretch of the dab, rx / ry (>= 1). A round dab placed on
+   * the globe at latitude φ is an ellipse in the equirect image, rx = r / cos φ, ry = r
+   * (`editor/core/globe/globeBrush.ts`). Absent or 1 = the round dab, byte-identical. */
+  stretchX?: number;
 }
 
 /** How `writeRegion` combines a source value with what is there. */
@@ -194,6 +198,7 @@ export class SparseMaskTiles {
   /** Stamp one dab. Returns the keys of the tiles it changed. An erase never creates a tile. */
   stampDab(dab: Dab): number[] {
     if (this.channels !== 1) return []; // RGBA colour paint dabs through paint/colourBrush.ts
+    if (dab.stretchX !== undefined && dab.stretchX !== 1 && dab.stretchX > 0) return this.stampEllipseDab(dab, dab.stretchX);
     if (dab.tip) return this.stampTipDab(dab, dab.tip);
     const s = this.scale;
     const cx = dab.x * s;
@@ -304,6 +309,93 @@ export class SparseMaskTiles {
             const a = sampleDabTip(tip, (ox + lx + 0.5 - cx) / r, ny, cos, sin) * strength;
             if (a <= 0) continue;
             const i = ly * ts + lx;
+            const old = tile[i];
+            const next = dab.mode === 'add' ? Math.max(old, Math.round(a * 255)) : Math.min(old, Math.round((1 - a) * 255));
+            if (next !== old) {
+              tile[i] = next;
+              touched = true;
+            }
+          }
+        }
+        if (touched) {
+          this.markDirty(key);
+          changed.push(key);
+        } else if (created) {
+          this.tiles.delete(key);
+        }
+      }
+    }
+    return changed;
+  }
+
+  /** `stampDab` stretched horizontally by `stretch` (Plan/10 §4.6, GLB6: a round dab on the
+   * globe is an ellipse in the equirect image, rx = r x stretch, ry = r). Every pixel's offset
+   * is measured with dx / stretch, so the round falloff, the roughness band (noise at the
+   * pixel's own world position, as the round dab) and a custom tip all keep their look on the
+   * sphere. The same add (max) / erase (min) rule and tile bookkeeping as `stampDab`; kept apart
+   * so the round dab's loop and bytes are untouched. */
+  private stampEllipseDab(dab: Dab, stretch: number): number[] {
+    const s = this.scale;
+    const cx = dab.x * s;
+    const cy = dab.y * s;
+    const r = Math.max(0.5, dab.radius * s);
+    const tip = dab.tip ?? null;
+    const noise = !tip && dab.noise && dab.roughness ? dab.noise : null;
+    const band = noise ? r * 0.4 * Math.min(1, Math.max(0, dab.roughness!)) : 0;
+    const ext = r + band;
+    const x0 = Math.max(0, Math.floor(cx - ext * stretch));
+    const y0 = Math.max(0, Math.floor(cy - ext));
+    const x1 = Math.min(Math.ceil(this.width * s) - 1, Math.ceil(cx + ext * stretch));
+    const y1 = Math.min(Math.ceil(this.height * s) - 1, Math.ceil(cy + ext));
+    if (x1 < x0 || y1 < y0) return [];
+    const ts = this.tileSize;
+    const hard = Math.min(0.999, Math.max(0, dab.hardness));
+    const strength = Math.min(1, Math.max(0, dab.strength));
+    const solid = r * hard;
+    const fall = Math.max(1e-6, r - solid);
+    const cos = dab.cos ?? 1;
+    const sin = dab.sin ?? 0;
+    const inv = 1 / stretch;
+    const changed: number[] = [];
+    for (let ty = Math.floor(y0 / ts); ty <= Math.floor(y1 / ts); ty++) {
+      for (let tx = Math.floor(x0 / ts); tx <= Math.floor(x1 / ts); tx++) {
+        const key = tileKey(tx, ty);
+        let tile = this.tiles.get(key);
+        if (!tile && dab.mode === 'erase') continue;
+        this.beforeWrite?.(key, tile);
+        const created = !tile;
+        if (!tile) {
+          tile = new Uint8Array(ts * ts);
+          this.tiles.set(key, tile);
+        }
+        const ox = tx * ts;
+        const oy = ty * ts;
+        const lx0 = Math.max(x0, ox) - ox;
+        const ly0 = Math.max(y0, oy) - oy;
+        const lx1 = Math.min(x1, ox + ts - 1) - ox;
+        const ly1 = Math.min(y1, oy + ts - 1) - oy;
+        let touched = false;
+        for (let ly = ly0; ly <= ly1; ly++) {
+          const dy = oy + ly + 0.5 - cy;
+          const row = ly * ts;
+          for (let lx = lx0; lx <= lx1; lx++) {
+            const dx = (ox + lx + 0.5 - cx) * inv;
+            let a: number;
+            if (tip) {
+              a = sampleDabTip(tip, dx / r, dy / r, cos, sin) * strength;
+              if (a <= 0) continue;
+            } else {
+              let d = Math.sqrt(dx * dx + dy * dy);
+              if (noise) {
+                if (d - band >= r) continue;
+                if (d + band > solid) d += band * noise((ox + lx + 0.5) / s, (oy + ly + 0.5) / s);
+                if (d < 0) d = 0;
+              }
+              if (d >= r) continue;
+              a = d <= solid ? 1 : 1 - (d - solid) / fall;
+              a = a * a * (3 - 2 * a) * strength; // smoothstep falloff
+            }
+            const i = row + lx;
             const old = tile[i];
             const next = dab.mode === 'add' ? Math.max(old, Math.round(a * 255)) : Math.min(old, Math.round((1 - a) * 255));
             if (next !== old) {

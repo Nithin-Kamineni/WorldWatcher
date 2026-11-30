@@ -112,6 +112,23 @@ float vnoise(vec2 p, uint seed) {
   return mix(mix(a, b, s.x), mix(d, e, s.x), s.y);
 }
 ${COAST_EDGE_GLSL}
+// Plan/10 GLB7: a globe map (uParams2.w = its width) wraps cell / lattice x modulo n at the seam.
+int wrapCellX(int x, float n) { return x - int(n) * int(floor(float(x) / n)); }
+float vnoiseW(vec2 world, float cell, uint seed, float wrapW) {
+  float n = max(1.0, floor(wrapW / cell + 0.5));
+  vec2 p = world * (n / wrapW);
+  vec2 i = floor(p);
+  vec2 fr = p - i;
+  vec2 s = fr * fr * (3.0 - 2.0 * fr);
+  ivec2 c = ivec2(i);
+  int x0 = wrapCellX(c.x, n);
+  int x1 = x0 + 1 >= int(n) ? 0 : x0 + 1;
+  float a = float(cellHash(ivec2(x0, c.y), seed)) * (1.0 / 4294967296.0);
+  float b = float(cellHash(ivec2(x1, c.y), seed)) * (1.0 / 4294967296.0);
+  float d = float(cellHash(ivec2(x0, c.y + 1), seed)) * (1.0 / 4294967296.0);
+  float e = float(cellHash(ivec2(x1, c.y + 1), seed)) * (1.0 / 4294967296.0);
+  return mix(mix(a, b, s.x), mix(d, e, s.x), s.y);
+}
 vec4 slotVec(int i) { return i < 4 ? uSlots0 : (i < 8 ? uSlots1 : (i < 12 ? uSlots2 : uSlots3)); }
 vec4 repeatVec(int i) { return i < 4 ? uRepeat0 : (i < 8 ? uRepeat1 : (i < 12 ? uRepeat2 : uRepeat3)); }
 
@@ -135,7 +152,9 @@ vec3 atlasSample(float cell, vec2 uv, vec2 dx, vec2 dy) {
 }
 
 vec3 material(int k, float cell, vec2 dwx, vec2 dwy) {
-  float rep = repeatVec(k)[k & 3];
+  float wrapW = uParams2.w;
+  float rep = coastWrapSize(repeatVec(k)[k & 3], wrapW);
+  float nCells = wrapW > 0.0 ? floor(wrapW / rep + 0.5) : 0.0;
   vec2 p = vWorld / rep;
   vec2 dpx = dwx / rep;
   vec2 dpy = dwy / rep;
@@ -149,7 +168,7 @@ vec3 material(int k, float cell, vec2 dwx, vec2 dwy) {
     float w = (o.x == 1 ? b.x : 1.0 - b.x) * (o.y == 1 ? b.y : 1.0 - b.y);
     if (w <= 0.0) continue;
     ivec2 c = ivec2(i) + o;
-    uint h = cellHash(c, uint(k));
+    uint h = cellHash(nCells > 0.0 ? ivec2(wrapCellX(c.x, nCells), c.y) : c, uint(k));
     float ang = float(h & 255u) * (6.28318530718 / 256.0);
     float sc = SCALE_MIN + (SCALE_MAX - SCALE_MIN) * float((h >> 8u) & 255u) / 255.0;
     vec2 off = vec2(float((h >> 16u) & 255u), float(h >> 24u)) / 256.0;
@@ -167,7 +186,7 @@ void main() {
   vec2 dwy = dFdy(vWorld);
   float pxWorld = max(fwidth(vWorld.x), 0.0001);
   float tgt = uSplatInfo.y;
-  float clip = tgt < 0.5 ? 1.0 : coastClip(coastDistance(uLand, vUV, vWorld), pxWorld, tgt, uParams2.x, uOutline.a);
+  float clip = tgt < 0.5 ? 1.0 : coastClip(coastDistance(uLand, vUV, vWorld, uParams2.w), pxWorld, tgt, uParams2.x, uOutline.a);
   vec4 ws[4];
   ws[0] = texture(uW0, vUV);
   ws[1] = texture(uW1, vUV);
@@ -186,7 +205,9 @@ void main() {
     h[k] = -1e9;
     if (w > 0.002) {
       vec2 np = vWorld / EDGE_PX;
-      float nz = 0.65 * vnoise(np, uint(101 + k)) + 0.35 * vnoise(np * 2.3, uint(211 + k));
+      float nz = uParams2.w > 0.0
+        ? 0.65 * vnoiseW(vWorld, EDGE_PX, uint(101 + k), uParams2.w) + 0.35 * vnoiseW(vWorld, EDGE_PX / 2.3, uint(211 + k), uParams2.w)
+        : 0.65 * vnoise(np, uint(101 + k)) + 0.35 * vnoise(np * 2.3, uint(211 + k));
       h[k] = w + edge * (nz - 0.5);
       maxH = max(maxH, h[k]);
     }
@@ -301,6 +322,24 @@ fn vnoise(p: vec2<f32>, seed: u32) -> f32 {
   return mix(mix(a, b, s.x), mix(d, e, s.x), s.y);
 }
 ${COAST_EDGE_WGSL}
+// Plan/10 GLB7 (see the GLSL).
+fn wrapCellX(x: i32, n: f32) -> i32 { return x - i32(n) * i32(floor(f32(x) / n)); }
+fn vnoiseW(world: vec2<f32>, cell: f32, seed: u32, wrapW: f32) -> f32 {
+  let n = max(1.0, floor(wrapW / cell + 0.5));
+  let p = world * (n / wrapW);
+  let i = floor(p);
+  let fr = p - i;
+  let s = fr * fr * (3.0 - 2.0 * fr);
+  let c = vec2<i32>(i);
+  let x0 = wrapCellX(c.x, n);
+  let x1 = select(x0 + 1, 0, x0 + 1 >= i32(n));
+  let k = 1.0 / 4294967296.0;
+  let a = f32(cellHash(vec2<i32>(x0, c.y), seed)) * k;
+  let b = f32(cellHash(vec2<i32>(x1, c.y), seed)) * k;
+  let d = f32(cellHash(vec2<i32>(x0, c.y + 1), seed)) * k;
+  let e = f32(cellHash(vec2<i32>(x1, c.y + 1), seed)) * k;
+  return mix(mix(a, b, s.x), mix(d, e, s.x), s.y);
+}
 fn slotVec(i: i32) -> vec4<f32> {
   if (i < 4) { return splatUniforms.uSlots0; }
   if (i < 8) { return splatUniforms.uSlots1; }
@@ -336,7 +375,9 @@ fn atlasSample(cell: f32, uv: vec2<f32>, dx: vec2<f32>, dy: vec2<f32>) -> vec3<f
 }
 
 fn material(k: i32, cell: f32, world: vec2<f32>, dwx: vec2<f32>, dwy: vec2<f32>) -> vec3<f32> {
-  let rep = repeatVec(k)[k & 3];
+  let wrapW = lookUniforms.uParams2.w;
+  let rep = coastWrapSize(repeatVec(k)[k & 3], wrapW);
+  let nCells = select(0.0, floor(wrapW / rep + 0.5), wrapW > 0.0);
   let p = world / rep;
   let dpx = dwx / rep;
   let dpy = dwy / rep;
@@ -350,7 +391,7 @@ fn material(k: i32, cell: f32, world: vec2<f32>, dwx: vec2<f32>, dwy: vec2<f32>)
     let w = select(1.0 - b.x, b.x, o.x == 1) * select(1.0 - b.y, b.y, o.y == 1);
     if (w <= 0.0) { continue; }
     let c = vec2<i32>(i) + o;
-    let h = cellHash(c, u32(k));
+    let h = cellHash(select(c, vec2<i32>(wrapCellX(c.x, nCells), c.y), nCells > 0.0), u32(k));
     let ang = f32(h & 255u) * (6.28318530718 / 256.0);
     let sc = SCALE_MIN + (SCALE_MAX - SCALE_MIN) * f32((h >> 8u) & 255u) / 255.0;
     let off = vec2<f32>(f32((h >> 16u) & 255u), f32(h >> 24u)) / 256.0;
@@ -371,7 +412,7 @@ fn mainFrag(@location(0) vUV: vec2<f32>, @location(1) vWorld: vec2<f32>) -> @loc
   let tgt = splatUniforms.uSplatInfo.y;
   var clip = 1.0;
   if (tgt > 0.5) {
-    clip = coastClip(coastDistance(uLand, uLandSampler, vUV, vWorld), pxWorld, tgt, lookUniforms.uParams2.x, lookUniforms.uOutline.a);
+    clip = coastClip(coastDistance(uLand, uLandSampler, vUV, vWorld, lookUniforms.uParams2.w), pxWorld, tgt, lookUniforms.uParams2.x, lookUniforms.uOutline.a);
   }
   if (clip < 0.002) { discard; }
   var ws: array<vec4<f32>, 4>;
@@ -391,7 +432,9 @@ fn mainFrag(@location(0) vUV: vec2<f32>, @location(1) vWorld: vec2<f32>) -> @loc
     h[k] = -1e9;
     if (w > 0.002) {
       let np = vWorld / EDGE_PX;
-      let nz = 0.65 * vnoise(np, u32(101 + k)) + 0.35 * vnoise(np * 2.3, u32(211 + k));
+      var nz = 0.65 * vnoise(np, u32(101 + k)) + 0.35 * vnoise(np * 2.3, u32(211 + k));
+      let wrapW = lookUniforms.uParams2.w;
+      if (wrapW > 0.0) { nz = 0.65 * vnoiseW(vWorld, EDGE_PX, u32(101 + k), wrapW) + 0.35 * vnoiseW(vWorld, EDGE_PX / 2.3, u32(211 + k), wrapW); }
       h[k] = w + P.y * (nz - 0.5);
       maxH = max(maxH, h[k]);
     }

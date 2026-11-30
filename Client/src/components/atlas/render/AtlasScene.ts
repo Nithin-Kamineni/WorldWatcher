@@ -11,6 +11,10 @@
  *      ├─ pins       marker sprites, one shared bitmap per look (render/pinTextures.ts)
  *      └─ hover      the hovered pin, enlarged, and its label
  *
+ * Plan/10 GLB8: on a globe map (`projection: 'equirect'`) `setMode('globe')` hides all of that and
+ * shows `AtlasGlobe` (render/AtlasGlobe.ts) instead - the same pins, outlines and mask, projected
+ * onto the sphere. The flat scene is kept (not torn down), so switching back is instant.
+ *
  * A pan moves two containers. A zoom re-places the screen-space items (500 pins = 500 position
  * writes) and re-runs the label declutter on cached widths. Nothing allocates per frame, and
  * React is not involved: AtlasViewer feeds data by identity and the camera through `setView`.
@@ -21,6 +25,7 @@ import { BackgroundLayer, type BackgroundSource } from '../../../map/render/back
 import type { FloorTransform } from '../../../utils/mapCanvasMath';
 import type { PinGlyph } from '../../../editor/core/document/pins';
 import { MarkerTextures, type PinVisualState } from './pinTextures';
+import { AtlasGlobe, type GlobeMask } from './AtlasGlobe';
 import { dashSegments, declutterLabels, labelsAlwaysOn, type DetailOutline, type LabelBox, type Size, type StageView } from '../viewerMath';
 
 export interface ScenePin {
@@ -53,6 +58,8 @@ export interface AtlasSceneData {
    * baked into the player render. Null / absent = nothing hidden. */
   unexplored?: CanvasImageSource & { width: number; height: number } | null;
 }
+
+export type AtlasViewMode = 'flat' | 'globe';
 
 export interface SceneHover {
   pinId: string | null;
@@ -137,6 +144,10 @@ export class AtlasScene {
   private placedScale = -1;
   private placedBase: unknown = null;
   private outlineTexts: Text[] = [];
+  /** Plan/10 GLB8: the globe (shown instead of the flat scene in 'globe' mode). */
+  readonly globe: AtlasGlobe;
+  mode: AtlasViewMode = 'flat';
+  private lastGlobeAt = 0;
 
   constructor(markerSize: number, labelPx: number) {
     this.markerSize = markerSize;
@@ -149,6 +160,8 @@ export class AtlasScene {
       stroke: { color: '#1d1610', width: Math.max(2, labelPx * 0.22), join: 'round' },
       letterSpacing: 0.2,
     });
+    this.globe = new AtlasGlobe(this.textures, markerSize, labelPx, this.labelStyle);
+    this.globe.onChange = () => this.invalidate();
   }
 
   /** performance.now() when the first Application was ready (perf breakdown). */
@@ -187,9 +200,12 @@ export class AtlasScene {
       bottomHeight: SHADOW_SLICE,
     });
     this.shadow.eventMode = 'none';
-    app.stage.addChild(this.shadow, this.worldRoot, this.screenRoot);
+    this.globe.build(app);
+    app.stage.addChild(this.shadow, this.worldRoot, this.screenRoot, this.globe.root);
+    this.applyModeVisibility();
     this.placedBase = null;
     if (this.data) this.applyData(this.data, null);
+    if (this.mode === 'globe') this.globe.ensureTexture(); // the mode can arrive before the app
     this.viewDirty = this.zoomDirty = true;
     this.invalidate();
   }
@@ -200,11 +216,35 @@ export class AtlasScene {
     // The Application's destroy takes every display object and texture with it; just forget them.
     this.background.onChange = () => {};
     this.textures.forgetGpu();
+    this.globe.teardown();
     this.app = null;
   }
 
   dispose(): void {
     this.teardown();
+    this.globe.dispose();
+  }
+
+  /** Plan/10 GLB8: flat map or globe. The flat scene stays built either way. */
+  setMode(mode: AtlasViewMode): void {
+    if (mode === this.mode) return;
+    this.mode = mode;
+    if (mode === 'globe') {
+      this.globe.ensureTexture();
+      this.lastGlobeAt = 0;
+    } else {
+      this.viewDirty = this.zoomDirty = true;
+    }
+    this.applyModeVisibility();
+    this.invalidate();
+  }
+
+  private applyModeVisibility(): void {
+    const g = this.mode === 'globe';
+    this.globe.root.visible = g;
+    this.worldRoot.visible = !g;
+    this.screenRoot.visible = !g;
+    if (this.shadow) this.shadow.visible = !g && !!this.data?.background;
   }
 
   // ------------------------------------------------------------------------------ inputs
@@ -245,6 +285,7 @@ export class AtlasScene {
       this.drawHoverShape();
       this.drawOutlines();
     }
+    this.globe.setHover(h.pinId, h.territoryId, h.outlineId);
     this.invalidate();
   }
 
@@ -263,6 +304,10 @@ export class AtlasScene {
       this.placedBase = next.background;
       this.viewDirty = true;
     }
+    this.globe.setSource(next.background, next.world);
+    if (this.mode === 'globe') this.globe.ensureTexture();
+    this.globe.setPins(next.pins);
+    if (next.outlines !== prev?.outlines || next.territories !== prev?.territories) this.globe.setOutlines(next.outlines, next.territories);
     if (next.pins !== prev?.pins || this.nodes.length !== next.pins.length) this.rebuildPins(next.pins);
     if (next.outlines !== prev?.outlines) this.zoomDirty = true;
     if (next.territories !== prev?.territories) this.drawHoverShape();
@@ -315,6 +360,7 @@ export class AtlasScene {
       this.unexploredSprite.destroy(true);
       this.unexploredSprite = null;
     }
+    this.globe.setMask(null);
     if (!img || !img.width || !img.height || typeof document === 'undefined') return;
     const c = document.createElement('canvas');
     c.width = img.width;
@@ -324,6 +370,9 @@ export class AtlasScene {
     ctx.drawImage(img, 0, 0);
     const d = ctx.getImageData(0, 0, c.width, c.height);
     const px = d.data;
+    const globeMask: GlobeMask = { data: new Uint8Array(c.width * c.height), width: c.width, height: c.height };
+    for (let i = 0, j = 0; i < px.length; i += 4, j++) globeMask.data[j] = px[i];
+    this.globe.setMask(globeMask);
     for (let i = 0; i < px.length; i += 4) {
       const keep = 255 - px[i];
       px[i] = px[i + 1] = px[i + 2] = 255;
@@ -349,7 +398,12 @@ export class AtlasScene {
     this.dirty = false;
     const t0 = performance.now();
     const v = this.view;
-    if (this.viewDirty) {
+    if (this.mode === 'globe') {
+      const dt = this.lastGlobeAt ? t0 - this.lastGlobeAt : 16.7;
+      this.lastGlobeAt = t0;
+      if (this.globe.update(this.viewport, dt, this.fitScale)) this.dirty = true;
+      else this.lastGlobeAt = 0;
+    } else if (this.viewDirty) {
       this.viewDirty = false;
       this.worldRoot.scale.set(v.scale);
       this.worldRoot.position.set(v.x, v.y);
@@ -373,7 +427,7 @@ export class AtlasScene {
       this.cullLabels();
     }
     // Hover animation (ease-out), a few frames only.
-    if (this.hoverSprite && this.hoverT < 1) {
+    if (this.mode === 'flat' && this.hoverSprite && this.hoverT < 1) {
       this.hoverT = Math.min(1, (performance.now() - this.hoverStart) / HOVER_MS);
       this.placeHover();
       if (this.hoverT < 1) this.dirty = true;
@@ -589,6 +643,7 @@ export class AtlasScene {
 
   /** Screen position (CSS px relative to the canvas) of a pin's tip. */
   pinScreenPoint(id: string): { x: number; y: number } | null {
+    if (this.mode === 'globe') return this.globe.pinScreenPoint(id);
     const p = this.data?.pins.find((x) => x.id === id);
     if (!p) return null;
     return { x: p.x * this.view.scale + this.view.x, y: p.y * this.view.scale + this.view.y };
@@ -602,7 +657,8 @@ export class AtlasScene {
   async settled(timeoutMs = 10000): Promise<boolean> {
     const t0 = performance.now();
     while (performance.now() - t0 < timeoutMs) {
-      if ((!this.data?.background || this.background.ready) && !this.raf) return true;
+      const ready = this.mode === 'globe' ? this.globe.textureReady && !this.globe.camera.moving : this.background.ready;
+      if ((!this.data?.background || ready) && !this.raf) return true;
       await new Promise((r) => setTimeout(r, 30));
     }
     return false;

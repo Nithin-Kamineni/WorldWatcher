@@ -34,6 +34,13 @@
  * Seeds are packed into one u32: x and y in 16-bit fixed point (`fixedPointScale`), 0xFFFFFFFF =
  * none. Same bits in the WebGPU storage buffers and the WebGL2 R32UI textures.
  *
+ * WRAP (Plan/10 GLB7, globe maps). `wrapX` > 0 = the grid wraps left-right with that period in
+ * texels (canvas width / world px per texel; columns past it are the tile overhang beyond the
+ * canvas). Then a seed's x neighbour at the seam is the other edge, the jump reads columns modulo
+ * the period, seed x is stored modulo the period, and every x distance is the shorter way round
+ * (`wrapDx`). An incremental run whose rects reach either edge widens to the whole width. 0 = flat,
+ * the exact code path as before.
+ *
  * Pure: no DOM, no GPU. `jfa.test.ts`. */
 import { FIELD_RANGE_WORLD } from './distanceField';
 
@@ -87,7 +94,7 @@ export function jfaSteps(rangeTexels: number): number[] {
  *   seeds   - where seeds can differ (a seed reads its 4-neighbours' coverage)
  *   process - where the flood runs: seeds + the flood's reach
  *   output  - where the field can differ: seeds + the range; x0/x1 even (WebGPU writes texel pairs) */
-export function jfaRegions(changed: Rect | null, width: number, height: number, worldPerTexel: number): { seeds: Rect; process: Rect; output: Rect } {
+export function jfaRegions(changed: Rect | null, width: number, height: number, worldPerTexel: number, wrapX = 0): { seeds: Rect; process: Rect; output: Rect } {
   if (!changed) {
     const all = fullRect(width, height);
     return { seeds: all, process: all, output: all };
@@ -97,8 +104,25 @@ export function jfaRegions(changed: Rect | null, width: number, height: number, 
   const output = grow(seeds, Math.ceil(FIELD_RANGE_WORLD / worldPerTexel) + 1, width, height);
   output.x0 -= output.x0 & 1;
   output.x1 = Math.min(width, output.x1 + (output.x1 & 1));
-  return { seeds, process: grow(seeds, reach, width, height), output };
+  const process = grow(seeds, reach, width, height);
+  // A wrapped grid: anything reaching either edge (or the overhang past the period) affects the
+  // other side too - run those rows across the whole width.
+  if (wrapX > 0 && (process.x0 <= 0 || process.x1 >= wrapX)) {
+    for (const r of [seeds, process, output]) {
+      r.x0 = 0;
+      r.x1 = width;
+    }
+  }
+  return { seeds, process, output };
 }
+
+/** x distance `dx` (texels) the shorter way round a period of `wrapX` texels; unchanged when 0. */
+export function wrapDx(dx: number, wrapX: number): number {
+  return wrapX > 0 ? dx - wrapX * Math.floor(dx / wrapX + 0.5) : dx;
+}
+
+/** Column `x` modulo the period (`wrapX` > 0). */
+const wrapCol = (x: number, wrapX: number): number => x - wrapX * Math.floor(x / wrapX);
 
 export interface JfaGrid {
   /** Coverage 0..255, row-major, `width * height`. */
@@ -146,7 +170,7 @@ export function seedOffset(ax: number, ay: number): [number, number] {
 }
 
 /** Step 1: seeds over `rect` (default: everywhere). */
-export function jfaSeed(grid: JfaGrid, scale: number, out?: Uint32Array, rect?: Rect): Uint32Array {
+export function jfaSeed(grid: JfaGrid, scale: number, out?: Uint32Array, rect?: Rect, wrapX = 0): Uint32Array {
   const { cover, width: w, height: h } = grid;
   const seeds = out ?? new Uint32Array(w * h);
   const r = rect ?? fullRect(w, h);
@@ -156,14 +180,22 @@ export function jfaSeed(grid: JfaGrid, scale: number, out?: Uint32Array, rect?: 
       const i = y * w + x;
       const c = cover[i] / 255;
       const land = cover[i] >= 128;
-      const ax = axisCrossing(c, land, x > 0 ? at(i - 1) : -1, x < w - 1 ? at(i + 1) : -1);
+      let lo = x > 0 ? at(i - 1) : -1;
+      let hi = x < w - 1 ? at(i + 1) : -1;
+      if (wrapX > 0) {
+        // The seam: the column before 0 is the period's last, the one after it is 0.
+        if (x === 0) lo = at(y * w + wrapX - 1);
+        if (x === wrapX - 1) hi = at(y * w);
+      }
+      const ax = axisCrossing(c, land, lo, hi);
       const ay = axisCrossing(c, land, y > 0 ? at(i - w) : -1, y < h - 1 ? at(i + w) : -1);
       if (ax === 0 && ay === 0) {
         seeds[i] = NO_SEED;
         continue;
       }
       const [ox, oy] = seedOffset(ax, ay);
-      seeds[i] = packSeed(x + 0.5 + ox, y + 0.5 + oy, scale, w, h);
+      const sx = x + 0.5 + ox;
+      seeds[i] = packSeed(wrapX > 0 ? wrapCol(sx, wrapX) : sx, y + 0.5 + oy, scale, w, h);
     }
   }
   return seeds;
@@ -172,7 +204,7 @@ export function jfaSeed(grid: JfaGrid, scale: number, out?: Uint32Array, rect?: 
 /** Step 2, one pass over `rect`: each texel keeps the nearest seed among itself and its 8
  * neighbours `step` away (read from anywhere in the grid). Visiting order (dy outer, dx inner,
  * -1..1) and the strict `<` match the shaders. */
-export function jfaPass(src: Uint32Array, dst: Uint32Array, width: number, height: number, step: number, scale: number, rect?: Rect): void {
+export function jfaPass(src: Uint32Array, dst: Uint32Array, width: number, height: number, step: number, scale: number, rect?: Rect, wrapX = 0): void {
   const r = rect ?? fullRect(width, height);
   for (let y = r.y0; y < r.y1; y++) {
     const py = y + 0.5;
@@ -184,11 +216,12 @@ export function jfaPass(src: Uint32Array, dst: Uint32Array, width: number, heigh
         const qy = y + dy * step;
         if (qy < 0 || qy >= height) continue;
         for (let dx = -1; dx <= 1; dx++) {
-          const qx = x + dx * step;
-          if (qx < 0 || qx >= width) continue;
+          let qx = x + dx * step;
+          if (wrapX > 0) qx = wrapCol(qx, wrapX);
+          else if (qx < 0 || qx >= width) continue;
           const s = src[qy * width + qx];
           if (s === NO_SEED) continue;
-          const sx = (s & 0xffff) / scale - px;
+          const sx = wrapDx((s & 0xffff) / scale - px, wrapX);
           const sy = (s >>> 16) / scale - py;
           const d = sx * sx + sy * sy;
           if (d < bestD) {
@@ -203,7 +236,7 @@ export function jfaPass(src: Uint32Array, dst: Uint32Array, width: number, heigh
 }
 
 /** Step 3 over `rect`: signed world px (+ = sea), clamped to ±FIELD_RANGE_WORLD. */
-export function jfaResolve(seeds: Uint32Array, grid: JfaGrid, scale: number, worldPerTexel: number, out?: Float32Array, rect?: Rect): Float32Array {
+export function jfaResolve(seeds: Uint32Array, grid: JfaGrid, scale: number, worldPerTexel: number, out?: Float32Array, rect?: Rect, wrapX = 0): Float32Array {
   const { cover, width: w, height: h } = grid;
   const field = out ?? new Float32Array(w * h);
   const r = rect ?? fullRect(w, h);
@@ -213,7 +246,7 @@ export function jfaResolve(seeds: Uint32Array, grid: JfaGrid, scale: number, wor
       const s = seeds[i];
       let d = FIELD_RANGE_WORLD;
       if (s !== NO_SEED) {
-        const sx = (s & 0xffff) / scale - (x + 0.5);
+        const sx = wrapDx((s & 0xffff) / scale - (x + 0.5), wrapX);
         const sy = (s >>> 16) / scale - (y + 0.5);
         d = Math.min(FIELD_RANGE_WORLD, Math.sqrt(sx * sx + sy * sy) * worldPerTexel);
       }
@@ -242,25 +275,26 @@ export function createJfaState(width: number, height: number): JfaState {
 
 /** One run, over the regions `changed` needs (null = everything). Seeds go to `a`, passes
  * alternate a->b->a..., exactly as the GPU does. Returns the output rect. */
-export function jfaRun(state: JfaState, grid: JfaGrid, worldPerTexel: number, changed: Rect | null): Rect {
+export function jfaRun(state: JfaState, grid: JfaGrid, worldPerTexel: number, changed: Rect | null, wrapX = 0): Rect {
   const { width: w, height: h } = grid;
-  const { seeds, process, output } = jfaRegions(changed, w, h, worldPerTexel);
+  const { seeds, process, output } = jfaRegions(changed, w, h, worldPerTexel, wrapX);
   void seeds;
-  jfaSeed(grid, state.scale, state.a, process);
+  jfaSeed(grid, state.scale, state.a, process, wrapX);
   let src = state.a;
   let dst = state.b;
   for (const step of jfaSteps(FIELD_RANGE_WORLD / worldPerTexel)) {
-    jfaPass(src, dst, w, h, step, state.scale, process);
+    jfaPass(src, dst, w, h, step, state.scale, process, wrapX);
     [src, dst] = [dst, src];
   }
-  jfaResolve(src, grid, state.scale, worldPerTexel, state.field, output);
+  jfaResolve(src, grid, state.scale, worldPerTexel, state.field, output, wrapX);
   return output;
 }
 
-/** The whole schedule on a fresh state; returns the final seeds and the signed field. */
-export function jfaField(grid: JfaGrid, worldPerTexel: number): { seeds: Uint32Array; field: Float32Array; scale: number } {
+/** The whole schedule on a fresh state; returns the final seeds and the signed field. `wrapX`:
+ * see WRAP above (0 = flat). */
+export function jfaField(grid: JfaGrid, worldPerTexel: number, wrapX = 0): { seeds: Uint32Array; field: Float32Array; scale: number } {
   const state = createJfaState(grid.width, grid.height);
-  jfaRun(state, grid, worldPerTexel, null);
+  jfaRun(state, grid, worldPerTexel, null, wrapX);
   const final = jfaSteps(FIELD_RANGE_WORLD / worldPerTexel).length % 2 === 0 ? state.a : state.b;
   return { seeds: final, field: state.field, scale: state.scale };
 }

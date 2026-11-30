@@ -35,6 +35,10 @@ export interface GpuDistanceField {
   run(changed: DirtyRect | null): void;
   /** True while the last run is still executing on the GPU. */
   readonly busy: boolean;
+  /** Plan/10 GLB7: the grid wraps left-right with this period in texels (globe maps); 0 = flat.
+   * A change makes the next run a full one. */
+  setWrap(wrapX: number): void;
+  readonly wrapX: number;
   /** Resolves once the last run has finished on the GPU, with submit -> done in ms. */
   done(): Promise<number>;
   /** Read the target back as signed world px (tests and the startup self-test only). */
@@ -157,6 +161,7 @@ class WebGpuField implements GpuDistanceField {
   private lastDone: Promise<number> = Promise.resolve(0);
   /** Zeroed seed buffers read as seeds at (0,0): the first run must write everything. */
   private ran = false;
+  wrapX = 0;
 
   constructor(renderer: WebGpuRendererLike, target: TextureSource, worldPerTexel: number) {
     this.renderer = renderer;
@@ -240,9 +245,15 @@ class WebGpuField implements GpuDistanceField {
     );
   }
 
+  setWrap(wrapX: number): void {
+    if (wrapX === this.wrapX) return;
+    this.wrapX = wrapX;
+    this.ran = false;
+  }
+
   run(changed: DirtyRect | null): void {
     const { device, width: w, height: h } = this;
-    const { process: p, output: o } = jfaRegions(this.ran ? changed : null, w, h, this.worldPerTexel);
+    const { process: p, output: o } = jfaRegions(this.ran ? changed : null, w, h, this.worldPerTexel, this.wrapX);
     this.ran = true;
     const passes = this.steps.length + 2;
     for (let i = 0; i < passes; i++) {
@@ -252,6 +263,7 @@ class WebGpuField implements GpuDistanceField {
       iv[1] = r.y0;
       iv[2] = r.x1 - r.x0;
       iv[3] = r.y1 - r.y0;
+      new Float32Array(this.paramData, i * PARAM_STRIDE + 44, 1)[0] = this.wrapX;
     }
     device.queue.writeBuffer(this.params, 0, this.paramData);
     const gx = Math.ceil((p.x1 - p.x0) / JFA_WORKGROUP);
@@ -349,6 +361,7 @@ class WebGl2Field implements GpuDistanceField {
   private lastMs = 0;
   /** Zeroed seed storage reads as seeds at (0,0): the first run must write everything. */
   private ran = false;
+  wrapX = 0;
 
   constructor(renderer: WebGlRendererLike, target: TextureSource, worldPerTexel: number) {
     this.renderer = renderer;
@@ -392,7 +405,7 @@ class WebGl2Field implements GpuDistanceField {
         gl.linkProgram(p);
         if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(`JFA link: ${gl.getProgramInfoLog(p)}`);
         const loc: GlProgram['loc'] = {};
-        for (const u of ['uSize', 'uScale', ...uniforms]) loc[u] = gl.getUniformLocation(p, u);
+        for (const u of ['uSize', 'uScale', 'uWrap', ...uniforms]) loc[u] = gl.getUniformLocation(p, u);
         return { program: p, loc };
       };
       this.progs = {
@@ -437,10 +450,16 @@ class WebGl2Field implements GpuDistanceField {
     this.renderer.resetState();
   }
 
+  setWrap(wrapX: number): void {
+    if (wrapX === this.wrapX) return;
+    this.wrapX = wrapX;
+    this.ran = false;
+  }
+
   run(changed: DirtyRect | null): void {
     const gl = this.gl;
     const { width: w, height: h } = this;
-    const { process: p, output: o } = jfaRegions(this.ran ? changed : null, w, h, this.worldPerTexel);
+    const { process: p, output: o } = jfaRegions(this.ran ? changed : null, w, h, this.worldPerTexel, this.wrapX);
     this.ran = true;
     gl.bindVertexArray(this.vao);
     for (const cap of [gl.BLEND, gl.DEPTH_TEST, gl.STENCIL_TEST, gl.CULL_FACE]) gl.disable(cap);
@@ -456,6 +475,7 @@ class WebGl2Field implements GpuDistanceField {
       gl.useProgram(p.program);
       gl.uniform2i(p.loc.uSize, w, h);
       gl.uniform1f(p.loc.uScale, this.scale);
+      gl.uniform1f(p.loc.uWrap, this.wrapX);
     };
     const bind = (unit: number, tex: WebGLTexture) => {
       gl.activeTexture(gl.TEXTURE0 + unit);

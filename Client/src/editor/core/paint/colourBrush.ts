@@ -94,17 +94,20 @@ export class ColourStroke {
   }
 
   /** Stamp one dab at world (x, y) with per-dab `flow` (velocityFlow) and a pressure factor.
-   * Returns the keys of the tiles it changed. */
-  dab(x: number, y: number, flow = 1, pressure = 1, cos = 1, sin = 0): number[] {
+   * `stretch` (Plan/10 GLB6) widens it horizontally (rx = r x stretch: a round dab on the globe is
+   * an ellipse in the equirect image); `noiseShiftX` moves where the cloud tip samples its noise
+   * (a seam copy of a dab, x +- W, samples the original's noise so the cloud is continuous). The
+   * defaults are the round dab, byte-identical. Returns the keys of the tiles it changed. */
+  dab(x: number, y: number, flow = 1, pressure = 1, cos = 1, sin = 0, stretch = 1, noiseShiftX = 0): number[] {
     const st = this.store;
     const s = st.scale;
     const ts = st.tileSize;
     const cx = x * s;
     const cy = y * s;
     const r = Math.max(0.75, this.opts.radius * s);
-    const x0 = Math.max(0, Math.floor(cx - r));
+    const x0 = Math.max(0, Math.floor(cx - r * stretch));
     const y0 = Math.max(0, Math.floor(cy - r));
-    const x1 = Math.min(st.maskWidth - 1, Math.ceil(cx + r));
+    const x1 = Math.min(st.maskWidth - 1, Math.ceil(cx + r * stretch));
     const y1 = Math.min(st.maskHeight - 1, Math.ceil(cy + r));
     if (x1 < x0 || y1 < y0 || flow <= 0) return [];
     const cap = Math.min(1, Math.max(0, this.opts.opacity * pressure));
@@ -139,12 +142,12 @@ export class ColourStroke {
           const row = (py - oy) * ts - ox;
           for (let px = ax; px <= bx; px++, o += 4) {
             const i = row + px;
-            const dx = px + 0.5 - cx;
+            const dx = (px + 0.5 - cx) / stretch;
             const d = Math.sqrt(dx * dx + dy * dy) / r;
             let c = cov[i];
             if (d < 1) {
               const custom = this.opts.customTip;
-              const n = !custom && this.noise ? 0.5 + 0.5 * this.noise((px + 0.5) / s, (py + 0.5) / s) : 0.5;
+              const n = !custom && this.noise ? 0.5 + 0.5 * this.noise((px + 0.5) / s - noiseShiftX, (py + 0.5) / s) : 0.5;
               const t = cap * (custom ? sampleDabTip(custom, dx / r, dy / r, cos, sin) : tipAlpha(this.opts.tip, d, r, n)) * 65535;
               if (t > c) {
                 c = Math.min(65535, Math.round(c + (t - c) * f));

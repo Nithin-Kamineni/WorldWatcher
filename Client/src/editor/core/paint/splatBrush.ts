@@ -32,6 +32,9 @@ export interface SplatDab {
   tip?: DabTip;
   cos?: number;
   sin?: number;
+  /** Plan/10 GLB6: horizontal stretch rx / ry (a round dab on the globe is an ellipse in the
+   * equirect image). Absent / 1 = round, byte-identical. */
+  stretchX?: number;
 }
 
 /** What the stroke needs from the editor (Editor satisfies it). */
@@ -55,6 +58,8 @@ interface DabShape {
   tip: DabTip | null;
   cos: number;
   sin: number;
+  /** Horizontal stretch (1 = round). */
+  sx: number;
 }
 
 interface TileState {
@@ -115,14 +120,15 @@ export class SplatStroke {
         const cx = d.x * s;
         const cy = d.y * s;
         const r = Math.max(0.5, d.radius * s);
-        const x0 = Math.max(0, Math.floor(cx - r));
+        const sx = d.stretchX !== undefined && d.stretchX > 0 ? d.stretchX : 1;
+        const x0 = Math.max(0, Math.floor(cx - r * sx));
         const y0 = Math.max(0, Math.floor(cy - r));
-        const x1 = Math.min(geo.maskWidth - 1, Math.ceil(cx + r));
+        const x1 = Math.min(geo.maskWidth - 1, Math.ceil(cx + r * sx));
         const y1 = Math.min(geo.maskHeight - 1, Math.ceil(cy + r));
         if (x1 < x0 || y1 < y0) continue;
         const hard = Math.min(0.999, Math.max(0, d.hardness));
         const solid = r * hard;
-        shapes.push({ cx, cy, r, x0, y0, x1, y1, solid, fall: Math.max(1e-6, r - solid), flow: Math.min(1, Math.max(0, d.flow)), tip: d.tip ?? null, cos: d.cos ?? 1, sin: d.sin ?? 0 });
+        shapes.push({ cx, cy, r, x0, y0, x1, y1, solid, fall: Math.max(1e-6, r - solid), flow: Math.min(1, Math.max(0, d.flow)), tip: d.tip ?? null, cos: d.cos ?? 1, sin: d.sin ?? 0, sx });
         for (let ty = Math.floor(y0 / ts); ty <= Math.floor(y1 / ts); ty++) for (let tx = Math.floor(x0 / ts); tx <= Math.floor(x1 / ts); tx++) tileKeys.add(tileKey(tx, ty));
       }
       if (!shapes.length) return;
@@ -148,7 +154,7 @@ export class SplatStroke {
           const bx = Math.min(d.x1, ox + ts - 1);
           const by = Math.min(d.y1, oy + ts - 1);
           if (bx < ax || by < ay) continue;
-          const { cx, cy, solid, fall, flow, tip } = d;
+          const { cx, cy, solid, fall, flow, tip, sx } = d;
           const r2 = d.r * d.r;
           for (let y = ay; y <= by; y++) {
             const dy = y + 0.5 - cy;
@@ -156,11 +162,11 @@ export class SplatStroke {
             if (dy2 >= r2) continue;
             const trow = (y - oy) * ts - ox;
             // Only the row's chord can be inside (widened by a pixel; the d2 test still decides).
-            const half = Math.sqrt(r2 - dy2);
+            const half = Math.sqrt(r2 - dy2) * sx;
             const xs = Math.max(ax, Math.floor(cx - 0.5 - half) - 1);
             const xe = Math.min(bx, Math.ceil(cx - 0.5 + half) + 1);
             for (let x = xs; x <= xe; x++) {
-              const dx = x + 0.5 - cx;
+              const dx = (x + 0.5 - cx) / sx;
               const d2 = dx * dx + dy2;
               if (d2 >= r2) continue;
               const dist = Math.sqrt(d2);

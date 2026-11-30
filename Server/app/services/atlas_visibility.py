@@ -184,3 +184,16 @@ def player_document(doc: dict[str, Any], is_unexplored: Optional[Sampler] = None
         "tiles": [t for t in (raster.get("tiles") or []) if isinstance(t, dict) and _raster_owner(str(t.get("layer", ""))) not in gm],
     }
     return out
+
+
+def rect_fully_unexplored(rect: Any, is_unexplored: Optional[Sampler]) -> bool:
+    """Plan/10 GLB8: a detail map's `parent.rect` ({x, y, width, height}, parent image px) lies
+    entirely under the parent's blackout - the same rule 8 applies to a territory's detail link.
+    No sampler / no usable rect = not hidden."""
+    if is_unexplored is None or not isinstance(rect, dict):
+        return False
+    vals = [_num(rect.get(k)) for k in ("x", "y", "width", "height")]
+    if any(v is None for v in vals):
+        return False
+    x, y, w, h = vals  # type: ignore[misc]
+    return polygon_fully_unexplored([x, y, x + w, y, x + w, y + h, x, y + h], is_unexplored)

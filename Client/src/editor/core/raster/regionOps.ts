@@ -227,6 +227,9 @@ export interface CoastDab {
   mode: 'raise' | 'lower';
   /** World-space noise, -1..1 (`terrainNoise`). */
   noise: (wx: number, wy: number) => number;
+  /** Plan/10 GLB6: horizontal stretch rx / ry of the dab's area (a round dab on the globe is an
+   * ellipse in the equirect image). Absent / 1 = round, byte-identical. */
+  stretchX?: number;
 }
 
 /** Push the existing coastline out ('raise') or in ('lower') under one dab: each pixel moves
@@ -248,11 +251,12 @@ export function coastDab(store: SparseMaskTiles, dab: CoastDab): void {
   const cx = dab.x * s;
   const cy = dab.y * s;
   const r = Math.max(1, dab.radius * s);
+  const sx = dab.stretchX !== undefined && dab.stretchX > 0 ? dab.stretchX : 1;
   // Neighbourhood radius in mask px: bigger brushes push further per dab.
   const k = Math.max(1, Math.min(4, Math.round(r * 0.03)));
-  const rx = Math.floor(cx - r) - k;
+  const rx = Math.floor(cx - r * sx) - k;
   const ry = Math.floor(cy - r) - k;
-  const w = Math.ceil(cx + r) + k + 1 - rx;
+  const w = Math.ceil(cx + r * sx) + k + 1 - rx;
   const h = Math.ceil(cy + r) + k + 1 - ry;
   const src = store.readRegion(rx, ry, w, h);
   const raise = dab.mode === 'raise';
@@ -288,7 +292,7 @@ export function coastDab(store: SparseMaskTiles, dab: CoastDab): void {
   for (let y = k; y < h - k; y++) {
     const dy = ry + y + 0.5 - cy;
     for (let x = k; x < w - k; x++) {
-      const dx = rx + x + 0.5 - cx;
+      const dx = (rx + x + 0.5 - cx) / sx;
       const d = Math.sqrt(dx * dx + dy * dy);
       if (d >= r) continue;
       const i = y * w + x;

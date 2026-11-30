@@ -38,6 +38,7 @@ import { linkTerritoryFaction } from '../../editor/core/atlas/territoryFaction';
 import { PinPreviewCard } from '../atlas/PinPreviewCard';
 import { entityHref, prepareOpen } from '../atlas/openEntity';
 import { pinMarkerSvg } from '../../editor/core/atlas/pinGlyphPaths';
+import { canvasToImage } from '../../editor/core/globe/globeState';
 import { su } from '../../theme/uiScale';
 import { useEditor } from './EditorContext';
 import { EntityPicker } from './EntityPicker';
@@ -241,8 +242,8 @@ function PinContextMenu() {
       if (start && Math.hypot(e.clientX - start.x, e.clientY - start.y) > CLICK_PX) return;
       const r = editorCanvasRect();
       if (!r) return;
-      const world = editor.camera.screenToWorld({ x: e.clientX - r.left, y: e.clientY - r.top });
-      const hit = hitPin(editor, world.x, world.y);
+      const world = canvasToImage(editor, e.clientX - r.left, e.clientY - r.top);
+      const hit = world ? hitPin(editor, world.x, world.y) : null;
       if (!hit) return;
       selectPin(editor, hit.id);
       setPinHover(editor, null);

@@ -65,8 +65,15 @@ export function squaredDistanceTransform(width: number, height: number, isTarget
 }
 
 /** Encode a land grid (1 = land) as the signed byte field described above.
- * `worldPerTexel` converts texel distances to world px. */
-export function encodeSignedField(land: Uint8Array, width: number, height: number, worldPerTexel: number, out?: Uint8Array): Uint8Array {
+ * `worldPerTexel` converts texel distances to world px.
+ *
+ * `wrapX` (Plan/10 GLB7, globe maps): the grid wraps left-right with this period in texels (the
+ * canvas width / worldPerTexel; columns past it are the tile overhang beyond the canvas and copy
+ * the column one period before). 0 = a flat map, computed exactly as before. The wrapped field is
+ * the EDT of the grid padded on both sides by the field's range in wrapped columns - exact within
+ * the range, and nothing past the range is ever encoded (it clamps). */
+export function encodeSignedField(land: Uint8Array, width: number, height: number, worldPerTexel: number, out?: Uint8Array, wrapX = 0): Uint8Array {
+  if (wrapX > 0 && wrapX <= width) return encodeWrappedField(land, width, height, worldPerTexel, wrapX, out);
   const result = out ?? new Uint8Array(width * height);
   let anyLand = false;
   let anyWater = false;
@@ -85,6 +92,26 @@ export function encodeSignedField(land: Uint8Array, width: number, height: numbe
     const sd = land[i] ? -(Math.sqrt(toWater[i]) - 0.5) : Math.sqrt(toLand[i]) - 0.5;
     const v = Math.round(128 + sd * worldPerTexel * unit);
     result[i] = v < 0 ? 0 : v > 255 ? 255 : v;
+  }
+  return result;
+}
+
+/** `encodeSignedField` on a grid that wraps in x with period `wrapX` texels. */
+function encodeWrappedField(land: Uint8Array, width: number, height: number, worldPerTexel: number, wrapX: number, out?: Uint8Array): Uint8Array {
+  const pad = Math.min(wrapX, Math.ceil(FIELD_RANGE_WORLD / worldPerTexel) + 2);
+  const ew = wrapX + 2 * pad;
+  const ext = new Uint8Array(ew * height);
+  for (let y = 0; y < height; y++) {
+    const row = y * width;
+    const erow = y * ew;
+    for (let j = 0; j < ew; j++) ext[erow + j] = land[row + ((((j - pad) % wrapX) + wrapX) % wrapX)];
+  }
+  const field = encodeSignedField(ext, ew, height, worldPerTexel);
+  const result = out ?? new Uint8Array(width * height);
+  for (let y = 0; y < height; y++) {
+    const row = y * width;
+    const erow = y * ew + pad;
+    for (let x = 0; x < width; x++) result[row + x] = field[erow + (x % wrapX)];
   }
   return result;
 }
