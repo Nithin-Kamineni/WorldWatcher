@@ -134,7 +134,7 @@ AU5  ⚠️ Elevation. DONE 2026-11-30 for land: one map-wide R8 `elevation`
         hill shading, contours with heavier index lines, optional height
         tint; clipped to the drawn coast). Display = layer params, toggled in
         the tool options; automation elevation.*; e2e editor-elevation.spec.ts.
-        OPEN: sea depth bands; globe view brushes (flat only for now).
+        OPEN: sea depth bands (planned: Plan/11-ui-redesign.md §3.4); globe view brushes (flat only for now).
 AU6  ⚠️ Tool-by-tool pass (e2e editor-atlas-explore.spec.ts, EXPLORE_DIR=...
         to run; every atlas tool on a sea map and a land map). DONE
         2026-11-30: texture brush makes its layer on first stroke; scatter /
@@ -148,6 +148,12 @@ AU6  ⚠️ Tool-by-tool pass (e2e editor-atlas-explore.spec.ts, EXPLORE_DIR=...
         crack of sea through the land the edge noise drew there. The slope is
         now the sum of one-sided |differences| (equal on ramps) in terrain.ts,
         coastEdge.ts and freshwater.ts. Battlemap pass still to do.
+AU8  ❌ Calm UI redesign of the atlas editor + Atlas page + Map chat (mock),
+        planned 2026-11-30: Plan/11-ui-redesign.md (phases UI0-UI10, decisions
+        D1-D21 answered 2026-11-30 - map chat on local Claude Code, 3 chat layouts,
+        chat proposes plans + WorldWatcher tools (UI9), own scripts opt-in (UI10); prototype Plan/mockups/11-ui-redesign.html,
+        before/after shots via e2e/tests/flows/ui-audit.spec.ts with
+        UI_AUDIT_DIR). Nothing built yet.
 AU7  ✅ The rail was ~40 tools in one strip, taller than the window. DONE
         2026-11-30: Wonderdraft-style - the rail shows 13 categories
         (tools/toolCategories.ts, unit-tested: every tool in exactly one), the
@@ -352,7 +358,8 @@ ED1ba ❌ Phase 1b follow-ups: (1) ✅ DONE 2026-11-28: `npm run desktop:perf`
         request lost to a reload is re-sent, a received-then-lost one gets a
         503 at once. (4) optional
         MCP wrapper desktop/mcp/ not built. (5) in-app automation log
-        (Plan/06) - file only. (6) ✅ DONE 2026-11-28 (ED4): pack listing
+        (Plan/06) - file only (planned: Plan/11-ui-redesign.md §5.6, the
+        Activity tab). (6) ✅ DONE 2026-11-28 (ED4): pack listing
         covers folders + zips, tested against a generated fixture
         (desktop/lib/packs.test.js); no real packs on this PC yet. (7) ✅ DONE
         2026-11-29 (ED9): an open that hits the consent dialog emits
@@ -420,7 +427,8 @@ ED3a ❌ Phase 3 follow-ups: (1) a water-target colour layer draws OVER the
         colour brush at 2048 px unmeasured. (3) lasso on texture layers
         touches slot 0 only; lasso cut/copy/paste/mirror refused on RGBA
         colour layers. (4) no "remove material from the middle" (swap
-        only). (5) river parameters not stored - no re-edit (doc.rivers).
+        only; planned: Plan/11-ui-redesign.md §4 W5). (5) river parameters not
+        stored - no re-edit (doc.rivers; planned: Plan/11-ui-redesign.md §7).
         (6) ✅ DONE 2026-11-29 (ED9): useBackBuffer only while an overlay /
         soft-light layer exists (blendModes.syncBackBuffer). (7) colour fill
         copies all land tiles (~8 MB at 8K) on the main thread before the
@@ -463,15 +471,15 @@ ED4a ❌ Phase 4 follow-ups: (1) community masks with a separate image
         ghosts. (5) shadow sits under the whole layer.
         (6) grade filterArea clips stamps overhanging the canvas edge.
         (7) selection is one layer at a time; uniform scale only; no
-        guide/object-edge snapping; nudges aren't merged. ✅ DONE 2026-11-29
+        guide/object-edge snapping; nudges aren't merged (planned: Plan/11-ui-redesign.md §7, D11). ✅ DONE 2026-11-29
         (ED9): Esc cancels a drag (Editor.cancelObjectStroke); a live drag
         journals at most once a second.
         (8) no "200 trees/s while dragging" perf spec; density not drawn
-        on the cursor; no hold-still dabs. ✅ DONE 2026-11-29 (ED9): rbush
+        on the cursor (planned: Plan/11-ui-redesign.md §4 W14); no hold-still dabs. ✅ DONE 2026-11-29 (ED9): rbush
         bulk-load for deltas >= 64. (9) editor-asset usage is local
         (localStorage) and placement doesn't count as use; ✅ catalogue
         gzipped (ED9); no pack-zip upload or anchor/rename
-        UI for uploads (API supports it). (10) document JSON grows ~100 B
+        UI for uploads (API supports it; planned: Plan/11-ui-redesign.md §4 W7). (10) document JSON grows ~100 B
         per object (50k trees ~5 MB per autosave PATCH) - consider a
         compact encoding or tiles for objects.
 ED5  ✅ DONE 2026-11-29 (awaiting checkpoint): Phase 5 paths, shapes and
@@ -499,13 +507,14 @@ ED5a ❌ Phase 5 follow-ups: (1) PathRenderer never mixes styles in a chunk,
         top - a guess, compare with Wonderdraft. (6) clicking near a selected
         territory's border starts a new one; editing needs Ctrl+click select,
         Alt+click inserts/deletes points; the draft area updates per click,
-        not per move. (7) shape fill is plain tiling (no splat edge noise /
+        not per move (planned: Plan/11-ui-redesign.md §4 W12). (7) shape fill is plain tiling (no splat edge noise /
         anti-repetition) and is not tinted by the fill colour; shapes have no
         perf spec past the vector one; the shape ghost draws on top of its
         layer while previewing; no point menu on polygon vertices (Ctrl+click
         deletes). (8) a snapped path end merges only when style, colour,
         width and layer all match; Esc on an insert-and-drag also drops the
-        insert; the path tool's panel shows the generic "On layer" caption.
+        insert; the path tool's panel shows the generic "On layer" caption (planned: Plan/11-ui-redesign.md §3.4, the
+        layer chip).
         (9) clipper2-js 1.2.4 InflatePaths / Difference / executePolyTree are
         broken - offsets and boolean cuts need another library or own code.
         (10) ✅ DONE 2026-11-29 (ED9): batch labels read like a sentence
@@ -546,11 +555,11 @@ ED6a ❌ Phase 6 follow-ups: (1) semi-transparent outlines darken slightly
         stand-in metrics). (4) ✅ DONE 2026-11-29 (ED9): renderRegion
         suspends the in-place edit's draft and hidden ids. (5) label snapping
         is square-grid only; double-click edit works from select / pan / label
-        tools only. ✅ DONE 2026-11-29 (ED9): the label ghost shows before a
+        tools only (planned: Plan/11-ui-redesign.md §7). ✅ DONE 2026-11-29 (ED9): the label ghost shows before a
         labels layer exists; the active preset (per mode) and the overlay
         tools' string choices survive a reload. (6) atlas maps have no campaign, so accepted names
         are counted in localStorage only. (7) trace items have no on-canvas
-        handles (tool + panel only); document/grid.ts cellName is unused
+        handles (tool + panel only; planned: Plan/11-ui-redesign.md §4 W13); document/grid.ts cellName is unused
         outside its test. (8) canvas / unit changes refresh the overlay index
         from the renderer and commands, not from Editor.writeDoc. (9) ✅ DONE
         2026-11-29 (ED9): "include grid" is in the new export options dialog.
@@ -635,7 +644,7 @@ ED8a ❌ Phase 8 follow-ups: (1) ✅ DONE 2026-11-29 (ED9): useLeaveBlocker
         custom-colour and rotated/mirrored stamps mapped from format notes
         only - needs a test map with each; grid enum + label size scale are
         inferred; WD trace images are skipped; substituted stamps have a
-        per-map chip, not a per-stamp badge; a substitute must share a name
+        per-map chip, not a per-stamp badge (planned: Plan/11-ui-redesign.md §4 W15); a substitute must share a name
         token or category, else it stays a placeholder; the original file is
         asset_type 'other' (raw_data.kind 'wonderdraft_map'). (5) ✅ DONE
         2026-11-29 (ED9): the catalogue returns each credit; the asset browser
@@ -673,26 +682,30 @@ ED9  ✅ DONE 2026-11-29 (awaiting checkpoint): Phase 9 polish, soak and
         commit + minimap readback mid-drag). Verdict: heap compared by block
         floors per kind (same limits); soak paint confined so content
         saturates.
-ED9a ❌ Phase 9 follow-ups: (1) hillshade (P2) deferred by decision. (2)
+ED9a ❌ Phase 9 follow-ups: (1) hillshade (P2) deferred by decision - now covered by AU5's
+        elevation hill shading (planned: Plan/11-ui-redesign.md §7, close in UI3). (2)
         palette forms with pickers (layer / theme / floor) so id-taking
         commands show; "reset all keys" from the palette has no confirm; keys
-        bind to tools + page actions only. (3) print job is synchronous (no
+        bind to tools + page actions only (planned: Plan/11-ui-redesign.md §3.11). (3) print job is synchronous (no
         progress / cancel, fine to ~50 pages); PDF stored as asset_type
         'other' (a print type needs a CHECK migration). (4) custom brushes:
-        no pressure-driven tip, no tip-shaped cursor, no per-tool spacing.
+        no pressure-driven tip, no tip-shaped cursor (planned: Plan/11-ui-redesign.md §4 W14), no
+        per-tool spacing.
         (5) 16K: no RAM warning (~1.5 GB during encode). (6) theme "Paths"
         group only sets the colour of NEW paths. (7) save as stamp can't
         replace the originals with the new stamp. (8) after a resize the
         camera re-fits; scale-content downscale is 2-tap bilinear (can
         alias); keep-content / crop drop items outside (undo / auto snapshot
         bring them back). (9) atlas-page cards have no Duplicate / Save as
-        template. (10) big texture / colour brushes at 100% zoom still exceed
+        template (planned: Plan/11-ui-redesign.md §4 W27). (10) big texture / colour brushes at 100% zoom still exceed
         the 4 ms rule (worker / GPU path); art LRU never drops pages used only
         by hidden layers / other floors; scatter + eraser strokes have no Esc
         cancel yet. (11) no e2e for Back-button publish or the tour's
-        first-open auto start. (12) Send dialog: "Create map" is clickable
+        first-open auto start (tour rewrite + its e2e planned: Plan/11-ui-redesign.md
+        §9 UI6). (12) Send dialog: "Create map" is clickable
         before the linked map loads as the default target. (13) layer panel
-        keyboard navigation + right-click (U10 / U12). (14) load-flaky in the
+        keyboard navigation + right-click (U10 / U12) (planned: Plan/11-ui-redesign.md
+        §3.11). (14) load-flaky in the
         8-way flows run, pass 9/9 alone: editor-docops minimap + title rename,
         editor-publish leave-the-editor publish (150 s), fog player view; in
         the shell's all-flows run (82/85), pass 11/11 alone: combat initiative

@@ -31,6 +31,7 @@ stamps and scatter brushes, paths, regions, labels, lights and filters, grids, f
 | 8 | [08-risks-and-open-questions.md](08-risks-and-open-questions.md) | Your decisions on R1–R9, remaining risks, open questions |
 | 9 | [09-art-expansion.md](09-art-expansion.md) | Draft: expanding the placeable stamps / icons (style, sources, gap audit, procedural props) |
 | 10 | [10-globe-and-blackout.md](10-globe-and-blackout.md) | After 09: the unexplored blackout on atlas maps, 2:1 globe maps, the 3D globe view with editing, the Atlas page globe. Mock-ups in `screenshots/globe/` |
+| 11 | [11-ui-redesign.md](11-ui-redesign.md) | Planned 2026-11-30: a calm redesign of the atlas editor's chrome (top bar 15 → 8, inspector tabs, view cluster) and the Atlas page, plus the Map chat flagship design (coming-soon mock + live Activity log). Decisions D1-D19 answered 2026-11-30; map chat runs on local Claude Code. Prototype `mockups/11-ui-redesign.html` |
 
 ---
 
