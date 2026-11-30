@@ -40,6 +40,7 @@ import type { BackgroundSource } from '../../map/render/background';
 import { selectAtlasMapPrefs, useAtlasViewerStore } from '../../store/useAtlasViewerStore';
 import type { AtlasProjectCard, AtlasView, UnexploredSummary } from '../../types/atlas';
 import { su } from '../../theme/uiScale';
+import { DISPLAY_FONT, deskBackground } from '../../theme/editorTokens';
 import { collectLinks, pinTitle, territoryColour, type LinkResolver, type ResolvedEntity } from '../../editor/core/atlas/links';
 import { isPinPlayerVisible } from '../../editor/core/atlas/visibility';
 import { PIN_MARKER_SCREEN_PX, pinGlyph, pinGroupStyle, type PinItem, type PinLink } from '../../editor/core/document/pins';
@@ -47,7 +48,7 @@ import { chaikin, pointInPolygon, smoothRounds } from '../../editor/core/vector/
 import { globeZoomForFlat, imageToLonLat, tangentCamera } from '../../editor/core/globe/globeMath';
 import { AtlasScene, type AtlasSceneData, type SceneHover, type ScenePin, type SceneTerritory } from './render/AtlasScene';
 import { AtlasLegend, type LegendGroup } from './AtlasLegend';
-import { PinPreviewCard, ATLAS_DISPLAY_FONT } from './PinPreviewCard';
+import { PinPreviewCard } from './PinPreviewCard';
 import { entityHref, prepareOpen } from './openEntity';
 import { takeAtlasView, takeBackground } from './atlasPrefetch';
 import { AtlasStatusBanner } from './AtlasStatusBanner';
@@ -895,11 +896,8 @@ export default function AtlasViewer({ worldId, projectId, player = false, resolv
         borderRadius: framed ? `${su(14)}px` : 0,
         outline: 'none',
         // The "desk" the map plate lies on.
-        bgcolor: t.palette.mode === 'dark' ? '#15120e' : '#cbc1ad',
-        backgroundImage:
-          t.palette.mode === 'dark'
-            ? 'radial-gradient(ellipse at center, #2a241c 0%, #15120e 75%)'
-            : 'radial-gradient(ellipse at center, #ddd4c2 0%, #bfb39b 80%)',
+        bgcolor: t.palette.atlas.desk,
+        backgroundImage: deskBackground(t.palette.mode),
         border: framed ? `1px solid ${alpha(t.palette.mode === 'dark' ? '#000' : '#5a4a32', 0.25)}` : 'none',
         boxShadow: framed ? `0 ${su(8)}px ${su(28)}px ${alpha('#000', t.palette.mode === 'dark' ? 0.45 : 0.16)}` : 'none',
         '&:focus-visible': { borderColor: t.palette.primary.main },
@@ -917,7 +915,7 @@ export default function AtlasViewer({ worldId, projectId, player = false, resolv
       {!view && !loadError && <CenterNote><CircularProgress size={su(28)} /></CenterNote>}
       {loadError && (
         <CenterNote>
-          <Typography sx={{ fontFamily: ATLAS_DISPLAY_FONT, fontSize: su(20), fontWeight: 700 }}>This map could not be opened</Typography>
+          <Typography sx={{ fontFamily: DISPLAY_FONT, fontSize: su(20), fontWeight: 700 }}>This map could not be opened</Typography>
           <Typography variant="body2" color="text.secondary">{loadError}</Typography>
         </CenterNote>
       )}
@@ -925,7 +923,7 @@ export default function AtlasViewer({ worldId, projectId, player = false, resolv
       {view && bgState === 'unpublished' && (
         <CenterNote testId="atlas-unpublished">
           <PublishIcon sx={{ fontSize: su(40), color: 'text.secondary', opacity: 0.7 }} />
-          <Typography sx={{ fontFamily: ATLAS_DISPLAY_FONT, fontSize: su(22), fontWeight: 700 }}>{player ? 'Not published for players yet' : 'Not published yet'}</Typography>
+          <Typography sx={{ fontFamily: DISPLAY_FONT, fontSize: su(22), fontWeight: 700 }}>{player ? 'Not published for players yet' : 'Not published yet'}</Typography>
           <Typography variant="body2" color="text.secondary" sx={{ maxWidth: su(380), textAlign: 'center' }}>
             Open “{view.name}” in the editor and Publish it. The Atlas shows the published render, with its pins and territories on top.
           </Typography>
@@ -1135,7 +1133,7 @@ function ChipCard({ colour, title, subtitle, hint }: { colour: string; title: st
     <Paper elevation={8} data-testid="territory-card" sx={{ display: 'flex', alignItems: 'center', gap: 1.25, px: 1.5, py: 1.1, borderRadius: `${su(10)}px`, border: 1, borderColor: 'divider', minWidth: su(180), maxWidth: su(300) }}>
       <Box sx={{ width: su(14), height: su(30), borderRadius: `${su(3)}px`, bgcolor: colour, flexShrink: 0, boxShadow: `inset 0 0 0 1px ${alpha('#000', 0.25)}` }} />
       <Box sx={{ minWidth: 0, flex: 1 }}>
-        <Typography sx={{ fontFamily: ATLAS_DISPLAY_FONT, fontSize: su(16), fontWeight: 700, lineHeight: 1.2 }} noWrap data-testid="territory-card-title">
+        <Typography sx={{ fontFamily: DISPLAY_FONT, fontSize: su(16), fontWeight: 700, lineHeight: 1.2 }} noWrap data-testid="territory-card-title">
           {title}
         </Typography>
         <Typography sx={{ fontSize: su(11.5), color: 'text.secondary', textTransform: 'capitalize' }} noWrap>

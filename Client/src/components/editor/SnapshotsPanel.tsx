@@ -11,7 +11,6 @@ import DialogContentText from '@mui/material/DialogContentText';
 import DialogTitle from '@mui/material/DialogTitle';
 import Divider from '@mui/material/Divider';
 import IconButton from '@mui/material/IconButton';
-import Popover from '@mui/material/Popover';
 import Stack from '@mui/material/Stack';
 import TextField from '@mui/material/TextField';
 import Tooltip from '@mui/material/Tooltip';
@@ -20,7 +19,6 @@ import CheckIcon from '@mui/icons-material/Check';
 import CloseIcon from '@mui/icons-material/Close';
 import DeleteIcon from '@mui/icons-material/Delete';
 import EditIcon from '@mui/icons-material/Edit';
-import HistoryIcon from '@mui/icons-material/History';
 import PhotoCameraIcon from '@mui/icons-material/PhotoCamera';
 import RestoreIcon from '@mui/icons-material/Restore';
 import type { SnapshotRow } from '../../editor/core/automation/docopsCommands';
@@ -38,12 +36,15 @@ function when(iso: string): string {
   return d.toLocaleString(undefined, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
 }
 
-/** Top-bar "Snapshots" (Phase 9, ED1a): take a named snapshot, rename, delete, restore. Every
- * action saves first; a restore keeps what it replaces as an automatic snapshot and reloads the
- * map. Automatic snapshots (before a restore / resize / re-pull, 10 kept) carry an "auto" badge. */
-export function SnapshotsButton({ onNotice }: { onNotice: (message: string, severity?: 'info' | 'warning' | 'error' | 'success') => void }) {
+/** Snapshots (Phase 9, ED1a): take a named snapshot, rename, delete, restore. Every action saves
+ * first; a restore keeps what it replaces as an automatic snapshot and reloads the map. Automatic
+ * snapshots (before a restore / resize / re-pull, 10 kept) carry an "auto" badge.
+ *
+ * Plan/11 UI1 took the top bar's own Snapshots button away: a snapshot is history the DM names,
+ * so this is now the lower half of the History popover (HistoryPopover.tsx) and an item in the
+ * Map menu. `active` is "the popover that holds me is open" - it is what loads the list. */
+export function SnapshotsPanel({ active, onClose, onNotice }: { active: boolean; onClose: () => void; onNotice: (message: string, severity?: 'info' | 'warning' | 'error' | 'success') => void }) {
   const editor = useEditor();
-  const [anchor, setAnchor] = useState<HTMLElement | null>(null);
   const [rows, setRows] = useState<SnapshotRow[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
@@ -62,10 +63,10 @@ export function SnapshotsButton({ onNotice }: { onNotice: (message: string, seve
   }, [editor]);
 
   useEffect(() => {
-    if (!anchor) return;
+    if (!active) return;
     void load();
     return onSnapshotsChanged((id) => id === editor.projectId && void load());
-  }, [anchor, load, editor]);
+  }, [active, load, editor]);
 
   const run = async (key: string, fn: () => Promise<void>) => {
     setBusy(key);
@@ -88,7 +89,7 @@ export function SnapshotsButton({ onNotice }: { onNotice: (message: string, seve
 
   const doRestore = (s: SnapshotRow) => {
     setConfirm(null);
-    setAnchor(null);
+    onClose();
     void run('restore', async () => {
       const fresh = await restoreSnapshot(editor, s.id);
       fresh.notify(`Restored “${s.name}”. The map as it was is kept as an automatic snapshot.`, 'success');
@@ -171,23 +172,12 @@ export function SnapshotsButton({ onNotice }: { onNotice: (message: string, seve
   );
 
   return (
-    <>
-      <Tooltip title="Snapshots: keep a named copy of the map, or go back to one">
-        <Button size="small" startIcon={busy === 'restore' ? <CircularProgress size={14} /> : <HistoryIcon fontSize="small" />} onClick={(e) => setAnchor(e.currentTarget)} data-testid="snapshots-button" disabled={busy === 'restore'}>
-          {busy === 'restore' ? 'Restoring…' : 'Snapshots'}
-        </Button>
-      </Tooltip>
-      <Popover
-        open={!!anchor}
-        anchorEl={anchor}
-        onClose={() => setAnchor(null)}
-        anchorOrigin={{ vertical: 'bottom', horizontal: 'left' }}
-        slotProps={{ paper: { sx: { width: su(560), maxWidth: '92vw' }, 'data-testid': 'snapshots-popover' } as object }}
-      >
-        <Box sx={{ p: 1.5 }}>
-          <Typography variant="subtitle2" sx={{ mb: 1 }}>
-            Snapshots
-          </Typography>
+    <Box data-testid="history-snapshots">
+      <Box sx={{ p: 1.5 }}>
+        <Typography variant="overline" component="div" sx={{ fontSize: su(11), color: 'text.secondary', letterSpacing: '0.08em', mb: 0.5 }}>
+          Snapshots
+        </Typography>
+        <Box>
           <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
             <TextField
               size="small"
@@ -206,7 +196,7 @@ export function SnapshotsButton({ onNotice }: { onNotice: (message: string, seve
             </Button>
           </Stack>
           <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 0.5 }}>
-            {editor.dirty ? 'Your unsaved changes are saved first.' : 'A copy of the map as saved now.'}
+            {busy === 'restore' ? 'Restoring… the map reopens in a moment.' : editor.dirty ? 'Your unsaved changes are saved first.' : 'A copy of the map as saved now.'}
           </Typography>
           {error && (
             <Alert severity="error" sx={{ mt: 1 }} onClose={() => setError(null)}>
@@ -236,7 +226,7 @@ export function SnapshotsButton({ onNotice }: { onNotice: (message: string, seve
             </>
           )}
         </Box>
-      </Popover>
+      </Box>
       <Dialog open={!!confirm} onClose={() => setConfirm(null)} maxWidth="xs" fullWidth data-testid="snapshot-restore-dialog">
         <DialogTitle>Restore “{confirm?.name}”?</DialogTitle>
         <DialogContent>
@@ -251,6 +241,6 @@ export function SnapshotsButton({ onNotice }: { onNotice: (message: string, seve
           </Button>
         </DialogActions>
       </Dialog>
-    </>
+    </Box>
   );
 }

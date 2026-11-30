@@ -148,12 +148,32 @@ AU6  ⚠️ Tool-by-tool pass (e2e editor-atlas-explore.spec.ts, EXPLORE_DIR=...
         crack of sea through the land the edge noise drew there. The slope is
         now the sum of one-sided |differences| (equal on ramps) in terrain.ts,
         coastEdge.ts and freshwater.ts. Battlemap pass still to do.
-AU8  ❌ Calm UI redesign of the atlas editor + Atlas page + Map chat (mock),
+AU8  ⚠️ Calm UI redesign of the atlas editor + Atlas page + Map chat (mock),
         planned 2026-11-30: Plan/11-ui-redesign.md (phases UI0-UI10, decisions
         D1-D21 answered 2026-11-30 - map chat on local Claude Code, 3 chat layouts,
         chat proposes plans + WorldWatcher tools (UI9), own scripts opt-in (UI10); prototype Plan/mockups/11-ui-redesign.html,
         before/after shots via e2e/tests/flows/ui-audit.spec.ts with
-        UI_AUDIT_DIR). Nothing built yet.
+        UI_AUDIT_DIR).
+        UI0 ✅ DONE 2026-11-30 (session 1): editor / atlas surface tokens
+        (theme/editorTokens.ts on the MUI palette - chrome, chromeBorder,
+        glass, atlas desk / parchment / display font, no new hues), the
+        Plan/11 layout constants, and ui-audit.spec.ts now writes
+        targets.json and asserts T1-T3 / T7 behind UI_AUDIT_ASSERT (=1 for
+        all, or a list like T1,T7 while the later phases land).
+        UI1 ✅ DONE 2026-11-30 (session 1): the top bar is 7 controls at rest
+        and no chips (was 12 + 3 chips; 10 DOM nodes, since a split button's
+        ▾ counts with its button as Plan/11 §3.7 counts it) - Back, title
+        block, Map ▾, View ▾, undo, redo + History ▾, Publish ▾ split button;
+        view state moved to the canvas view cluster; the bottom-right chrome
+        is one column so the publish card can never cover the minimap; the
+        status bar lost "layer · tool" and the undo count and gained Ctrl+K
+        and ? Keys; the first-run card generates a continent in ONE click
+        (T4). Key hints read from the keymap (menuKeys.test.ts fails the
+        build on a literal). Measured in Plan/screenshots/ui-after/targets.json.
+        Left for a later session: the Publish menu's "auto-publish on leave"
+        toggle (no such setting exists yet) and making the status bar's
+        "Performance mode" warning clickable (reason + Restore quality).
+        UI2-UI10 ❌ not started - sessions 2-9 of Plan/11's Sessions table.
 AU7  ✅ The rail was ~40 tools in one strip, taller than the window. DONE
         2026-11-30: Wonderdraft-style - the rail shows 13 categories
         (tools/toolCategories.ts, unit-tested: every tool in exactly one), the

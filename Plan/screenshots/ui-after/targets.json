@@ -1,0 +1,56 @@
+[
+  {
+    "id": "T1",
+    "what": "Interactive controls in the top bar at rest (a split button's ▾ counts with its button, Plan/11 §3.7)",
+    "measured": 7,
+    "goal": "<= 8",
+    "pass": true,
+    "note": "10 DOM controls before folding the split arrows in"
+  },
+  {
+    "id": "T1-chips",
+    "what": "Status chips (.MuiChip-root) in the top bar at rest",
+    "measured": 0,
+    "goal": "0",
+    "pass": true
+  },
+  {
+    "id": "T2",
+    "what": "Visible controls in the inspector (aside) at rest",
+    "measured": 53,
+    "goal": "<= 16",
+    "pass": false
+  },
+  {
+    "id": "T3",
+    "what": "Visible controls at rest: top bar + rail + inspector + status bar + view cluster",
+    "measured": 83,
+    "goal": "<= 46",
+    "pass": false,
+    "note": "top 7 + rail 15 + inspector 53 + status 2 + view cluster 6"
+  },
+  {
+    "id": "T7",
+    "what": "Overlapping pairs of floating canvas chrome (at rest)",
+    "measured": 0,
+    "goal": "0",
+    "pass": true,
+    "note": "on screen: editor-minimap, editor-view-cluster"
+  },
+  {
+    "id": "T11",
+    "what": "Chrome text >= 4.5:1 and icons >= 3:1, both themes",
+    "measured": null,
+    "goal": ">= 4.5:1 text, >= 3:1 icons",
+    "pass": null,
+    "note": "not measured by this spec"
+  },
+  {
+    "id": "T7-publish",
+    "what": "Overlapping pairs of floating canvas chrome (publish card on screen)",
+    "measured": 0,
+    "goal": "0",
+    "pass": true,
+    "note": "on screen: editor-minimap, publish-card, editor-view-cluster, editor-toasts"
+  }
+]

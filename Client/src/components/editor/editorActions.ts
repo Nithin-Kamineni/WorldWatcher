@@ -109,6 +109,9 @@ export function runEditorAction(id: string, ctx: EditorActionContext): boolean {
     case 'assets.toggle':
       toggleAssetBrowser();
       return true;
+    case 'history.open':
+      useEditorChromeStore.getState().openHistory();
+      return true;
     case 'help.shortcuts':
       useEditorChromeStore.getState().openShortcuts();
       return true;

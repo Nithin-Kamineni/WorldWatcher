@@ -82,7 +82,7 @@ test(`editor at 8K on ${want}: brush, pan, reopen, export, context loss`, async 
 
   // ---- pan + zoom sweep
   await page.evaluate(() => window.__wwEditor!.scene.recorder.reset());
-  await page.getByRole('button', { name: 'Pan (H)' }).click();
+  await page.evaluate(() => window.__wwEditor!.editor.setTool('pan')); // AU7 put Pan in the rail's "Pan & zoom" strip, and Plan/11 UI2 moves it again - a perf run should not depend on where
   await startFrames(page);
   await dragPath(page, [[cx - 300, cy], [cx + 300, cy + 150], [cx - 200, cy - 150]], { stepsPerSegment: 50 });
   await page.mouse.move(cx, cy);
@@ -111,7 +111,9 @@ test(`editor at 8K on ${want}: brush, pan, reopen, export, context loss`, async 
   // The editor makes no external calls.
   await page.unrouteAll({ behavior: 'ignoreErrors' });
   const t0 = Date.now();
-  await page.getByRole('button', { name: 'Export', exact: true }).click(); // not the 'Export options' dropdown
+  // Plan/11 UI1: the top bar's Export button became the Publish split button's ▾ › Export image.
+  await page.getByTestId('export-options').click();
+  await page.getByTestId('output-export-image').click();
   await expect(page.getByTestId('export-done')).toBeVisible({ timeout: 60_000 });
   const exportMs = Date.now() - t0;
   const exportText = await page.getByTestId('export-done').innerText();

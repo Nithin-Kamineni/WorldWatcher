@@ -36,7 +36,8 @@ function useGlobeVersion(editor: Editor): number {
   );
 }
 
-/** Top bar: Flat | Globe - only on maps that have a globe (2:1 equirectangular atlas maps). */
+/** The view cluster's Flat | Globe (Plan/11 §3.6; it was in the top bar until UI1) - only on maps
+ * that have a globe (2:1 equirectangular atlas maps). */
 export function GlobeViewSwitch() {
   const editor = useEditor();
   useGlobeVersion(editor);
@@ -55,32 +56,115 @@ export function GlobeViewSwitch() {
       }}
       aria-label="Flat or globe view"
       data-testid="globe-switch"
-      sx={{ '& .MuiToggleButton-root': { py: spx(3), px: spx(10), textTransform: 'none', gap: spx(6) } }}
+      sx={{
+        ml: spx(2),
+        '& .MuiToggleButton-root': { py: 0, px: spx(8), height: su(28), border: 0, borderRadius: `${su(8)}px`, textTransform: 'none', gap: spx(5), fontSize: su(12), color: 'text.secondary' },
+        '& .MuiToggleButton-root.Mui-selected': { color: 'primary.main' },
+      }}
     >
       <Tooltip title={withKey('Flat map - every tool works here', key)}>
         <ToggleButton value="flat" data-testid="globe-switch-flat">
-          <MapIcon fontSize="small" />
+          <MapIcon sx={{ fontSize: su(16) }} />
           Flat
         </ToggleButton>
       </Tooltip>
       <Tooltip title={withKey('The map wrapped on a globe - drag rotates, wheel zooms, double-click centres, Home resets. Land, paint, freshwater and unexplored brushes, stamps, scatter, pins and labels work here', key)}>
         <ToggleButton value="globe" data-testid="globe-switch-globe">
-          <PublicIcon fontSize="small" />
+          <PublicIcon sx={{ fontSize: su(16) }} />
           Globe
-          {key && (
-            <Box component="span" sx={{ fontSize: '0.7em', opacity: 0.75, border: 1, borderColor: 'currentColor', borderRadius: 0.75, px: spx(4), lineHeight: 1.4 }}>
-              {key}
-            </Box>
-          )}
         </ToggleButton>
       </Tooltip>
     </ToggleButtonGroup>
   );
 }
 
-/** Over the canvas while the globe shows: north compass, zoom / Home, graticule and lighting
- * toggles, "Open flat view here", and where the view is centred. */
-export function GlobeControls() {
+
+/** Over the canvas while the globe shows, as a second row directly above the view cluster
+ * (Plan/11 §3.10): north, zoom / Home, graticule and lighting, "Open flat view here". It used to
+ * be a free-floating panel in the opposite corner, which made two control areas for one map.
+ * The readouts went to the status bar - see `GlobeStatusReadout` below. */
+export function GlobeOptionsRow() {
+  const editor = useEditor();
+  useGlobeVersion(editor);
+  if (!globeShown(editor)) return null;
+  const ui = globeUi(editor);
+  const cam = ui.camera;
+  const zoomBy = (k: number) => cam.zoomAt(cam.width / 2, cam.height / 2, k);
+  const iconSx = { width: su(28), height: su(28), borderRadius: 1.5, color: 'text.secondary', '&:hover': { color: 'text.primary' } };
+  const toggleSx = {
+    py: 0,
+    px: spx(8),
+    height: su(28),
+    border: 0,
+    borderRadius: `${su(8)}px`,
+    textTransform: 'none',
+    gap: spx(5),
+    fontSize: su(12),
+    color: 'text.secondary',
+    '&.Mui-selected': { color: 'primary.main' },
+  } as const;
+  return (
+    <Box
+      data-testid="globe-controls"
+      sx={{
+        display: 'flex',
+        alignItems: 'center',
+        gap: spx(2),
+        px: 0.5,
+        py: spx(2),
+        borderRadius: `${su(10)}px`,
+        bgcolor: 'editor.glass',
+        backdropFilter: (t) => t.palette.editor.glassBlur,
+        border: 1,
+        borderColor: 'editor.glassBorder',
+        boxShadow: (t) => t.palette.editor.glassShadow,
+        pointerEvents: 'auto',
+      }}
+    >
+      <Tooltip title="North is up">
+        <Box aria-label="North" sx={{ display: 'flex', alignItems: 'center', gap: spx(3), px: spx(6), color: 'primary.main' }}>
+          <Box component="svg" viewBox="0 0 12 10" sx={{ width: su(10), height: su(9), display: 'block' }}>
+            <path d="M6 0 L12 10 L6 7.5 L0 10 Z" fill="currentColor" />
+          </Box>
+          <Typography component="span" sx={{ fontWeight: 700, fontSize: su(12), lineHeight: 1 }}>
+            N
+          </Typography>
+        </Box>
+      </Tooltip>
+      <Tooltip title="Zoom out">
+        <IconButton size="small" aria-label="Zoom out" onClick={() => zoomBy(0.8)} sx={iconSx}>
+          <RemoveIcon sx={{ fontSize: su(16) }} />
+        </IconButton>
+      </Tooltip>
+      <Tooltip title="Zoom in">
+        <IconButton size="small" aria-label="Zoom in" onClick={() => zoomBy(1.25)} sx={iconSx}>
+          <AddIcon sx={{ fontSize: su(16) }} />
+        </IconButton>
+      </Tooltip>
+      <Tooltip title="Reset the view (Home)">
+        <IconButton size="small" aria-label="Reset the globe view" data-testid="globe-home" onClick={() => cam.home()} sx={iconSx}>
+          <HomeIcon sx={{ fontSize: su(16) }} />
+        </IconButton>
+      </Tooltip>
+      <ToggleButton size="small" value="graticule" selected={ui.graticule} onChange={() => setGlobeOptions(editor, { graticule: !ui.graticule })} sx={toggleSx}>
+        <GridOnIcon sx={{ fontSize: su(16) }} /> Graticule 15°
+      </ToggleButton>
+      <ToggleButton size="small" value="lighting" selected={ui.lighting} onChange={() => setGlobeOptions(editor, { lighting: !ui.lighting })} sx={toggleSx}>
+        <WbSunnyIcon sx={{ fontSize: su(16) }} /> Lighting
+      </ToggleButton>
+      <Tooltip title="Switch to the flat map, centred on this point at this scale. Drag rotates, wheel zooms, double-click centres; Space-drag rotates while a tool is active.">
+        <Button size="small" data-testid="globe-open-flat" onClick={() => hideGlobe(editor, { here: true })} sx={{ textTransform: 'none', fontSize: su(12), color: 'text.secondary' }}>
+          Open flat view here
+        </Button>
+      </Tooltip>
+    </Box>
+  );
+}
+
+/** The status bar's cursor slot while the globe shows (Plan/11 §3.10): where the view is centred
+ * and where the pointer is, in degrees. The cursor half is one text write per animation frame at
+ * most, no React (GLB-S1). */
+export function GlobeStatusReadout() {
   const editor = useEditor();
   useGlobeVersion(editor);
   const shown = globeShown(editor);
@@ -98,7 +182,7 @@ export function GlobeControls() {
     const t = window.setInterval(tick, 250);
     return () => window.clearInterval(t);
   }, [editor, shown]);
-  // Where the pointer is (GLB-S1): one text write per animation frame at most, no React.
+
   const cursorRef = useRef<HTMLSpanElement | null>(null);
   useEffect(() => {
     if (!shown) return;
@@ -139,82 +223,19 @@ export function GlobeControls() {
       if (raf) cancelAnimationFrame(raf);
     };
   }, [editor, shown]);
+
   if (!shown) return null;
-  const ui = globeUi(editor);
-  const cam = ui.camera;
-  const zoomBy = (k: number) => cam.zoomAt(cam.width / 2, cam.height / 2, k);
-  const panel = { bgcolor: 'rgba(16,20,27,0.82)', color: '#e8eaed', border: '1px solid rgba(255,255,255,0.12)', borderRadius: 2, backdropFilter: 'blur(4px)' };
   return (
-    <Box sx={{ position: 'absolute', top: spx(12), right: spx(12), display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: spx(8), pointerEvents: 'none' }} data-testid="globe-controls">
-      <Tooltip title="North is up" placement="left">
-        <Box
-          aria-label="North"
-          sx={{ ...panel, pointerEvents: 'auto', width: su(46), height: su(46), borderRadius: '50%', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', lineHeight: 1 }}
-        >
-          <Box component="svg" viewBox="0 0 12 10" sx={{ width: su(12), height: su(10), display: 'block' }}>
-            <path d="M6 0 L12 10 L6 7.5 L0 10 Z" fill="#f2b84b" />
-          </Box>
-          <Typography component="span" sx={{ fontWeight: 700, fontSize: su(15), color: '#f2b84b' }}>
-            N
-          </Typography>
-        </Box>
-      </Tooltip>
-      <Box sx={{ ...panel, pointerEvents: 'auto', p: spx(8), display: 'flex', flexDirection: 'column', gap: spx(6), minWidth: su(176) }}>
-        <Box sx={{ display: 'flex', gap: spx(6), justifyContent: 'space-between' }}>
-          <Tooltip title="Zoom out">
-            <IconButton size="small" aria-label="Zoom out" onClick={() => zoomBy(0.8)} sx={{ color: 'inherit', border: '1px solid rgba(255,255,255,0.18)', borderRadius: 1.5, flex: 1 }}>
-              <RemoveIcon fontSize="small" />
-            </IconButton>
-          </Tooltip>
-          <Tooltip title="Zoom in">
-            <IconButton size="small" aria-label="Zoom in" onClick={() => zoomBy(1.25)} sx={{ color: 'inherit', border: '1px solid rgba(255,255,255,0.18)', borderRadius: 1.5, flex: 1 }}>
-              <AddIcon fontSize="small" />
-            </IconButton>
-          </Tooltip>
-          <Tooltip title="Reset the view (Home)">
-            <IconButton size="small" aria-label="Reset the globe view" data-testid="globe-home" onClick={() => cam.home()} sx={{ color: 'inherit', border: '1px solid rgba(255,255,255,0.18)', borderRadius: 1.5, flex: 1 }}>
-              <HomeIcon fontSize="small" />
-            </IconButton>
-          </Tooltip>
-        </Box>
-        <ToggleButton
-          size="small"
-          value="graticule"
-          selected={ui.graticule}
-          onChange={() => setGlobeOptions(editor, { graticule: !ui.graticule })}
-          sx={{ color: 'inherit', justifyContent: 'flex-start', gap: spx(8), textTransform: 'none', '&.Mui-selected': { color: '#f2b84b', borderColor: 'rgba(242,184,75,0.6)' } }}
-        >
-          <GridOnIcon fontSize="small" /> Graticule 15°
-        </ToggleButton>
-        <ToggleButton
-          size="small"
-          value="lighting"
-          selected={ui.lighting}
-          onChange={() => setGlobeOptions(editor, { lighting: !ui.lighting })}
-          sx={{ color: 'inherit', justifyContent: 'flex-start', gap: spx(8), textTransform: 'none', '&.Mui-selected': { color: '#f2b84b', borderColor: 'rgba(242,184,75,0.6)' } }}
-        >
-          <WbSunnyIcon fontSize="small" /> Lighting
-        </ToggleButton>
-        <Tooltip title="Switch to the flat map, centred on this point at this scale" placement="left">
-          <Button size="small" variant="outlined" color="inherit" data-testid="globe-open-flat" onClick={() => hideGlobe(editor, { here: true })} sx={{ textTransform: 'none', justifyContent: 'flex-start', borderColor: 'rgba(255,255,255,0.22)' }}>
-            Open flat view here
-          </Button>
-        </Tooltip>
-        <Typography variant="caption" sx={{ opacity: 0.75, px: spx(2) }} data-testid="globe-readout">
-          Centred {readout}
-        </Typography>
-        <Typography variant="caption" sx={{ px: spx(2), mt: spx(-4), fontVariantNumeric: 'tabular-nums' }}>
-          <Box component="span" sx={{ opacity: 0.75 }}>
-            Cursor{' '}
-          </Box>
-          <Box component="span" ref={cursorRef} data-testid="globe-cursor-readout" sx={{ color: '#f2b84b' }}>
-            —
-          </Box>
-        </Typography>
-        <Typography variant="caption" sx={{ opacity: 0.55, px: spx(2), maxWidth: su(190), lineHeight: 1.35 }}>
-          Drag rotates, wheel zooms, double-click centres. Space-drag rotates while a tool is active.
-        </Typography>
+    <Typography variant="caption" component="span" sx={{ fontVariantNumeric: 'tabular-nums' }}>
+      <Box component="span" data-testid="globe-readout">
+        Centred {readout}
       </Box>
-    </Box>
+      <Box component="span" sx={{ opacity: 0.75 }}>
+        {' · cursor '}
+      </Box>
+      <Box component="span" ref={cursorRef} data-testid="globe-cursor-readout">
+        —
+      </Box>
+    </Typography>
   );
 }

@@ -23,6 +23,7 @@ import { CanvasSource, CanvasTextMetrics, Container, Graphics, NineSliceSprite, 
 import { FrameRecorder } from '../../../engine/frameStats';
 import { BackgroundLayer, type BackgroundSource } from '../../../map/render/background';
 import type { FloorTransform } from '../../../utils/mapCanvasMath';
+import { DISPLAY_FONT } from '../../../theme/editorTokens';
 import type { PinGlyph } from '../../../editor/core/document/pins';
 import { MarkerTextures, type PinVisualState } from './pinTextures';
 import { AtlasGlobe, type GlobeMask } from './AtlasGlobe';
@@ -68,7 +69,6 @@ export interface SceneHover {
 }
 
 const IDENTITY: FloorTransform = { pivot: { x: 0, y: 0 } };
-const LABEL_FONT = '"Palatino Linotype", "Book Antiqua", Palatino, Georgia, serif';
 const HOVER_SCALE = 1.22;
 const HOVER_MS = 140;
 const LABELS_PER_FRAME = 10;
@@ -153,7 +153,7 @@ export class AtlasScene {
     this.markerSize = markerSize;
     this.labelPx = labelPx;
     this.labelStyle = new TextStyle({
-      fontFamily: LABEL_FONT,
+      fontFamily: DISPLAY_FONT,
       fontSize: labelPx,
       fontWeight: '600',
       fill: '#fbf6ea',

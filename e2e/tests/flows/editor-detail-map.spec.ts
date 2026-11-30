@@ -54,8 +54,9 @@ test('detail map: crop -> child with resampled land, outline, re-pull, breadcrum
   expect((await run(page, [{ name: 'landmass.generate', args: { seed: 7 } }])).ok).toBe(true);
   expect((await run(page, [{ name: 'project.save' }])).ok).toBe(true);
 
-  // Crop through the UI: menu -> drag -> dialog.
-  await page.getByTestId('detail-menu').click();
+  // Crop through the UI: menu -> drag -> dialog. Plan/11 UI1: the Detail map ▾ is now the Map
+  // menu's "Detail maps" section; the item ids are unchanged.
+  await page.getByTestId('map-menu').click();
   await page.getByTestId('detail-from-selection').click();
   const a = await toScreen(page, 2200, 900);
   const b = await toScreen(page, 3200, 1400);

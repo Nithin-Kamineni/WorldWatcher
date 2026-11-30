@@ -68,10 +68,25 @@ export const MAP_RAIL_WIDTH = su(56);
 export const MAP_PANEL_WIDTH = su(300);
 export const MAP_WIDE_PANEL_WIDTH = su(420);
 
-// ---- Map editor chrome (Plan/06 §1). The canvas itself is never UI-scaled. ----
+// ---- Map editor chrome (Plan/06 §1, Plan/11 §3.3). The canvas itself is never UI-scaled. ----
 export const EDITOR_TOPBAR_HEIGHT = su(48);
 export const EDITOR_RAIL_WIDTH = su(52);
 export const EDITOR_PANEL_WIDTH = su(300);
 export const EDITOR_STATUS_HEIGHT = su(28);
-/** Phase 9: the minimap's long edge on screen (its render is always 256 px). */
-export const EDITOR_MINIMAP_SIZE = su(320);
+/** Plan/11 UI2: the inspector (Tool · Layers · Style) is wider than the Phase 9 stacked panel,
+ * so a 7-tool strip fits on one row (D6). Declared here in UI0; the panel moves to it in UI2. */
+export const EDITOR_INSPECTOR_WIDTH = su(320);
+/** Plan/11 UI8: the map chat as its own column ("Beside the map"), and how much the inspector
+ * widens by when the chat is a tab in it ("In the panel", the default). */
+export const EDITOR_CHAT_WIDTH = su(420);
+export const EDITOR_CHAT_PANEL_EXTRA = su(100);
+/** Plan/11 UI1: the view cluster on the canvas (zoom · fit · grid · minimap · globe · eye). */
+export const EDITOR_VIEW_CLUSTER_HEIGHT = su(36);
+/** How far the bottom-right canvas chrome (cluster, minimap, progress cards) sits off the edge,
+ * and the gap between those stacked pieces. One column, so they can never overlap (T7). */
+export const EDITOR_CANVAS_CHROME_INSET = su(12);
+export const EDITOR_CANVAS_CHROME_GAP = su(8);
+/** Phase 9: the minimap's long edge on screen (its render is always 256 px). Plan/11 §3.6 took
+ * it from su(320) to su(240): it shares the bottom-right column with the cluster and the
+ * progress cards now, and at su(320) that column ate the corner of the map. */
+export const EDITOR_MINIMAP_SIZE = su(240);

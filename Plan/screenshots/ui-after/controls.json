@@ -1,0 +1,1658 @@
+{
+  "viewport": {
+    "w": 1600,
+    "h": 900
+  },
+  "canvas": {
+    "x": 31,
+    "y": 29,
+    "w": 1389,
+    "h": 854
+  },
+  "regions": {
+    "topBar": {
+      "box": {
+        "x": 0,
+        "y": 0,
+        "w": 1600,
+        "h": 29
+      },
+      "visibleControls": 10,
+      "visibleControlGroups": 7,
+      "visibleChips": 0,
+      "chipText": [],
+      "hiddenOrClippedControls": 0,
+      "scrollHeight": 28,
+      "clientHeight": 28,
+      "textLength": 62,
+      "text": "UI Audit Continent Atlas map · Saved just now Map View Publish",
+      "controls": [
+        {
+          "tag": "button",
+          "role": null,
+          "type": "button",
+          "text": "Map",
+          "ariaLabel": null,
+          "title": null,
+          "testId": "map-menu",
+          "disabled": false,
+          "splitOf": null,
+          "pressed": null,
+          "box": {
+            "x": 134,
+            "y": 3,
+            "w": 64,
+            "h": 22
+          }
+        },
+        {
+          "tag": "button",
+          "role": null,
+          "type": "button",
+          "text": "View",
+          "ariaLabel": null,
+          "title": null,
+          "testId": "view-menu",
+          "disabled": false,
+          "splitOf": null,
+          "pressed": null,
+          "box": {
+            "x": 198,
+            "y": 3,
+            "w": 64,
+            "h": 22
+          }
+        },
+        {
+          "tag": "button",
+          "role": null,
+          "type": "button",
+          "text": "Publish",
+          "ariaLabel": "The Atlas shows nothing for this map until it is published. Publish renders the GM map and, when anything is GM-only, the player map (Ctrl+Shift+E).",
+          "title": null,
+          "testId": "publish-button",
+          "disabled": false,
+          "splitOf": null,
+          "pressed": null,
+          "box": {
+            "x": 1506,
+            "y": 3,
+            "w": 70,
+            "h": 22
+          }
+        },
+        {
+          "tag": "button",
+          "role": null,
+          "type": "button",
+          "text": "UI Audit Continent",
+          "ariaLabel": "Rename the map",
+          "title": null,
+          "testId": "editor-title-button",
+          "disabled": false,
+          "splitOf": null,
+          "pressed": null,
+          "box": {
+            "x": 28,
+            "y": 4,
+            "w": 84,
+            "h": 12
+          }
+        },
+        {
+          "tag": "button",
+          "role": null,
+          "type": "button",
+          "text": "",
+          "ariaLabel": "Map name menu",
+          "title": null,
+          "testId": "editor-title-menu",
+          "disabled": false,
+          "splitOf": "editor-title-button",
+          "pressed": null,
+          "box": {
+            "x": 113,
+            "y": 4,
+            "w": 12,
+            "h": 12
+          }
+        },
+        {
+          "tag": "a",
+          "role": null,
+          "type": null,
+          "text": "",
+          "ariaLabel": "Back to the Atlas",
+          "title": null,
+          "testId": "editor-back",
+          "disabled": false,
+          "splitOf": null,
+          "pressed": null,
+          "box": {
+            "x": 5,
+            "y": 5,
+            "w": 18,
+            "h": 18
+          }
+        },
+        {
+          "tag": "button",
+          "role": null,
+          "type": "button",
+          "text": "",
+          "ariaLabel": "Undo",
+          "title": null,
+          "testId": "editor-undo-button",
+          "disabled": false,
+          "splitOf": null,
+          "pressed": null,
+          "box": {
+            "x": 1436,
+            "y": 5,
+            "w": 18,
+            "h": 18
+          }
+        },
+        {
+          "tag": "button",
+          "role": null,
+          "type": "button",
+          "text": "",
+          "ariaLabel": "Redo",
+          "title": null,
+          "testId": "editor-redo",
+          "disabled": true,
+          "splitOf": null,
+          "pressed": null,
+          "box": {
+            "x": 1459,
+            "y": 5,
+            "w": 18,
+            "h": 18
+          }
+        },
+        {
+          "tag": "button",
+          "role": null,
+          "type": "button",
+          "text": "",
+          "ariaLabel": "History and snapshots",
+          "title": null,
+          "testId": "history-button",
+          "disabled": false,
+          "splitOf": "editor-redo",
+          "pressed": null,
+          "box": {
+            "x": 1478,
+            "y": 5,
+            "w": 18,
+            "h": 18
+          }
+        },
+        {
+          "tag": "button",
+          "role": null,
+          "type": "button",
+          "text": "",
+          "ariaLabel": "Output menu",
+          "title": null,
+          "testId": "export-options",
+          "disabled": false,
+          "splitOf": "publish-button",
+          "pressed": null,
+          "box": {
+            "x": 1575,
+            "y": 6,
+            "w": 20,
+            "h": 16
+          }
+        }
+      ]
+    },
+    "rail": {
+      "box": {
+        "x": 0,
+        "y": 29,
+        "w": 31,
+        "h": 854
+      },
+      "visibleControls": 15,
+      "visibleControlGroups": 15,
+      "visibleChips": 0,
+      "chipText": [],
+      "hiddenOrClippedControls": 0,
+      "scrollHeight": 854,
+      "clientHeight": 854,
+      "textLength": 0,
+      "text": "",
+      "controls": [
+        {
+          "tag": "button",
+          "role": null,
+          "type": "button",
+          "text": "",
+          "ariaLabel": "Select",
+          "title": null,
+          "testId": "toolcat-select",
+          "disabled": false,
+          "splitOf": null,
+          "pressed": "true",
+          "box": {
+            "x": 3,
+            "y": 34,
+            "w": 24,
+            "h": 24
+          }
+        },
+        {
+          "tag": "button",
+          "role": null,
+          "type": "button",
+          "text": "",
+          "ariaLabel": "Pan & zoom",
+          "title": null,
+          "testId": "toolcat-view",
+          "disabled": false,
+          "splitOf": null,
+          "pressed": "false",
+          "box": {
+            "x": 3,
+            "y": 60,
+            "w": 24,
+            "h": 24
+          }
+        },
+        {
+          "tag": "button",
+          "role": null,
+          "type": "button",
+          "text": "",
+          "ariaLabel": "Land",
+          "title": null,
+          "testId": "toolcat-land",
+          "disabled": false,
+          "splitOf": null,
+          "pressed": "false",
+          "box": {
+            "x": 3,
+            "y": 87,
+            "w": 24,
+            "h": 24
+          }
+        },
+        {
+          "tag": "button",
+          "role": null,
+          "type": "button",
+          "text": "",
+          "ariaLabel": "Elevation",
+          "title": null,
+          "testId": "toolcat-relief",
+          "disabled": false,
+          "splitOf": null,
+          "pressed": "false",
+          "box": {
+            "x": 3,
+            "y": 113,
+            "w": 24,
+            "h": 24
+          }
+        },
+        {
+          "tag": "button",
+          "role": null,
+          "type": "button",
+          "text": "",
+          "ariaLabel": "Water",
+          "title": null,
+          "testId": "toolcat-water",
+          "disabled": false,
+          "splitOf": null,
+          "pressed": "false",
+          "box": {
+            "x": 3,
+            "y": 139,
+            "w": 24,
+            "h": 24
+          }
+        },
+        {
+          "tag": "button",
+          "role": null,
+          "type": "button",
+          "text": "",
+          "ariaLabel": "Paint",
+          "title": null,
+          "testId": "toolcat-paint",
+          "disabled": false,
+          "splitOf": null,
+          "pressed": "false",
+          "box": {
+            "x": 3,
+            "y": 166,
+            "w": 24,
+            "h": 24
+          }
+        },
+        {
+          "tag": "button",
+          "role": null,
+          "type": "button",
+          "text": "",
+          "ariaLabel": "Symbols",
+          "title": null,
+          "testId": "toolcat-symbols",
+          "disabled": false,
+          "splitOf": null,
+          "pressed": "false",
+          "box": {
+            "x": 3,
+            "y": 192,
+            "w": 24,
+            "h": 24
+          }
+        },
+        {
+          "tag": "button",
+          "role": null,
+          "type": "button",
+          "text": "",
+          "ariaLabel": "Paths & shapes",
+          "title": null,
+          "testId": "toolcat-paths",
+          "disabled": false,
+          "splitOf": null,
+          "pressed": "false",
+          "box": {
+            "x": 3,
+            "y": 219,
+            "w": 24,
+            "h": 24
+          }
+        },
+        {
+          "tag": "button",
+          "role": null,
+          "type": "button",
+          "text": "",
+          "ariaLabel": "Regions",
+          "title": null,
+          "testId": "toolcat-regions",
+          "disabled": false,
+          "splitOf": null,
+          "pressed": "false",
+          "box": {
+            "x": 3,
+            "y": 245,
+            "w": 24,
+            "h": 24
+          }
+        },
+        {
+          "tag": "button",
+          "role": null,
+          "type": "button",
+          "text": "",
+          "ariaLabel": "Labels",
+          "title": null,
+          "testId": "toolcat-text",
+          "disabled": false,
+          "splitOf": null,
+          "pressed": "false",
+          "box": {
+            "x": 3,
+            "y": 271,
+            "w": 24,
+            "h": 24
+          }
+        },
+        {
+          "tag": "button",
+          "role": null,
+          "type": "button",
+          "text": "",
+          "ariaLabel": "Cartography",
+          "title": null,
+          "testId": "toolcat-overlays",
+          "disabled": false,
+          "splitOf": null,
+          "pressed": "false",
+          "box": {
+            "x": 3,
+            "y": 298,
+            "w": 24,
+            "h": 24
+          }
+        },
+        {
+          "tag": "button",
+          "role": null,
+          "type": "button",
+          "text": "",
+          "ariaLabel": "Pins",
+          "title": null,
+          "testId": "toolcat-pins",
+          "disabled": false,
+          "splitOf": null,
+          "pressed": "false",
+          "box": {
+            "x": 3,
+            "y": 324,
+            "w": 24,
+            "h": 24
+          }
+        },
+        {
+          "tag": "button",
+          "role": null,
+          "type": "button",
+          "text": "",
+          "ariaLabel": "Unexplored",
+          "title": null,
+          "testId": "toolcat-unexplored",
+          "disabled": false,
+          "splitOf": null,
+          "pressed": "false",
+          "box": {
+            "x": 3,
+            "y": 350,
+            "w": 24,
+            "h": 24
+          }
+        },
+        {
+          "tag": "button",
+          "role": null,
+          "type": "button",
+          "text": "",
+          "ariaLabel": "Asset browser (A)",
+          "title": null,
+          "testId": "tool-asset-browser",
+          "disabled": false,
+          "splitOf": null,
+          "pressed": "false",
+          "box": {
+            "x": 3,
+            "y": 385,
+            "w": 24,
+            "h": 24
+          }
+        },
+        {
+          "tag": "button",
+          "role": null,
+          "type": "button",
+          "text": "",
+          "ariaLabel": "Landmass wizard (Ctrl+G)",
+          "title": null,
+          "testId": "tool-landmass-wizard",
+          "disabled": false,
+          "splitOf": null,
+          "pressed": "false",
+          "box": {
+            "x": 3,
+            "y": 411,
+            "w": 24,
+            "h": 24
+          }
+        }
+      ]
+    },
+    "rightPanel": {
+      "box": {
+        "x": 1420,
+        "y": 29,
+        "w": 180,
+        "h": 854
+      },
+      "visibleControls": 53,
+      "visibleControlGroups": 53,
+      "visibleChips": 0,
+      "chipText": [],
+      "hiddenOrClippedControls": 3,
+      "scrollHeight": 854,
+      "clientHeight": 854,
+      "textLength": 483,
+      "text": "SELECT Select (V) Click a stamp to select it (Shift adds, Ctrl toggles) - on battlemaps walls, doors and lights too · drag a box, or Alt+drag a lasso · drag to move (Esc cancels), corners scale, top handle rotates · right-click for more Box Lasso All layers Nothing selected · Ctrl+A selects all on Symbols LOOK · ADVENTURE GRID · NONE LAYERS Overlay Overlays Pins Labels Labels Regions Regions Objects Symbols Y-sort Drop shadow Terrain Ground colour Land Water Elevation Freshwater",
+      "controls": [
+        {
+          "tag": "button",
+          "role": null,
+          "type": "button",
+          "text": "",
+          "ariaLabel": "Select (V)",
+          "title": null,
+          "testId": "tool-select",
+          "disabled": false,
+          "splitOf": null,
+          "pressed": "true",
+          "box": {
+            "x": 1428,
+            "y": 51,
+            "w": 24,
+            "h": 24
+          }
+        },
+        {
+          "tag": "button",
+          "role": null,
+          "type": "button",
+          "text": "Box",
+          "ariaLabel": "Drag a box over empty space (Alt+drag still lassos)",
+          "title": null,
+          "testId": "select-mode-box",
+          "disabled": false,
+          "splitOf": null,
+          "pressed": "true",
+          "box": {
+            "x": 1428,
+            "y": 167,
+            "w": 24,
+            "h": 17
+          }
+        },
+        {
+          "tag": "button",
+          "role": null,
+          "type": "button",
+          "text": "Lasso",
+          "ariaLabel": "Drag a freehand lasso over empty space",
+          "title": null,
+          "testId": "select-mode-lasso",
+          "disabled": false,
+          "splitOf": null,
+          "pressed": "false",
+          "box": {
+            "x": 1451,
+            "y": 167,
+            "w": 29,
+            "h": 17
+          }
+        },
+        {
+          "tag": "button",
+          "role": null,
+          "type": "button",
+          "text": "",
+          "ariaLabel": "Theme manager",
+          "title": null,
+          "testId": "theme-manager-open",
+          "disabled": false,
+          "splitOf": null,
+          "pressed": null,
+          "box": {
+            "x": 1557,
+            "y": 215,
+            "w": 18,
+            "h": 18
+          }
+        },
+        {
+          "tag": "button",
+          "role": null,
+          "type": "button",
+          "text": "",
+          "ariaLabel": "Expand look panel",
+          "title": null,
+          "testId": "look-toggle",
+          "disabled": false,
+          "splitOf": null,
+          "pressed": null,
+          "box": {
+            "x": 1575,
+            "y": 215,
+            "w": 18,
+            "h": 18
+          }
+        },
+        {
+          "tag": "button",
+          "role": null,
+          "type": "button",
+          "text": "",
+          "ariaLabel": "Expand grid panel",
+          "title": null,
+          "testId": "grid-toggle-panel",
+          "disabled": false,
+          "splitOf": null,
+          "pressed": null,
+          "box": {
+            "x": 1575,
+            "y": 240,
+            "w": 18,
+            "h": 18
+          }
+        },
+        {
+          "tag": "button",
+          "role": null,
+          "type": "button",
+          "text": "",
+          "ariaLabel": "Add layer",
+          "title": null,
+          "testId": "layer-panel",
+          "disabled": false,
+          "splitOf": null,
+          "pressed": null,
+          "box": {
+            "x": 1575,
+            "y": 268,
+            "w": 18,
+            "h": 18
+          }
+        },
+        {
+          "tag": "button",
+          "role": null,
+          "type": "button",
+          "text": "",
+          "ariaLabel": "Hide Overlays",
+          "title": null,
+          "testId": "layer-overlays_11xbeq77",
+          "disabled": false,
+          "splitOf": null,
+          "pressed": null,
+          "box": {
+            "x": 1428,
+            "y": 302,
+            "w": 16,
+            "h": 16
+          }
+        },
+        {
+          "tag": "button",
+          "role": null,
+          "type": "button",
+          "text": "",
+          "ariaLabel": "Lock Overlays",
+          "title": null,
+          "testId": "layer-overlays_11xbeq77",
+          "disabled": false,
+          "splitOf": null,
+          "pressed": null,
+          "box": {
+            "x": 1445,
+            "y": 302,
+            "w": 16,
+            "h": 16
+          }
+        },
+        {
+          "tag": "button",
+          "role": null,
+          "type": "button",
+          "text": "",
+          "ariaLabel": "Make Overlays GM-only",
+          "title": null,
+          "testId": "layer-gm-overlays_11xbeq77",
+          "disabled": false,
+          "splitOf": null,
+          "pressed": "false",
+          "box": {
+            "x": 1463,
+            "y": 302,
+            "w": 16,
+            "h": 16
+          }
+        },
+        {
+          "tag": "button",
+          "role": null,
+          "type": "button",
+          "text": "",
+          "ariaLabel": "Move Overlays up",
+          "title": null,
+          "testId": "layer-overlays_11xbeq77",
+          "disabled": true,
+          "splitOf": null,
+          "pressed": null,
+          "box": {
+            "x": 1542,
+            "y": 302,
+            "w": 16,
+            "h": 16
+          }
+        },
+        {
+          "tag": "button",
+          "role": null,
+          "type": "button",
+          "text": "",
+          "ariaLabel": "Move Overlays down",
+          "title": null,
+          "testId": "layer-overlays_11xbeq77",
+          "disabled": false,
+          "splitOf": null,
+          "pressed": null,
+          "box": {
+            "x": 1560,
+            "y": 302,
+            "w": 16,
+            "h": 16
+          }
+        },
+        {
+          "tag": "button",
+          "role": null,
+          "type": "button",
+          "text": "",
+          "ariaLabel": "Delete Overlays",
+          "title": null,
+          "testId": "layer-overlays_11xbeq77",
+          "disabled": false,
+          "splitOf": null,
+          "pressed": null,
+          "box": {
+            "x": 1577,
+            "y": 302,
+            "w": 16,
+            "h": 16
+          }
+        },
+        {
+          "tag": "button",
+          "role": null,
+          "type": "button",
+          "text": "",
+          "ariaLabel": "Hide Pins",
+          "title": null,
+          "testId": "layer-pins_qwxqly6",
+          "disabled": false,
+          "splitOf": null,
+          "pressed": null,
+          "box": {
+            "x": 1428,
+            "y": 322,
+            "w": 16,
+            "h": 16
+          }
+        },
+        {
+          "tag": "button",
+          "role": null,
+          "type": "button",
+          "text": "",
+          "ariaLabel": "Lock Pins",
+          "title": null,
+          "testId": "layer-pins_qwxqly6",
+          "disabled": false,
+          "splitOf": null,
+          "pressed": null,
+          "box": {
+            "x": 1445,
+            "y": 322,
+            "w": 16,
+            "h": 16
+          }
+        },
+        {
+          "tag": "button",
+          "role": null,
+          "type": "button",
+          "text": "",
+          "ariaLabel": "Make Pins GM-only",
+          "title": null,
+          "testId": "layer-gm-pins_qwxqly6",
+          "disabled": false,
+          "splitOf": null,
+          "pressed": "false",
+          "box": {
+            "x": 1463,
+            "y": 322,
+            "w": 16,
+            "h": 16
+          }
+        },
+        {
+          "tag": "button",
+          "role": null,
+          "type": "button",
+          "text": "",
+          "ariaLabel": "Move Pins up",
+          "title": null,
+          "testId": "layer-pins_qwxqly6",
+          "disabled": false,
+          "splitOf": null,
+          "pressed": null,
+          "box": {
+            "x": 1542,
+            "y": 322,
+            "w": 16,
+            "h": 16
+          }
+        },
+        {
+          "tag": "button",
+          "role": null,
+          "type": "button",
+          "text": "",
+          "ariaLabel": "Move Pins down",
+          "title": null,
+          "testId": "layer-pins_qwxqly6",
+          "disabled": true,
+          "splitOf": null,
+          "pressed": null,
+          "box": {
+            "x": 1560,
+            "y": 322,
+            "w": 16,
+            "h": 16
+          }
+        },
+        {
+          "tag": "button",
+          "role": null,
+          "type": "button",
+          "text": "",
+          "ariaLabel": "Delete Pins",
+          "title": null,
+          "testId": "layer-pins_qwxqly6",
+          "disabled": false,
+          "splitOf": null,
+          "pressed": null,
+          "box": {
+            "x": 1577,
+            "y": 322,
+            "w": 16,
+            "h": 16
+          }
+        },
+        {
+          "tag": "button",
+          "role": null,
+          "type": "button",
+          "text": "",
+          "ariaLabel": "Hide Labels",
+          "title": null,
+          "testId": "layer-labels_2w5wsg4",
+          "disabled": false,
+          "splitOf": null,
+          "pressed": null,
+          "box": {
+            "x": 1428,
+            "y": 361,
+            "w": 16,
+            "h": 16
+          }
+        },
+        {
+          "tag": "button",
+          "role": null,
+          "type": "button",
+          "text": "",
+          "ariaLabel": "Lock Labels",
+          "title": null,
+          "testId": "layer-labels_2w5wsg4",
+          "disabled": false,
+          "splitOf": null,
+          "pressed": null,
+          "box": {
+            "x": 1445,
+            "y": 361,
+            "w": 16,
+            "h": 16
+          }
+        },
+        {
+          "tag": "button",
+          "role": null,
+          "type": "button",
+          "text": "",
+          "ariaLabel": "Make Labels GM-only",
+          "title": null,
+          "testId": "layer-gm-labels_2w5wsg4",
+          "disabled": false,
+          "splitOf": null,
+          "pressed": "false",
+          "box": {
+            "x": 1463,
+            "y": 361,
+            "w": 16,
+            "h": 16
+          }
+        },
+        {
+          "tag": "button",
+          "role": null,
+          "type": "button",
+          "text": "",
+          "ariaLabel": "Move Labels up",
+          "title": null,
+          "testId": "layer-labels_2w5wsg4",
+          "disabled": true,
+          "splitOf": null,
+          "pressed": null,
+          "box": {
+            "x": 1542,
+            "y": 361,
+            "w": 16,
+            "h": 16
+          }
+        },
+        {
+          "tag": "button",
+          "role": null,
+          "type": "button",
+          "text": "",
+          "ariaLabel": "Move Labels down",
+          "title": null,
+          "testId": "layer-labels_2w5wsg4",
+          "disabled": true,
+          "splitOf": null,
+          "pressed": null,
+          "box": {
+            "x": 1560,
+            "y": 361,
+            "w": 16,
+            "h": 16
+          }
+        },
+        {
+          "tag": "button",
+          "role": null,
+          "type": "button",
+          "text": "",
+          "ariaLabel": "Delete Labels",
+          "title": null,
+          "testId": "layer-labels_2w5wsg4",
+          "disabled": false,
+          "splitOf": null,
+          "pressed": null,
+          "box": {
+            "x": 1577,
+            "y": 361,
+            "w": 16,
+            "h": 16
+          }
+        },
+        {
+          "tag": "button",
+          "role": null,
+          "type": "button",
+          "text": "",
+          "ariaLabel": "Hide Regions",
+          "title": null,
+          "testId": "layer-regions_kuik9i5",
+          "disabled": false,
+          "splitOf": null,
+          "pressed": null,
+          "box": {
+            "x": 1428,
+            "y": 401,
+            "w": 16,
+            "h": 16
+          }
+        },
+        {
+          "tag": "button",
+          "role": null,
+          "type": "button",
+          "text": "",
+          "ariaLabel": "Lock Regions",
+          "title": null,
+          "testId": "layer-regions_kuik9i5",
+          "disabled": false,
+          "splitOf": null,
+          "pressed": null,
+          "box": {
+            "x": 1445,
+            "y": 401,
+            "w": 16,
+            "h": 16
+          }
+        },
+        {
+          "tag": "button",
+          "role": null,
+          "type": "button",
+          "text": "",
+          "ariaLabel": "Make Regions GM-only",
+          "title": null,
+          "testId": "layer-gm-regions_kuik9i5",
+          "disabled": false,
+          "splitOf": null,
+          "pressed": "false",
+          "box": {
+            "x": 1463,
+            "y": 401,
+            "w": 16,
+            "h": 16
+          }
+        },
+        {
+          "tag": "button",
+          "role": null,
+          "type": "button",
+          "text": "",
+          "ariaLabel": "Move Regions up",
+          "title": null,
+          "testId": "layer-regions_kuik9i5",
+          "disabled": true,
+          "splitOf": null,
+          "pressed": null,
+          "box": {
+            "x": 1542,
+            "y": 401,
+            "w": 16,
+            "h": 16
+          }
+        },
+        {
+          "tag": "button",
+          "role": null,
+          "type": "button",
+          "text": "",
+          "ariaLabel": "Move Regions down",
+          "title": null,
+          "testId": "layer-regions_kuik9i5",
+          "disabled": true,
+          "splitOf": null,
+          "pressed": null,
+          "box": {
+            "x": 1560,
+            "y": 401,
+            "w": 16,
+            "h": 16
+          }
+        },
+        {
+          "tag": "button",
+          "role": null,
+          "type": "button",
+          "text": "",
+          "ariaLabel": "Delete Regions",
+          "title": null,
+          "testId": "layer-regions_kuik9i5",
+          "disabled": false,
+          "splitOf": null,
+          "pressed": null,
+          "box": {
+            "x": 1577,
+            "y": 401,
+            "w": 16,
+            "h": 16
+          }
+        },
+        {
+          "tag": "button",
+          "role": null,
+          "type": "button",
+          "text": "",
+          "ariaLabel": "Hide Symbols",
+          "title": null,
+          "testId": "layer-stamps_dfpt5z3",
+          "disabled": false,
+          "splitOf": null,
+          "pressed": null,
+          "box": {
+            "x": 1428,
+            "y": 440,
+            "w": 16,
+            "h": 16
+          }
+        },
+        {
+          "tag": "button",
+          "role": null,
+          "type": "button",
+          "text": "",
+          "ariaLabel": "Lock Symbols",
+          "title": null,
+          "testId": "layer-stamps_dfpt5z3",
+          "disabled": false,
+          "splitOf": null,
+          "pressed": null,
+          "box": {
+            "x": 1445,
+            "y": 440,
+            "w": 16,
+            "h": 16
+          }
+        },
+        {
+          "tag": "button",
+          "role": null,
+          "type": "button",
+          "text": "",
+          "ariaLabel": "Make Symbols GM-only",
+          "title": null,
+          "testId": "layer-gm-stamps_dfpt5z3",
+          "disabled": false,
+          "splitOf": null,
+          "pressed": "false",
+          "box": {
+            "x": 1463,
+            "y": 440,
+            "w": 16,
+            "h": 16
+          }
+        },
+        {
+          "tag": "button",
+          "role": null,
+          "type": "button",
+          "text": "",
+          "ariaLabel": "Move Symbols up",
+          "title": null,
+          "testId": "layer-stamps_dfpt5z3",
+          "disabled": true,
+          "splitOf": null,
+          "pressed": null,
+          "box": {
+            "x": 1542,
+            "y": 440,
+            "w": 16,
+            "h": 16
+          }
+        },
+        {
+          "tag": "button",
+          "role": null,
+          "type": "button",
+          "text": "",
+          "ariaLabel": "Move Symbols down",
+          "title": null,
+          "testId": "layer-stamps_dfpt5z3",
+          "disabled": true,
+          "splitOf": null,
+          "pressed": null,
+          "box": {
+            "x": 1560,
+            "y": 440,
+            "w": 16,
+            "h": 16
+          }
+        },
+        {
+          "tag": "button",
+          "role": null,
+          "type": "button",
+          "text": "",
+          "ariaLabel": "Delete Symbols",
+          "title": null,
+          "testId": "layer-stamps_dfpt5z3",
+          "disabled": false,
+          "splitOf": null,
+          "pressed": null,
+          "box": {
+            "x": 1577,
+            "y": 440,
+            "w": 16,
+            "h": 16
+          }
+        },
+        {
+          "tag": "button",
+          "role": null,
+          "type": "button",
+          "text": "",
+          "ariaLabel": "Hide Ground colour",
+          "title": null,
+          "testId": "layer-colourPaint_1qff5es1",
+          "disabled": false,
+          "splitOf": null,
+          "pressed": null,
+          "box": {
+            "x": 1428,
+            "y": 512,
+            "w": 16,
+            "h": 16
+          }
+        },
+        {
+          "tag": "button",
+          "role": null,
+          "type": "button",
+          "text": "",
+          "ariaLabel": "Lock Ground colour",
+          "title": null,
+          "testId": "layer-colourPaint_1qff5es1",
+          "disabled": false,
+          "splitOf": null,
+          "pressed": null,
+          "box": {
+            "x": 1445,
+            "y": 512,
+            "w": 16,
+            "h": 16
+          }
+        },
+        {
+          "tag": "button",
+          "role": null,
+          "type": "button",
+          "text": "",
+          "ariaLabel": "Make Ground colour GM-only",
+          "title": null,
+          "testId": "layer-gm-colourPaint_1qff5es1",
+          "disabled": false,
+          "splitOf": null,
+          "pressed": "false",
+          "box": {
+            "x": 1463,
+            "y": 512,
+            "w": 16,
+            "h": 16
+          }
+        },
+        {
+          "tag": "button",
+          "role": null,
+          "type": "button",
+          "text": "",
+          "ariaLabel": "Move Ground colour up",
+          "title": null,
+          "testId": "layer-colourPaint_1qff5es1",
+          "disabled": true,
+          "splitOf": null,
+          "pressed": null,
+          "box": {
+            "x": 1542,
+            "y": 512,
+            "w": 16,
+            "h": 16
+          }
+        },
+        {
+          "tag": "button",
+          "role": null,
+          "type": "button",
+          "text": "",
+          "ariaLabel": "Move Ground colour down",
+          "title": null,
+          "testId": "layer-colourPaint_1qff5es1",
+          "disabled": false,
+          "splitOf": null,
+          "pressed": null,
+          "box": {
+            "x": 1560,
+            "y": 512,
+            "w": 16,
+            "h": 16
+          }
+        },
+        {
+          "tag": "button",
+          "role": null,
+          "type": "button",
+          "text": "",
+          "ariaLabel": "Delete Ground colour",
+          "title": null,
+          "testId": "layer-colourPaint_1qff5es1",
+          "disabled": false,
+          "splitOf": null,
+          "pressed": null,
+          "box": {
+            "x": 1577,
+            "y": 512,
+            "w": 16,
+            "h": 16
+          }
+        },
+        {
+          "tag": "button",
+          "role": null,
+          "type": "button",
+          "text": "",
+          "ariaLabel": "Hide Land",
+          "title": null,
+          "testId": "layer-land",
+          "disabled": false,
+          "splitOf": null,
+          "pressed": null,
+          "box": {
+            "x": 1428,
+            "y": 531,
+            "w": 16,
+            "h": 16
+          }
+        },
+        {
+          "tag": "button",
+          "role": null,
+          "type": "button",
+          "text": "",
+          "ariaLabel": "Lock Land",
+          "title": null,
+          "testId": "layer-land",
+          "disabled": false,
+          "splitOf": null,
+          "pressed": null,
+          "box": {
+            "x": 1445,
+            "y": 531,
+            "w": 16,
+            "h": 16
+          }
+        },
+        {
+          "tag": "button",
+          "role": null,
+          "type": "button",
+          "text": "",
+          "ariaLabel": "Hide Elevation",
+          "title": null,
+          "testId": "layer-elevation",
+          "disabled": false,
+          "splitOf": null,
+          "pressed": null,
+          "box": {
+            "x": 1428,
+            "y": 571,
+            "w": 16,
+            "h": 16
+          }
+        },
+        {
+          "tag": "button",
+          "role": null,
+          "type": "button",
+          "text": "",
+          "ariaLabel": "Lock Elevation",
+          "title": null,
+          "testId": "layer-elevation",
+          "disabled": false,
+          "splitOf": null,
+          "pressed": null,
+          "box": {
+            "x": 1445,
+            "y": 571,
+            "w": 16,
+            "h": 16
+          }
+        },
+        {
+          "tag": "button",
+          "role": null,
+          "type": "button",
+          "text": "",
+          "ariaLabel": "Make Elevation GM-only",
+          "title": null,
+          "testId": "layer-gm-elevation",
+          "disabled": false,
+          "splitOf": null,
+          "pressed": "false",
+          "box": {
+            "x": 1463,
+            "y": 571,
+            "w": 16,
+            "h": 16
+          }
+        },
+        {
+          "tag": "button",
+          "role": null,
+          "type": "button",
+          "text": "",
+          "ariaLabel": "Move Elevation up",
+          "title": null,
+          "testId": "layer-elevation",
+          "disabled": true,
+          "splitOf": null,
+          "pressed": null,
+          "box": {
+            "x": 1542,
+            "y": 571,
+            "w": 16,
+            "h": 16
+          }
+        },
+        {
+          "tag": "button",
+          "role": null,
+          "type": "button",
+          "text": "",
+          "ariaLabel": "Move Elevation down",
+          "title": null,
+          "testId": "layer-elevation",
+          "disabled": false,
+          "splitOf": null,
+          "pressed": null,
+          "box": {
+            "x": 1560,
+            "y": 571,
+            "w": 16,
+            "h": 16
+          }
+        },
+        {
+          "tag": "button",
+          "role": null,
+          "type": "button",
+          "text": "",
+          "ariaLabel": "Delete Elevation",
+          "title": null,
+          "testId": "layer-elevation",
+          "disabled": false,
+          "splitOf": null,
+          "pressed": null,
+          "box": {
+            "x": 1577,
+            "y": 571,
+            "w": 16,
+            "h": 16
+          }
+        },
+        {
+          "tag": "button",
+          "role": null,
+          "type": "button",
+          "text": "",
+          "ariaLabel": "Hide Freshwater",
+          "title": null,
+          "testId": "layer-freshwater",
+          "disabled": false,
+          "splitOf": null,
+          "pressed": null,
+          "box": {
+            "x": 1428,
+            "y": 590,
+            "w": 16,
+            "h": 16
+          }
+        },
+        {
+          "tag": "button",
+          "role": null,
+          "type": "button",
+          "text": "",
+          "ariaLabel": "Lock Freshwater",
+          "title": null,
+          "testId": "layer-freshwater",
+          "disabled": false,
+          "splitOf": null,
+          "pressed": null,
+          "box": {
+            "x": 1445,
+            "y": 590,
+            "w": 16,
+            "h": 16
+          }
+        }
+      ]
+    },
+    "statusBar": {
+      "box": {
+        "x": 0,
+        "y": 883,
+        "w": 1600,
+        "h": 17
+      },
+      "visibleControls": 2,
+      "visibleControlGroups": 2,
+      "visibleChips": 0,
+      "chipText": [],
+      "hiddenOrClippedControls": 0,
+      "scrollHeight": 17,
+      "clientHeight": 16,
+      "textLength": 55,
+      "text": "8192×4096 · 1 px = 0.5 mi zoom 16% Search Ctrl+K Keys ?",
+      "controls": [
+        {
+          "tag": "button",
+          "role": null,
+          "type": "button",
+          "text": "Search Ctrl+K",
+          "ariaLabel": "Search every tool, setting and command by name",
+          "title": null,
+          "testId": "editor-palette-button",
+          "disabled": false,
+          "splitOf": null,
+          "pressed": null,
+          "box": {
+            "x": 1471,
+            "y": 883,
+            "w": 68,
+            "h": 18
+          }
+        },
+        {
+          "tag": "button",
+          "role": null,
+          "type": "button",
+          "text": "Keys ?",
+          "ariaLabel": "Every keyboard shortcut, and the tour. Change any key there too (?)",
+          "title": null,
+          "testId": "editor-help",
+          "disabled": false,
+          "splitOf": null,
+          "pressed": null,
+          "box": {
+            "x": 1548,
+            "y": 883,
+            "w": 45,
+            "h": 18
+          }
+        }
+      ]
+    },
+    "viewCluster": {
+      "box": {
+        "x": 1272,
+        "y": 854,
+        "w": 141,
+        "h": 22
+      },
+      "visibleControls": 6,
+      "visibleControlGroups": 6,
+      "visibleChips": 0,
+      "chipText": [],
+      "hiddenOrClippedControls": 0,
+      "scrollHeight": 20,
+      "clientHeight": 20,
+      "textLength": 3,
+      "text": "16%",
+      "controls": [
+        {
+          "tag": "button",
+          "role": null,
+          "type": "button",
+          "text": "",
+          "ariaLabel": "Zoom out (Ctrl+-)",
+          "title": null,
+          "testId": "view-zoom-out",
+          "disabled": false,
+          "splitOf": null,
+          "pressed": null,
+          "box": {
+            "x": 1275,
+            "y": 856,
+            "w": 19,
+            "h": 19
+          }
+        },
+        {
+          "tag": "button",
+          "role": null,
+          "type": "button",
+          "text": "16%",
+          "ariaLabel": "Zoom: pick a size",
+          "title": null,
+          "testId": "view-zoom-level",
+          "disabled": false,
+          "splitOf": null,
+          "pressed": null,
+          "box": {
+            "x": 1295,
+            "y": 856,
+            "w": 29,
+            "h": 19
+          }
+        },
+        {
+          "tag": "button",
+          "role": null,
+          "type": "button",
+          "text": "",
+          "ariaLabel": "Zoom in (Ctrl+=)",
+          "title": null,
+          "testId": "view-zoom-in",
+          "disabled": false,
+          "splitOf": null,
+          "pressed": null,
+          "box": {
+            "x": 1326,
+            "y": 856,
+            "w": 19,
+            "h": 19
+          }
+        },
+        {
+          "tag": "button",
+          "role": null,
+          "type": "button",
+          "text": "",
+          "ariaLabel": "Fit the map to the window (Ctrl+0)",
+          "title": null,
+          "testId": "view-fit",
+          "disabled": false,
+          "splitOf": null,
+          "pressed": null,
+          "box": {
+            "x": 1348,
+            "y": 856,
+            "w": 19,
+            "h": 19
+          }
+        },
+        {
+          "tag": "button",
+          "role": null,
+          "type": "button",
+          "text": "",
+          "ariaLabel": "Show the grid (right-click for its settings) (#)",
+          "title": null,
+          "testId": "view-grid",
+          "disabled": false,
+          "splitOf": null,
+          "pressed": "false",
+          "box": {
+            "x": 1370,
+            "y": 856,
+            "w": 19,
+            "h": 19
+          }
+        },
+        {
+          "tag": "button",
+          "role": null,
+          "type": "button",
+          "text": "",
+          "ariaLabel": "Hide the minimap",
+          "title": null,
+          "testId": "view-minimap",
+          "disabled": false,
+          "splitOf": null,
+          "pressed": "true",
+          "box": {
+            "x": 1391,
+            "y": 856,
+            "w": 19,
+            "h": 19
+          }
+        }
+      ]
+    }
+  },
+  "overflowing": []
+}

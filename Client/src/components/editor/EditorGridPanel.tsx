@@ -1,4 +1,4 @@
-import { useEffect, useState, useSyncExternalStore } from 'react';
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import Box from '@mui/material/Box';
 import FormControlLabel from '@mui/material/FormControlLabel';
 import IconButton from '@mui/material/IconButton';
@@ -13,6 +13,7 @@ import ExpandMoreIcon from '@mui/icons-material/ExpandMore';
 import type { Editor } from '../../editor/core/Editor';
 import type { GridSpec } from '../../editor/core/document/types';
 import { setGrid, setGridPreview, type GridPatch } from '../../editor/core/overlay/gridActions';
+import { useEditorChromeStore } from '../../store/useEditorChromeStore';
 import { useEditor } from './EditorContext';
 import { NativeColour } from './EditorLookPanel';
 
@@ -52,6 +53,15 @@ export function EditorGridPanel() {
   const editor = useEditor();
   const grid = useSyncExternalStore((cb) => editor.subscribe(cb), () => editor.doc.canvas.grid);
   const [open, setOpen] = useState(false);
+  // Plan/11 UI1: right-clicking `#` in the view cluster asks for the grid settings (the toggle
+  // itself is the cluster's job now), so the panel opens itself.
+  const gridRequest = useEditorChromeStore((s) => s.gridPanelRequest);
+  const seenRequest = useRef(gridRequest);
+  useEffect(() => {
+    if (gridRequest === seenRequest.current) return;
+    seenRequest.current = gridRequest;
+    setOpen(true);
+  }, [gridRequest]);
   const t = typeOf(grid);
   const has = grid.kind !== 'none';
   const battlemap = editor.doc.mode === 'battlemap';

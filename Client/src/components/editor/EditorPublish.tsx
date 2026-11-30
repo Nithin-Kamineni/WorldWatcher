@@ -7,16 +7,15 @@
  * - `LeavePublishOverlay`: "Publishing to the Atlas…" while leaving, with Skip. Only the GPU
  *   render + upload is waited for; the backend encodes on its own and the Atlas viewer swaps the
  *   picture over WS when it lands. */
+import type { ReactNode } from 'react';
 import Box from '@mui/material/Box';
 import Button from '@mui/material/Button';
-import Chip from '@mui/material/Chip';
 import CircularProgress from '@mui/material/CircularProgress';
 import IconButton from '@mui/material/IconButton';
 import LinearProgress from '@mui/material/LinearProgress';
 import Paper from '@mui/material/Paper';
 import Tooltip from '@mui/material/Tooltip';
 import Typography from '@mui/material/Typography';
-import CheckCircleOutlineIcon from '@mui/icons-material/CheckCircleOutlined';
 import CloseIcon from '@mui/icons-material/Close';
 import PublicIcon from '@mui/icons-material/Public';
 import { PASS_LABEL } from '../../editor/io/publisher';
@@ -32,48 +31,52 @@ function ago(iso: string | null | undefined): string {
   return `${Math.round(s / 86400)} d ago`;
 }
 
-/** Top bar: the publish status chip and the Publish button (atlas maps only). */
-export function PublishControls({ publisher, disabled }: { publisher: Publisher; disabled?: string }) {
+/** How published this map is, as one word and one colour (Plan/11 §3.7 item 6). */
+const NEED_DOT: Record<string, { colour: string; word: string; why: string }> = {
+  never: { colour: 'text.disabled', word: 'Not published', why: 'The Atlas shows nothing for this map until it is published.' },
+  render: { colour: 'warning.main', word: 'Changed since you published', why: 'The Atlas still shows the last published map. Publishing also runs when you leave the editor.' },
+  stamp: { colour: 'success.main', word: 'Published', why: 'Players and the Atlas see this map. Pins update live.' },
+  current: { colour: 'success.main', word: 'Published', why: 'Players and the Atlas see this map. Pins update live.' },
+  unknown: { colour: 'text.disabled', word: 'Checking…', why: 'Asking the server what the Atlas has.' },
+};
+
+/** The top bar's Publish split button (Plan/11 §3.7, W2): one button, with the state as a dot on
+ * it rather than a separate chip that looked like a second button. `data-testid="publish-chip"`
+ * became `data-need` on the button itself - the state is a property OF publishing, not a control.
+ * The ▾ half is the map's whole output menu (the old Export + Export ▾ pair lives here now). */
+export function PublishControls({ publisher, disabled, menu }: { publisher: Publisher; disabled?: string; menu?: ReactNode }) {
   if (!publisher.enabled) return null;
   const { need, state, run } = publisher;
   const running = !!run && !run.outcome && !run.error;
   const pct = Math.round((run?.progress?.progress ?? 0) * 100);
-  const chip = running ? (
-    <Chip
-      size="small"
-      icon={<CircularProgress size={su(12)} thickness={6} sx={{ ml: `${su(6)}px !important` }} />}
-      label={run?.progress?.passCount && run.progress.passCount > 1 ? `Publishing ${run.progress.passIndex}/${run.progress.passCount} · ${pct}%` : `Publishing ${pct}%`}
-      variant="outlined"
-      data-testid="publish-chip"
-      data-need="publishing"
-    />
-  ) : need === 'render' || need === 'never' ? (
-    <Tooltip title={need === 'never' ? 'The Atlas shows nothing for this map until it is published.' : 'The Atlas still shows the last published map. Publishing also runs when you leave the editor.'}>
-      <Chip size="small" color="warning" variant="outlined" label={need === 'never' ? 'Not published' : 'Unpublished changes'} data-testid="publish-chip" data-need={need} />
-    </Tooltip>
-  ) : need === 'current' || need === 'stamp' ? (
-    <Tooltip title={`Players and the Atlas see this map${state?.gm?.at ? ` - published ${ago(state.gm.at)}` : ''}. Pins update live.`}>
-      <Chip size="small" variant="outlined" icon={<CheckCircleOutlineIcon />} label="Published" data-testid="publish-chip" data-need={need} sx={{ color: 'success.main', borderColor: 'success.main', '& .MuiChip-icon': { color: 'success.main' } }} />
-    </Tooltip>
-  ) : null;
+  const dot = NEED_DOT[need] ?? NEED_DOT.unknown;
+  const label = running
+    ? run?.progress?.passCount && run.progress.passCount > 1
+      ? `Publishing ${run.progress.passIndex}/${run.progress.passCount}`
+      : `Publishing ${pct}%`
+    : 'Publish';
+  const why = running ? 'Rendering the map for the Atlas.' : `${dot.why}${state?.gm?.at ? ` Last published ${ago(state.gm.at)}.` : ''}`;
   return (
-    <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-      {chip}
-      <Tooltip title={disabled ?? 'Render the GM map and the player map for the Atlas (Ctrl+Shift+E). GM-only layers are left out of the player map.'}>
+    <Box sx={{ display: 'flex', alignItems: 'center' }}>
+      <Tooltip title={disabled ?? `${why} Publish renders the GM map and, when anything is GM-only, the player map (Ctrl+Shift+E).`}>
         <span>
           <Button
             size="small"
             variant={need === 'render' || need === 'never' ? 'contained' : 'outlined'}
             color="primary"
-            startIcon={<PublicIcon />}
+            startIcon={running ? <CircularProgress size={su(12)} thickness={6} color="inherit" /> : <PublicIcon />}
             onClick={() => publisher.publish({ force: need === 'current' })}
             disabled={!!disabled || running}
             data-testid="publish-button"
+            data-need={running ? 'publishing' : need}
+            sx={{ whiteSpace: 'nowrap', ...(menu ? { borderTopRightRadius: 0, borderBottomRightRadius: 0 } : {}) }}
           >
-            Publish
+            {!running && <Box component="span" aria-hidden sx={{ width: su(8), height: su(8), borderRadius: '50%', bgcolor: dot.colour, mr: 0.75, flex: '0 0 auto' }} />}
+            {label}
           </Button>
         </span>
       </Tooltip>
+      {menu}
     </Box>
   );
 }
@@ -130,7 +133,9 @@ export function PublishProgressCard({ publisher }: { publisher: Publisher }) {
       elevation={6}
       data-testid="publish-card"
       data-state={running ? 'running' : run.error ? 'error' : 'done'}
-      sx={{ position: 'absolute', right: su(16), bottom: su(40), width: su(380), p: 1.5, zIndex: 20, display: 'flex', flexDirection: 'column', gap: 1, borderRadius: `${su(8)}px` }}
+      // Position is EditorCanvasChrome's (Plan/11 T7): this used to be pinned bottom-right on its
+      // own and sat on the minimap for the whole of a publish.
+      sx={{ width: '100%', p: 1.5, display: 'flex', flexDirection: 'column', gap: 1, borderRadius: `${su(8)}px` }}
     >
       <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
         <PublicIcon fontSize="small" color={run.error ? 'error' : outcome ? 'success' : 'primary'} />

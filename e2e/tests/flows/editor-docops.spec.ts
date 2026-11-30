@@ -71,7 +71,7 @@ test.describe('editor docops', () => {
     expect(await landSum(page)).not.toBe(sumA);
 
     // Restore through the UI: Snapshots > restore > confirm.
-    await page.getByTestId('snapshots-button').click();
+    await page.getByTestId('history-button').click();
     const row = page.getByTestId('snapshot-row').filter({ hasText: 'Before the flood' });
     await row.hover();
     await row.getByTestId('snapshot-restore').click();
@@ -88,7 +88,7 @@ test.describe('editor docops', () => {
     // The server kept what was replaced as an automatic snapshot.
     const list = (await run(page, 'snapshot.list')) as Array<{ name: string; auto: boolean }>;
     expect(list.some((s) => s.auto && s.name.startsWith('Before restoring'))).toBe(true);
-    await page.getByTestId('snapshots-button').click();
+    await page.getByTestId('history-button').click();
     const autoRow = page.getByTestId('snapshot-row').filter({ hasText: 'Before restoring' });
     await expect(autoRow).toBeVisible();
     await expect(autoRow.getByText('auto', { exact: true })).toBeVisible();

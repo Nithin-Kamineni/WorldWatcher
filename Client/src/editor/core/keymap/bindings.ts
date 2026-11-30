@@ -37,6 +37,9 @@ export const ACTION_BINDINGS: readonly BindingDef[] = [
   { id: 'edit.undo', label: 'Undo', group: 'Edit', defaults: both('Ctrl+Z'), modes: BOTH },
   { id: 'edit.redo', label: 'Redo', group: 'Edit', defaults: both('Ctrl+Shift+Z'), modes: BOTH },
   { id: 'edit.redoAlt', label: 'Redo (second key)', group: 'Edit', defaults: both('Ctrl+Y'), modes: BOTH },
+  // Plan/11 D9: the one new default key of the redesign. The popover is steps AND snapshots, so
+  // "Snapshots" is what it is reached for - the Map menu names it that too.
+  { id: 'history.open', label: 'Snapshots and history', hint: 'The named steps you can go back to, and your snapshots.', group: 'Edit', defaults: both('Ctrl+Alt+S'), modes: BOTH },
   { id: 'project.save', label: 'Save now', hint: 'Saving is automatic; this saves right away.', group: 'File', defaults: both('Ctrl+S'), modes: BOTH },
   { id: 'project.export', label: 'Export PNG', hint: 'Render the whole map at full size.', group: 'File', defaults: both('Ctrl+E'), modes: BOTH },
   { id: 'project.publish', label: 'Publish to the Atlas', hint: 'GM and player renders for the Atlas page.', group: 'File', defaults: { atlas: 'Ctrl+Shift+E' }, modes: ['atlas'] },
@@ -88,6 +91,11 @@ export function toolKey(defs: readonly BindingDef[], overrides: KeymapOverrides,
   return smart ? effectiveKey(smart, overrides, mode) : '';
 }
 
+/** The command palette's key. Fixed (the whole app answers it, not just the editor), so it is a
+ * constant rather than a binding - but still ONE constant, so the status bar's button and the `?`
+ * sheet can never disagree about it (Plan/11 T6). */
+export const PALETTE_KEY = 'Ctrl+K';
+
 /** The keys that are not remappable, for the `?` sheet. */
 export const FIXED_KEYS: ReadonlyArray<{ keys: string; label: string }> = [
   { keys: 'Space + drag · middle / right drag', label: 'Pan' },
@@ -100,5 +108,5 @@ export const FIXED_KEYS: ReadonlyArray<{ keys: string; label: string }> = [
   { keys: 'Ctrl+A / C / X / V / D', label: 'Select all · copy · cut · paste · duplicate' },
   { keys: 'Alt (held)', label: 'Snapping off / eyedropper while painting' },
   { keys: 'Alt+PageUp / PageDown', label: 'Previous / next floor (battlemaps)' },
-  { keys: 'Ctrl+K', label: 'Command palette' },
+  { keys: PALETTE_KEY, label: 'Command palette' },
 ];

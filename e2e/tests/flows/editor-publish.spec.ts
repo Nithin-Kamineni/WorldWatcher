@@ -185,13 +185,13 @@ test('publish: the top bar button, progress card and leave-the-editor publish', 
   // turn, so a publish can queue well past a minute - the waits are sized for that, not for alone.
   test.setTimeout(360_000);
   const projectId = await openNewAtlasMap(page, scratch, 'E2E Publish UI');
-  await expect(page.getByTestId('publish-chip')).toHaveAttribute('data-need', /never|render/, { timeout: 20_000 });
+  await expect(page.getByTestId('publish-button')).toHaveAttribute('data-need', /never|render/, { timeout: 20_000 });
   if (SHOTS) await page.screenshot({ path: `${SHOTS}/editor-unpublished.png` });
   await page.getByTestId('publish-button').click();
   await expect(page.getByTestId('publish-card')).toBeVisible();
   if (SHOTS) await page.screenshot({ path: `${SHOTS}/editor-publishing.png` });
   await expect(page.getByTestId('publish-card')).toHaveAttribute('data-state', 'done', { timeout: 150_000 });
-  await expect(page.getByTestId('publish-chip')).toHaveAttribute('data-need', /current|stamp/, { timeout: 20_000 });
+  await expect(page.getByTestId('publish-button')).toHaveAttribute('data-need', /current|stamp/, { timeout: 20_000 });
   if (SHOTS) await page.screenshot({ path: `${SHOTS}/editor-published.png` });
 
   // Change the picture, then leave: the editor publishes on the way out (the overlay), then goes.

@@ -43,7 +43,7 @@ import { createLinkResolver } from '../../editor/core/atlas/links';
 import type { AtlasOverview, AtlasProjectCard, AtlasView, BreadcrumbItem } from '../../types/atlas';
 import { formatRelativeTime } from '../../utils/formatRelativeTime';
 import { su } from '../../theme/uiScale';
-import { ATLAS_DISPLAY_FONT } from '../../components/atlas/PinPreviewCard';
+import { DISPLAY_FONT } from '../../theme/editorTokens';
 import { prefetchAtlasView } from '../../components/atlas/atlasPrefetch';
 
 /** The light viewer is its own chunk (Pixi + the play map's pyramid streamer); the editor bundle
@@ -250,7 +250,7 @@ export function AtlasPage() {
           <Typography sx={{ fontSize: su(11), letterSpacing: '0.14em', textTransform: 'uppercase', color: 'text.secondary', fontWeight: 700 }}>
             {heroCard ? (overview?.explicitHeroId === heroCard.id ? 'Hero map' : 'Most recently edited') : 'Atlas'}
           </Typography>
-          <Typography component="h1" sx={{ fontFamily: ATLAS_DISPLAY_FONT, fontSize: su(32), fontWeight: 700, lineHeight: 1.15 }} data-testid="atlas-hero-name">
+          <Typography component="h1" sx={{ fontFamily: DISPLAY_FONT, fontSize: su(32), fontWeight: 700, lineHeight: 1.15 }} data-testid="atlas-hero-name">
             {heroCard ? heroCard.name : `The Atlas of ${world?.name ?? '…'}`}
           </Typography>
         </Box>
@@ -330,7 +330,7 @@ function AtlasCrumbs({ worldId, worldName, crumbs, currentName }: { worldId: str
               {it.label}
             </Link>
           ) : (
-            <Typography data-testid={it.testId} sx={{ fontSize: su(13.5), fontWeight: 700, fontFamily: i >= 2 ? ATLAS_DISPLAY_FONT : undefined }}>
+            <Typography data-testid={it.testId} sx={{ fontSize: su(13.5), fontWeight: 700, fontFamily: i >= 2 ? DISPLAY_FONT : undefined }}>
               {it.label}
             </Typography>
           )}
@@ -344,7 +344,7 @@ function SectionHeading({ title, subtitle, action }: { title: string; subtitle?:
   return (
     <Box sx={{ display: 'flex', alignItems: 'flex-end', gap: 2, mb: 1.5, borderBottom: 1, borderColor: 'divider', pb: 0.75 }}>
       <Box sx={{ flex: 1 }}>
-        <Typography component="h2" sx={{ fontFamily: ATLAS_DISPLAY_FONT, fontSize: su(20), fontWeight: 700 }}>
+        <Typography component="h2" sx={{ fontFamily: DISPLAY_FONT, fontSize: su(20), fontWeight: 700 }}>
           {title}
         </Typography>
         {subtitle && (
@@ -375,7 +375,7 @@ function AtlasCard({ map, worldId, isHero, onMakeHero }: { map: AtlasProjectCard
       })}
     >
       <ButtonBase component={RouterLink} to={atlasPath(worldId, map.id)} sx={{ display: 'block', width: '100%', textAlign: 'left' }} aria-label={`Open ${map.name}`}>
-        <Box sx={(t) => ({ position: 'relative', aspectRatio: '16 / 10', overflow: 'hidden', bgcolor: t.palette.mode === 'dark' ? '#221c14' : '#e6dcc6' })}>
+        <Box sx={(t) => ({ position: 'relative', aspectRatio: '16 / 10', overflow: 'hidden', bgcolor: t.palette.atlas.parchment })}>
           {img ? (
             <Box className="atlas-card-img" component="img" src={assetThumbUrl(img, 480)} alt="" loading="lazy" sx={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block', transition: 'transform 400ms ease' }} />
           ) : (
@@ -386,7 +386,7 @@ function AtlasCard({ map, worldId, isHero, onMakeHero }: { map: AtlasProjectCard
           )}
           <Box sx={{ position: 'absolute', inset: 0, background: 'linear-gradient(180deg, rgba(0,0,0,0) 50%, rgba(0,0,0,0.55) 100%)', pointerEvents: 'none' }} />
           <Box sx={{ position: 'absolute', left: su(12), right: su(44), bottom: su(10), color: '#fff' }}>
-            <Typography sx={{ fontFamily: ATLAS_DISPLAY_FONT, fontSize: su(18), fontWeight: 700, textShadow: '0 1px 3px rgba(0,0,0,0.6)' }} noWrap>
+            <Typography sx={{ fontFamily: DISPLAY_FONT, fontSize: su(18), fontWeight: 700, textShadow: '0 1px 3px rgba(0,0,0,0.6)' }} noWrap>
               {map.name}
             </Typography>
           </Box>
@@ -461,7 +461,7 @@ function EmptyAtlas({ onNew }: { onNew: () => void }) {
       })}
     >
       <ExploreOutlinedIcon sx={{ fontSize: su(64), color: 'text.secondary', opacity: 0.6 }} />
-      <Typography sx={{ fontFamily: ATLAS_DISPLAY_FONT, fontSize: su(24), fontWeight: 700 }}>This world has no map yet</Typography>
+      <Typography sx={{ fontFamily: DISPLAY_FONT, fontSize: su(24), fontWeight: 700 }}>This world has no map yet</Typography>
       <Typography variant="body2" color="text.secondary" sx={{ maxWidth: su(520) }}>
         Draw the world, a region or a city in the map editor. Once you publish it, it shows here with pins linked to your articles, NPCs, factions and quests, and detail maps you can click into.
       </Typography>

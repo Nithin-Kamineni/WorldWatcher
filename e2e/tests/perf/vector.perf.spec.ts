@@ -204,7 +204,7 @@ for (const want of ['webgpu', 'webgl'] as const) {
     const box = (await page.getByTestId('editor-canvas').boundingBox())!;
     const cx = box.x + box.width / 2;
     const cy = box.y + box.height / 2;
-    await page.getByRole('button', { name: 'Pan (H)' }).click();
+    await page.evaluate(() => window.__wwEditor!.editor.setTool('pan')); // AU7 put Pan in the rail's "Pan & zoom" strip, and Plan/11 UI2 moves it again - a perf run should not depend on where
     const sweep = async (label: string) => {
       await page.waitForTimeout(300);
       await page.evaluate(() => window.__wwEditor!.scene.recorder.reset());

@@ -39,6 +39,8 @@ interface Entry<Ctx> {
   cmd: Command<Ctx>;
   /** Bytes on disk while spilled; 0 when in RAM. */
   diskBytes: number;
+  /** `Date.now()` when it was recorded - the History popover's "2 min" (Plan/11 W11). */
+  at: number;
 }
 
 export interface HistoryOptions {
@@ -53,6 +55,8 @@ export interface HistorySnapshot {
   labels: string[];
   /** Per entry, its `source` (null = the user). Same indexes as `labels`. */
   sources: Array<string | null>;
+  /** Per entry, `Date.now()` when it was recorded. Same indexes as `labels`. */
+  times: number[];
   /** Entries [0, cursor) are done; [cursor, end) can be redone. */
   cursor: number;
   ramBytes: number;
@@ -112,6 +116,7 @@ export class History<Ctx> {
     return {
       labels: this.entries.map((e) => e.cmd.label),
       sources: this.entries.map((e) => e.cmd.source ?? null),
+      times: this.entries.map((e) => e.at),
       cursor: this.cursor,
       ramBytes: ram,
       diskBytes: disk,
@@ -147,7 +152,7 @@ export class History<Ctx> {
   private async record(cmd: Command<Ctx>): Promise<void> {
     const discarded = this.entries.splice(this.cursor);
     for (const e of discarded) await e.cmd.dispose?.(this.opts.spill, e.key);
-    this.entries.push({ key: `${this.prefix}-${++keySeq}`, cmd, diskBytes: 0 });
+    this.entries.push({ key: `${this.prefix}-${++keySeq}`, cmd, diskBytes: 0, at: Date.now() });
     this.cursor = this.entries.length;
     await this.enforceCaps();
   }

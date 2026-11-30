@@ -40,7 +40,7 @@ export function EditorToolRail() {
       component="nav"
       aria-label="Tools"
       data-tour="editor-rail"
-      sx={{ width: EDITOR_RAIL_WIDTH, flex: '0 0 auto', minHeight: 0, overflowY: 'auto', overflowX: 'hidden', scrollbarWidth: 'none', '& > *': { flexShrink: 0 }, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 0.5, py: 1, borderRight: 1, borderColor: 'divider', bgcolor: 'background.paper' }}
+      sx={{ width: EDITOR_RAIL_WIDTH, flex: '0 0 auto', minHeight: 0, overflowY: 'auto', overflowX: 'hidden', scrollbarWidth: 'none', '& > *': { flexShrink: 0 }, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 0.5, py: 1, borderRight: 1, borderColor: 'editor.chromeBorder', bgcolor: 'editor.chrome' }}
     >
       {cats.map((cat) => {
         const isActive = activeCat?.id === cat.id;

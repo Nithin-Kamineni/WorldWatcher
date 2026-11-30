@@ -4,8 +4,8 @@
  *     (style, edge, GM veil, label), "Preview as players", and the area actions (reveal a
  *     territory, the lasso selection, everything / hide everything). Size and softness are the
  *     generic sliders above it (EditorToolOptions).
- *   - `UnexploredPreviewButton`: the top bar's eye toggle (same state as the panel's switch and
- *     `unexplored.preview`).
+ *   - `UnexploredPreviewButton`: the view cluster's eye (Plan/11 UI1 moved it there from the top
+ *     bar) - same state as the panel's switch and `unexplored.preview`.
  *   - (`unexploredMenuItems.tsx`: the Map menu's entries.)
  *
  * Every action calls core/unexplored/unexploredActions.ts - the same code the automation runs. */
@@ -182,25 +182,39 @@ function ActionButton({ why, label, onClick, testId }: { why: string | null; lab
   );
 }
 
-/** Top bar: "Preview as players" (atlas maps that have an Unexplored layer). */
+/** The view cluster's eye (Plan/11 §3.6; it was a top-bar button until UI1): whose view the
+ * canvas is drawing. It says which one it is rather than what clicking it would do, because the
+ * one thing that must never happen is forgetting the preview is on - the canvas also takes an
+ * amber frame while it is (EditorPage's players-preview banner). Atlas maps with a blackout. */
 export function UnexploredPreviewButton() {
   const editor = useEditor();
   useEditorVersion();
   if (editor.doc.mode !== 'atlas' || !findUnexploredLayer(editor.doc)) return null;
   const on = unexploredUi(editor).preview;
   return (
-    <Tooltip title={on ? 'Showing the blackout as players see it - click for the GM view (veil and dashed edge)' : 'Preview as players: draw the unexplored blackout exactly as the player map shows it'}>
+    <Tooltip title={on ? 'Showing the map as players see it - click for the GM view (veil and dashed edge)' : 'Preview as players: the unexplored blackout, GM-only layers and GM-only pins exactly as the player map shows them'}>
       <Button
         size="small"
-        variant={on ? 'contained' : 'outlined'}
-        color={on ? 'warning' : 'inherit'}
-        startIcon={on ? <VisibilityIcon fontSize="small" /> : <VisibilityOffIcon fontSize="small" />}
         onClick={() => setUnexploredPreview(editor, !on)}
         aria-pressed={on}
+        aria-label={on ? 'Previewing as players' : 'GM view'}
         data-testid="unexplored-preview"
-        sx={{ whiteSpace: 'nowrap' }}
+        startIcon={on ? <VisibilityIcon sx={{ fontSize: su(16) }} /> : <VisibilityOffIcon sx={{ fontSize: su(16) }} />}
+        sx={{
+          height: su(28),
+          minWidth: 0,
+          px: 1,
+          ml: 0.25,
+          whiteSpace: 'nowrap',
+          fontSize: su(12),
+          textTransform: 'none',
+          borderRadius: `${su(8)}px`,
+          color: on ? 'warning.main' : 'text.secondary',
+          bgcolor: on ? 'action.selected' : 'transparent',
+          '& .MuiButton-startIcon': { mr: 0.5 },
+        }}
       >
-        Preview as players
+        {on ? 'Players' : 'GM'}
       </Button>
     </Tooltip>
   );

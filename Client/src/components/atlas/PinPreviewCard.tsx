@@ -21,8 +21,7 @@ import { PIN_ENTITY_LABEL, type PinGlyph, type PinLink } from '../../editor/core
 import type { ResolvedEntity } from '../../editor/core/atlas/links';
 import { pinMarkerSvg } from '../../editor/core/atlas/pinGlyphPaths';
 import { su } from '../../theme/uiScale';
-
-export const ATLAS_DISPLAY_FONT = '"Palatino Linotype", "Book Antiqua", Palatino, Georgia, serif';
+import { DISPLAY_FONT } from '../../theme/editorTokens';
 
 export interface PinPreviewCardProps {
   /** What the pin points at; omitted = an unlinked pin. */
@@ -95,7 +94,7 @@ function PinPreviewCardImpl({ link, entity, group, gmOnly, hint, width }: PinPre
     <Box sx={{ display: 'flex', alignItems: 'flex-start', gap: su(10) / 8 }}>
       {group && <MarkerIcon colour={group.colour} glyph={group.glyph} size={su(26)} />}
       <Box sx={{ minWidth: 0, flex: 1 }}>
-        <Typography sx={{ fontFamily: ATLAS_DISPLAY_FONT, fontSize: su(17), fontWeight: 700, lineHeight: 1.2 }} noWrap data-testid="pin-preview-title">
+        <Typography sx={{ fontFamily: DISPLAY_FONT, fontSize: su(17), fontWeight: 700, lineHeight: 1.2 }} noWrap data-testid="pin-preview-title">
           {title}
         </Typography>
         <Typography sx={{ fontSize: su(11.5), color: 'text.secondary', lineHeight: 1.4, textTransform: 'capitalize' }} noWrap>

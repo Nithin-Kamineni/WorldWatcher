@@ -8,7 +8,6 @@ import DialogActions from '@mui/material/DialogActions';
 import DialogContent from '@mui/material/DialogContent';
 import DialogTitle from '@mui/material/DialogTitle';
 import FormControlLabel from '@mui/material/FormControlLabel';
-import IconButton from '@mui/material/IconButton';
 import MenuItem from '@mui/material/MenuItem';
 import Stack from '@mui/material/Stack';
 import Switch from '@mui/material/Switch';
@@ -16,6 +15,7 @@ import TextField from '@mui/material/TextField';
 import ToggleButton from '@mui/material/ToggleButton';
 import Tooltip from '@mui/material/Tooltip';
 import Typography from '@mui/material/Typography';
+import AutoAwesomeIcon from '@mui/icons-material/AutoAwesome';
 import HelpOutlineIcon from '@mui/icons-material/HelpOutlined';
 import LightbulbIcon from '@mui/icons-material/Lightbulb';
 import LightbulbOutlinedIcon from '@mui/icons-material/LightbulbOutlined';
@@ -30,6 +30,7 @@ import { overlayUi, setOverlayTemplate, type OverlayTemplates } from '../../edit
 import { usePaletteCommands } from '../../hooks/usePaletteCommands';
 import type { PaletteCommand, PaletteRegistration } from '../../store/usePaletteCommandStore';
 import { useEditorChromeStore } from '../../store/useEditorChromeStore';
+import { su } from '../../theme/uiScale';
 import { useEditorUiStore } from '../../store/useEditorUiStore';
 import { useTutorialStore } from '../../store/useTutorialStore';
 import { CommandPalette } from '../shell/CommandPalette';
@@ -38,6 +39,8 @@ import { useEditor } from './EditorContext';
 import { EditorShortcutsDialog } from './EditorShortcutsDialog';
 import { runEditorAction, type EditorActionContext } from './editorActions';
 import { useEditorKeymap, withKey } from './editorKeymap';
+import { applyLandmass } from '../../editor/core/procgen/applyLandmass';
+import { LANDMASS_DEFAULTS, normalizeLandmassParams, randomSeed } from '../../editor/core/procgen/landmass';
 import { openLandmassWizard } from '../../store/useLandmassWizardStore';
 import { shouldAutoStartTour, startEditorTour } from './editorTour';
 import { useLightUiVersion } from './lightUiHooks';
@@ -299,16 +302,25 @@ function EditorPaletteForm({ navigate }: { navigate: (path: string) => void }) {
 export function EditorHelpButton() {
   const keys = useEditorKeymap();
   const open = useEditorChromeStore((s) => s.openShortcuts);
+  const key = keys.keyFor('help.shortcuts');
   return (
-    <Tooltip title={withKey('Keyboard shortcuts, tour and command palette (Ctrl+K)', keys.keyFor('help.shortcuts'))}>
-      <IconButton size="small" aria-label="Keyboard shortcuts" onClick={() => open()} data-tour="editor-help" data-testid="editor-help">
-        <HelpOutlineIcon fontSize="small" />
-      </IconButton>
+    <Tooltip title={withKey('Every keyboard shortcut, and the tour. Change any key there too', key)}>
+      <Button
+        size="small"
+        onClick={() => open()}
+        data-tour="editor-help"
+        data-testid="editor-help"
+        startIcon={<HelpOutlineIcon sx={{ fontSize: su(14) }} />}
+        sx={{ minWidth: 0, py: 0, px: 0.75, fontSize: su(12), fontWeight: 400, textTransform: 'none', color: 'text.secondary', '& .MuiButton-startIcon': { mr: 0.5 } }}
+      >
+        {key ? `Keys ${key}` : 'Keys'}
+      </Button>
     </Tooltip>
   );
 }
 
-/** ED7a 13: "Preview lighting" in the top bar on battlemaps, whatever tool is active. */
+/** ED7a 13: "Preview lighting" on battlemaps, whatever tool is active. Plan/11 §3.12 moved it
+ * from the top bar into the view cluster - it is view state, like the grid and the players eye. */
 export function LightingPreviewButton() {
   const editor = useEditor();
   // Not useEditorVersion(): the mode never changes for an open editor, and the preview flag has
@@ -327,10 +339,10 @@ export function LightingPreviewButton() {
         aria-label="Preview lighting"
         data-tour="editor-preview-lighting"
         data-testid="topbar-preview-lighting"
-        sx={{ py: 0.25, px: 1, gap: 0.5, textTransform: 'none', borderRadius: 2 }}
+        sx={{ height: su(28), py: 0, px: 1, gap: 0.5, border: 0, textTransform: 'none', borderRadius: `${su(8)}px`, color: 'text.secondary', '&.Mui-selected': { color: 'warning.main' } }}
       >
-        {on ? <LightbulbIcon fontSize="small" sx={{ color: 'warning.main' }} /> : <LightbulbOutlinedIcon fontSize="small" />}
-        <Typography variant="body2" component="span">
+        {on ? <LightbulbIcon sx={{ fontSize: su(16), color: 'warning.main' }} /> : <LightbulbOutlinedIcon sx={{ fontSize: su(16) }} />}
+        <Typography component="span" sx={{ fontSize: su(12) }}>
           Lighting
         </Typography>
       </ToggleButton>
@@ -338,10 +350,15 @@ export function LightingPreviewButton() {
   );
 }
 
-/** U9: the empty canvas teaches the first move - with the live keys (a remap shows here too). */
+/** U9: the empty canvas teaches the first move - with the live keys (a remap shows here too).
+ *
+ * Plan/11 §3.6 / target T4: a new atlas map was three clicks from its first land (card → wizard →
+ * Generate). "Generate a continent" is now ONE click - a fresh seed and the defaults, the same
+ * call the wizard makes - and "Options…" is the second path for anyone who wants to steer it. */
 export function EmptyCanvasHint() {
   const editor = useEditor();
   const keys = useEditorKeymap();
+  const [generating, setGenerating] = useState(false);
   const brush = keys.keyFor('brush.smart');
   const help = keys.keyFor('help.shortcuts');
   if (editor.doc.mode === 'atlas') {
@@ -349,21 +366,34 @@ export function EmptyCanvasHint() {
     // nothing until there is land - so the first step is offered as buttons, not a sentence.
     const wizardKey = keys.keyFor('landmass.wizard');
     const landKey = keys.toolKey('landBrush');
+    const generate = () => {
+      setGenerating(true);
+      const p = normalizeLandmassParams({ ...LANDMASS_DEFAULTS, seed: randomSeed() });
+      void applyLandmass(editor, p, 'replace')
+        .then((out) => {
+          if (out.applied) editor.notify(`Generated a continent (seed ${p.seed}): ${(out.land * 100).toFixed(1)}% land. Ctrl+Z undoes it; Options… changes it.`, 'success');
+        })
+        .catch((e: unknown) => editor.notify(`Could not generate land: ${e instanceof Error ? e.message : String(e)}`, 'error'))
+        .finally(() => setGenerating(false));
+    };
     return (
       <Stack spacing={1} sx={{ alignItems: 'center' }} data-testid="editor-empty-hint">
         <Typography variant="body2" sx={{ fontWeight: 600 }}>
-          This map is all sea. Start by adding land:
+          This map is all sea. Start with land:
         </Typography>
         <Stack direction="row" spacing={1}>
-          <Button size="small" variant="contained" onClick={openLandmassWizard} data-testid="empty-generate-land" sx={{ textTransform: 'none' }}>
-            {withKey('Generate a landmass…', wizardKey)}
+          <Button size="small" variant="contained" disabled={generating} onClick={generate} data-testid="empty-generate-continent" startIcon={<AutoAwesomeIcon sx={{ fontSize: su(16) }} />} sx={{ textTransform: 'none' }}>
+            {generating ? 'Generating…' : 'Generate a continent'}
+          </Button>
+          <Button size="small" onClick={openLandmassWizard} data-testid="empty-generate-land" sx={{ textTransform: 'none', color: 'inherit' }}>
+            {withKey('Options…', wizardKey)}
           </Button>
           <Button
             size="small"
             variant="outlined"
             onClick={() => editor.setTool('landBrush')}
             data-testid="empty-paint-land"
-            sx={{ textTransform: 'none', color: '#fff', borderColor: 'rgba(255,255,255,0.6)' }}
+            sx={{ textTransform: 'none' }}
           >
             {withKey('Paint land by hand', landKey)}
           </Button>

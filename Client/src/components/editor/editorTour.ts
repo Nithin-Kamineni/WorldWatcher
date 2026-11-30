@@ -21,7 +21,7 @@ const ATLAS: TutorialStep[] = [
   t('toolcat-land', 'Land and coast', 'Paint land with B, erase with E - or press Ctrl+G for the landmass wizard to generate a whole continent from a seed.'),
   t('toolcat-regions', 'Territories', 'Draw kingdoms and regions (Y). Hold Shift to snap the border to the coastline, then link a territory to a faction for its colour.'),
   t('toolcat-pins', 'Pins', 'Pins (N) link places to your articles, NPCs, factions and quests - always live, never a copied name. GM-only pin groups stay hidden from players.'),
-  t('publish-chip', 'Publish to the Atlas', 'Publishing renders the map for the Atlas page: a GM picture and, when something is GM-only, a player one.'),
+  t('publish-button', 'Publish to the Atlas', 'Publishing renders the map for the Atlas page: a GM picture and, when something is GM-only, a player one.'),
 ];
 
 const BATTLEMAP: TutorialStep[] = [

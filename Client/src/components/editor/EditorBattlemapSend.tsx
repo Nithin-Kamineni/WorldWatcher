@@ -15,6 +15,8 @@ import DialogActions from '@mui/material/DialogActions';
 import DialogContent from '@mui/material/DialogContent';
 import DialogTitle from '@mui/material/DialogTitle';
 import LinearProgress from '@mui/material/LinearProgress';
+import ListItemIcon from '@mui/material/ListItemIcon';
+import ListItemText from '@mui/material/ListItemText';
 import MenuItem from '@mui/material/MenuItem';
 import Stack from '@mui/material/Stack';
 import TextField from '@mui/material/TextField';
@@ -23,8 +25,11 @@ import ToggleButtonGroup from '@mui/material/ToggleButtonGroup';
 import Tooltip from '@mui/material/Tooltip';
 import Typography from '@mui/material/Typography';
 import CollectionsBookmarkIcon from '@mui/icons-material/CollectionsBookmark';
+import FileDownloadIcon from '@mui/icons-material/FileDownload';
+import FileUploadIcon from '@mui/icons-material/FileUpload';
 import SendIcon from '@mui/icons-material/Send';
 import WarningAmberIcon from '@mui/icons-material/WarningAmber';
+import { getActiveEditor } from '../../automation/activeEditor';
 import { getSendTarget, SendConflictError, type ApiLibrarySaveResult, type ApiSendConflict, type ApiSendResult, type SendChoice } from '../../api/resources/battlemapSend';
 import { listLibraryFacets } from '../../api/resources/mapLibrary';
 import { listMapFloors, listMaps } from '../../api/resources/maps';
@@ -37,6 +42,9 @@ import { mapPath } from '../../routes/paths';
 import { useCampaignStore } from '../../store/useCampaignStore';
 import { MAP_TAG_NAMESPACES, mapTagNamespace, mapTagValueLabel, parseMapTag, sortMapTags } from '../../utils/mapTags';
 import { su } from '../../theme/uiScale';
+import { OutputMenuButton } from './EditorOutputMenu';
+import { VttExportDialog } from './VttDialogs';
+import { useVttImport } from './useVttImport';
 import { useEditor, useEditorVersion } from './EditorContext';
 
 type Notify = (message: string, severity?: 'success' | 'info' | 'warning' | 'error') => void;
@@ -49,28 +57,77 @@ const CHOICE_HELP: Record<Exclude<SendChoice, 'auto'>, string> = {
   merge: 'The editor’s items replace items with the same id; items added on the map page stay.',
 };
 
-/** Top bar: "Send to map" + "Save to library" (battlemaps only). */
-export function BattlemapSendControls({ worldId, campaignId, scene, disabled, onNotice }: { worldId: string; campaignId: string | null; scene: () => EditorScene | undefined; disabled?: string; onNotice: Notify }) {
+/** The top bar's output control on battlemaps (Plan/11 §3.12): "Send to map" as the split
+ * button's main half, and the shared output menu as its ▾ - with "Save to library" and the
+ * Universal VTT items in it. They were three more buttons in the bar until UI1. */
+export function BattlemapSendControls({ worldId, campaignId, scene, disabled, onNotice, onExport }: { worldId: string; campaignId: string | null; scene: () => EditorScene | undefined; disabled?: string; onNotice: Notify; onExport: (opts?: { options?: boolean; tab?: 'image' | 'print' }) => void }) {
   const editor = useEditor();
   const [sendOpen, setSendOpen] = useState(false);
   const [libOpen, setLibOpen] = useState(false);
+  const [vttOpen, setVttOpen] = useState(false);
+  const vttImport = useVttImport(() => {
+    const a = getActiveEditor();
+    return a ? { worldId: a.worldId, campaignId: a.campaignId } : null;
+  });
   if (editor.doc.mode !== 'battlemap') return null;
   return (
-    <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
+    <Box sx={{ display: 'flex', alignItems: 'center' }}>
       <Tooltip title={disabled ?? 'Render each floor and send it - with walls, doors and lights - to a campaign map. Tokens, initiative and explored fog on the map are kept.'}>
         <span>
-          <Button size="small" variant="outlined" startIcon={<SendIcon />} disabled={!!disabled} onClick={() => setSendOpen(true)} data-testid="send-to-map">
+          <Button size="small" variant="contained" startIcon={<SendIcon />} disabled={!!disabled} onClick={() => setSendOpen(true)} data-testid="send-to-map" sx={{ whiteSpace: 'nowrap', borderTopRightRadius: 0, borderBottomRightRadius: 0 }}>
             Send to map
           </Button>
         </span>
       </Tooltip>
-      <Tooltip title={disabled ?? 'Save this battlemap to the shared map library (re-saving updates it)'}>
-        <span>
-          <Button size="small" variant="outlined" startIcon={<CollectionsBookmarkIcon />} disabled={!!disabled} onClick={() => setLibOpen(true)} data-testid="save-to-library">
-            Library
-          </Button>
-        </span>
-      </Tooltip>
+      <OutputMenuButton
+        worldId={worldId}
+        onExport={onExport}
+        disabled={!!disabled}
+        extra={(close) => [
+          <MenuItem
+            key="library"
+            data-testid="save-to-library"
+            onClick={() => {
+              close();
+              setLibOpen(true);
+            }}
+          >
+            <ListItemIcon>
+              <CollectionsBookmarkIcon fontSize="small" />
+            </ListItemIcon>
+            <ListItemText primary="Save to the map library…" secondary="Any campaign can use it; re-saving updates it" />
+          </MenuItem>,
+          <MenuItem
+            key="vtt-export"
+            data-testid="map-menu-vtt-export"
+            onClick={() => {
+              close();
+              setVttOpen(true);
+            }}
+          >
+            <ListItemIcon>
+              <FileDownloadIcon fontSize="small" />
+            </ListItemIcon>
+            <ListItemText primary="Universal VTT (.dd2vtt)…" secondary="For Foundry, Arkenforge, Owlbear…: picture, walls, doors, lights" />
+          </MenuItem>,
+          <MenuItem
+            key="vtt-import"
+            data-testid="map-menu-vtt-import"
+            disabled={vttImport.busy}
+            onClick={() => {
+              close();
+              vttImport.pick();
+            }}
+          >
+            <ListItemIcon>
+              <FileUploadIcon fontSize="small" />
+            </ListItemIcon>
+            <ListItemText primary={vttImport.busy ? 'Importing…' : 'Import Universal VTT…'} secondary={vttImport.error ?? 'Opens it as a new battlemap'} />
+          </MenuItem>,
+        ]}
+      />
+      {vttImport.element}
+      {vttOpen && <VttExportDialog open onClose={() => setVttOpen(false)} />}
       {sendOpen && <SendToMapDialog worldId={worldId} campaignId={campaignId} scene={scene} onClose={() => setSendOpen(false)} onNotice={onNotice} />}
       {libOpen && <SaveToLibraryDialog scene={scene} onClose={() => setLibOpen(false)} onNotice={onNotice} />}
     </Box>

@@ -24,8 +24,8 @@ import { LabelContextMenu } from '../components/editor/LabelContextMenu';
 import { WallContextMenu } from '../components/editor/WallContextMenu';
 import { LabelTextEditor } from '../components/editor/LabelTextEditor';
 import { EditorAtlasHost } from '../components/editor/EditorAtlasHost';
-import { DetailMapControls, EditorBreadcrumb, EditorDetailHost } from '../components/editor/EditorDetailMaps';
-import { WonderdraftImportChip } from '../components/atlas/WonderdraftImportDialog';
+import { EditorDetailHost } from '../components/editor/EditorDetailMaps';
+import { WonderdraftReportDialog } from '../components/atlas/WonderdraftImportDialog';
 import { setNameSource } from '../editor/core/labels/names';
 import { createApiNameSource } from '../editor/names/apiNameSource';
 import { EditorLayerPanel } from '../components/editor/EditorLayerPanel';
@@ -62,10 +62,12 @@ import { EDITOR_PANEL_WIDTH } from '../theme/layout';
 import { keyFromEvent } from '../editor/core/keymap/keys';
 import { editorKeyBlocked, editorKeyIndex, inOpenModal } from '../components/editor/editorKeymap';
 import { runEditorAction, type EditorActionContext } from '../components/editor/editorActions';
-import { EditorUxHost, EmptyCanvasHint, LightingPreviewButton } from '../components/editor/EditorUxHost';
+import { EditorUxHost, EmptyCanvasHint } from '../components/editor/EditorUxHost';
 import { useEditorReloadKey } from '../editor/io/editorReload';
 import { EditorMinimap } from '../components/editor/EditorMinimap';
-import { GlobeControls } from '../components/editor/GlobeChrome';
+import { EditorCanvasChrome } from '../components/editor/EditorCanvasChrome';
+import { OutputMenuButton } from '../components/editor/EditorOutputMenu';
+import { PlayersPreviewFrame } from '../components/editor/PlayersPreviewFrame';
 import { CanvasSizeHost } from '../components/editor/CanvasSizeDialog';
 import { editorOnlyHost, runPendingRecipe, setDocOpsUrlUpdater } from '../editor/io/docOps';
 import { useEditorCanvasKey, useLeaveBlocker } from '../components/editor/editorPageHooks';
@@ -197,6 +199,11 @@ function EditorWorkspace({ editor, meta }: { editor: Editor; meta: { campaignId:
   const [exporting, setExporting] = useState<{ autoStart: boolean; tab: ExportTab } | null>(null);
   const [status, setStatus] = useState(editor.status);
   const [governorLabel, setGovernorLabel] = useState<string | null>(null);
+  // Plan/11 UI1: the Wonderdraft import report is a Map menu item, not a top-bar chip.
+  const imported = !!editor.doc.raw?.wonderdraft;
+  const [wdOpen, setWdOpen] = useState(false);
+  // Stable, so the memoised Map menu does not re-render with the page.
+  const openImportReport = useCallback(() => setWdOpen(true), []);
 
   const show = useCallback((message: string, severity: Toast['severity'] = 'info') => setToast({ message, severity, key: Date.now() }), []);
 
@@ -288,6 +295,9 @@ function EditorWorkspace({ editor, meta }: { editor: Editor; meta: { campaignId:
     }),
     [editor, show, startExport],
   );
+  // One route for "do what this key does": the keyboard, the View menu's items and the view
+  // cluster's buttons all run the same binding, so they can never drift apart (T8).
+  const runBinding = useCallback((binding: string) => void runEditorAction(binding, actionCtx()), [actionCtx]);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const t = e.target as HTMLElement | null;
@@ -351,17 +361,19 @@ function EditorWorkspace({ editor, meta }: { editor: Editor; meta: { campaignId:
       <EditorTopBar
         backTo={backTo}
         backLabel={backLabel}
-        onExport={startExport}
-        exportDisabled={!ready ? 'Waiting for the graphics to start' : undefined}
+        worldId={meta.worldId}
         onBack={() => publisher.leave(() => bypassLeave(() => navigate(backTo)))}
-        lead={<EditorBreadcrumb worldId={meta.worldId} />}
-        extra={
+        onNotice={show}
+        onImportReport={imported ? openImportReport : undefined}
+        run={runBinding}
+        output={
           <>
-            <LightingPreviewButton />
-            <WonderdraftImportChip raw={editor.doc.raw} />
-            <DetailMapControls worldId={meta.worldId} onNotice={show} />
-            <PublishControls publisher={publisher} disabled={!ready ? 'Waiting for the graphics to start' : undefined} />
-            <BattlemapSendControls worldId={meta.worldId} campaignId={meta.campaignId} scene={() => handleRef.current?.scene} disabled={!ready ? 'Waiting for the graphics to start' : undefined} onNotice={show} />
+            <PublishControls
+              publisher={publisher}
+              disabled={!ready ? 'Waiting for the graphics to start' : undefined}
+              menu={<OutputMenuButton worldId={meta.worldId} onExport={startExport} disabled={!ready} onAtlas />}
+            />
+            <BattlemapSendControls worldId={meta.worldId} campaignId={meta.campaignId} scene={() => handleRef.current?.scene} disabled={!ready ? 'Waiting for the graphics to start' : undefined} onNotice={show} onExport={startExport} />
           </>
         }
       />
@@ -384,27 +396,44 @@ function EditorWorkspace({ editor, meta }: { editor: Editor; meta: { campaignId:
             onGraphicsEvent={show}
           />
           <AssetBrowser />
-          <GlobeControls />
           <MeasureReadout />
           <LabelTextEditor />
           {/* Phase 8: link resolver, pin picker / hover card / menu, territory faction picker. */}
           <EditorAtlasHost worldId={meta.worldId} />
           {/* Phase 8: detail maps - crop overlay, new-detail dialog, child outlines. */}
           <EditorDetailHost worldId={meta.worldId} campaignId={meta.campaignId} scene={() => handleRef.current?.scene} onNotice={show} />
-          <PublishProgressCard publisher={publisher} />
-          {/* Phase 9: minimap (bottom-right), canvas size / crop dialog + crop drag. */}
-          {ready && <EditorMinimap scene={sceneOf} />}
+          {/* Plan/11 UI1: one column bottom-right - progress cards, minimap, globe options, view
+              cluster - so none of them can land on another (T7). */}
+          <EditorCanvasChrome run={runBinding} toasts={<PublishProgressCard publisher={publisher} />} minimap={ready ? <EditorMinimap scene={sceneOf} /> : null} />
+          <PlayersPreviewFrame />
           <CanvasSizeHost onNotice={show} />
           {ready && editorIsEmpty(editor) && (
             // Top, not bottom: notices (Snackbar) appear bottom-centre and used to cover it. Only the
             // card takes the pointer, so the rest of the canvas still paints.
-            <Box sx={{ position: 'absolute', left: '50%', top: 16, transform: 'translateX(-50%)', bgcolor: 'rgba(0,0,0,0.7)', color: '#fff', px: 2, py: 1.25, borderRadius: 2, maxWidth: 'calc(100% - 32px)' }}>
+            <Box
+              data-testid="editor-first-run-card"
+              sx={{
+                position: 'absolute',
+                left: '50%',
+                top: 16,
+                transform: 'translateX(-50%)',
+                px: 2,
+                py: 1.25,
+                borderRadius: 2,
+                maxWidth: 'calc(100% - 32px)',
+                bgcolor: 'editor.glass',
+                backdropFilter: (t) => t.palette.editor.glassBlur,
+                border: 1,
+                borderColor: 'editor.glassBorder',
+                boxShadow: (t) => t.palette.editor.glassShadow,
+              }}
+            >
               <EmptyCanvasHint />
             </Box>
           )}
         </Box>
         {!panelsHidden && (
-          <Box component="aside" sx={{ width: EDITOR_PANEL_WIDTH, flex: '0 0 auto', display: 'flex', flexDirection: 'column', borderLeft: 1, borderColor: 'divider', bgcolor: 'background.paper' }}>
+          <Box component="aside" sx={{ width: EDITOR_PANEL_WIDTH, flex: '0 0 auto', display: 'flex', flexDirection: 'column', borderLeft: 1, borderColor: 'editor.chromeBorder', bgcolor: 'editor.chrome' }}>
             <EditorToolOptions />
             <EditorLookPanel />
             <EditorGridPanel />
@@ -446,6 +475,7 @@ function EditorWorkspace({ editor, meta }: { editor: Editor; meta: { campaignId:
         initialTab={exporting?.tab ?? 'image'}
         onClose={() => setExporting(null)}
       />
+      {wdOpen && <WonderdraftReportDialog raw={editor.doc.raw} onClose={() => setWdOpen(false)} />}
       <LeavePublishOverlay publisher={publisher} onSkip={publisher.cancel} />
       <Snackbar key={toast?.key} open={!!toast} autoHideDuration={3500} onClose={() => setToast(null)} anchorOrigin={{ vertical: 'bottom', horizontal: 'center' }}>
         {toast ? (

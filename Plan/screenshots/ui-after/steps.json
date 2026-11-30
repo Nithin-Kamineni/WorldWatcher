@@ -1,0 +1,119 @@
+{
+  "steps": [
+    {
+      "step": "01 empty atlas map",
+      "ok": true,
+      "ms": 4383,
+      "note": "empty-map card visible"
+    },
+    {
+      "step": "02 populate map",
+      "ok": true,
+      "ms": 31873,
+      "note": "landmass; elevation; lake; river; stamps layer; tree search; mountain search; 4 tree / 4 mountain assets; forest scatter; mountain scatter; labels; territory; pins; compass; scale bar; select tool"
+    },
+    {
+      "step": "controls.json",
+      "ok": true,
+      "ms": 671,
+      "note": "topBar: 10 controls, 1600x29; rail: 15 controls, 31x854; rightPanel: 53 controls, 180x854; statusBar: 2 controls, 1600x17; viewCluster: 6 controls, 141x22 | targets: T1 7 (<= 8) PASS, T1-chips 0 (0) PASS, T2 53 (<= 16) FAIL, T3 83 (<= 46) FAIL, T7 0 (0) PASS"
+    },
+    {
+      "step": "03 asset browser",
+      "ok": true,
+      "ms": 4392
+    },
+    {
+      "step": "04 tool category land",
+      "ok": true,
+      "ms": 4659
+    },
+    {
+      "step": "05 tool category paint",
+      "ok": true,
+      "ms": 4500
+    },
+    {
+      "step": "06 tool category water",
+      "ok": true,
+      "ms": 4671
+    },
+    {
+      "step": "07 tool category symbols",
+      "ok": true,
+      "ms": 4829
+    },
+    {
+      "step": "08 tool category text",
+      "ok": true,
+      "ms": 4767
+    },
+    {
+      "step": "09 map menu",
+      "ok": true,
+      "ms": 4517
+    },
+    {
+      "step": "10 view menu",
+      "ok": true,
+      "ms": 3526
+    },
+    {
+      "step": "12 snapshots popover",
+      "ok": true,
+      "ms": 3630
+    },
+    {
+      "step": "12b export options menu",
+      "ok": true,
+      "ms": 3712
+    },
+    {
+      "step": "13 command palette",
+      "ok": true,
+      "ms": 4485
+    },
+    {
+      "step": "19 shortcuts sheet",
+      "ok": true,
+      "ms": 4579,
+      "note": "dialog open"
+    },
+    {
+      "step": "11 publish",
+      "ok": true,
+      "ms": 11812
+    },
+    {
+      "step": "18 dark mode editor",
+      "ok": true,
+      "ms": 10280
+    },
+    {
+      "step": "14 globe view",
+      "ok": true,
+      "ms": 18913
+    },
+    {
+      "step": "15 Atlas page",
+      "ok": true,
+      "ms": 2643
+    },
+    {
+      "step": "17 pin preview card",
+      "ok": true,
+      "ms": 849
+    },
+    {
+      "step": "15b Atlas page (globe map, flat)",
+      "ok": true,
+      "ms": 1731
+    },
+    {
+      "step": "16 Atlas page globe view",
+      "ok": true,
+      "ms": 1789
+    }
+  ],
+  "errors": []
+}

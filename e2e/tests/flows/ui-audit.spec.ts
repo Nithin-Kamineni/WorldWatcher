@@ -11,7 +11,31 @@ import { test, expect } from './scratch';
  *   $env:UI_AUDIT_DIR='<abs dir>'; npx playwright test tests/flows/ui-audit.spec.ts --project=flows
  *
  * Every step is best-effort: a failing step is recorded in steps.json and the run carries on.
- * Viewport 1600x900 (the flows project), default UI scale 0.6 (nothing in e2e overrides it). */
+ * Viewport 1600x900 (the flows project), default UI scale 0.6 (nothing in e2e overrides it).
+ *
+ * **targets.json is the file Plan/11's phases are judged by.** It is written beside controls.json,
+ * one row per target of Plan/11 s2.3: `{ id, what, measured, goal, pass }` (+ a `note`), measured
+ * off the same DOM dump. `pass: null` means this spec cannot measure that target (T11, contrast) -
+ * it is still recorded, so the file is a complete picture rather than a silent gap. Rows:
+ *
+ *   T1        top-bar controls at rest           goal <= 8
+ *   T1-chips  status chips (.MuiChip-root) in it  goal 0
+ *   T2        inspector (aside) controls at rest  goal <= 16
+ *   T3        top bar + rail + inspector + status bar + view cluster   goal <= 46
+ *   T7        overlapping pairs of floating canvas chrome, at rest     goal 0
+ *   T7-publish  the same with the publish card on screen (step 11)     goal 0
+ *   T11       contrast                            not measured here
+ *
+ * UI_AUDIT_ASSERT turns those rows into assertions (Plan/11 UI0). The redesign lands over nine
+ * sessions, so a session asserts only the targets its phase has landed:
+ *
+ *   unset                    measure and record only, never fail (the default)
+ *   UI_AUDIT_ASSERT=1|all    assert every measurable target (T1, T1-chips, T2, T3, T7, T7-publish)
+ *   UI_AUDIT_ASSERT=T1,T7    assert only those - an id names its whole family, so T1 covers
+ *                            T1-chips and T7 covers T7-publish; ids are case-insensitive
+ *
+ * The assertions run at the very END of the test, after every screenshot step, so a failed target
+ * never costs the run its screenshots, steps.json or targets.json. */
 
 const OUT = process.env.UI_AUDIT_DIR;
 
@@ -40,7 +64,7 @@ async function settle(page: Page, extraMs = 600) {
   await page.waitForTimeout(extraMs);
 }
 
-/** Every visible control in the editor's four chrome regions, with the region boxes. */
+/** Every visible control in the editor's chrome regions, with the region boxes and chip counts. */
 async function dumpControls(page: Page) {
   return page.evaluate(() => {
     const root = document.querySelector('[data-testid="editor-page"]')!;
@@ -49,11 +73,19 @@ async function dumpControls(page: Page) {
       rail: root.querySelector('nav[aria-label="Tools"]'),
       rightPanel: root.querySelector('aside'),
       statusBar: root.querySelector(':scope > footer'),
+      // Plan/11's canvas view cluster (UI1). It does not exist yet; until it does the region is
+      // { missing: true } and T3 counts it as 0.
+      viewCluster: root.querySelector('[data-testid="editor-view-cluster"]') ?? document.querySelector('[data-testid="editor-view-cluster"]'),
     };
     const sel = 'button, a[href], input, select, textarea, [role="button"], [role="tab"], [role="switch"], [role="slider"], [role="combobox"], [role="checkbox"], [role="radio"], [role="menuitem"], [role="spinbutton"]';
     const out: Record<string, unknown> = {};
     const vw = window.innerWidth;
     const vh = window.innerHeight;
+    const shown = (c: Element) => {
+      const b = c.getBoundingClientRect();
+      const cs = getComputedStyle(c);
+      return b.width > 0 && b.height > 0 && cs.visibility !== 'hidden' && cs.display !== 'none' && Number(cs.opacity) > 0.01;
+    };
     for (const [name, el] of Object.entries(regions)) {
       if (!el) {
         out[name] = { missing: true };
@@ -93,15 +125,25 @@ async function dumpControls(page: Page) {
           title: c.getAttribute('title') ?? c.closest('[title]')?.getAttribute('title') ?? null,
           testId: c.getAttribute('data-testid') ?? c.closest('[data-testid]')?.getAttribute('data-testid') ?? null,
           disabled: (c as HTMLButtonElement).disabled || c.getAttribute('aria-disabled') === 'true',
+          // The ▾ of a split button: the plan counts it as part of the button it belongs to
+          // ("the two ▾ are part of their buttons", Plan/11 §3.7), so T1 discounts these.
+          splitOf: c.getAttribute('data-split-of'),
           pressed: c.getAttribute('aria-pressed') ?? c.getAttribute('aria-selected') ?? c.getAttribute('aria-checked'),
           box: { x: Math.round(b.x), y: Math.round(b.y), w: Math.round(b.width), h: Math.round(b.height) },
         });
       }
       controls.sort((a: any, b: any) => a.box.y - b.box.y || a.box.x - b.box.x);
       const text = ((el as HTMLElement).innerText || '').replace(/\s+/g, ' ').trim();
+      // Status chips are counted apart from the controls: T1's goal is "<= 8 controls AND no chips".
+      const chips = Array.from(el.querySelectorAll('.MuiChip-root')).filter(shown);
       out[name] = {
         box: { x: Math.round(rr.x), y: Math.round(rr.y), w: Math.round(rr.width), h: Math.round(rr.height) },
         visibleControls: controls.length,
+        // Plan/11 §3.7's own count: a split button's ▾ is part of its button, not a control of
+        // its own. The raw number stays above, so both readings are on file.
+        visibleControlGroups: controls.length - controls.filter((c: any) => c.splitOf).length,
+        visibleChips: chips.length,
+        chipText: chips.map((c) => ((c as HTMLElement).innerText || '').replace(/\s+/g, ' ').trim().slice(0, 40)),
         hiddenOrClippedControls: hiddenOrClipped,
         scrollHeight: (el as HTMLElement).scrollHeight,
         clientHeight: (el as HTMLElement).clientHeight,
@@ -122,6 +164,100 @@ async function dumpControls(page: Page) {
     return { viewport: { w: vw, h: vh }, canvas: canvas ? { x: Math.round(canvas.x), y: Math.round(canvas.y), w: Math.round(canvas.width), h: Math.round(canvas.height) } : null, regions: out, overflowing: overflowing.slice(0, 80) };
   });
 }
+
+type Box = { x: number; y: number; w: number; h: number; nests?: string[] };
+/** One row of Plan/11 s2.3's target table. `pass: null` = this spec cannot measure it. */
+type TargetRow = { id: string; what: string; measured: number | null; goal: string; pass: boolean | null; note?: string };
+
+/** The floating canvas chrome T7 is about. `editor-view-cluster` and `editor-toasts` only exist
+ * from Plan/11 UI1 on; anything missing or hidden comes back as null. */
+const FLOATING_IDS = ['editor-minimap', 'publish-card', 'editor-view-cluster', 'editor-toasts'];
+async function measureFloating(page: Page): Promise<Record<string, Box | null>> {
+  return page.evaluate((ids: string[]) => {
+    const out: Record<string, any> = {};
+    for (const id of ids) {
+      const el = document.querySelector(`[data-testid="${id}"]`);
+      if (!el) {
+        out[id] = null;
+        continue;
+      }
+      const b = el.getBoundingClientRect();
+      const cs = getComputedStyle(el);
+      const visible = b.width > 0 && b.height > 0 && cs.visibility !== 'hidden' && cs.display !== 'none' && Number(cs.opacity) > 0.01;
+      // `nests` = the other measured ids this one is inside, or that are inside it. A progress
+      // card lives IN the toast stack (Plan/11 UI1), so that pair is containment, not an overlap.
+      const nests = visible
+        ? ids.filter((other) => {
+            if (other === id) return false;
+            const o = document.querySelector(`[data-testid="${other}"]`);
+            return !!o && (el.contains(o) || o.contains(el));
+          })
+        : [];
+      out[id] = visible ? { x: Math.round(b.x), y: Math.round(b.y), w: Math.round(b.width), h: Math.round(b.height), nests } : null;
+    }
+    return out;
+  }, FLOATING_IDS);
+}
+
+/** Pure: which of the on-screen floating boxes intersect, as "a x b" pairs. */
+function overlapPairs(boxes: Record<string, Box | null>): string[] {
+  const present = Object.entries(boxes).filter(([, b]) => !!b) as Array<[string, Box]>;
+  const pairs: string[] = [];
+  for (let i = 0; i < present.length; i++)
+    for (let j = i + 1; j < present.length; j++) {
+      const [an, a] = present[i];
+      const [bn, b] = present[j];
+      // One inside the other is the layout working, not two things fighting for the corner.
+      if (a.nests?.includes(bn) || b.nests?.includes(an)) continue;
+      if (a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h) pairs.push(`${an} x ${bn}`);
+    }
+  return pairs;
+}
+
+/** Pure: T7's row. `when` says what was on screen for this measurement. */
+function t7Row(id: string, when: string, boxes: Record<string, Box | null>): TargetRow {
+  const pairs = overlapPairs(boxes);
+  const present = Object.entries(boxes).filter(([, b]) => !!b).map(([k]) => k);
+  return {
+    id,
+    what: `Overlapping pairs of floating canvas chrome (${when})`,
+    measured: pairs.length,
+    goal: '0',
+    pass: pairs.length === 0,
+    note: `on screen: ${present.join(', ') || 'none'}${pairs.length ? `; overlapping: ${pairs.join(', ')}` : ''}`,
+  };
+}
+
+/** Pure: Plan/11 s2.3's targets as rows, from one controls dump plus the floating boxes. */
+function buildTargets(dump: any, floating: Record<string, Box | null>): TargetRow[] {
+  const regions = (dump?.regions ?? {}) as Record<string, any>;
+  const controls = (name: string) => (regions[name] && !regions[name].missing ? Number(regions[name].visibleControls ?? 0) : 0);
+  /** Controls with each split button's ▾ folded into its button - the plan's own count. */
+  const groups = (name: string) => (regions[name] && !regions[name].missing ? Number(regions[name].visibleControlGroups ?? regions[name].visibleControls ?? 0) : 0);
+  const chips = (name: string) => (regions[name] && !regions[name].missing ? Number(regions[name].visibleChips ?? 0) : 0);
+  const cluster = regions.viewCluster && !regions.viewCluster.missing ? String(controls('viewCluster')) : '0 (no [data-testid="editor-view-cluster"] on the page yet)';
+  // T3's budget (top 8 + rail 13 + inspector 16 + cluster 7 + status 2) was written in the same
+  // units as T1, so the top bar's split arrows fold in here too.
+  const total = groups('topBar') + controls('rail') + controls('rightPanel') + controls('statusBar') + controls('viewCluster');
+  return [
+    { id: 'T1', what: "Interactive controls in the top bar at rest (a split button's ▾ counts with its button, Plan/11 §3.7)", measured: groups('topBar'), goal: '<= 8', pass: groups('topBar') <= 8, note: `${controls('topBar')} DOM controls before folding the split arrows in` },
+    { id: 'T1-chips', what: 'Status chips (.MuiChip-root) in the top bar at rest', measured: chips('topBar'), goal: '0', pass: chips('topBar') === 0 },
+    { id: 'T2', what: 'Visible controls in the inspector (aside) at rest', measured: controls('rightPanel'), goal: '<= 16', pass: controls('rightPanel') <= 16 },
+    {
+      id: 'T3',
+      what: 'Visible controls at rest: top bar + rail + inspector + status bar + view cluster',
+      measured: total,
+      goal: '<= 46',
+      pass: total <= 46,
+      note: `top ${groups('topBar')} + rail ${controls('rail')} + inspector ${controls('rightPanel')} + status ${controls('statusBar')} + view cluster ${cluster}`,
+    },
+    t7Row('T7', 'at rest', floating),
+    { id: 'T11', what: 'Chrome text >= 4.5:1 and icons >= 3:1, both themes', measured: null, goal: '>= 4.5:1 text, >= 3:1 icons', pass: null, note: 'not measured by this spec' },
+  ];
+}
+
+/** `UI_AUDIT_ASSERT=T1` names a whole family, so it covers `T1-chips`. */
+const targetFamily = (id: string) => id.split('-')[0].toUpperCase();
 
 async function findLand(page: Page, side: number, avoid: Array<{ x: number; y: number }> = []): Promise<{ x: number; y: number } | null> {
   return page.evaluate(
@@ -163,6 +299,17 @@ test('UI audit: atlas editor + Atlas page screenshots', async ({ page, scratch }
     fs.writeFileSync(path.join(OUT!, 'steps.json'), JSON.stringify(steps, null, 2));
   };
   const shot = (name: string) => page.screenshot({ path: path.join(OUT!, `${name}.png`) });
+  const targets: TargetRow[] = [];
+  /** Upsert by id and rewrite targets.json each time, so the file is on disk even if a later step
+   * (or the assertions at the end) fails. */
+  const recordTargets = (rows: TargetRow[]) => {
+    for (const row of rows) {
+      const i = targets.findIndex((t) => t.id === row.id);
+      if (i >= 0) targets[i] = row;
+      else targets.push(row);
+    }
+    fs.writeFileSync(path.join(OUT!, 'targets.json'), JSON.stringify(targets, null, 2));
+  };
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(`pageerror: ${e.message}`));
   page.on('console', (m) => {
@@ -282,8 +429,11 @@ test('UI audit: atlas editor + Atlas page screenshots', async ({ page, scratch }
   await step('controls.json', async () => {
     const dump = await dumpControls(page);
     fs.writeFileSync(path.join(OUT!, 'controls.json'), JSON.stringify(dump, null, 2));
+    recordTargets(buildTargets(dump, await measureFloating(page)));
     const r = dump.regions as Record<string, any>;
-    return Object.entries(r).map(([k, v]) => `${k}: ${v.visibleControls} controls, ${v.box?.w}x${v.box?.h}`).join('; ');
+    const regionNote = Object.entries(r).map(([k, v]) => (v.missing ? `${k}: missing` : `${k}: ${v.visibleControls} controls${v.visibleChips ? ` + ${v.visibleChips} chips` : ''}, ${v.box?.w}x${v.box?.h}`)).join('; ');
+    const targetNote = targets.filter((t) => t.pass !== null).map((t) => `${t.id} ${t.measured} (${t.goal}) ${t.pass ? 'PASS' : 'FAIL'}`).join(', ');
+    return `${regionNote} | targets: ${targetNote}`;
   });
 
   await step('03 asset browser', async () => {
@@ -326,8 +476,8 @@ test('UI audit: atlas editor + Atlas page screenshots', async ({ page, scratch }
     await closeMenus();
   });
   await step('12 snapshots popover', async () => {
-    await page.getByTestId('snapshots-button').click();
-    await expect(page.getByTestId('snapshots-popover')).toBeVisible();
+    await page.getByTestId('history-button').click();
+    await expect(page.getByTestId('history-popover')).toBeVisible();
     await page.waitForTimeout(500);
     await shot('12-snapshots-popover');
     await closeMenus();
@@ -361,7 +511,9 @@ test('UI audit: atlas editor + Atlas page screenshots', async ({ page, scratch }
     await expect(page.getByTestId('publish-card')).toBeVisible({ timeout: 15_000 });
     await page.waitForTimeout(1500);
     await shot('11a-publish-in-progress');
-    await expect(page.getByTestId('publish-chip')).toHaveAttribute('data-need', 'current', { timeout: 240_000 });
+    // T7 wants the publish card on screen at the same time as the minimap, which only happens here.
+    recordTargets([t7Row('T7-publish', 'publish card on screen', await measureFloating(page))]);
+    await expect(page.getByTestId('publish-button')).toHaveAttribute('data-need', 'current', { timeout: 240_000 });
     await page.waitForTimeout(500);
     await shot('11b-publish-done');
   });
@@ -447,4 +599,17 @@ test('UI audit: atlas editor + Atlas page screenshots', async ({ page, scratch }
   });
 
   fs.writeFileSync(path.join(OUT!, 'steps.json'), JSON.stringify({ steps, errors: [...new Set(errors)].slice(0, 60) }, null, 2));
+
+  // Plan/11 s2.3's targets as assertions - LAST, after every screenshot and both JSON files, so a
+  // missed target never costs the run its output. Unset = record only; see the header comment.
+  const assertSel = (process.env.UI_AUDIT_ASSERT ?? '').trim();
+  if (assertSel) {
+    const all = assertSel === '1' || assertSel.toLowerCase() === 'all';
+    const want = new Set(assertSel.split(',').map((s) => s.trim().toUpperCase()).filter(Boolean));
+    const measurable = targets.filter((t) => t.pass !== null);
+    const picked = measurable.filter((t) => all || want.has(t.id.toUpperCase()) || want.has(targetFamily(t.id)));
+    expect(picked.length, `UI_AUDIT_ASSERT="${assertSel}" matched none of the targets this run measured (${measurable.map((t) => t.id).join(', ') || 'none - the controls.json step failed, see steps.json'})`).toBeGreaterThan(0);
+    const failed = picked.filter((t) => !t.pass).map((t) => `${t.id} ${t.what}: measured ${t.measured}, goal ${t.goal}${t.note ? ` [${t.note}]` : ''}`);
+    expect(failed, 'Plan/11 s2.3 targets missed (see targets.json)').toEqual([]);
+  }
 });

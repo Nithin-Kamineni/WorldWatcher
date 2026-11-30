@@ -17,6 +17,7 @@ import {
 } from '../../editor/core/view/minimap';
 import { useEditorUiStore } from '../../store/useEditorUiStore';
 import { EDITOR_MINIMAP_SIZE } from '../../theme/layout';
+import { su } from '../../theme/uiScale';
 import { useEditor } from './EditorContext';
 
 type IdleWindow = Window & { requestIdleCallback?: (cb: () => void, o?: { timeout: number }) => number; cancelIdleCallback?: (id: number) => void };
@@ -183,15 +184,16 @@ export function EditorMinimap({ scene }: { scene: () => EditorScene | null | und
     <Box
       data-testid="editor-minimap"
       sx={{
-        position: 'absolute',
-        right: 12,
-        bottom: 12,
+        // Position is EditorCanvasChrome's job now (Plan/11 T7: one column, so the publish card
+        // can never land on top of this again).
+        position: 'relative',
         p: '3px',
-        borderRadius: 1.5,
-        bgcolor: 'rgba(16, 20, 26, 0.72)',
-        backdropFilter: 'blur(6px)',
-        boxShadow: '0 6px 24px rgba(0,0,0,0.45), 0 0 0 1px rgba(255,255,255,0.08)',
-        zIndex: 3,
+        borderRadius: `${su(10)}px`,
+        bgcolor: 'editor.glass',
+        backdropFilter: (t) => t.palette.editor.glassBlur,
+        border: 1,
+        borderColor: 'editor.glassBorder',
+        boxShadow: (t) => t.palette.editor.glassShadow,
         '&:hover .minimap-close': { opacity: 1 },
       }}
     >
@@ -226,7 +228,7 @@ export function EditorMinimap({ scene }: { scene: () => EditorScene | null | und
           }}
         />
       </Box>
-      <Tooltip title="Hide the minimap (View > Minimap)">
+      <Tooltip title="Hide the minimap (it comes back from the view cluster's ▣, or View > Minimap)">
         <IconButton
           className="minimap-close"
           size="small"

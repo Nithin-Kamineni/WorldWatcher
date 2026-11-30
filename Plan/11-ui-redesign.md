@@ -27,6 +27,19 @@ anchor, for example `#chat-plan`, `#atlas` or `#style`.
 `e2e/tests/flows/ui-audit.spec.ts` (it writes PNGs; convert them with `node Plan/mockups/webp.mjs <dir>`). That spec is skipped unless `UI_AUDIT_DIR` is set; re-run it after
 each phase to get the matching "after" shots.
 
+**After screenshots:** `Plan/screenshots/ui-after/` is the same set as it stands now, re-made at
+the end of each session, with `controls.json` and **`targets.json`** (the measured targets)
+beside them:
+
+```powershell
+cd e2e
+$env:UI_AUDIT_DIR='<repo>/Plan/screenshots/ui-after'; $env:UI_AUDIT_ASSERT='T1,T7'
+npx playwright test --project=flows tests/flows/ui-audit.spec.ts
+cd ..; node Plan/mockups/webp.mjs Plan/screenshots/ui-after
+```
+
+Assert only the targets whose phase has landed (`UI_AUDIT_ASSERT=1` once they all have).
+
 ---
 
 ## Sessions: read only this to know what to run next
@@ -62,7 +75,7 @@ Status: ⬜ not started · 🟡 in progress · ✅ done · ⏭ skipped
 
 | # | Status | Start when | Paste this | What it does | Time | Done when |
 |---|---|---|---|---|---|---|
-| **1** | ⬜ | now (`git status` clean) | *Run Plan/11-ui-redesign.md Session 1.* | **UI0 + UI1.** Theme tokens and layout constants. The calm top bar (8 controls: Map ▾ + View ▾, History popover, Publish split button). The view cluster on the map. The progress-card stack, so the publish card never covers the minimap. Trimmed status bar with Ctrl+K and ? buttons. Menu key hints read from the keymap | 4-6 h | The top bar shows 8 controls at rest; zoom, grid, minimap, Flat/Globe and the players eye sit on the map; the flows that used the old buttons pass |
+| **1** | ✅ 2026-11-30 (leftovers: the Publish menu's auto-publish-on-leave toggle, which needs a setting that does not exist yet; a clickable "Performance mode" warning with Restore quality) | done | *Run Plan/11-ui-redesign.md Session 1.* | **UI0 + UI1.** Theme tokens and layout constants. The calm top bar (8 controls: Map ▾ + View ▾, History popover, Publish split button). The view cluster on the map. The progress-card stack, so the publish card never covers the minimap. Trimmed status bar with Ctrl+K and ? buttons. Menu key hints read from the keymap. **Done:** 7 controls and no chips at rest (was 12 + 3), T4 closed too - the first-run card generates a continent in one click. Choices: a split button's ▾ counts with its button (§3.7's own rule, marked `data-split-of`); the title still renames on click, the ▾ is its menu; `view-menu-chat-layout` is a disabled placeholder until UI8. Measured in `Plan/screenshots/ui-after/targets.json`: T1 7/≤8 ✅, T1-chips 0 ✅, T7 and T7-publish 0 ✅; T2 53 and T3 83 are UI2's | 4-6 h | The top bar shows 8 controls at rest; zoom, grid, minimap, Flat/Globe and the players eye sit on the map; the flows that used the old buttons pass |
 | **2** | ⬜ | Session 1 ✅ | *Run Plan/11-ui-redesign.md Session 2.* | **UI2.** The right panel becomes tabs Tool · Layers · Style. Each tool shows ≤ 6 essentials plus More. The layer chip ("▣ Symbols ▾"). Selection cards. Look and Grid move into Style. Rail refinements: 12 groups, the Landmass wizard in the Land strip, Paint down to 6 tools. New maps open on Land. Store v3 | 5-7 h | Every rail tool shows ≤ 6 controls at rest; the explore spec passes; perf is unchanged |
 | **3** | ⬜ | Session 2 ✅ | *Run Plan/11-ui-redesign.md Session 3.* | **UI3.** Layers: keyboard navigation, right-click menu, calm rows. The material list, including removing a material from the middle. **Sea depth bands**, controls and drawing. Mark ED9a 1 and AU5 ✅ | 3-5 h | Arrow keys, Space and F2 work in the Layers tab; the sea shows depth bands; you can remove a middle material |
 | **4** | ⬜ | Session 3 ✅ | *Run Plan/11-ui-redesign.md Session 4.* | **UI4, part 1.** Click inside a territory to edit it (live area). Double-click a label to edit it from any tool. Trace images get handles. A tip-shaped cursor for custom brushes and a density cursor for scatter. "Substituted" badges on Wonderdraft imports | 4-6 h | Each item has a passing flow; goldens are unchanged |
@@ -283,14 +296,14 @@ otherwise.
 
 | # | Target | Today | Goal |
 |---|---|---|---|
-| T1 | Interactive top-bar controls at rest (atlas, flat, top level) | 12 + 3 chips | **≤ 8, no chips** (D1 b) |
-| T2 | Inspector controls at rest (the mid-work map from `ui-audit.spec.ts`, any tab) | 53 (+3 clipped) | **≤ 16** (layer rows show eye + name; the other row actions appear on hover/focus and in the context menu) |
-| T3 | Total on-screen controls at rest | 80 + 3 chips | **≤ 46** (top 8 + rail 13 + inspector 16 + view cluster 7 + status 2) |
-| T4 | Clicks from a new map to the first land | 3 | **1** |
+| T1 | Interactive top-bar controls at rest (atlas, flat, top level) | 12 + 3 chips | **≤ 8, no chips** (D1 b) — **✅ 7 and 0 after UI1** |
+| T2 | Inspector controls at rest (the mid-work map from `ui-audit.spec.ts`, any tab) | 53 (+3 clipped) | **≤ 16** (layer rows show eye + name; the other row actions appear on hover/focus and in the context menu) — still 53, UI2's |
+| T3 | Total on-screen controls at rest | 80 + 3 chips | **≤ 46** (top 8 + rail 13 + inspector 16 + view cluster 7 + status 2) — 83 after UI1 (top 7 + rail 15 + inspector 53 + status 2 + cluster 6): the total goes *up* first, because view state moved onto the canvas and the status bar gained Ctrl+K and `?`. The fall is UI2's (the inspector is 53 of it) |
+| T4 | Clicks from a new map to the first land | 3 | **1** — **✅ after UI1** ("Generate a continent" on the first-run card) |
 | T5 | Every action reachable in ≤ 2 clicks from rest, **or** by name in Ctrl+K | palette hides ≈ 60 id-taking commands | **100%** of document-changing commands in the palette (pickers, [§3.11](#311-keyboard-and-the-command-palette)) |
-| T6 | Every control shows its current key; remapped keys show everywhere | menus hard-code hints | **0 hard-coded hints** (unit test over the keymap) |
-| T7 | Floating chrome never overlaps | publish card × minimap | **0 overlaps** (the e2e checks bounding boxes) |
-| T8 | One home per view state (grid, globe, players preview, minimap, lighting) | 2-5 places each | **1 visible control each** (plus key and palette) |
+| T6 | Every control shows its current key; remapped keys show everywhere | menus hard-code hints | **0 hard-coded hints** (unit test over the keymap) — **✅ after UI1** (`components/editor/menuKeys.test.ts`) |
+| T7 | Floating chrome never overlaps | publish card × minimap | **0 overlaps** (the e2e checks bounding boxes) — **✅ after UI1**, by construction: one flex column (`EditorCanvasChrome`) |
+| T8 | One home per view state (grid, globe, players preview, minimap, lighting) | 2-5 places each | **1 visible control each** (plus key and palette) — **✅ after UI1**: the view cluster, with the View menu as the by-name copy |
 | T9 | Tour steps all present on atlas maps; first-open auto start tested | 12 steps, 3 stale, no e2e | **8 steps, all real, e2e** |
 | T10 | No perf regression | – | `npm run perf` budgets unchanged; editor open time ±5%; chrome renders at most once per frame (CLAUDE.md "Writes inside a stroke don't emit") |
 | T11 | Contrast | – | Chrome text ≥ 4.5:1 and icons ≥ 3:1 in both themes |
@@ -1790,7 +1803,7 @@ atlas specs · the "after" shots with `UI_AUDIT_DIR=… ui-audit.spec.ts` compar
 items keep their item testids inside the Map menu. Flows that use changed ids are listed per phase
 (counts from `grep` over `e2e/tests` on 2026-11-30).
 
-### UI0 · Groundwork `S`
+### UI0 · Groundwork `S` — ✅ built 2026-11-30 (session 1)
 
 - Theme tokens ([§3.13](#313-light-dark-and-tokens)), new layout constants (`EDITOR_INSPECTOR_WIDTH`
   su(320), `EDITOR_CHAT_WIDTH` su(420), `EDITOR_VIEW_CLUSTER_HEIGHT` su(36),
@@ -1800,7 +1813,26 @@ items keep their item testids inside the Map menu. Flows that use changed ids ar
 - `ui-audit.spec.ts` gains region counts as assertions behind `UI_AUDIT_ASSERT=1` (T1-T3, T7).
 - **Proves it:** tsc, oxlint, npm test, smoke; screenshots unchanged.
 
-### UI1 · Calm top bar, view cluster, status bar `M`
+**As built.** `Client/src/theme/editorTokens.ts` holds them and augments the MUI palette, so
+`sx={{ bgcolor: 'editor.chrome' }}` works like `background.paper` did: `editor.chrome` /
+`chromeBorder` / `glass` / `glassBorder` / `glassBlur` / `glassShadow`, and `atlas.desk` /
+`deskGlow` / `deskEdge` / `parchment` / `displayFont`. Three deviations, all deliberate:
+
+- the display serif is the exported constant `DISPLAY_FONT` (and `palette.atlas.displayFont`),
+  **not** `theme.typography.display`: MUI v9's `Variant` union is closed, so a `display` entry
+  there could never be used as `<Typography variant="display">` anyway. A fourth byte-identical
+  copy of the stack turned up in `AtlasScene.ts` and went onto the token too;
+- `deskBackground(mode)` reproduces the Atlas viewer's radial gradient exactly (checked character
+  for character) because a token can hold a colour but not a gradient;
+- `EDITOR_INSPECTOR_WIDTH` is declared but unused until UI2 moves the panel onto it.
+
+The audit writes **`targets.json`** beside `controls.json` - one row per target with `measured`,
+`goal` and `pass` - and `UI_AUDIT_ASSERT` takes `1` / `all` **or a comma list of ids**
+(`UI_AUDIT_ASSERT=T1,T7`), because nine sessions land these targets one at a time and a bare `=1`
+would fail for seven of them. An id names its family, so `T7` covers `T7-publish`. Assertions run
+after the last screenshot, so a missed target never costs the run its output.
+
+### UI1 · Calm top bar, view cluster, status bar `M` — ✅ built 2026-11-30 (session 1)
 
 - `EditorTopBar` with 8 controls (D1 b), `EditorTitleBlock` (save state → subtitle), the merged
   `EditorMapMenu`, `HistoryPopover` (steps + snapshots), `PublishSplitButton`.
@@ -1819,6 +1851,43 @@ items keep their item testids inside the Map menu. Flows that use changed ids ar
   - Update: editor-ux, editor-docops, editor-publish, editor-globe-ui, editor-unexplored,
     editor-detail-map, editor-output, atlas-page.
 - **Proves it:** the gates; the flows above; `editor-atlas-explore` (AU6 rerun); perf.
+
+**As built.** `EditorTopBar` is Back · `EditorTitleBlock` · `EditorMapMenu` · `EditorViewMenu` ·
+`HistoryControls` (undo, redo, ▾ History) · the output split button
+(`PublishControls` + `OutputMenuButton`, or `BattlemapSendControls` + the same menu). The canvas's
+bottom-right corner is one flex column, `EditorCanvasChrome` (`EditorToasts` → minimap →
+`GlobeOptionsRow` → `EditorViewCluster`), which is what makes T7 true by construction rather than
+by two components agreeing on insets. Choices this session made, in the plan's own spirit:
+
+- **Seven controls at rest, not eight** - ✦ Map chat is UI8's. A split button's ▾ counts with its
+  button, which is §3.7's own rule ("the two ▾ are part of their buttons"); the DOM marks each one
+  `data-split-of="<its button>"` so `targets.json` can count it that way and still record the raw
+  number. Raw DOM count at rest: 10.
+- **Clicking the map name still renames in place**, as it has since ED1a - the ▾ beside it is the
+  menu (Rename · Open parent map · Copy link, also on right-click). A menu in front of a rename
+  would be a click for nothing, and it keeps `editor-title-button` → `editor-title-input` working.
+- **"Publish settings (auto-publish on leave)" is not in the Publish menu**: there is no such
+  setting today - publishing on the way out is unconditional - so adding the item would mean
+  adding the behaviour. Deferred, not forgotten (it is a one-line store flag when someone wants it).
+- **`view-menu-chat-layout` exists but is disabled** ("Coming soon") so the View menu's shape is
+  final before UI8 fills it in.
+- The status bar's governor warning stays display-only; "clickable for the reason and Restore
+  quality" (§3.8) is not in UI1's bullet list and waits for a session that owns it.
+- On battlemaps, "Save to library" and both Universal VTT items moved into the output ▾ (they were
+  a second top-bar button and two Map-menu items), keeping `save-to-library`,
+  `map-menu-vtt-export` and `map-menu-vtt-import`.
+- `History.snapshot()` gained `times`, so the popover can say when a step happened; rewinding is
+  repeated `editor.undo()` / `redo()`, never a new mechanism.
+- **The first-run card is §3.6's** and came with the rest of the canvas chrome, which closes
+  **T4**: "✦ Generate a continent" runs `applyLandmass` with a fresh seed and the defaults in ONE
+  click (`empty-generate-continent`), "Options…" is the wizard (`empty-generate-land` keeps its
+  id), and the card sits on the glass surface instead of a black pill. The "✦ Describe your
+  world…" line waits for the chat.
+- Testids: `snapshots-button` → `history-button` (+ `history-popover`, `history-snapshots`,
+  `history-steps`, `history-step`, `history-cost`); `publish-chip` → `data-need` on
+  `publish-button`; `detail-menu` gone, its items unchanged inside the Map menu; `export-options`
+  moved onto the output ▾ so `editor-output.spec.ts` needed no change at all. Updated:
+  `editor-docops`, `editor-publish`, `editor-detail-map`, `ui-audit`, and the tour's publish step.
 
 ### UI2 · Inspector with tabs `L`
 

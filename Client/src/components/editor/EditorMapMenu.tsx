@@ -1,58 +1,62 @@
+/** The Map menu (Plan/11 §3.2, W3) - THE menu of things you do to the map itself.
+ *
+ * Before UI1 these were spread over a Map menu, a Detail map ▾, a Snapshots popover, an Export ▾
+ * and a Wonderdraft chip, five of the top bar's fifteen slots. They are one menu now, in sections,
+ * and every item is also in Ctrl+K. View state is NOT here - it is the view cluster on the canvas
+ * and the View menu beside this one (D1 b).
+ *
+ * Items that can never apply to this map are hidden ("Make globe-ready" on a map that already is,
+ * the detail-map parent items on a top-level map); items that could apply after an action stay
+ * visible and disabled with the reason (U6). Key hints come from the keymap, never from a literal
+ * here (T6, pinned by menuKeys.test.ts). */
 import { useState } from 'react';
+import { useNavigate } from 'react-router-dom';
+import Box from '@mui/material/Box';
 import Button from '@mui/material/Button';
 import Divider from '@mui/material/Divider';
-import IconButton from '@mui/material/IconButton';
 import ListItemIcon from '@mui/material/ListItemIcon';
 import ListItemText from '@mui/material/ListItemText';
 import Menu from '@mui/material/Menu';
 import MenuItem from '@mui/material/MenuItem';
-import Tooltip from '@mui/material/Tooltip';
+import Typography from '@mui/material/Typography';
 import ArrowDropDownIcon from '@mui/icons-material/ArrowDropDown';
-import CheckIcon from '@mui/icons-material/Check';
-import GridOnIcon from '@mui/icons-material/GridOn';
-import StraightenIcon from '@mui/icons-material/Straighten';
-import WallpaperIcon from '@mui/icons-material/Wallpaper';
-import FileDownloadIcon from '@mui/icons-material/FileDownload';
-import FileUploadIcon from '@mui/icons-material/FileUpload';
-import PrintIcon from '@mui/icons-material/Print';
-import { getActiveEditor } from '../../automation/activeEditor';
-import { VttExportDialog } from './VttDialogs';
-import { useVttImport } from './useVttImport';
-import { toggleGrid } from '../../editor/core/overlay/gridActions';
-import { traceItems } from '../../editor/core/overlay/traceActions';
-import { MEASURE_TOOL_ID } from '../../editor/core/tools/measureTool';
-import { TRACE_TOOL_ID } from '../../editor/core/tools/traceTool';
-import { useEditor, useEditorVersion } from './EditorContext';
-import { pickTraceImage } from './traceUpload';
 import AspectRatioIcon from '@mui/icons-material/AspectRatio';
-import CropIcon from '@mui/icons-material/Crop';
 import ContentCopyIcon from '@mui/icons-material/ContentCopy';
+import CropIcon from '@mui/icons-material/Crop';
+import CropFreeIcon from '@mui/icons-material/CropFree';
+import DriveFileRenameOutlineIcon from '@mui/icons-material/DriveFileRenameOutline';
+import HistoryIcon from '@mui/icons-material/History';
 import LibraryAddIcon from '@mui/icons-material/LibraryAdd';
-import { globeReadyHint, openCanvasSize, openGlobeReady, startCanvasCrop } from './canvasUi';
+import OpenInNewIcon from '@mui/icons-material/OpenInNew';
 import PublicIcon from '@mui/icons-material/Public';
+import SummarizeIcon from '@mui/icons-material/Summarize';
+import SyncIcon from '@mui/icons-material/Sync';
+import WallpaperIcon from '@mui/icons-material/Wallpaper';
+import { useEditorChromeStore } from '../../store/useEditorChromeStore';
+import { su } from '../../theme/uiScale';
+import { duplicateProject, saveAsTemplate } from '../../editor/io/docOps';
+import { globeReadyHint, openCanvasSize, openGlobeReady, startCanvasCrop } from './canvasUi';
+import { useDetailMapActions } from './detailMapActions';
+import { MenuKey, MenuSection } from './MenuBits';
 import { NameDialog } from './ProjectOpsDialogs';
 import { unexploredMenuItems } from './unexploredMenuItems';
-import { duplicateProject, saveAsTemplate } from '../../editor/io/docOps';
+import { pickTraceImage } from './traceUpload';
+import { useEditor, useEditorVersion } from './EditorContext';
+import { useEditorKeymap } from './editorKeymap';
 
-/** Top bar "Map" menu (Plan/06 §2 Overlay group): show / hide the grid (#), measure (M), and the
- * trace image ("Trace image…" uploads one; "Trace image options" opens the trace tool). */
-export function EditorMapMenu() {
+export function EditorMapMenu({ worldId, onNotice, onImportReport }: { worldId: string; onNotice: (msg: string, severity?: 'success' | 'info' | 'warning' | 'error') => void; onImportReport?: () => void }) {
   const editor = useEditor();
   useEditorVersion();
+  const navigate = useNavigate();
+  const keys = useEditorKeymap();
+  const openHistory = useEditorChromeStore((s) => s.openHistory);
   const [anchor, setAnchor] = useState<HTMLElement | null>(null);
-  const g = editor.doc.canvas.grid;
-  const shown = g.kind !== 'none' && g.visible;
-  const traces = traceItems(editor).length;
   const close = () => setAnchor(null);
-  // Phase 7: Universal VTT (.dd2vtt) export of a floor, import as a new battlemap.
-  const [vttOpen, setVttOpen] = useState(false);
-  const vttImport = useVttImport(() => {
-    const a = getActiveEditor();
-    return a ? { worldId: a.worldId, campaignId: a.campaignId } : null;
-  });
   const battle = editor.doc.mode === 'battlemap';
   // Phase 9: duplicate / save as template ask for a name first.
   const [naming, setNaming] = useState<'duplicate' | 'template' | null>(null);
+  const detail = useDetailMapActions(editor, navigate, worldId, onNotice);
+
   return (
     <>
       {naming === 'duplicate' && (
@@ -86,59 +90,69 @@ export function EditorMapMenu() {
           }}
         />
       )}
-      {vttImport.element}
-      {vttOpen && <VttExportDialog open onClose={() => setVttOpen(false)} />}
+      {detail.progress && (
+        <Box sx={{ position: 'fixed', top: su(56), left: '50%', transform: 'translateX(-50%)', zIndex: 1300, px: 2, py: 1, borderRadius: 2, bgcolor: 'editor.glass', backdropFilter: (t) => t.palette.editor.glassBlur, boxShadow: (t) => t.palette.editor.glassShadow }} data-testid="detail-progress">
+          <Typography variant="caption">
+            {detail.progress.message} {Math.round(detail.progress.progress * 100)}%
+          </Typography>
+        </Box>
+      )}
       <Button size="small" onClick={(e) => setAnchor(e.currentTarget)} endIcon={<ArrowDropDownIcon />} data-testid="map-menu" aria-haspopup="menu">
         Map
       </Button>
-      <Menu anchorEl={anchor} open={!!anchor} onClose={close}>
+      <Menu anchorEl={anchor} open={!!anchor} onClose={close} slotProps={{ paper: { sx: { minWidth: 280 } } }}>
+        <MenuSection label="Map" first />
         <MenuItem
-          data-testid="map-menu-grid"
+          data-testid="map-menu-rename"
           onClick={() => {
             close();
-            void toggleGrid(editor);
-          }}
-        >
-          <ListItemIcon>{shown ? <CheckIcon fontSize="small" /> : <GridOnIcon fontSize="small" />}</ListItemIcon>
-          <ListItemText primary="Show grid" secondary="#" />
-        </MenuItem>
-        <MenuItem
-          data-testid="map-menu-measure"
-          onClick={() => {
-            close();
-            editor.setTool(MEASURE_TOOL_ID);
+            // The rename IS the title button (one home per thing, §3.1); this is the menu's
+            // way of pointing at it rather than a second rename.
+            document.querySelector<HTMLElement>('[data-testid="editor-title-button"]')?.click();
           }}
         >
           <ListItemIcon>
-            <StraightenIcon fontSize="small" />
+            <DriveFileRenameOutlineIcon fontSize="small" />
           </ListItemIcon>
-          <ListItemText primary="Measure" secondary="M" />
+          <ListItemText primary="Rename…" />
         </MenuItem>
-        <Divider />
         <MenuItem
-          data-testid="map-menu-trace"
+          data-testid="map-menu-duplicate"
           onClick={() => {
             close();
-            void pickTraceImage(editor);
+            setNaming('duplicate');
           }}
         >
           <ListItemIcon>
-            <WallpaperIcon fontSize="small" />
+            <ContentCopyIcon fontSize="small" />
           </ListItemIcon>
-          <ListItemText primary="Trace image…" secondary="A reference picture to trace over; never exported" />
+          <ListItemText primary="Duplicate…" />
         </MenuItem>
         <MenuItem
-          disabled={!traces}
-          data-testid="map-menu-trace-options"
+          data-testid="map-menu-save-template"
           onClick={() => {
             close();
-            editor.setTool(TRACE_TOOL_ID);
+            setNaming('template');
           }}
         >
-          <ListItemIcon />
-          <ListItemText primary="Trace image options" />
+          <ListItemIcon>
+            <LibraryAddIcon fontSize="small" />
+          </ListItemIcon>
+          <ListItemText primary="Save as template…" secondary="Start new maps from this one" />
         </MenuItem>
-        <Divider />
+        <MenuItem
+          data-testid="map-menu-snapshots"
+          onClick={() => {
+            close();
+            openHistory();
+          }}
+        >
+          <ListItemIcon>
+            <HistoryIcon fontSize="small" />
+          </ListItemIcon>
+          <ListItemText primary="Snapshots…" secondary="Named copies of the map you can go back to" />
+          <MenuKey k={keys.keyFor('history.open')} />
+        </MenuItem>
         <MenuItem
           data-testid="map-menu-canvas-size"
           onClick={() => {
@@ -163,10 +177,9 @@ export function EditorMapMenu() {
           </ListItemIcon>
           <ListItemText primary="Crop to a rectangle…" secondary="Drag the part to keep" />
         </MenuItem>
-        {!battle && (
+        {!battle && editor.doc.canvas.projection !== 'equirect' && (
           <MenuItem
             data-testid="map-menu-globe-ready"
-            disabled={editor.doc.canvas.projection === 'equirect'}
             onClick={() => {
               close();
               openGlobeReady();
@@ -178,98 +191,88 @@ export function EditorMapMenu() {
             <ListItemText primary="Make globe-ready…" secondary={globeReadyHint(editor.doc.canvas)} />
           </MenuItem>
         )}
-        <MenuItem
-          data-testid="map-menu-duplicate"
-          onClick={() => {
-            close();
-            setNaming('duplicate');
-          }}
-        >
-          <ListItemIcon>
-            <ContentCopyIcon fontSize="small" />
-          </ListItemIcon>
-          <ListItemText primary="Duplicate map…" />
-        </MenuItem>
-        <MenuItem
-          data-testid="map-menu-save-template"
-          onClick={() => {
-            close();
-            setNaming('template');
-          }}
-        >
-          <ListItemIcon>
-            <LibraryAddIcon fontSize="small" />
-          </ListItemIcon>
-          <ListItemText primary="Save as template…" secondary="Start new maps from this one" />
-        </MenuItem>
-        {/* Plan/10 GLB1: the Unexplored blackout (atlas maps). */}
-        {unexploredMenuItems(editor, close)}
-        {battle && <Divider />}
-        {battle && (
-          <MenuItem
-            data-testid="map-menu-vtt-export"
-            onClick={() => {
-              close();
-              setVttOpen(true);
-            }}
-          >
-            <ListItemIcon>
-              <FileDownloadIcon fontSize="small" />
-            </ListItemIcon>
-            <ListItemText primary="Universal VTT (.dd2vtt)…" secondary="For Foundry, Arkenforge, Owlbear…: picture, walls, doors, lights" />
-          </MenuItem>
-        )}
-        {battle && (
-          <MenuItem
-            data-testid="map-menu-vtt-import"
-            disabled={vttImport.busy}
-            onClick={() => {
-              close();
-              vttImport.pick();
-            }}
-          >
-            <ListItemIcon>
-              <FileUploadIcon fontSize="small" />
-            </ListItemIcon>
-            <ListItemText primary={vttImport.busy ? 'Importing…' : 'Import Universal VTT…'} secondary={vttImport.error ?? 'Opens it as a new battlemap'} />
-          </MenuItem>
-        )}
-      </Menu>
-    </>
-  );
-}
 
-/** The arrow beside Export (Phase 9): the export options dialog (size, region, layers, grid,
- * format, 16K) and print tiles (components/editor/ExportOptionsDialog.tsx). */
-export function ExportOptionsButton({ onExport, disabled }: { onExport: (opts?: { options?: boolean; tab?: 'image' | 'print' }) => void; disabled?: boolean }) {
-  const [anchor, setAnchor] = useState<HTMLElement | null>(null);
-  const close = () => setAnchor(null);
-  const run = (tab: 'image' | 'print') => {
-    close();
-    onExport({ options: true, tab });
-  };
-  return (
-    <>
-      <Tooltip title="Export options and print tiles">
-        <span>
-          <IconButton size="small" aria-label="Export options" disabled={disabled} onClick={(e) => setAnchor(e.currentTarget)} data-testid="export-options">
-            <ArrowDropDownIcon fontSize="small" />
-          </IconButton>
-        </span>
-      </Tooltip>
-      <Menu anchorEl={anchor} open={!!anchor} onClose={close}>
-        <MenuItem onClick={() => run('image')} data-testid="export-options-open">
+        {!battle && <Divider />}
+        {!battle && <MenuSection label="Detail maps" />}
+        {!battle && (
+          <MenuItem
+            data-testid="detail-from-selection"
+            disabled={!!detail.progress}
+            onClick={() => {
+              close();
+              detail.fromSelection();
+            }}
+          >
+            <ListItemIcon>
+              <CropFreeIcon fontSize="small" />
+            </ListItemIcon>
+            <ListItemText primary="Detail map from selection…" secondary={detail.progress ? `${detail.progress.message} ${Math.round(detail.progress.progress * 100)}%` : 'Drag a rectangle; it becomes a new map at higher resolution'} />
+          </MenuItem>
+        )}
+        {!battle && detail.hasParent && (
+          <MenuItem
+            data-testid="detail-open-parent"
+            onClick={() => {
+              close();
+              detail.openParent();
+            }}
+          >
+            <ListItemIcon>
+              <OpenInNewIcon fontSize="small" />
+            </ListItemIcon>
+            <ListItemText primary="Open parent map" />
+          </MenuItem>
+        )}
+        {!battle && detail.hasParent && (
+          <MenuItem
+            data-testid="detail-repull"
+            disabled={!!detail.progress}
+            onClick={() => {
+              close();
+              detail.repull();
+            }}
+          >
+            <ListItemIcon>
+              <SyncIcon fontSize="small" />
+            </ListItemIcon>
+            <ListItemText primary="Re-pull terrain from parent" secondary="Land, water and paint from the parent's saved map; paths, stamps and labels stay" />
+          </MenuItem>
+        )}
+
+        {/* Plan/10 GLB1: the Unexplored blackout (atlas maps). The brush and the preview are on
+            the rail and the view cluster; these are the whole-map actions. */}
+        {!battle && <Divider />}
+        {!battle && <MenuSection label="Unexplored" />}
+        {unexploredMenuItems(editor, close)}
+
+        <Divider />
+        <MenuSection label="Reference" />
+        <MenuItem
+          data-testid="map-menu-trace"
+          onClick={() => {
+            close();
+            void pickTraceImage(editor);
+          }}
+        >
           <ListItemIcon>
-            <FileDownloadIcon fontSize="small" />
+            <WallpaperIcon fontSize="small" />
           </ListItemIcon>
-          <ListItemText primary="Export options…" secondary="Size, region, layers, format, 16K" />
+          <ListItemText primary="Trace image…" secondary="A reference picture to trace over; never exported. Select it to change it" />
         </MenuItem>
-        <MenuItem onClick={() => run('print')} data-testid="print-tiles-open">
-          <ListItemIcon>
-            <PrintIcon fontSize="small" />
-          </ListItemIcon>
-          <ListItemText primary="Print tiles (PDF)…" secondary="A4 / A3 / Letter pages to tape together" />
-        </MenuItem>
+        {onImportReport && (
+          <MenuItem
+            data-testid="map-menu-import-report"
+            onClick={() => {
+              close();
+              onImportReport();
+            }}
+          >
+            <ListItemIcon>
+              <SummarizeIcon fontSize="small" />
+            </ListItemIcon>
+            <ListItemText primary="Wonderdraft import report" secondary="What came across, and what was substituted" />
+          </MenuItem>
+        )}
       </Menu>
     </>
   );

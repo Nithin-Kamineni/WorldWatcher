@@ -1,8 +1,9 @@
 /** Nested detail maps in the editor (Phase 8, decided 10R + b). The chrome for
  * editor/io/detailMapIo.ts:
  *
- * - `DetailMapControls` (top bar): "Detail map" menu - "Detail map from selection…" (a crop drag on
- *   the canvas), "Re-pull terrain from parent", "Open parent map".
+ * - `useDetailMapActions`: what the Map menu's "Detail maps" section runs - "Detail map from
+ *   selection…" (a crop drag on the canvas), "Re-pull terrain from parent", "Open parent map".
+ *   It was the top bar's own Detail map ▾ until Plan/11 UI1.
  * - `EditorBreadcrumb` (top bar, next to the title): world -> region -> city from
  *   GET /atlas/projects/{id}/breadcrumb, each ancestor a link to its editor.
  * - `EditorDetailHost` (over the canvas): the crop overlay, the "new detail map" dialog with
@@ -10,7 +11,7 @@
  *   an export; it follows the camera on animation frames only while something is shown.
  *
  * Per-editor UI state lives in a WeakMap with listeners (useSyncExternalStore). */
-import { Fragment, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link as RouterLink, useNavigate } from 'react-router-dom';
 import Box from '@mui/material/Box';
 import Breadcrumbs from '@mui/material/Breadcrumbs';
@@ -21,11 +22,6 @@ import DialogContent from '@mui/material/DialogContent';
 import DialogTitle from '@mui/material/DialogTitle';
 import LinearProgress from '@mui/material/LinearProgress';
 import Link from '@mui/material/Link';
-import ListItemIcon from '@mui/material/ListItemIcon';
-import ListItemText from '@mui/material/ListItemText';
-import Menu from '@mui/material/Menu';
-import MenuItem from '@mui/material/MenuItem';
-import Divider from '@mui/material/Divider';
 import Paper from '@mui/material/Paper';
 import TextField from '@mui/material/TextField';
 import ToggleButton from '@mui/material/ToggleButton';
@@ -33,69 +29,20 @@ import ToggleButtonGroup from '@mui/material/ToggleButtonGroup';
 import Typography from '@mui/material/Typography';
 import Alert from '@mui/material/Alert';
 import { DETAIL_LATITUDE_WARN, rectMaxLatitude } from '../../editor/core/canvas/globeReady';
-import ArrowDropDownIcon from '@mui/icons-material/ArrowDropDown';
 import CropFreeIcon from '@mui/icons-material/CropFree';
 import NavigateNextIcon from '@mui/icons-material/NavigateNext';
-import OpenInNewIcon from '@mui/icons-material/OpenInNew';
-import SyncIcon from '@mui/icons-material/Sync';
 import ZoomInMapIcon from '@mui/icons-material/ZoomInMap';
 import MapIcon from '@mui/icons-material/MapOutlined';
 import { getAtlasBreadcrumb, getAtlasChildren } from '../../api/resources/atlas';
 import type { Editor } from '../../editor/core/Editor';
 import type { EditorScene } from '../../editor/render/EditorScene';
 import { childCanvasSize, DETAIL_RESOLUTIONS, rectFromDrag, type DetailResolution, type Rect } from '../../editor/core/atlas/detailRect';
-import { createDetailMap, repullTerrain, type DetailProgress } from '../../editor/io/detailMapIo';
+import { createDetailMap, type DetailProgress } from '../../editor/io/detailMapIo';
 import { editorPath } from '../../routes/paths';
 import type { AtlasProjectCard, BreadcrumbItem } from '../../types/atlas';
 import { su } from '../../theme/uiScale';
-import { useEditor, useEditorVersion } from './EditorContext';
-
-// ------------------------------------------------------------------------------ UI state
-
-interface DetailUi {
-  cropping: boolean;
-  /** The crop being dragged / confirmed, parent image px. */
-  rect: Rect | null;
-  dialog: boolean;
-  /** Children changed (a map was just created): the host refetches. */
-  childrenVersion: number;
-  version: number;
-}
-
-const states = new WeakMap<object, DetailUi>();
-const listeners = new WeakMap<object, Set<() => void>>();
-
-function ui(editor: object): DetailUi {
-  let s = states.get(editor);
-  if (!s) states.set(editor, (s = { cropping: false, rect: null, dialog: false, childrenVersion: 0, version: 0 }));
-  return s;
-}
-
-function update(editor: object, patch: Partial<Omit<DetailUi, 'version'>>): void {
-  const s = ui(editor);
-  Object.assign(s, patch);
-  s.version++;
-  for (const fn of listeners.get(editor) ?? []) fn();
-}
-
-function useDetailUi(editor: object): DetailUi {
-  useSyncExternalStore(
-    (cb) => {
-      let set = listeners.get(editor);
-      if (!set) listeners.set(editor, (set = new Set()));
-      set.add(cb);
-      return () => set.delete(cb);
-    },
-    () => ui(editor).version,
-  );
-  return ui(editor);
-}
-
-/** Start the crop drag (top bar menu, automation-free UI path). */
-function startDetailCrop(editor: Editor): void {
-  editor.setTool('select');
-  update(editor, { cropping: true, rect: null, dialog: false });
-}
+import { detailUi, updateDetailUi, useDetailUi, openProject } from './detailMapActions';
+import { useEditor } from './EditorContext';
 
 function canvasEl(): HTMLCanvasElement | null {
   return document.querySelector<HTMLCanvasElement>('canvas[data-testid="editor-canvas"]');
@@ -130,87 +77,6 @@ function screenRect(editor: Editor, r: Rect): { left: number; top: number; width
 const fmtPx = (n: number) => n.toLocaleString('en-US');
 
 // ------------------------------------------------------------------------------ top bar
-
-/** Save, then go to another project's editor. */
-async function openProject(editor: Editor, navigate: (to: string) => void, worldId: string, projectId: string): Promise<void> {
-  if (editor.dirty) await editor.save();
-  navigate(editorPath(worldId, projectId));
-}
-
-export function DetailMapControls({ worldId, onNotice }: { worldId: string; onNotice: (msg: string, severity?: 'success' | 'info' | 'warning' | 'error') => void }) {
-  const editor = useEditor();
-  useEditorVersion();
-  const navigate = useNavigate();
-  const [anchor, setAnchor] = useState<HTMLElement | null>(null);
-  const [busy, setBusy] = useState<DetailProgress | null>(null);
-  if (editor.doc.mode !== 'atlas') return null;
-  const parent = editor.doc.parent;
-  const close = () => setAnchor(null);
-  const repull = async () => {
-    close();
-    setBusy({ phase: 'terrain', progress: 0, message: 'Reading the parent map…' });
-    try {
-      const n = await repullTerrain(editor, setBusy);
-      onNotice(n ? 'Terrain re-pulled from the parent map (one undo step).' : 'The terrain already matches the parent map.', 'success');
-    } catch (e) {
-      onNotice(`Could not re-pull the terrain: ${e instanceof Error ? e.message : String(e)}`, 'error');
-    } finally {
-      setBusy(null);
-    }
-  };
-  return (
-    <>
-      <Button
-        size="small"
-        onClick={(e) => setAnchor(e.currentTarget)}
-        startIcon={<ZoomInMapIcon fontSize="small" />}
-        endIcon={<ArrowDropDownIcon />}
-        data-testid="detail-menu"
-        aria-haspopup="menu"
-        disabled={!!busy}
-      >
-        {busy ? `${busy.message} ${Math.round(busy.progress * 100)}%` : 'Detail map'}
-      </Button>
-      <Menu anchorEl={anchor} open={!!anchor} onClose={close}>
-        <MenuItem
-          data-testid="detail-from-selection"
-          onClick={() => {
-            close();
-            startDetailCrop(editor);
-          }}
-        >
-          <ListItemIcon>
-            <CropFreeIcon fontSize="small" />
-          </ListItemIcon>
-          <ListItemText primary="Detail map from selection…" secondary="Drag a rectangle; it becomes a new map at higher resolution" />
-        </MenuItem>
-        {parent && <Divider />}
-        {parent && (
-          <MenuItem data-testid="detail-repull" onClick={() => void repull()}>
-            <ListItemIcon>
-              <SyncIcon fontSize="small" />
-            </ListItemIcon>
-            <ListItemText primary="Re-pull terrain from parent" secondary="Land, water and paint from the parent's saved map; paths, stamps and labels stay" />
-          </MenuItem>
-        )}
-        {parent && (
-          <MenuItem
-            data-testid="detail-open-parent"
-            onClick={() => {
-              close();
-              void openProject(editor, navigate, worldId, parent.projectId);
-            }}
-          >
-            <ListItemIcon>
-              <OpenInNewIcon fontSize="small" />
-            </ListItemIcon>
-            <ListItemText primary="Open parent map" />
-          </MenuItem>
-        )}
-      </Menu>
-    </>
-  );
-}
 
 /** world -> region -> city. Hidden for a top-level map (a one-item trail says nothing). */
 export function EditorBreadcrumb({ worldId }: { worldId: string }) {
@@ -321,13 +187,13 @@ export function EditorDetailHost({
       e.stopImmediatePropagation();
       const p = toWorld(e);
       drag.current = { ax: p.x, ay: p.y };
-      update(editor, { rect: rectFromDrag(p.x, p.y, p.x, p.y, editor.doc.canvas) });
+      updateDetailUi(editor, { rect: rectFromDrag(p.x, p.y, p.x, p.y, editor.doc.canvas) });
     };
     const move = (e: PointerEvent) => {
       if (!drag.current) return;
       e.stopImmediatePropagation();
       const p = toWorld(e);
-      update(editor, { rect: rectFromDrag(drag.current.ax, drag.current.ay, p.x, p.y, editor.doc.canvas) });
+      updateDetailUi(editor, { rect: rectFromDrag(drag.current.ax, drag.current.ay, p.x, p.y, editor.doc.canvas) });
     };
     const up = (e: PointerEvent) => {
       if (!drag.current) return;
@@ -335,13 +201,13 @@ export function EditorDetailHost({
       const p = toWorld(e);
       const rect = rectFromDrag(drag.current.ax, drag.current.ay, p.x, p.y, editor.doc.canvas);
       drag.current = null;
-      update(editor, { rect, cropping: false, dialog: true });
+      updateDetailUi(editor, { rect, cropping: false, dialog: true });
     };
     const key = (e: KeyboardEvent) => {
       if (e.key !== 'Escape') return;
       e.stopImmediatePropagation();
       drag.current = null;
-      update(editor, { cropping: false, rect: null });
+      updateDetailUi(editor, { cropping: false, rect: null });
     };
     window.addEventListener('pointerdown', down, true);
     window.addEventListener('pointermove', move, true);
@@ -457,7 +323,7 @@ export function EditorDetailHost({
             >
               <CropFreeIcon fontSize="small" color="primary" />
               <Typography variant="body2">Drag a rectangle over the area to detail · Esc to cancel</Typography>
-              <Button size="small" onClick={() => update(editor, { cropping: false, rect: null })}>
+              <Button size="small" onClick={() => updateDetailUi(editor, { cropping: false, rect: null })}>
                 Cancel
               </Button>
             </Paper>
@@ -470,14 +336,14 @@ export function EditorDetailHost({
           rect={rect}
           maxLatitude={editor.doc.canvas.projection === 'equirect' ? rectMaxLatitude(editor.doc.canvas, rect) : null}
           parentName={editor.name}
-          onCancel={() => update(editor, { dialog: false, rect: null })}
-          onRecrop={() => update(editor, { dialog: false, rect: null, cropping: true })}
+          onCancel={() => updateDetailUi(editor, { dialog: false, rect: null })}
+          onRecrop={() => updateDetailUi(editor, { dialog: false, rect: null, cropping: true })}
           onCreate={async (name, resolution, onProgress) => {
             const sc = scene();
             if (!sc) throw new Error('The graphics are restarting - try again in a moment.');
             const res = await createDetailMap(editor, sc, { worldId, campaignId }, { rect, name, resolution }, onProgress);
             // The dialog stays to offer "Open"; the outline shows behind it at once.
-            update(editor, { childrenVersion: ui(editor).childrenVersion + 1 });
+            updateDetailUi(editor, { childrenVersion: detailUi(editor).childrenVersion + 1 });
             onNotice(`Detail map "${name}" created.`, 'success');
             return res.projectId;
           }}

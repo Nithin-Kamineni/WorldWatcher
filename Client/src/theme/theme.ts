@@ -1,6 +1,7 @@
 import { createTheme, type PaletteMode, type Theme } from '@mui/material/styles';
 import { UI_SCALE, su } from './uiScale';
 import { BRAND_AMBER, BRAND_AMBER_DEEP, BRAND_AMBER_LIGHT, BRAND_SLATE } from './brandColors';
+import { atlasTokens, editorTokens } from './editorTokens';
 
 /** The values live in brandColors.ts, which imports nothing, so that code in the eager entry
  * chunk can have a brand colour without dragging MUI's styles runtime in with it. The names
@@ -51,6 +52,10 @@ export function getTheme(mode: PaletteMode): Theme {
       background: isDark
         ? { default: '#17151d', paper: '#211e29' }
         : { default: '#f6f1e7', paper: '#ffffff' },
+      // Plan/11 UI0 (D4 a): the editor's chrome / glass surfaces and the Atlas desk, as tokens
+      // rather than literals in whichever component drew them (theme/editorTokens.ts).
+      editor: editorTokens(mode),
+      atlas: atlasTokens(mode),
     },
     // THE corner radius, and the unit every `sx={{ borderRadius: n }}` multiplies. Kept small
     // and deliberately NOT put through `su`: the app's panels mostly say 2-4, which at the old

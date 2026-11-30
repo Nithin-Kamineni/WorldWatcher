@@ -454,37 +454,23 @@ export function ImportReport({ report }: { report: WonderdraftReport }) {
   );
 }
 
-/** Editor top bar: shown on a map imported from Wonderdraft - "N substituted" when the import
- * swapped assets - and opens the stored import report (document.raw.wonderdraft). */
-export function WonderdraftImportChip({ raw }: { raw: Record<string, unknown> | undefined }) {
-  const [open, setOpen] = useState(false);
+/** The stored import report of a map that came from Wonderdraft (`document.raw.wonderdraft`).
+ * Plan/11 UI1: this was a chip in the editor's top bar, which spent one of the eight slots on a
+ * map property most DMs read once; it is Map menu › "Wonderdraft import report" now, and the
+ * per-stamp "substituted" badges land on the map itself in UI4. It draws nothing when the map did
+ * not come from Wonderdraft, so the caller needs no helper to ask. */
+export function WonderdraftReportDialog({ raw, onClose }: { raw: Record<string, unknown> | undefined; onClose: () => void }) {
   const report = raw?.wonderdraft as WonderdraftReport | undefined;
   if (!report || typeof report !== 'object') return null;
-  const s = (report.summary ?? {}) as Record<string, unknown>;
-  const num = (k: string) => (typeof s[k] === 'number' ? (s[k] as number) : 0);
-  const swapped = num('symbolsSubstituted') + num('fontsSubstituted') + num('texturesSubstituted');
-  const missing = num('symbolsPlaceholder') + num('symbolsSkipped');
   return (
-    <>
-      <Tooltip title="Imported from Wonderdraft - open the import report">
-        <Chip
-          size="small"
-          variant="outlined"
-          color={missing ? 'warning' : swapped ? 'info' : 'default'}
-          label={missing ? `WD import · ${missing} missing` : swapped ? `WD import · ${swapped} substituted` : 'WD import'}
-          onClick={() => setOpen(true)}
-          data-testid="wd-import-chip"
-        />
-      </Tooltip>
-      <Dialog open={open} onClose={() => setOpen(false)} maxWidth="md" fullWidth scroll="paper">
-        <DialogTitle>Wonderdraft import report</DialogTitle>
-        <DialogContent dividers>
-          <ImportReport report={report} />
-        </DialogContent>
-        <DialogActions>
-          <Button onClick={() => setOpen(false)}>Close</Button>
-        </DialogActions>
-      </Dialog>
-    </>
+    <Dialog open onClose={onClose} maxWidth="md" fullWidth scroll="paper" data-testid="wd-import-report">
+      <DialogTitle>Wonderdraft import report</DialogTitle>
+      <DialogContent dividers>
+        <ImportReport report={report} />
+      </DialogContent>
+      <DialogActions>
+        <Button onClick={onClose}>Close</Button>
+      </DialogActions>
+    </Dialog>
   );
 }

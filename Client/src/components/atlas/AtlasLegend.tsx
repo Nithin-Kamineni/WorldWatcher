@@ -24,8 +24,8 @@ import HexagonOutlinedIcon from '@mui/icons-material/HexagonOutlined';
 import type { PinGlyph } from '../../editor/core/document/pins';
 import { pinMarkerSvg } from '../../editor/core/atlas/pinGlyphPaths';
 import { su } from '../../theme/uiScale';
+import { DISPLAY_FONT } from '../../theme/editorTokens';
 import type { UnexploredInfo } from '../../types/atlas';
-import { ATLAS_DISPLAY_FONT } from './PinPreviewCard';
 import { formatUnexploredPercent, hiddenCountsList, type HiddenCounts } from './viewerMath';
 
 export interface LegendGroup {
@@ -113,7 +113,7 @@ function AtlasLegendImpl({ open, onOpenChange, groups, player, onToggleGroup, sh
       sx={{ position: 'absolute', top: su(12), left: su(12), width: su(264), maxHeight: `calc(100% - ${su(24)}px)`, display: 'flex', flexDirection: 'column', borderRadius: `${su(12)}px`, overflow: 'hidden', border: 1, borderColor: 'divider', ...glass }}
     >
       <Box sx={{ display: 'flex', alignItems: 'center', px: 1.5, pt: 1.1, pb: 0.75 }}>
-        <Typography sx={{ fontFamily: ATLAS_DISPLAY_FONT, fontSize: su(15), fontWeight: 700, letterSpacing: '0.02em', flex: 1 }}>Map key</Typography>
+        <Typography sx={{ fontFamily: DISPLAY_FONT, fontSize: su(15), fontWeight: 700, letterSpacing: '0.02em', flex: 1 }}>Map key</Typography>
         <Tooltip title="Collapse">
           <IconButton size="small" onClick={() => onOpenChange(false)} aria-label="Collapse the map key" sx={{ width: su(26), height: su(26) }}>
             <ChevronLeftIcon sx={{ fontSize: su(18) }} />

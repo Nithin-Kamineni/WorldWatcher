@@ -882,6 +882,45 @@ Built 2026-11-30 after the DM called the editor unusable. Rules it set:
   rail tool on a sea map and a land map and writes a report + screenshots - rerun it after adding
   tools.
 
+### Editor chrome (UI, Plan/11)
+
+The calm redesign of the atlas editor and the Atlas page, `UI` in `checklist.txt` (AU8), built in
+sessions from 2026-11-30. It **replaces Plan/06 §1 "Screen layout"** for atlas maps; battlemaps
+follow it where nothing is atlas-only (Plan/11 §3.12). Sessions 1 (UI0 + UI1) done.
+
+- **One home per control** (§3.1): view state lives on the canvas, item properties in the
+  inspector, map operations in the Map menu, output in the Publish button. Keys and Ctrl+K are the
+  alternate routes, never a second button. Before adding a button, ask which of those it is.
+- **Tokens, not literals** (`theme/editorTokens.ts`, on the MUI palette): `editor.chrome` /
+  `chromeBorder` for the top bar, rail, inspector and status bar; `editor.glass` / `glassBorder` /
+  `glassBlur` / `glassShadow` for anything floating over the map; `atlas.desk` / `deskGlow` /
+  `parchment` / `displayFont` for the Atlas page AND the editor's canvas surround (one desk, so
+  the two pages read as one app). No new hues - every value was already hard-coded somewhere.
+  Sizes stay in `theme/layout.ts` (`EDITOR_INSPECTOR_WIDTH`, `EDITOR_CHAT_WIDTH`,
+  `EDITOR_VIEW_CLUSTER_HEIGHT`, `EDITOR_MINIMAP_SIZE`, `EDITOR_CANVAS_CHROME_*`).
+- **The top bar is eight controls** (`EditorTopBar`): Back · title block · Map ▾ · View ▾ · undo ·
+  redo (+ History ▾) · output split button (+ its ▾), with ✦ Map chat joining in UI8. A split
+  button's ▾ carries `data-split-of` so the audit counts it with its button, which is how the plan
+  counts it. **The mode and the save state are the title's subtitle, not chips** -
+  `data-testid="save-status"` with the same `data-status` moved there.
+- **`EditorCanvasChrome` owns the bottom-right corner as ONE column**: progress cards
+  (`EditorToasts`) · minimap · globe options · view cluster. Nothing there may position itself -
+  the publish card used to pin itself bottom-right and sat on the minimap for a whole publish
+  (target T7). New floating chrome goes in that column.
+- **`EditorViewCluster`** is zoom · fit · grid · minimap · Flat|Globe · the players eye (and
+  Lighting on battlemaps). Every button runs a **keymap binding** through the page's `run()`, so
+  the key, the View menu item and the button are one code path.
+- **No menu writes a key as a literal** (target T6): hints come from `useEditorKeymap().keyFor()`
+  through `<MenuKey>` or `withKey()`, and `components/editor/menuKeys.test.ts` scans the chrome
+  files and fails the build on a chord literal. A key that genuinely cannot be remapped is a
+  named constant (`PALETTE_KEY`).
+- `History.snapshot()` carries `times` beside `labels` and `sources`; the History popover rewinds
+  by repeated undo/redo, so a step list is a shortcut for Ctrl+Z, never a second mechanism.
+- **Measured, not asserted by eye**: `e2e/tests/flows/ui-audit.spec.ts` (needs `UI_AUDIT_DIR`)
+  writes `controls.json` plus **`targets.json`**, the file the phases are judged by.
+  `UI_AUDIT_ASSERT=1` asserts every measurable target; a list (`UI_AUDIT_ASSERT=T1,T7`) asserts
+  only the ones whose phase has landed - which is what a single session uses.
+
 ### Art and the asset catalogue (ART, Plan/09)
 
 Built 2026-11-29 (Sessions A + B). The stamp catalogue is ~40k `editor_assets` rows plus ~200

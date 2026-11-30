@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react';
+import { useTheme } from '@mui/material/styles';
 import { PixiHost } from '../../engine/PixiHost';
 import type { RendererPreference } from '../../engine/hardware';
 import { EditorScene } from '../../editor/render/EditorScene';
@@ -31,6 +32,8 @@ export function EditorCanvas({
   onGraphicsEvent: (message: string, severity: 'info' | 'warning' | 'success') => void;
 }) {
   const editor = useEditor();
+  const theme = useTheme();
+  const desk = theme.palette.atlas.desk;
   const hostRef = useRef<HTMLDivElement>(null);
   // Callbacks change identity per render; the effect must not restart for that.
   const onReadyRef = useRef(onReady);
@@ -50,7 +53,10 @@ export function EditorCanvas({
       preference: renderer,
       // useBackBuffer: overlay / soft-light layer blends read the frame drawn so far (WebGL only;
       // editor/render/blendModes.ts).
-      appOptions: { background: '#1d232b', useBackBuffer: true },
+      // Plan/11 §3.13 (D4 a): the surround is the Atlas page's desk, so the editor and the Atlas
+      // look like one app. It was a dark navy in both themes, which made the light theme read as
+      // two. A clear colour cannot hold the desk's gradient, so this is its flat tone.
+      appOptions: { background: desk, useBackBuffer: true },
       build: (app) => {
         scene.build(app);
         detach?.();
@@ -98,7 +104,15 @@ export function EditorCanvas({
       scene.dispose();
       if (window.__wwEditor?.scene === scene) delete window.__wwEditor;
     };
+    // `desk` is read at build time only - switching theme must not tear the scene down, so the
+    // effect below repaints the clear colour instead.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [editor, renderer, gpuBudget]);
+
+  useEffect(() => {
+    const app = window.__wwEditor?.host.app;
+    if (app) app.renderer.background.color = desk;
+  }, [desk]);
 
   return <div ref={hostRef} style={{ position: 'absolute', inset: 0, overflow: 'hidden' }} />;
 }
