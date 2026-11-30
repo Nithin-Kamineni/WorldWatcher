@@ -54,8 +54,8 @@ float coastWrapSize(float size, float wrapW) {
 float coastDistance(sampler2D land, vec2 uv, vec2 world, float wrapW) {
   float m = texture(land, uv).r;
   float tx = 1.0 / 512.0;
-  float gx = texture(land, uv + vec2(tx, 0.0)).r - texture(land, uv - vec2(tx, 0.0)).r;
-  float gy = texture(land, uv + vec2(0.0, tx)).r - texture(land, uv - vec2(0.0, tx)).r;
+  float gx = abs(texture(land, uv + vec2(tx, 0.0)).r - m) + abs(m - texture(land, uv - vec2(tx, 0.0)).r);
+  float gy = abs(texture(land, uv + vec2(0.0, tx)).r - m) + abs(m - texture(land, uv - vec2(0.0, tx)).r);
   float n = coastNoiseW(world, 48.0, vec2(0.0), wrapW) * 0.6 + coastNoiseW(world, 13.0, vec2(0.0), wrapW) * 0.4;
   float noiseOff = (n - 0.5) * 56.0;
   float g = max(length(vec2(gx, gy)) * 0.25, 0.0001);
@@ -101,8 +101,8 @@ fn coastWrapSize(size: f32, wrapW: f32) -> f32 {
 fn coastDistance(land: texture_2d<f32>, smp: sampler, uv: vec2<f32>, world: vec2<f32>, wrapW: f32) -> f32 {
   let m = textureSampleLevel(land, smp, uv, 0.0).r;
   let tx = 1.0 / 512.0;
-  let gx = textureSampleLevel(land, smp, uv + vec2<f32>(tx, 0.0), 0.0).r - textureSampleLevel(land, smp, uv - vec2<f32>(tx, 0.0), 0.0).r;
-  let gy = textureSampleLevel(land, smp, uv + vec2<f32>(0.0, tx), 0.0).r - textureSampleLevel(land, smp, uv - vec2<f32>(0.0, tx), 0.0).r;
+  let gx = abs(textureSampleLevel(land, smp, uv + vec2<f32>(tx, 0.0), 0.0).r - m) + abs(m - textureSampleLevel(land, smp, uv - vec2<f32>(tx, 0.0), 0.0).r);
+  let gy = abs(textureSampleLevel(land, smp, uv + vec2<f32>(0.0, tx), 0.0).r - m) + abs(m - textureSampleLevel(land, smp, uv - vec2<f32>(0.0, tx), 0.0).r);
   let n = coastNoiseW(world, 48.0, vec2<f32>(0.0), wrapW) * 0.6 + coastNoiseW(world, 13.0, vec2<f32>(0.0), wrapW) * 0.4;
   let noiseOff = (n - 0.5) * 56.0;
   let g = max(length(vec2<f32>(gx, gy)) * 0.25, 0.0001);

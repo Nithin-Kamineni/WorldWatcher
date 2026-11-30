@@ -130,8 +130,13 @@ void main() {
   // The crisp edge: mask offset from 0.5 / its gradient per world px (1 texel = 2 world px), plus
   // noise - a signed distance in world px, + = land.
   float tx = 1.0 / 512.0;
-  float gx = texture(uLand, vUV + vec2(tx, 0.0)).r - texture(uLand, vUV - vec2(tx, 0.0)).r;
-  float gy = texture(uLand, vUV + vec2(0.0, tx)).r - texture(uLand, vUV - vec2(0.0, tx)).r;
+  // Slope as the SUM OF ONE-SIDED |differences|, not the central difference: on a ramp they are
+  // equal, but on a crest (a ridge of mask just under 0.5, which the land eraser's min() leaves
+  // between strokes) the central difference cancels to ~0 and (m - 0.5) / g dived to -infinity,
+  // cutting a one-texel crack of sea down the middle of the land the noise drew there (AU6).
+  // Same rule in coastEdge.ts and freshwater.ts.
+  float gx = abs(texture(uLand, vUV + vec2(tx, 0.0)).r - m) + abs(m - texture(uLand, vUV - vec2(tx, 0.0)).r);
+  float gy = abs(texture(uLand, vUV + vec2(0.0, tx)).r - m) + abs(m - texture(uLand, vUV - vec2(0.0, tx)).r);
   float g = max(length(vec2(gx, gy)) * 0.25, 0.0001);
   float dWorld = (m - 0.5) / g + noiseOff;
   float pxWorld = max(fwidth(vWorld.x), 0.0001);
@@ -343,8 +348,8 @@ fn mainFrag(@location(0) vUV: vec2<f32>, @location(1) vWorld: vec2<f32>) -> @loc
   let n = coastNoiseW(vWorld, 48.0, vec2<f32>(0.0), wrapW) * 0.6 + coastNoiseW(vWorld, 13.0, vec2<f32>(0.0), wrapW) * 0.4;
   let noiseOff = (n - 0.5) * 56.0;
   let tx = 1.0 / 512.0;
-  let gx = textureSample(uLand, uLandSampler, vUV + vec2<f32>(tx, 0.0)).r - textureSample(uLand, uLandSampler, vUV - vec2<f32>(tx, 0.0)).r;
-  let gy = textureSample(uLand, uLandSampler, vUV + vec2<f32>(0.0, tx)).r - textureSample(uLand, uLandSampler, vUV - vec2<f32>(0.0, tx)).r;
+  let gx = abs(textureSample(uLand, uLandSampler, vUV + vec2<f32>(tx, 0.0)).r - m) + abs(m - textureSample(uLand, uLandSampler, vUV - vec2<f32>(tx, 0.0)).r);
+  let gy = abs(textureSample(uLand, uLandSampler, vUV + vec2<f32>(0.0, tx)).r - m) + abs(m - textureSample(uLand, uLandSampler, vUV - vec2<f32>(0.0, tx)).r);
   let g = max(length(vec2<f32>(gx, gy)) * 0.25, 0.0001);
   let dWorld = (m - 0.5) / g + noiseOff;
   let pxWorld = max(fwidth(vWorld.x), 0.0001);

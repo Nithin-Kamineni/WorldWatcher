@@ -98,8 +98,8 @@ vec4 noTile(sampler2D s, vec2 uv, vec2 dx, vec2 dy, float k, float seed) {
 float edgeDist(sampler2D s, vec2 uv, float noiseOff) {
   float tx = 1.0 / 512.0;
   float m = texture(s, uv).r;
-  float gx = texture(s, uv + vec2(tx, 0.0)).r - texture(s, uv - vec2(tx, 0.0)).r;
-  float gy = texture(s, uv + vec2(0.0, tx)).r - texture(s, uv - vec2(0.0, tx)).r;
+  float gx = abs(texture(s, uv + vec2(tx, 0.0)).r - m) + abs(m - texture(s, uv - vec2(tx, 0.0)).r);
+  float gy = abs(texture(s, uv + vec2(0.0, tx)).r - m) + abs(m - texture(s, uv - vec2(0.0, tx)).r);
   float g = max(length(vec2(gx, gy)) * 0.25, 0.0001);
   return (m - 0.5) / g + noiseOff;
 }
@@ -259,16 +259,16 @@ fn mainFrag(@location(0) vUV: vec2<f32>, @location(1) vWorld: vec2<f32>) -> @loc
   let tx = 1.0 / 512.0;
 
   let mL = textureSample(uLand, uLandSampler, vUV).r;
-  let gxL = textureSample(uLand, uLandSampler, vUV + vec2<f32>(tx, 0.0)).r - textureSample(uLand, uLandSampler, vUV - vec2<f32>(tx, 0.0)).r;
-  let gyL = textureSample(uLand, uLandSampler, vUV + vec2<f32>(0.0, tx)).r - textureSample(uLand, uLandSampler, vUV - vec2<f32>(0.0, tx)).r;
+  let gxL = abs(textureSample(uLand, uLandSampler, vUV + vec2<f32>(tx, 0.0)).r - mL) + abs(mL - textureSample(uLand, uLandSampler, vUV - vec2<f32>(tx, 0.0)).r);
+  let gyL = abs(textureSample(uLand, uLandSampler, vUV + vec2<f32>(0.0, tx)).r - mL) + abs(mL - textureSample(uLand, uLandSampler, vUV - vec2<f32>(0.0, tx)).r);
   let wrapW = L.uParams2.w; // Plan/10 GLB7 (see the GLSL)
   let nL = coastNoiseW(vWorld, 48.0, vec2<f32>(0.0), wrapW) * 0.6 + coastNoiseW(vWorld, 13.0, vec2<f32>(0.0), wrapW) * 0.4;
   let dL = (mL - 0.5) / max(length(vec2<f32>(gxL, gyL)) * 0.25, 0.0001) + (nL - 0.5) * 56.0;
   let land = smoothstep(-0.7 * pxWorld, 0.7 * pxWorld, dL);
 
   let mF = textureSample(uFresh, uFreshSampler, vUV).r;
-  let gxF = textureSample(uFresh, uFreshSampler, vUV + vec2<f32>(tx, 0.0)).r - textureSample(uFresh, uFreshSampler, vUV - vec2<f32>(tx, 0.0)).r;
-  let gyF = textureSample(uFresh, uFreshSampler, vUV + vec2<f32>(0.0, tx)).r - textureSample(uFresh, uFreshSampler, vUV - vec2<f32>(0.0, tx)).r;
+  let gxF = abs(textureSample(uFresh, uFreshSampler, vUV + vec2<f32>(tx, 0.0)).r - mF) + abs(mF - textureSample(uFresh, uFreshSampler, vUV - vec2<f32>(tx, 0.0)).r);
+  let gyF = abs(textureSample(uFresh, uFreshSampler, vUV + vec2<f32>(0.0, tx)).r - mF) + abs(mF - textureSample(uFresh, uFreshSampler, vUV - vec2<f32>(0.0, tx)).r);
   let nF = (coastNoiseW(vWorld, 24.0, vec2<f32>(31.0), wrapW) - 0.5) * 0.6 * (1.0 - smoothstep(4.0, 10.0, pxWorld))
          + (coastNoiseW(vWorld, 7.0, vec2<f32>(-11.0), wrapW) - 0.5) * 0.4 * (1.0 - smoothstep(1.0, 3.0, pxWorld));
   let dF = (mF - 0.5) / max(length(vec2<f32>(gxF, gyF)) * 0.25, 0.0001) + nF * F.uFreshParams.w;

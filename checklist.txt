@@ -141,11 +141,13 @@ AU6  ⚠️ Tool-by-tool pass (e2e editor-atlas-explore.spec.ts, EXPLORE_DIR=...
         area fill add "Symbols" when there is no stamps layer; river and trace
         explain a no-op; lake / colour fill destroyed a still-bound texture
         (Pixi warning; rebind first now, also freshwater + elevation).
-        OPEN: soft-eraser slivers show a dotted white line down their middle
-        (repro: land brush click+drag, then the land eraser over it, zoom
-        170%). Not the coast-distance noise and not the field sign - tried
-        both, no change; suspect mask plateaus at ~0.5 read as a hairline
-        edge by terrain.ts's (m - 0.5) / gradient. Battlemap pass still to do.
+        Eraser glitch FIXED 2026-11-30: slivers the land eraser leaves had a
+        dotted white line down their middle. Cause: the eraser's min() leaves
+        a CREST of mask just under 0.5; the central-difference slope cancels
+        to ~0 on a crest, so (m - 0.5) / g dived to -inf and cut a one-texel
+        crack of sea through the land the edge noise drew there. The slope is
+        now the sum of one-sided |differences| (equal on ramps) in terrain.ts,
+        coastEdge.ts and freshwater.ts. Battlemap pass still to do.
 AU7  ✅ The rail was ~40 tools in one strip, taller than the window. DONE
         2026-11-30: Wonderdraft-style - the rail shows 13 categories
         (tools/toolCategories.ts, unit-tested: every tool in exactly one), the
