@@ -3,8 +3,8 @@
  * into the palette the stamp / scatter tools place from, and favourite one. They go through
  * `editor.assets` (the catalogue EditorPage installs) and `editor.palette`, exactly what the
  * browser panel writes. None of them touches the document, so none records an undo step. Pure. */
-import { isSearchable, type SearchableAssetCatalog } from '../assets/catalog';
-import { searchAssets } from '../assets/priority';
+import { catalogFacets, isSearchable, searchCatalog, type SearchableAssetCatalog } from '../assets/catalog';
+import { ART_STYLES, mapArtStyles } from '../assets/styles';
 import type { EditorAssetInfo } from '../assets/types';
 import { AutomationError, type AutomationContext, type CommandRegistry } from './registry';
 import { S } from './schema';
@@ -17,6 +17,8 @@ interface SearchArgs {
   sets?: string[];
   tags?: string[];
   sources?: string[];
+  styles?: string[];
+  includeHidden?: boolean;
   favoritesOnly?: boolean;
   ids?: string[];
   limit?: number;
@@ -35,6 +37,9 @@ export function assetRow(a: EditorAssetInfo) {
     name: a.name,
     source: a.source,
     sourceKind: a.sourceKind,
+    style: a.style ?? null,
+    footprint: a.footprint ?? null,
+    pxPerSquare: a.pxPerSquare ?? null,
     kind: a.kind,
     category: a.category,
     pack: a.pack,
@@ -68,7 +73,9 @@ export function registerAssetCommands(registry: CommandRegistry): void {
       packs: strs('Any of these packs ("default", "custom", a community pack slug, ...).'),
       sets: strs('Any of these sets (set name or atlas set slug).'),
       tags: strs('All of these tags.'),
-      sources: strs('Any of these source kinds (community, custom, wonderdraft, generated, bank) or raw sources ("wd-pack:<name>", "bank:game-icons").'),
+      sources: strs('Any of these source kinds (artpack, symbols, community, custom, wonderdraft, generated, bank) or raw sources ("art-pack:forgotten-adventures", "bank:kma", "bank:game-icons").'),
+      styles: strs('Any of these art styles (fa-painted, kma-ink, wd-inked, ...; see asset.styles). Omitted = every style, the map\'s style ranked first.'),
+      includeHidden: S.bool('Include content hidden by default (content:gore).'),
       favoritesOnly: S.bool('Only favourites.'),
       ids: strs('Only these asset ids.'),
       limit: S.int('Rows to return (default 20).', { minimum: 1, maximum: 500 }),
@@ -76,11 +83,12 @@ export function registerAssetCommands(registry: CommandRegistry): void {
     }),
     async run(ctx, a) {
       const c = catalog(ctx);
-      await c.loadAll?.();
-      const signals = { ...(c.rankSignals?.() ?? {}), mode: ctx.host.editor()?.doc.mode };
-      const ranked = searchAssets(c.all(), { ...a, kind: a.kind ?? 'stamp' }, signals);
+      const doc = ctx.host.editor()?.doc;
+      const signals = { ...(c.rankSignals?.() ?? {}), mode: doc?.mode, styles: doc ? mapArtStyles(doc) : undefined };
       const offset = a.offset ?? 0;
-      return { total: ranked.length, offset, items: ranked.slice(offset, offset + (a.limit ?? 20)).map(assetRow) };
+      const { limit: _limit, offset: _offset, ...filters } = a;
+      const page = await searchCatalog(c, { ...filters, kind: a.kind ?? 'stamp' }, signals, offset, a.limit ?? 20);
+      return { total: page.total, offset, items: page.items.map(assetRow) };
     },
   });
 
@@ -119,6 +127,36 @@ export function registerAssetCommands(registry: CommandRegistry): void {
       if (!c.get(a.id)) throw new AutomationError(`Unknown asset id: ${a.id}`);
       const row = await c.setFavorite(a.id, a.favorite ?? true);
       return assetRow(row ?? c.get(a.id)!);
+    },
+  });
+
+  registry.register<Record<string, never>>({
+    name: 'asset.styles',
+    description:
+      'The art styles (Plan/09): every known style { id, label, mode, house }, the open map\'s styles (`mapStyles` - its own artStyle, else the house style of its mode) and, from the catalogue, how many stamps each style has (`counts`).',
+    args: S.obj({}),
+    async run(ctx) {
+      const c = catalog(ctx);
+      const doc = ctx.editor().doc;
+      const f = await catalogFacets(c, { kind: 'stamp' });
+      return {
+        styles: ART_STYLES.map((s) => ({ id: s.id, label: s.label, mode: s.mode, house: !!s.house })),
+        mapStyles: mapArtStyles(doc),
+        own: doc.artStyle ?? null,
+        counts: Object.fromEntries(f.styles.map((x) => [x.value, x.count])),
+      };
+    },
+  });
+
+  registry.register<{ styles: string[] | null }>({
+    name: 'project.setArtStyle',
+    description: 'Set the map\'s art style ids (what the asset browser shows first), or null / [] for its mode\'s house style. One undo step.',
+    args: S.obj({ styles: S.arr(S.str(), 'Style ids (see asset.styles); empty = the house style.', { maxItems: 32 }) }, ['styles']),
+    async run(ctx, a) {
+      const ed = ctx.editor();
+      const ids = [...new Set((a.styles ?? []).filter((s) => typeof s === 'string' && s))];
+      await ed.patch('Change art style', [{ path: ['artStyle'], value: ids.length ? ids : undefined }]);
+      return { mapStyles: mapArtStyles(ed.doc), own: ed.doc.artStyle ?? null };
     },
   });
 }

@@ -10,7 +10,7 @@ import ToggleButton from '@mui/material/ToggleButton';
 import ToggleButtonGroup from '@mui/material/ToggleButtonGroup';
 import Tooltip from '@mui/material/Tooltip';
 import Typography from '@mui/material/Typography';
-import { isSearchable } from '../../editor/core/assets/catalog';
+import { compassAssets, isSearchable } from '../../editor/core/assets/catalog';
 import type { EditorAssetInfo } from '../../editor/core/assets/types';
 import { FRAME_TEXTURES, frameOf } from '../../editor/core/document/overlays';
 import { DEFAULT_FONT } from '../../editor/core/labels/fonts';
@@ -29,9 +29,6 @@ const MODE_HINT: Record<CartoMode, string> = {
 };
 
 /** Compass stamps in the catalogue (WD's compass_roses set and any pack's compasses). */
-function compassAssets(all: readonly EditorAssetInfo[]): EditorAssetInfo[] {
-  return all.filter((a) => /compass/i.test(a.set ?? '') || /compass/i.test(a.name)).sort((a, b) => a.name.localeCompare(b.name));
-}
 
 /** Cartography tool options (Plan/03 §8, WD screenshots 23): the sub-mode (compass / rhumb lines /
  * scale bar) with its fields, and the map frame (on / off, style, tint, scale). Fields edit the
@@ -87,14 +84,19 @@ export function CartographyToolOptions() {
 
 function CompassFields() {
   const editor = useEditor();
-  const [, tick] = useState(0);
   const catalog = editor.assets;
+  const [list, setList] = useState<EditorAssetInfo[]>([]);
   useEffect(() => {
-    const unsub = catalog.subscribe(() => tick((n) => n + 1));
-    if (isSearchable(catalog)) void catalog.loadAll?.();
-    return unsub;
+    if (!isSearchable(catalog)) return;
+    let live = true;
+    // Plan/09 §5.6: a server search, not the whole catalogue.
+    compassAssets(catalog)
+      .then((rows) => live && setList(rows))
+      .catch(() => {});
+    return () => {
+      live = false;
+    };
   }, [catalog]);
-  const list = isSearchable(catalog) ? compassAssets(catalog.all()) : [];
   const assetId = overlayValue<string | null>(editor, 'compass', 'assetId', null);
   const info = assetId ? catalog.get(assetId) : undefined;
   return (

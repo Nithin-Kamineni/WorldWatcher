@@ -17,8 +17,9 @@ import UploadFileIcon from '@mui/icons-material/UploadFile';
 import DriveFolderUploadIcon from '@mui/icons-material/DriveFolderUpload';
 import { BROWSE_PAGE, ItemsBrowseSection } from '../play/items/ItemsBrowseSection';
 import { ItemsSearchFilterBar, type FilterGroupDef } from '../play/items/ItemsSearchFilterBar';
-import { ApiAssetCatalog, isSearchable } from '../../editor/core/assets/catalog';
-import { assetFacets, filterAssets, searchAssets, type AssetFilters } from '../../editor/core/assets/priority';
+import { ApiAssetCatalog, catalogFacets, isSearchable, searchCatalog, type AssetFacetSet } from '../../editor/core/assets/catalog';
+import type { AssetFilters } from '../../editor/core/assets/priority';
+import { artStyleLabel, mapArtStyles, styleChipOrder } from '../../editor/core/assets/styles';
 import type { AssetSourceKind, EditorAssetInfo } from '../../editor/core/assets/types';
 import type { Editor } from '../../editor/core/Editor';
 import { ASSET_THUMB_SIZES, useAssetBrowserStore, type AssetThumbSize } from '../../store/useAssetBrowserStore';
@@ -30,8 +31,21 @@ import { planPackUpload, type PackFile } from '../../editor/core/assets/packUplo
 import { filesFromDrop, filesFromInput } from './packDrop';
 
 const ASSET_BROWSER_WIDTH = su(540);
-const SOURCE_LABELS: Record<AssetSourceKind, string> = { community: 'Community packs', custom: 'My uploads', wonderdraft: 'Wonderdraft', generated: 'Generated', bank: 'Icons (game-icons.net)' };
+const SOURCE_LABELS: Record<AssetSourceKind, string> = {
+  artpack: 'Art packs (FA)',
+  symbols: 'Ink symbols (KMA, Sanson, Kenney)',
+  community: 'Community packs',
+  custom: 'My uploads',
+  wonderdraft: 'Wonderdraft',
+  generated: 'Generated',
+  bank: 'Icons (game-icons.net)',
+};
+const TILE_BADGE: Partial<Record<AssetSourceKind, string>> = { artpack: 'FA', symbols: 'ink', community: 'pack', custom: 'mine', generated: 'gen', bank: 'icon' };
 const MAX_TAG_OPTIONS = 80;
+/** Rows per server page (Plan/09 §5.6); the grid shows BROWSE_PAGE more per scroll step. */
+const FETCH_PAGE = 120;
+const SEARCH_DEBOUNCE_MS = 150;
+const EMPTY_FACETS: AssetFacetSet = { total: 0, sources: [], categories: [], packs: [], styles: [], sets: [], tags: [] };
 
 type FilterKey = 'source' | 'category' | 'pack' | 'set' | 'tag';
 const NO_FILTERS: Record<FilterKey, string[]> = { source: [], category: [], pack: [], set: [], tag: [] };
@@ -81,7 +95,14 @@ function AssetBrowserDrawer({ editor }: { editor: Editor }) {
     () => editor.palette.version,
   );
   const [query, setQuery] = useState('');
+  const [debounced, setDebounced] = useState('');
   const [filters, setFilters] = useState<Record<FilterKey, string[]>>(NO_FILTERS);
+  // Plan/09 ART1: null = the map's art style (doc.artStyle or the house style), [] = all styles.
+  const [styleSel, setStyleSel] = useState<string[] | null>(null);
+  const [showHidden, setShowHidden] = useState(false);
+  const docArtStyle = editor.doc.artStyle;
+  const mapStyles = useMemo(() => mapArtStyles({ mode, artStyle: docArtStyle }), [mode, docArtStyle]);
+  const styles = styleSel ?? mapStyles;
   const [limit, setLimit] = useState(BROWSE_PAGE);
   const [busy, setBusy] = useState<string | null>(null);
   const [message, setMessage] = useState<{ text: string; severity: 'success' | 'error' | 'info' } | null>(null);
@@ -94,46 +115,137 @@ function AssetBrowserDrawer({ editor }: { editor: Editor }) {
   }, []);
 
   useEffect(() => {
-    void api?.loadAll();
-  }, [api]);
-  useEffect(() => setLimit(BROWSE_PAGE), [query, filters, view]);
-
-  // eslint-disable-next-line react-hooks/exhaustive-deps -- `version` is the catalogue's change counter
-  const rows = useMemo(() => (isSearchable(catalog) ? catalog.all().filter((a) => a.kind === 'stamp') : []), [catalog, version]);
+    const t = window.setTimeout(() => setDebounced(query), SEARCH_DEBOUNCE_MS);
+    return () => window.clearTimeout(t);
+  }, [query]);
+  useEffect(() => setLimit(BROWSE_PAGE), [debounced, filters, view, styleSel]);
 
   const baseFilters: AssetFilters = useMemo(
     () => ({
+      kind: 'stamp',
       sources: filters.source,
       categories: filters.category,
       packs: filters.pack,
       sets: filters.set,
       tags: filters.tag,
+      // Favourites and Recent are the user's own picks: every style.
+      styles: view === 'all' ? styles : undefined,
+      includeHidden: showHidden,
       favoritesOnly: view === 'favorites',
       ids: view === 'recent' ? recent : undefined,
     }),
-    [filters, view, recent],
+    [filters, view, recent, styles, showHidden],
   );
 
-  const ranked = useMemo(() => {
-    if (view === 'recent' && !query) {
+  // Plan/09 §5.6: one ranked page at a time from the server; more as the grid scrolls.
+  const [result, setResult] = useState<{ key: string; ids: string[]; total: number; done: boolean }>({ key: '', ids: [], total: 0, done: false });
+  const [loading, setLoading] = useState(false);
+  const [facets, setFacets] = useState<AssetFacetSet>(EMPTY_FACETS);
+  const [grandTotal, setGrandTotal] = useState(0);
+  const [fetchError, setFetchError] = useState<string | null>(null);
+  const filtersRef = useRef(baseFilters);
+  filtersRef.current = baseFilters;
+  const queryKey = JSON.stringify([baseFilters, debounced, mode, styles]);
+  // Usage only re-ranks inside a page: read at fetch time, so picking a stamp (which records a
+  // use) doesn't refetch and reshuffle the grid under the cursor.
+  const usageRef = useRef(usage);
+  usageRef.current = usage;
+  const signals = useMemo(() => ({ mode, styles }), [mode, styles]);
+
+  const fetchPage = useCallback(
+    async (key: string, offset: number) => {
+      if (!isSearchable(catalog)) return;
+      setLoading(true);
+      try {
+        const page = await searchCatalog(catalog, { ...filtersRef.current, query: debounced }, { ...signals, usage: usageRef.current }, offset, FETCH_PAGE);
+        setFetchError(null);
+        setResult((r) => {
+          if (offset > 0 && r.key !== key) return r; // a stale "more"
+          const ids = offset === 0 ? page.items.map((a) => a.id) : [...r.ids, ...page.items.map((a) => a.id).filter((id) => !r.ids.includes(id))];
+          return { key, ids, total: page.total, done: offset + page.items.length >= page.total || page.items.length === 0 };
+        });
+      } catch (e) {
+        setFetchError(errorText(e));
+      } finally {
+        setLoading(false);
+      }
+    },
+    // `signals` covers mode / styles; filters go through the ref (the effect below keys on them).
+    [catalog, debounced, signals],
+  );
+
+  useEffect(() => {
+    void fetchPage(queryKey, 0);
+  }, [fetchPage, queryKey]);
+
+  useEffect(() => {
+    if (!isSearchable(catalog)) return;
+    let live = true;
+    catalogFacets(catalog, { ...baseFilters, query: debounced, ids: undefined, favoritesOnly: false })
+      .then((f) => live && setFacets(f))
+      .catch(() => {});
+    return () => {
+      live = false;
+    };
+  }, [catalog, baseFilters, debounced]);
+
+  useEffect(() => {
+    if (!isSearchable(catalog)) return;
+    let live = true;
+    catalogFacets(catalog, { kind: 'stamp' })
+      .then((f) => live && setGrandTotal(f.total))
+      .catch(() => {});
+    return () => {
+      live = false;
+    };
+  }, [catalog, version]);
+
+  // Rows from the catalogue (so a favourite toggled elsewhere shows at once).
+  const ranked = useMemo(
+    () => {
+      const rows = result.ids.map((id) => catalog.get(id)).filter((a): a is EditorAssetInfo => !!a);
+      if (view !== 'recent' || debounced) return rows;
       // Recent is an order of its own: most recently picked first.
-      const byId = new Map(filterAssets(rows, baseFilters).map((a) => [a.id, a]));
-      return recent.map((id) => byId.get(id)).filter((a): a is EditorAssetInfo => !!a);
-    }
-    // Phase 7: a battlemap ranks community -> your packs -> generated -> built-in (priority.ts).
-    return searchAssets(rows, { ...baseFilters, query }, { usage, mode });
-  }, [rows, baseFilters, query, usage, view, recent, mode]);
+      const at = new Map(recent.map((id, i) => [id, i]));
+      return rows.sort((a, b) => (at.get(a.id) ?? 1e9) - (at.get(b.id) ?? 1e9));
+    },
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- `version` is the catalogue's change counter
+    [result.ids, catalog, version, view, debounced, recent],
+  );
+  const matched = result.key === queryKey ? result.total : ranked.length;
+
+  // Grow the server pages with the grid.
+  useEffect(() => {
+    if (limit > result.ids.length && !result.done && !loading && result.key === queryKey) void fetchPage(queryKey, result.ids.length);
+  }, [limit, result, loading, fetchPage, queryKey]);
 
   const groups: FilterGroupDef[] = useMemo(() => {
-    const scoped = filterAssets(rows, { sources: filters.source, categories: filters.category, packs: filters.pack });
+    const opts = (list: { value: string; count: number }[], label: (v: string) => string = (v) => v) => list.map((f) => ({ value: f.value, label: `${label(f.value)} (${f.count})` }));
     return [
-      { key: 'source', label: 'Source', options: assetFacets(rows, 'sourceKind').map((f) => ({ value: f.value, label: `${SOURCE_LABELS[f.value as AssetSourceKind] ?? f.value} (${f.count})` })) },
-      { key: 'category', label: 'Category', options: assetFacets(rows, 'category').map((f) => ({ value: f.value, label: `${f.value} (${f.count})` })) },
-      { key: 'pack', label: 'Pack', options: assetFacets(rows, 'pack').map((f) => ({ value: f.value, label: `${f.value} (${f.count})` })) },
-      { key: 'set', label: 'Set', options: assetFacets(scoped, 'set').map((f) => ({ value: f.value, label: `${f.value.replace(/^_+/, '').replace(/[_-]+/g, ' ')} (${f.count})` })) },
-      { key: 'tag', label: 'Tags', options: assetFacets(scoped, 'tags').slice(0, MAX_TAG_OPTIONS).map((f) => ({ value: f.value, label: `${f.value} (${f.count})` })) },
+      { key: 'source', label: 'Source', options: opts(facets.sources, (v) => SOURCE_LABELS[v as AssetSourceKind] ?? v) },
+      { key: 'category', label: 'Category', options: opts(facets.categories) },
+      { key: 'pack', label: 'Pack', options: opts(facets.packs) },
+      { key: 'set', label: 'Set', options: opts(facets.sets, (v) => v.replace(/^_+/, '').replace(/[_-]+/g, ' ')) },
+      { key: 'tag', label: 'Tags', options: opts(facets.tags.slice(0, MAX_TAG_OPTIONS)) },
     ];
-  }, [rows, filters.source, filters.category, filters.pack]);
+  }, [facets]);
+
+  const styleCounts = useMemo(() => new Map(facets.styles.map((f) => [f.value, f.count])), [facets.styles]);
+  const styleChips = useMemo(() => styleChipOrder(mode, facets.styles.map((f) => f.value)).filter((id) => styleCounts.has(id) || styles.includes(id)), [mode, facets.styles, styleCounts, styles]);
+  const toggleStyle = useCallback(
+    (id: string) => {
+      const cur = styleSel ?? mapStyles;
+      const next = cur.includes(id) ? cur.filter((s) => s !== id) : [...cur, id];
+      setStyleSel(next);
+    },
+    [styleSel, mapStyles],
+  );
+  const styleIsMap = styles.length === mapStyles.length && styles.every((s) => mapStyles.includes(s));
+  const saveMapStyle = useCallback(() => {
+    if (!styles.length) return;
+    void editor.patch('Change art style', [{ path: ['artStyle'], value: [...styles] }]);
+    setStyleSel(null);
+  }, [editor, styles]);
 
   const picked = useMemo(() => new Set(editor.palette.assets), [editor.palette, paletteVersion]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -218,7 +330,7 @@ function AssetBrowserDrawer({ editor }: { editor: Editor }) {
     }
   }, [api]);
 
-  const narrowed = !!query || view !== 'all' || Object.values(filters).some((v) => v.length > 0);
+  const narrowed = !!debounced || view !== 'all' || styles.length > 0 || Object.values(filters).some((v) => v.length > 0);
   const cell = thumbSize;
   const thumbParam = thumbSize > 96 ? 192 : 96;
 
@@ -359,7 +471,52 @@ function AssetBrowserDrawer({ editor }: { editor: Editor }) {
         </ToggleButtonGroup>
       </Stack>
 
-      {(busy || message || (api && api.loadError)) && (
+      <Stack direction="row" sx={{ alignItems: 'center', flexWrap: 'wrap', gap: 0.5, px: 1.5, pb: 0.5 }} data-testid="asset-style-chips">
+        <Typography variant="caption" color="text.secondary" sx={{ mr: 0.5 }}>
+          Style
+        </Typography>
+        <Chip
+          size="small"
+          label="All styles"
+          variant={styles.length === 0 ? 'filled' : 'outlined'}
+          color={styles.length === 0 ? 'primary' : 'default'}
+          onClick={() => setStyleSel(styles.length === 0 ? null : [])}
+          data-testid="asset-style-all"
+          sx={{ height: su(22), fontSize: su(11) }}
+        />
+        {styleChips.map((id) => {
+          const on = styles.includes(id);
+          return (
+            <Chip
+              key={id}
+              size="small"
+              label={`${artStyleLabel(id)}${styleCounts.has(id) ? ` (${styleCounts.get(id)})` : ''}`}
+              variant={on ? 'filled' : 'outlined'}
+              color={on ? 'primary' : 'default'}
+              onClick={() => toggleStyle(id)}
+              data-testid="asset-style-chip"
+              data-style={id}
+              sx={{ height: su(22), fontSize: su(11) }}
+            />
+          );
+        })}
+        {!styleIsMap && styles.length > 0 && (
+          <Tooltip title="Make these the map's art style (what the browser shows first next time)">
+            <Chip size="small" variant="outlined" label="Save as map style" onClick={saveMapStyle} data-testid="asset-style-save" sx={{ height: su(22), fontSize: su(11) }} />
+          </Tooltip>
+        )}
+        <Tooltip title="Show content hidden by default (horror / gore art)">
+          <Chip
+            size="small"
+            variant={showHidden ? 'filled' : 'outlined'}
+            label="Gore"
+            onClick={() => setShowHidden((v) => !v)}
+            sx={{ height: su(22), fontSize: su(11), ml: 'auto' }}
+          />
+        </Tooltip>
+      </Stack>
+
+      {(busy || message || fetchError) && (
         <Box sx={{ px: 1.5, pb: 0.5 }}>
           {busy && <Alert severity="info">{busy}</Alert>}
           {!busy && message && (
@@ -367,17 +524,17 @@ function AssetBrowserDrawer({ editor }: { editor: Editor }) {
               {message.text}
             </Alert>
           )}
-          {!busy && !message && api?.loadError && <Alert severity="error">Could not load the catalogue: {api.loadError}</Alert>}
+          {!busy && !message && fetchError && <Alert severity="error">Could not load the catalogue: {fetchError}</Alert>}
         </Box>
       )}
 
       <Box sx={{ flex: 1, minHeight: 0, overflowY: 'auto', px: 1, pb: 1, ...thinScrollbarSx }}>
         <ItemsBrowseSection
-          matched={ranked.length}
-          total={rows.length}
+          matched={matched}
+          total={Math.max(grandTotal, matched)}
           narrowed={narrowed}
           noun="stamps"
-          emptyLabel={api && !api.loaded ? 'Loading the catalogue…' : 'No stamps yet - drop PNG / WebP files here.'}
+          emptyLabel={loading ? 'Loading the catalogue…' : 'No stamps yet - drop PNG / WebP files here.'}
           limit={limit}
           onShowMore={() => setLimit((l) => l + BROWSE_PAGE)}
         >
@@ -399,7 +556,7 @@ function AssetBrowserDrawer({ editor }: { editor: Editor }) {
       </Box>
       <Typography variant="caption" color="text.secondary" sx={{ px: 1.5, py: 0.5, borderTop: 1, borderColor: 'divider' }}>
         Click to pick · Ctrl/Shift-click to build a mix · ★ to favourite
-        {ranked.slice(0, limit).some((a) => a.credit) && ' · game-icons.net icons are CC BY 3.0 (hover for the author; exports add a credit line)'}
+        {ranked.slice(0, limit).some((a) => a.credit) && ' · credited art (hover for the credit; exports can add the credit line)'}
       </Typography>
     </Box>
   );
@@ -430,8 +587,8 @@ function AssetTile({
       aria-pressed={picked}
       data-testid="asset-tile"
       data-asset-id={asset.id}
-      title={`${label} - ${asset.set ?? ''} (${asset.pack ?? asset.source})${asset.credit ? `
-${asset.credit} (CC BY 3.0 - exports can carry the credit line)` : ''}`}
+      title={`${label} - ${asset.set ?? ''} (${asset.pack ?? asset.source})${asset.footprint ? ` · ${asset.footprint} squares` : ''}${asset.credit ? `
+${asset.credit} (exports can carry the credit line)` : ''}`}
       onClick={(e) => onPick(asset, e.ctrlKey || e.metaKey || e.shiftKey)}
       onKeyDown={(e) => {
         if (e.key === 'Enter' || e.key === ' ') {
@@ -496,9 +653,14 @@ ${asset.credit} (CC BY 3.0 - exports can carry the credit line)` : ''}`}
           </IconButton>
         )}
       </Stack>
-      {asset.sourceKind !== 'wonderdraft' && (
+      {TILE_BADGE[asset.sourceKind] && (
         <Typography variant="caption" sx={{ position: 'absolute', top: 2, left: 4, fontSize: su(9), color: 'text.secondary', bgcolor: 'background.paper', px: 0.5, borderRadius: 0.5 }}>
-          {asset.sourceKind === 'community' ? 'pack' : asset.sourceKind === 'custom' ? 'mine' : asset.sourceKind === 'bank' ? 'icon' : 'gen'}
+          {TILE_BADGE[asset.sourceKind]}
+        </Typography>
+      )}
+      {asset.footprint && (
+        <Typography variant="caption" sx={{ position: 'absolute', bottom: su(20), right: 4, fontSize: su(9), color: 'text.secondary', bgcolor: 'background.paper', px: 0.5, borderRadius: 0.5 }} data-testid="asset-footprint">
+          {asset.footprint}
         </Typography>
       )}
     </Box>

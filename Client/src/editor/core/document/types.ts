@@ -166,6 +166,9 @@ export interface MapProjectDoc {
   /** Phase 8 (document/pins.ts): atlas pins, the `pins` vector collection (writeVector), each on
    * a `pins` layer (= its group). They store links, never names. */
   pins: PinItem[];
+  /** Plan/09 ART1 (core/assets/styles.ts): the map's art style ids - the asset browser shows these
+   * first. Omitted = the mode's house style. Edited with writeDoc (`['artStyle']`). */
+  artStyle?: string[];
   /** Phase 7 (document/battle.ts): the `walls` / `doors` / `lights` vector collections
    * (writeVector). Walls and doors are the play map's shape and image-px space (types/fog.ts) plus
    * `layer`, so "send to map" is a copy (Plan/05 §5.1, battle/toMapFloor.ts). */

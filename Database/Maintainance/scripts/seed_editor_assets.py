@@ -41,6 +41,9 @@ ASSETS = os.path.join(ROOT, "assets")
 ATLAS_DIR = os.path.join(ASSETS, "editor", "atlases")
 SERVER_ENV = os.path.join(REPO, "Server", ".env")
 SOURCE = "wonderdraft"
+if ROOT not in sys.path:
+    sys.path.insert(0, ROOT)
+from importer import asset_styles  # noqa: E402
 
 
 def db_settings() -> dict:
@@ -151,9 +154,12 @@ CASTS = {"tags": "::text[]", "raw_data": "::jsonb", "anchor_x": "::real", "ancho
 
 
 def values(r: dict, asset_id) -> tuple:
-    return (r["kind"], r["pack"], r["set_name"], r["category"], r["name"], r["tags"], str(asset_id),
+    tags, raw = r["tags"], r["raw"]
+    if r["kind"] == "stamp":  # Plan/09 ART1: keep the style backfill_asset_styles.py gives these rows
+        tags, raw = asset_styles.with_style(tags, raw, asset_styles.style_for(SOURCE, r["pack"], r["set_name"]))
+    return (r["kind"], r["pack"], r["set_name"], r["category"], r["name"], tags, str(asset_id),
             r["width"], r["height"], r["anchor_x"], r["anchor_y"], r["paintable"], r["custom_colours"],
-            json.dumps(r["raw"], sort_keys=True))
+            json.dumps(raw, sort_keys=True))
 
 
 def seed(prune: bool, dry_run: bool) -> int:

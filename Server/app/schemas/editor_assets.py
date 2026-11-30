@@ -76,6 +76,12 @@ class EditorAssetRead(BaseModel):
     credit: Optional[str] = None
     #: Phase 9 custom brushes (kind 'brush'): raw_data.brush = {spacing, scatter, rotationJitter}.
     brush: Optional[BrushParams] = None
+    #: ART1 (Plan/09 §5.1): the art style id - raw_data.style, else the first ``style:<id>`` tag.
+    style: Optional[str] = None
+    #: Plan/09 §5.2: the art's own grid size (FA 200, Dungeondraft packs 256), raw_data.pxPerSquare.
+    px_per_square: Optional[float] = None
+    #: Plan/09 §5.2: the footprint in squares, e.g. "2x1" (raw_data.footprint {w, h} or a string).
+    footprint: Optional[str] = None
 
 
 class EditorAssetPage(BaseModel):
@@ -107,10 +113,20 @@ class FacetCount(BaseModel):
 
 
 class EditorAssetFacets(BaseModel):
+    """Faceted-search counts (Plan/09 §5.6): ``total`` applies every filter; each group is
+    counted over the rows matching every filter EXCEPT that group's own, so a chip shows what
+    picking it would add."""
+    #: Per source KIND (community / custom / generated / artpack / symbols / bank / wonderdraft).
     sources: list[FacetCount]
     categories: list[FacetCount]
     packs: list[FacetCount]
     total: int
+    #: Style ids (``style:<id>`` tags, prefix removed).
+    styles: list[FacetCount] = Field(default_factory=list)
+    #: set_name, top 200.
+    sets: list[FacetCount] = Field(default_factory=list)
+    #: Tags, top 80, without ``style:`` and ``content:`` tags.
+    tags: list[FacetCount] = Field(default_factory=list)
 
 
 class PackRescanResult(BaseModel):

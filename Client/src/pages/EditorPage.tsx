@@ -123,6 +123,10 @@ export function EditorPage() {
         catalog.rankSignals = () => ({ usage: useEditorAssetUsageStore.getState().usage });
         ed.assets = catalog;
         void catalog.ensure(docAssetIds(ed.doc));
+        // Plan/09 §5.6: the catalogue is paged, so favourites + recently used load up front (idle).
+        const preload = () => void catalog.preload(useEditorAssetUsageStore.getState().recent);
+        if (typeof window.requestIdleCallback === 'function') window.requestIdleCallback(preload, { timeout: 3000 });
+        else window.setTimeout(preload, 500);
         const ui = useEditorUiStore.getState();
         for (const [id, values] of Object.entries(ui.toolOptions)) if (ed.tools.get(id)?.options) ed.setToolOptions(id, values);
         const last = ui.lastToolId ? ed.tools.get(ui.lastToolId) : undefined;

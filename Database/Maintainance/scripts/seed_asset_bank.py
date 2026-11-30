@@ -38,8 +38,12 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)  # Database/Maintainance
 REPO = os.path.dirname(os.path.dirname(ROOT))
 sys.path.insert(0, HERE)
+if ROOT not in sys.path:
+    sys.path.insert(0, ROOT)
 
-MANIFEST = os.path.join(ROOT, "asset_bank", "manifest.json")
+from importer import asset_styles  # noqa: E402
+
+MANIFEST =os.path.join(ROOT, "asset_bank", "manifest.json")
 SOURCE = "bank:game-icons"
 ASSET_SOURCE = "bank"
 PACK = "game-icons"
@@ -323,8 +327,9 @@ def run(manifest: dict, bank_root: str, assets_dir: str, *, prune: bool = False,
                     continue
                 summary["rendered"] += 1
                 asset_id = ensure_png(cur, assets_dir, png, r["key"], cache, not dry_run)
-            vals = ("stamp", PACK, r["set_name"], r["category"], r["name"], r["tags"], str(asset_id), RENDER["size"],
-                    RENDER["size"], 0.5, 0.5, False, 0, json.dumps(r["raw"], sort_keys=True))
+            tags, raw = asset_styles.with_style(r["tags"], r["raw"], asset_styles.ICON_STYLE)  # Plan/09 ART1
+            vals = ("stamp", PACK, r["set_name"], r["category"], r["name"], tags, str(asset_id), RENDER["size"],
+                    RENDER["size"], 0.5, 0.5, False, 0, json.dumps(raw, sort_keys=True))
             if ex is None:
                 cur.execute(f"INSERT INTO editor_assets (source, default_scale, {', '.join(COLS)}) VALUES (%s, %s, {placeholders})",
                             (SOURCE, DEFAULT_SCALE) + vals)

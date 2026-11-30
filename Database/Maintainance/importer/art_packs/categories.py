@@ -132,7 +132,7 @@ FA_FOLDER_CATEGORY: Dict[str, str] = {
     "torches and sconces": "lighting", "wood debris burnt": "rocks",
     # nature
     "flora": "nature", "natural decor": "nature", "hay": "nature", "stick bundles": "nature", "sticks": "nature",
-    "old crops": "nature", "tracks": "nature", "burrows": "nature", "nests": "nature", "eggs": "nature",
+    "old crops": "nature", "crops": "nature", "tracks": "nature", "burrows": "nature", "nests": "nature", "eggs": "nature",
     # rocks
     "rubble": "rocks", "rocks": "rocks", "boulders": "rocks", "stalagmites": "rocks", "crystals": "rocks",
     "ore": "rocks", "rock ore": "rocks", "pebbles": "rocks", "stones": "rocks", "floor breaks": "rocks",
@@ -190,11 +190,23 @@ FA_PAIR_CATEGORY: Dict[Tuple[str, str], str] = {
 }
 
 
+#: FA's top-level ``!Effects`` folder (fire, lightning, magic, smoke, spore clouds, blast marks):
+#: spell and scene effects, their own browser category rather than lighting / props (Plan/09 §7).
+#: Not one of packUpload.ts's categories, so it is not in CATEGORY_KEYWORDS (that is a port).
+EFFECTS_CATEGORY = "effects"
+FA_EFFECTS_TOP = "effects"
+#: Sub-folders of !Effects that keep their ordinary category: webs are clutter (Plan/09 §4).
+FA_EFFECTS_KEEP = {"webs", "cobwebs", "spiderwebs"}
+
+
 def fa_category(folders: Sequence[str], stem: str) -> str:
-    """Category of an FA file: FA folder names deepest-first, then the keyword port on the whole
-    path (file name, then shallower folders), then 'props' (everything in FA is a prop of some
-    kind; 'custom' is the browser's catch-all for unknown uploads)."""
+    """Category of an FA file: the ``!Effects`` tree is 'effects' (bar its webs); otherwise FA
+    folder names deepest-first, then the keyword port on the whole path (file name, then shallower
+    folders), then 'props' (everything in FA is a prop of some kind; 'custom' is the browser's
+    catch-all for unknown uploads)."""
     keys = [folder_key(f) for f in folders]
+    if keys and keys[0] == FA_EFFECTS_TOP and not (set(keys[1:]) & FA_EFFECTS_KEEP):
+        return EFFECTS_CATEGORY
     for i in range(len(keys) - 1, -1, -1):
         if i > 0 and (keys[i - 1], keys[i]) in FA_PAIR_CATEGORY:
             return FA_PAIR_CATEGORY[(keys[i - 1], keys[i])]
@@ -203,6 +215,23 @@ def fa_category(folders: Sequence[str], stem: str) -> str:
             return cat
     g = guess_category("/".join(list(folders) + [stem + ".png"]))
     return "props" if g == DEFAULT_UPLOAD_CATEGORY else g
+
+
+#: Content tag the editor's asset browser hides by default (Plan/09 §7: the horror biome).
+GORE_TAG = "content:gore"
+#: Top (biome) folders whose every row is horror art: corpses, flesh, cysts, pustules, flesh walls.
+FA_GORE_BIOMES = {"horror"}
+#: Folders that are gore wherever they sit (Astral's Ceremorph 'Gore': brains, eaten skulls).
+#: Ordinary bones, skulls, blood splatter, torture gear and bloody bandages elsewhere are not.
+FA_GORE_FOLDERS = {"gore", "corpses", "flesh"}
+
+
+def fa_is_gore(folders: Sequence[str]) -> bool:
+    """Whether an FA file (folders after the container, biome first) is horror / gore art."""
+    keys = [folder_key(f) for f in folders]
+    if keys and keys[0] in FA_GORE_BIOMES:
+        return True
+    return any(k in FA_GORE_FOLDERS for k in keys)
 
 
 def is_skipped_folder(folders: Iterable[str]) -> bool:

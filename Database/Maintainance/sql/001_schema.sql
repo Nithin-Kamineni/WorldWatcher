@@ -1703,6 +1703,9 @@ CREATE TABLE IF NOT EXISTS editor_assets (
   raw_data             JSONB   NULL
 );
 CREATE INDEX IF NOT EXISTS editor_assets_kind_pack_idx ON editor_assets (kind, pack, set_name);
+-- Paged catalogue (Plan/09 s5.6, alembic c7a2e9f4b1d6): style/tag overlap and source-kind filters.
+CREATE INDEX IF NOT EXISTS editor_assets_tags_gin_idx ON editor_assets USING gin (tags);
+CREATE INDEX IF NOT EXISTS editor_assets_source_idx ON editor_assets (source text_pattern_ops);
 
 CREATE TABLE IF NOT EXISTS asset_tile_pyramids (
   asset_id  UUID    NOT NULL PRIMARY KEY REFERENCES assets (id) ON DELETE CASCADE,

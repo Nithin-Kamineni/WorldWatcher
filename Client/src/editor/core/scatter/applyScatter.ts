@@ -10,6 +10,7 @@ import type { PlacedObject } from '../document/objects';
 import type { Editor } from '../Editor';
 import type { Paths } from '../raster/polygon';
 import { runScatterJobCpu, type LandTiles, type ScatterBackendPref, type ScatterClip, type ScatterJobInput, type ScatterJobOutput, type ScatterRegion } from './job';
+import { footprintScale, footprintScales } from '../objects/footprint';
 import { normalizeScatterParams, scatterGrid, scatterObject, SCATTER_DEFAULTS, SPACING_FACTOR_DEFAULT, UNITS, type ScatterParams } from './placement';
 
 /** The knobs the tools and automation expose (Wonderdraft's tree / mountain brush, Plan/01 §8). */
@@ -60,7 +61,7 @@ export function paletteFootprint(editor: Editor, assets: readonly string[]): num
   let sum = 0;
   for (const id of assets) {
     const a = editor.assets.get(id);
-    sum += (a ? a.width : 64) * (a?.defaultScale ?? 1);
+    sum += (a ? a.width : 64) * (a?.defaultScale ?? 1) * footprintScale(a, editor.doc);
   }
   return sum / assets.length;
 }
@@ -71,7 +72,7 @@ export function scatterSpacingPx(editor: Editor, assets: readonly string[], o: P
 }
 
 export function scatterParamsFor(editor: Editor, o: ScatterOptions, assets: readonly string[]): ScatterParams {
-  return normalizeScatterParams({ seed: o.seed, spacing: scatterSpacingPx(editor, assets, o), density: o.density, scale: o.scale, scaleJitter: o.scaleJitter, rotJitter: o.rotJitter, flipChance: o.flipChance, assets: [...assets] });
+  return normalizeScatterParams({ seed: o.seed, spacing: scatterSpacingPx(editor, assets, o), density: o.density, scale: o.scale, scaleJitter: o.scaleJitter, rotJitter: o.rotJitter, flipChance: o.flipChance, assets: [...assets], assetScales: footprintScales(assets, (id) => editor.assets.get(id), editor.doc) });
 }
 
 /** The stamps layer to scatter on: explicit, else the active one, else the first. */

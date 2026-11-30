@@ -214,6 +214,7 @@ class Row:
     sha256: Optional[str] = None
     anchor_x: float = 0.5
     anchor_y: float = 0.5
+    footprint_derived: bool = False  # footprint computed from the image size, not the file name
 
     @property
     def source(self) -> str:
@@ -227,6 +228,8 @@ class Row:
             r["pxPerSquare"] = p.px_per_square
         if self.footprint:
             r["footprint"] = {"w": self.footprint[0], "h": self.footprint[1]}
+            if self.footprint_derived:
+                r["footprint_source"] = "image"
         for k, v in (("licence", p.licence), ("licence_url", p.licence_url), ("licence_checked", p.licence_checked),
                      ("credit", p.credit), ("source_url", p.source_url)):
             if v:
@@ -312,9 +315,10 @@ def _folder_rows(pack: Pack, skipped: Dict[str, int], skip_kitbash: bool = False
         cand = fa.Candidate(rel=f.rel, folders=folders, name=name)
         set_label = fa.set_label(name)
         key = f"{prof.key}/{os.path.splitext(inner)[0]}"
+        extra = ["fa"] + ([cats.GORE_TAG] if cats.fa_is_gore(folders) else []) if prof.naming == "fa" else []
         row = Row(pack=pack, rel=f.rel, key=key, kind="stamp", category=category,
                   set_name=_pretty(set_label.split(" ")) or stem, name=display_name(name) or stem,
-                  tags=_tags(category, sub, prof.style, folders, ["fa"] if prof.naming == "fa" else []),
+                  tags=_tags(category, sub, prof.style, folders, extra),
                   footprint=name.footprint, sub=sub, variant=name.variant, look=fa.look_of(cand), ext=ext,
                   size=f.size, read=f.read, abspath=f.abspath, folders=folders, parsed=name)
         prev = by_key.get(key)
@@ -420,7 +424,19 @@ def measure(row: Row, with_hash: bool) -> Optional[str]:
         return f"{row.key}: not a readable image ({exc})"
     if row.width > MAX_IMAGE_SIDE or row.height > MAX_IMAGE_SIDE:
         return f"{row.key}: {row.width}x{row.height} is larger than {MAX_IMAGE_SIDE} px"
+    if not row.footprint:
+        fp = footprint_from_size(row.width, row.height, row.pack.profile.px_per_square)
+        if fp:
+            row.footprint, row.footprint_derived = fp, True
     return None
+
+
+def footprint_from_size(width: int, height: int, px_per_square: Optional[int]) -> Optional[Tuple[int, int]]:
+    """Footprint in grid squares of an image drawn at ``px_per_square`` (FA 200): each side rounded
+    to the nearest whole square (halves up), at least 1. None when the size or the scale is unknown."""
+    if not (width and height and px_per_square):
+        return None
+    return (max(1, int(width / px_per_square + 0.5)), max(1, int(height / px_per_square + 0.5)))
 
 
 def scan(root: str, base_variants_only: bool = True, max_per_set: int = 0,

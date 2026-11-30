@@ -5,6 +5,7 @@
 import { findLayer } from '../document/createDocument';
 import { newObjectId, type PlacedObject } from '../document/objects';
 import type { Editor } from '../Editor';
+import { footprintScale } from '../objects/footprint';
 import { ensureStampsLayer, pickStampsLayer } from '../objects/stampsLayer';
 import { objectsUnderEraser } from '../tools/objectEraser';
 import { AutomationError, type AutomationContext, type CommandRegistry } from './registry';
@@ -82,7 +83,9 @@ export function registerObjectCommands(r: CommandRegistry): void {
       const o: PlacedObject = { id: newObjectId(), asset: a.asset, x: a.x, y: a.y };
       const rot = ((((a.rotation ?? 0) % 360) + 360) % 360) * DEG;
       if (rot > 1e-9) o.rot = rot;
-      if (a.scale !== undefined && a.scale !== 1) o.scale = a.scale;
+      // Plan/09 ART2b: battlemap art is sized to the grid (scale multiplies that).
+      const s = (a.scale ?? 1) * footprintScale(info, ed.doc);
+      if (Math.abs(s - 1) > 1e-9) o.scale = s;
       if (a.flipX) o.flipX = true;
       if (a.flipY) o.flipY = true;
       await edit(ctx, layerId, `Place ${info.name}`, [o], []);

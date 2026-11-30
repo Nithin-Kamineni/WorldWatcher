@@ -1434,6 +1434,27 @@ export interface ApiEditorAsset {
   /** Phase 9: licence credit (CC BY icons) and custom brush tip settings. */
   credit?: string | null;
   brush?: { spacing: number; scatter: number; rotationJitter: number } | null;
+  /** Plan/09: art style id, the art's px per grid square, footprint like "2x1". */
+  style?: string | null;
+  px_per_square?: number | null;
+  footprint?: string | null;
+}
+
+export interface ApiFacetCount {
+  value: string;
+  count: number;
+}
+
+/** `GET /editor-assets/facets` (Plan/09 §5.6): each group counted ignoring its own filter;
+ * `sources` are source kinds. */
+export interface ApiEditorAssetFacets {
+  total: number;
+  sources: ApiFacetCount[];
+  categories: ApiFacetCount[];
+  packs: ApiFacetCount[];
+  styles?: ApiFacetCount[];
+  sets?: ApiFacetCount[];
+  tags?: ApiFacetCount[];
 }
 
 export interface ApiEditorAssetPage {

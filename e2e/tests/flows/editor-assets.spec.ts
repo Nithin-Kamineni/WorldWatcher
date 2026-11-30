@@ -96,17 +96,25 @@ test('asset browser: upload, pick, mix, favourite, ranked search', async ({ page
     await page.getByRole('button', { name: 'All', exact: true }).click();
 
     if (builtIn.total > 0) {
-      // Click = one stamp; Ctrl-click = add to a mix.
+      // Click = one stamp; Ctrl-click = add to a mix. The grid is paged from the server and shows
+      // the map's art style by default (Plan/09): "All styles" + a search finds any built-in stamp.
       const wd = builtIn.items[0].id as string;
-      await browser.getByPlaceholder('Search stamps…').fill('');
+      // Name + set, as a user would type it: a bare "hill_01" also matches thousands of ink hills.
+      const wdName = `${String(builtIn.items[0].set ?? '').replace(/[-_]+/g, ' ')} ${builtIn.items[0].name as string}`.trim();
+      const search = browser.getByPlaceholder('Search stamps…');
+      await search.fill(name);
       await browser.locator(`[data-asset-id="${uploadedId}"]`).click();
+      await browser.getByTestId('asset-style-all').click();
+      await search.fill(wdName);
       await browser.locator(`[data-asset-id="${wd}"]`).click({ modifiers: ['Control'] });
       expect(await page.evaluate(() => window.__wwEditor!.editor.palette.assets)).toEqual([uploadedId, wd]);
       await expect(page.getByTestId('asset-picked-count')).toHaveText('2 picked');
-      // Source priority: the upload ranks ahead of the built-in art in an unfiltered search.
-      const all = (await run(page, [{ name: 'asset.search', args: { limit: 500 } }])).results[0].result;
+      // Source priority: the upload ranks ahead of the built-in art.
+      const all = (await run(page, [{ name: 'asset.search', args: { sources: ['custom', 'wonderdraft'], limit: 500 } }])).results[0].result;
       const ids = (all.items as Array<{ id: string; sourceKind: string }>).map((r) => r.id);
+      expect(ids.indexOf(uploadedId)).toBeGreaterThanOrEqual(0);
       expect(ids.indexOf(uploadedId)).toBeLessThan(ids.indexOf(wd) === -1 ? Infinity : ids.indexOf(wd));
+      await search.fill('');
     }
 
     await page.keyboard.press('Escape');

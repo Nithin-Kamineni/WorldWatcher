@@ -13,8 +13,16 @@
 * ``source='bank:<name>'`` (Phase 8) - the asset bank, e.g. ``bank:game-icons`` (CC BY 3.0 icons),
   seeded by scripts/seed_asset_bank.py from scripts/fetch_asset_bank.py's download. Single images.
 
-Ordering is source priority first (community < custom < wonderdraft < generated < bank, Plan/05 §4.3),
-then pack / set / name. Usefulness ranking is the client's job (it owns the usage signals).
+* ``source='art-pack:<name>'`` / ``'dd-pack:<name>'`` (Plan/09) - imported battlemap art packs
+  (Forgotten Adventures, Dungeondraft packs); ``bank:kma|sanson-1688|kenney|wuggy`` - ink symbols.
+
+Source KINDS (``source_kind``) group raw sources for the ``source=`` filter, the facets and the
+ranking: community, custom, generated, artpack, symbols, bank, wonderdraft.
+
+The client pages through the catalogue (Plan/09 §5.6), so the server filters, ranks and counts.
+Order: preferred style first (``prefer_style``), then the source rank for the ``mode`` (atlas /
+battlemap), then name relevance to ``q``, then favourites, then category / set / name / id.
+Rows tagged ``content:gore`` are hidden unless asked for.
 """
 from __future__ import annotations
 
@@ -28,11 +36,13 @@ import re
 import subprocess
 import sys
 import uuid
+from dataclasses import dataclass, field, replace
 from typing import Annotated, Any, Literal, Optional
 
 from fastapi import APIRouter, Depends, File, HTTPException, Query, Request, UploadFile
 from fastapi.responses import FileResponse, Response
-from sqlalchemy import and_, case, func, or_, select
+from sqlalchemy import Text, and_, case, cast, func, literal, literal_column, or_, select, text, union_all
+from sqlalchemy.dialects.postgresql import ARRAY
 from sqlalchemy.ext.asyncio import AsyncSession
 from starlette.concurrency import run_in_threadpool
 
@@ -56,14 +66,81 @@ from app.schemas.editor_assets import (
 router = APIRouter(prefix="/editor-assets", tags=["editor"])
 
 _SLUG = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]*$")
-SOURCE_RANK_SQL = case(
-    (EditorAsset.source.like("wd-pack:%"), 0),
-    (EditorAsset.source == "community", 0),
-    (EditorAsset.source == "custom", 1),
-    (EditorAsset.source == "generated", 3),
-    (EditorAsset.source.like("bank:%"), 4),  # Phase 8 asset bank (seed_asset_bank.py), after everything
-    else_=2,
-)
+
+# ------------------------------------------------------------------------------ source kinds / ranking
+
+#: The ink-symbol banks (Plan/09 §5.1): their own kind, ranked first on atlas maps.
+SYMBOL_SOURCES = ("bank:kma", "bank:sanson-1688", "bank:kenney", "bank:wuggy")
+SOURCE_KINDS = ("community", "custom", "generated", "artpack", "symbols", "bank", "wonderdraft")
+#: Source rank per editor mode; lower first. bank (game-icons) is always last.
+SOURCE_RANK: dict[str, dict[str, int]] = {
+    "atlas": {"symbols": 0, "community": 1, "custom": 2, "wonderdraft": 3, "generated": 4, "artpack": 5, "bank": 6},
+    "battlemap": {"artpack": 0, "community": 1, "custom": 2, "generated": 3, "symbols": 4, "wonderdraft": 5, "bank": 6},
+}
+GORE_TAG = "content:gore"
+
+
+def source_kind(source: str) -> str:
+    """Python mirror of the SQL kind mapping (``_KIND_WHENS``)."""
+    if source.startswith("wd-pack:") or source == "community":
+        return "community"
+    if source in ("custom", "generated"):
+        return source
+    if source.startswith(("art-pack:", "dd-pack:")):
+        return "artpack"
+    if source in SYMBOL_SOURCES:
+        return "symbols"
+    if source.startswith("bank:"):
+        return "bank"
+    return "wonderdraft"
+
+
+def _kind_predicate(kind: str):
+    """WHERE clause for one source kind (index-friendly: equality / prefix LIKE)."""
+    s = EditorAsset.source
+    if kind == "community":
+        return or_(s.like("wd-pack:%"), s == "community")
+    if kind in ("custom", "generated"):
+        return s == kind
+    if kind == "artpack":
+        return or_(s.like("art-pack:%"), s.like("dd-pack:%"))
+    if kind == "symbols":
+        return s.in_(SYMBOL_SOURCES)
+    if kind == "bank":
+        return and_(s.like("bank:%"), s.not_in(SYMBOL_SOURCES))
+    # wonderdraft = everything else
+    return ~or_(*[_kind_predicate(k) for k in SOURCE_KINDS if k != "wonderdraft"])
+
+
+#: Ordered CASE branches: the first match wins, so 'bank' needs no symbol exclusion here.
+def _kind_case(values: dict[str, Any]):
+    s = EditorAsset.source
+    return case(
+        (or_(s.like("wd-pack:%"), s == "community"), values["community"]),
+        (s == "custom", values["custom"]),
+        (s == "generated", values["generated"]),
+        (or_(s.like("art-pack:%"), s.like("dd-pack:%")), values["artpack"]),
+        (s.in_(SYMBOL_SOURCES), values["symbols"]),
+        (s.like("bank:%"), values["bank"]),
+        else_=values["wonderdraft"],
+    )
+
+
+SOURCE_KIND_SQL = _kind_case({k: k for k in SOURCE_KINDS})
+
+
+def _csv(value: Optional[str]) -> list[str]:
+    return [v.strip() for v in (value or "").split(",") if v.strip()]
+
+
+def _norm_name(text_: str) -> str:
+    """The query side of ``_NAME_NORM_SQL``: lower case, ``_`` and ``-`` as spaces."""
+    return text_.lower().replace("_", " ").replace("-", " ").strip()
+
+
+_NAME_NORM_SQL = func.lower(func.replace(func.replace(EditorAsset.name, "_", " "), "-", " "))
+
+
 THUMB_SIZES = (96, 192)
 #: Custom uploads: raster stamps only (an SVG would be served inline from this origin).
 UPLOAD_MAX_SIDE = 8192
@@ -154,57 +231,145 @@ def to_read(row: EditorAsset) -> EditorAssetRead:
         thumb_url=f"/editor-assets/{row.id}/thumb",
         credit=raw.get("credit") if isinstance(raw.get("credit"), str) else None,
         brush=BrushParams(**raw["brush"]) if isinstance(raw.get("brush"), dict) else None,
+        style=_style_of(raw, row.tags or []),
+        px_per_square=float(raw["pxPerSquare"]) if isinstance(raw.get("pxPerSquare"), (int, float))
+        and not isinstance(raw.get("pxPerSquare"), bool) else None,
+        footprint=_footprint_of(raw.get("footprint")),
     )
+
+
+def _style_of(raw: dict, tags: list[str]) -> Optional[str]:
+    style = raw.get("style")
+    if isinstance(style, str) and style:
+        return style
+    for t in tags:
+        if t.startswith("style:") and len(t) > 6:
+            return t[6:]
+    return None
+
+
+def _footprint_of(fp: Any) -> Optional[str]:
+    if isinstance(fp, str):
+        return fp or None
+    if isinstance(fp, dict):
+        w, h = fp.get("w"), fp.get("h")
+        if isinstance(w, (int, float)) and isinstance(h, (int, float)):
+            def num(v: float) -> str:
+                return str(int(v)) if float(v).is_integer() else f"{v:g}"
+            return f"{num(w)}x{num(h)}"
+    return None
 
 
 # ------------------------------------------------------------------------------ list / search
 
-def _filtered(
-    stmt,
-    *,
-    kind: Optional[str],
-    category: Optional[str],
-    pack: Optional[str],
-    set_name: Optional[str],
-    tags: list[str],
-    q: Optional[str],
-    source: Optional[str],
-    favorites: Optional[bool],
-):
-    if kind:
-        stmt = stmt.where(EditorAsset.kind.in_([k for k in kind.split(",") if k]))
-    if category:
-        stmt = stmt.where(EditorAsset.category.in_([c for c in category.split(",") if c]))
-    if pack:
-        stmt = stmt.where(EditorAsset.pack.in_([p for p in pack.split(",") if p]))
-    if set_name:
-        sets = [s for s in set_name.split(",") if s]
-        stmt = stmt.where(or_(EditorAsset.set_name.in_(sets), EditorAsset.raw_data["atlas"]["set"].astext.in_(sets)))
-    if tags:
-        stmt = stmt.where(EditorAsset.tags.contains(tags))
-    if source:
-        conds = []
-        for s in [s for s in source.split(",") if s]:
-            if s == "community":
-                conds.append(EditorAsset.source.like("wd-pack:%"))
-            elif s == "bank":
-                conds.append(EditorAsset.source.like("bank:%"))
-            else:
-                conds.append(EditorAsset.source == s)
-        stmt = stmt.where(or_(*conds))
-    if favorites is not None:
-        stmt = stmt.where(func.coalesce(EditorAsset.is_favorite, False).is_(favorites))
-    if q:
-        for word in q.split():
-            pattern = f"%{word}%"
-            stmt = stmt.where(or_(
-                EditorAsset.name.ilike(pattern),
-                EditorAsset.set_name.ilike(pattern),
-                EditorAsset.category.ilike(pattern),
-                EditorAsset.pack.ilike(pattern),
-                func.array_to_string(EditorAsset.tags, " ").ilike(pattern),
-            ))
-    return stmt
+@dataclass
+class _Filters:
+    """Every list/facet filter. ``facet`` groups (category, pack, set, tag, source, style) can be
+    dropped one at a time for faceted counts (``without``)."""
+    kind: Optional[str] = None
+    category: Optional[str] = None
+    pack: Optional[str] = None
+    set_name: Optional[str] = None
+    tags: list[str] = field(default_factory=list)
+    q: Optional[str] = None
+    source: Optional[str] = None
+    style: Optional[str] = None
+    favorites: Optional[bool] = None
+    include_hidden: bool = False
+
+    def without(self, group: str) -> "_Filters":
+        return replace(self, **{group: [] if group == "tags" else None})
+
+
+def _source_condition(source: str):
+    conds = []
+    for s in _csv(source):
+        conds.append(_kind_predicate(s) if s in SOURCE_KINDS else EditorAsset.source == s)
+    return or_(*conds) if conds else None
+
+
+#: Everything ``q`` searches, as one string (one ILIKE per word instead of five).
+_SEARCH_TEXT_SQL = func.concat_ws(
+    " ", EditorAsset.name, EditorAsset.set_name, EditorAsset.category, EditorAsset.pack,
+    func.array_to_string(EditorAsset.tags, " "),
+)
+
+
+#: Some tag starts with "style:". The tags joined with (and led by) a unit separator, so the
+#: prefix test is per element, without a per-row unnest subquery.
+_HAS_STYLE_SQL = func.concat("\x1f", func.array_to_string(EditorAsset.tags, "\x1f")).like("%\x1fstyle:%")
+
+
+def _common_conditions(f: _Filters) -> list:
+    """Filters that are not facet groups: they apply to every facet count."""
+    conds: list = []
+    if f.kind:
+        conds.append(EditorAsset.kind.in_(_csv(f.kind)))
+    if not f.include_hidden and GORE_TAG not in f.tags:
+        conds.append(~EditorAsset.tags.overlap(cast([GORE_TAG], ARRAY(Text))))
+    if f.favorites is not None:
+        conds.append(func.coalesce(EditorAsset.is_favorite, False).is_(f.favorites))
+    for word in (f.q or "").split():
+        # COLLATE "C": the Windows locale's case folding made this ILIKE ~2.3x slower (75 vs 32 ms
+        # at 40k rows). Case-insensitive for ASCII only - names and tags are ASCII.
+        conds.append(_SEARCH_TEXT_SQL.collate("C").ilike(f"%{word}%"))
+    return conds
+
+
+def _group_conditions(f: _Filters) -> dict[str, Any]:
+    """Facet-group filters, keyed by the facet group they belong to (only the ones in use)."""
+    conds: dict[str, Any] = {}
+    if f.category:
+        conds["category"] = EditorAsset.category.in_(_csv(f.category))
+    if f.pack:
+        conds["pack"] = EditorAsset.pack.in_(_csv(f.pack))
+    if f.set_name:
+        sets = _csv(f.set_name)
+        conds["set_name"] = or_(EditorAsset.set_name.in_(sets), EditorAsset.raw_data["atlas"]["set"].astext.in_(sets))
+    if f.tags:
+        conds["tags"] = EditorAsset.tags.contains(f.tags)
+    if f.source:
+        cond = _source_condition(f.source)
+        if cond is not None:
+            conds["source"] = cond
+    styles = [f"style:{s}" for s in _csv(f.style)]
+    if styles:
+        # A row with no style at all (custom uploads, anything unstyled) passes every style filter;
+        # only rows carrying a DIFFERENT style are dropped (the client's local filter agrees).
+        conds["style"] = or_(EditorAsset.tags.overlap(cast(styles, ARRAY(Text))), ~_HAS_STYLE_SQL)
+    return conds
+
+
+def _filtered(stmt, f: _Filters):
+    conds = [*_common_conditions(f), *_group_conditions(f).values()]
+    return stmt.where(*conds) if conds else stmt
+
+
+def _ordering(*, mode: str, prefer_style: Optional[str], q: Optional[str]) -> list:
+    """The catalogue order (Plan/09 §5.1/§5.6), deterministic: preferred style, source rank for
+    the mode, name relevance to ``q``, favourites, then category / set / name / id."""
+    order: list = []
+    preferred = [f"style:{s}" for s in _csv(prefer_style)]
+    if preferred:
+        # Unstyled rows count as a match (same rule as the style filter): only off-style art sinks.
+        order.append(case((or_(EditorAsset.tags.overlap(cast(preferred, ARRAY(Text))), ~_HAS_STYLE_SQL), 0), else_=1))
+    order.append(_kind_case(SOURCE_RANK[mode]))
+    qn = _norm_name(q or "")
+    if qn:
+        order.append(case(
+            (_NAME_NORM_SQL == qn, 0),
+            (func.strpos(_NAME_NORM_SQL, qn) == 1, 1),
+            (func.strpos(_NAME_NORM_SQL, qn) > 0, 2),
+            else_=3,
+        ))
+    # Byte order ("C") for the text keys: the DB's Windows locale collation made sorting 40k rows
+    # ~2.5x slower, and the order only has to be deterministic (the client re-ranks each page).
+    order += [
+        func.coalesce(EditorAsset.is_favorite, False).desc(),
+        EditorAsset.category.collate("C"), EditorAsset.set_name.collate("C"), EditorAsset.name.collate("C"),
+        EditorAsset.id,
+    ]
+    return order
 
 
 @router.get("", response_model=EditorAssetPage)
@@ -215,23 +380,31 @@ async def list_editor_assets(
     set: Optional[str] = Query(default=None, description="set_name or atlas set slug; comma-separated"),
     tag: Annotated[list[str], Query()] = [],  # noqa: B006 - FastAPI copies Query defaults
     q: Optional[str] = None,
-    source: Optional[str] = Query(default=None, description="'wonderdraft', 'custom', 'generated', 'community', 'bank' or an exact 'wd-pack:<name>' / 'bank:<name>'"),
+    source: Optional[str] = Query(default=None, description="comma-separated source kinds (community, custom, generated, artpack, symbols, bank, wonderdraft) or exact raw sources ('wd-pack:<name>', 'bank:<name>', ...)"),
+    style: Optional[str] = Query(default=None, description="comma-separated style ids: rows tagged style:<any of them>"),
+    prefer_style: Optional[str] = Query(default=None, description="comma-separated style ids ranked first (ordering only)"),
+    mode: Literal["atlas", "battlemap"] = "atlas",
     favorites: Optional[bool] = None,
+    include_hidden: bool = Query(default=False, description="include rows tagged content:gore"),
     limit: Annotated[int, Query(ge=1, le=5000)] = 100,
     offset: Annotated[int, Query(ge=0)] = 0,
     *,
     request: Request,
     db: AsyncSession = Depends(get_db),
 ):
-    """Browse / search the catalogue. ``limit`` goes to 5000 so the browser can hold the whole
-    stamp catalogue (~1.5k rows) and rank it by usefulness locally."""
-    filters = dict(kind=kind, category=category, pack=pack, set_name=set, tags=[t for t in tag if t], q=q,
-                   source=source, favorites=favorites)
-    total = (await db.execute(_filtered(select(func.count()).select_from(EditorAsset), **filters))).scalar_one()
-    stmt = _filtered(select(EditorAsset), **filters).order_by(
-        SOURCE_RANK_SQL, EditorAsset.pack, EditorAsset.set_name, EditorAsset.name, EditorAsset.id
-    ).limit(limit).offset(offset)
-    rows = (await db.execute(stmt)).scalars().all()
+    """Browse / search the catalogue, one page at a time (Plan/09 §5.6). ``limit`` still goes to
+    5000 for callers that page through everything."""
+    f = _Filters(kind=kind, category=category, pack=pack, set_name=set, tags=[t for t in tag if t], q=q,
+                 source=source, style=style, favorites=favorites, include_hidden=include_hidden)
+    total = (await db.execute(_filtered(select(func.count()).select_from(EditorAsset), f))).scalar_one()
+    # Sort ids only, then fetch the page's full rows: sorting whole rows (raw_data and all) spilled
+    # to disk at 40k rows. (A count(*) OVER () here would defeat the top-N sort - ~4x slower.)
+    ids = list((await db.execute(
+        _filtered(select(EditorAsset.id), f)
+        .order_by(*_ordering(mode=mode, prefer_style=prefer_style, q=q)).limit(limit).offset(offset)
+    )).scalars())
+    by_id = {r.id: r for r in (await db.execute(select(EditorAsset).where(EditorAsset.id.in_(ids)))).scalars()} if ids else {}
+    rows = [by_id[i] for i in ids if i in by_id]
     page = EditorAssetPage(items=[to_read(r) for r in rows], total=total, limit=limit, offset=offset)
     return _maybe_gzip(page.model_dump_json().encode(), request)
 
@@ -248,21 +421,113 @@ def _maybe_gzip(body: bytes, request: Request) -> Response:
     return Response(body, media_type="application/json", headers={"Vary": "Accept-Encoding"})
 
 
+FACET_SETS_LIMIT = 200
+FACET_TAGS_LIMIT = 80
+
+
+#: Facet answers by (table fingerprint, filters); oldest dropped first.
+_FACET_CACHE: dict[tuple, bytes] = {}
+_FACET_CACHE_MAX = 256
+
+
 @router.get("/facets", response_model=EditorAssetFacets)
-async def editor_asset_facets(kind: Optional[str] = "stamp", db: AsyncSession = Depends(get_db)):
-    """Counts per source / category / pack, for filter chips."""
-    base = _filtered(select(EditorAsset), kind=kind, category=None, pack=None, set_name=None, tags=[], q=None,
-                     source=None, favorites=None).subquery()
+async def editor_asset_facets(
+    kind: Optional[str] = "stamp",
+    category: Optional[str] = None,
+    pack: Optional[str] = None,
+    set: Optional[str] = Query(default=None, description="set_name or atlas set slug; comma-separated"),
+    tag: Annotated[list[str], Query()] = [],  # noqa: B006
+    q: Optional[str] = None,
+    source: Optional[str] = None,
+    style: Optional[str] = None,
+    favorites: Optional[bool] = None,
+    include_hidden: bool = False,
+    *,
+    request: Request,
+    db: AsyncSession = Depends(get_db),
+):
+    """Faceted counts for the filter chips. ``total`` applies every filter; each group is counted
+    over the rows matching every filter except that group's own (sources ignores ``source``,
+    categories ``category``, packs ``pack``, styles ``style``, sets ``set``, tags ``tag``)."""
+    f = _Filters(kind=kind, category=category, pack=pack, set_name=set, tags=[t for t in tag if t], q=q,
+                 source=source, style=style, favorites=favorites, include_hidden=include_hidden)
 
-    async def counts(col) -> list[FacetCount]:
-        res = await db.execute(select(col, func.count()).group_by(col).order_by(func.count().desc()))
-        return [FacetCount(value=v, count=n) for v, n in res.all() if v is not None]
+    # Plan/09 §5.6: facets over ~40k rows cost ~100-200 ms, and the browser asks for the same few
+    # filter sets over and over. Cache the answer per filter set, keyed on a 7 ms fingerprint of
+    # the table (row count + newest xmin: any insert, update or delete - from this router, a seed
+    # script or a test - changes it), so a cached answer is never stale.
+    fp = tuple((await db.execute(text("SELECT count(*), max(xmin::text::bigint) FROM editor_assets"))).one())
+    key = (fp, repr(f))
+    body = _FACET_CACHE.get(key)
+    if body is not None:
+        return _maybe_gzip(body, request)
 
-    return EditorAssetFacets(
-        sources=await counts(base.c.source), categories=await counts(base.c.category),
-        packs=await counts(base.c.pack),
-        total=(await db.execute(select(func.count()).select_from(base))).scalar_one(),
+    # ONE statement: the common filters (kind, q, favourites, gore) are applied once in a
+    # materialised CTE that also evaluates each facet group's own filter as a boolean column; every
+    # group then counts over the CTE rows whose OTHER group flags hold. Seven separate queries,
+    # each re-running the q ILIKEs over the table, cost ~1.4 s at 40k rows.
+    groups = _group_conditions(f)
+    base = select(
+        SOURCE_KIND_SQL.label("src"), EditorAsset.category.label("category"), EditorAsset.pack.label("pack"),
+        EditorAsset.set_name.label("set_name"), EditorAsset.tags.label("tags"),
+        *[cond.label(f"f_{g}") for g, cond in groups.items()],
+    ).where(*_common_conditions(f)).cte("facet_base").prefix_with("MATERIALIZED", dialect="postgresql")
+
+    def others(group: Optional[str]):
+        return [base.c[f"f_{g}"].is_(True) for g in groups if g != group]
+
+    def branch(name: str, value, group: Optional[str], *, extra=(), limit: Optional[int] = None):
+        """One column group's counts over the CTE rows passing every other group's filter."""
+        v = value.label("v")
+        stmt = select(literal(name).label("g"), v, func.count().label("n")).select_from(base).where(
+            *others(group), *extra)
+        if name != "total":
+            stmt = stmt.group_by(literal_column("v")).order_by(func.count().desc(), literal_column("v"))
+        if limit:
+            stmt = stmt.limit(limit)
+        return select(stmt.subquery())
+
+    # Styles and tags share ONE unnest: per tag, a count filtered for each of the two groups.
+    unnested = select(func.unnest(base.c.tags).label("t"), *[base.c[f"f_{g}"] for g in groups]).subquery("tu")
+
+    def counted_without(group: str):
+        conds = [unnested.c[f"f_{g}"].is_(True) for g in groups if g != group]
+        return func.count().filter(and_(*conds)) if conds else func.count()
+
+    tag_counts = select(
+        unnested.c.t, counted_without("style").label("n_style"), counted_without("tags").label("n_tags"),
+    ).group_by(unnested.c.t).cte("facet_tags")
+    tc = tag_counts.c
+
+    def tag_branch(name: str, n, where, limit: Optional[int] = None):
+        stmt = select(literal(name).label("g"), tc.t.label("v"), n.label("n")).where(where, n > 0).order_by(
+            n.desc(), tc.t)
+        if limit:
+            stmt = stmt.limit(limit)
+        return select(stmt.subquery())
+
+    stmt = union_all(
+        branch("total", cast(None, Text), None),
+        branch("sources", base.c.src, "source"),
+        branch("categories", base.c.category, "category", extra=[base.c.category.is_not(None)]),
+        branch("packs", base.c.pack, "pack", extra=[base.c.pack.is_not(None)]),
+        branch("sets", base.c.set_name, "set_name", extra=[base.c.set_name.is_not(None)], limit=FACET_SETS_LIMIT),
+        tag_branch("styles", tc.n_style, tc.t.like("style:%")),
+        tag_branch("tags", tc.n_tags, and_(tc.t.not_like("style:%"), tc.t.not_like("content:%")), FACET_TAGS_LIMIT),
     )
+    out: dict[str, list[FacetCount]] = {k: [] for k in ("sources", "categories", "packs", "sets", "styles", "tags")}
+    total = 0
+    for g, v, n in (await db.execute(stmt)).all():
+        if g == "total":
+            total = n
+        elif v is not None:
+            out[g].append(FacetCount(value=v[6:] if g == "styles" else v, count=n))
+    facets = EditorAssetFacets(total=total, **out)
+    body = facets.model_dump_json().encode()
+    if len(_FACET_CACHE) >= _FACET_CACHE_MAX:
+        _FACET_CACHE.pop(next(iter(_FACET_CACHE)))
+    _FACET_CACHE[key] = body
+    return _maybe_gzip(body, request)
 
 
 @router.post("/batch", response_model=list[EditorAssetRead])

@@ -8,6 +8,7 @@
 import { normalizeSearchText, queryTokens, rankByUsefulness, tokenMatchesFuzzy, type UsefulnessSignals } from '../../../components/dm/randomTables/tableSearch';
 import { SOURCE_RANK, type AssetSourceKind, type EditorAssetInfo } from './types';
 import type { MapMode } from '../document/types';
+import { assetStyle, styleRank } from './styles';
 
 export interface AssetFilters {
   /** Free text: every token must match name / set / category / pack / tags (fuzzy fallback). */
@@ -18,8 +19,13 @@ export interface AssetFilters {
   sets?: readonly string[];
   /** All of these tags (AND). */
   tags?: readonly string[];
-  /** Source kinds ('community' | 'custom' | 'wonderdraft' | 'generated' | 'bank') or raw sources. */
+  /** Source kinds ('community' | 'custom' | 'wonderdraft' | 'generated' | 'bank' | 'artpack' |
+   * 'symbols') or raw sources. */
   sources?: readonly string[];
+  /** Plan/09 ART1: any of these art style ids. */
+  styles?: readonly string[];
+  /** Show rows tagged `content:gore` (hidden unless asked for, or a tag filter names it). */
+  includeHidden?: boolean;
   favoritesOnly?: boolean;
   /** Only these ids (the "Recent" view). */
   ids?: readonly string[];
@@ -31,12 +37,17 @@ export interface AssetRankSignals {
   /** The open map's mode: a battlemap ranks generated art before the built-in (overland)
    * Wonderdraft set (`BATTLEMAP_SOURCE_RANK`). Default atlas. */
   mode?: MapMode;
+  /** Plan/09 ART1: the map's art styles - per category, a style match ranks before source. */
+  styles?: readonly string[];
 }
 
 /** Battlemap order (Plan/05 §4.3, decision Q2): community WD packs -> your own PNG packs ->
  * generated, falling through per category; the built-in Wonderdraft art is overland art, so it
  * comes after those, and the asset bank's icons last as always. */
-export const BATTLEMAP_SOURCE_RANK: Record<AssetSourceKind, number> = { community: 0, custom: 1, generated: 2, wonderdraft: 3, bank: 4 };
+export const BATTLEMAP_SOURCE_RANK: Record<AssetSourceKind, number> = { artpack: 0, community: 1, custom: 2, generated: 3, symbols: 4, wonderdraft: 5, bank: 6 };
+
+/** Tags whose rows the browser hides unless asked (Plan/09 ART curation: FA's horror biome). */
+export const HIDDEN_CONTENT_TAGS: readonly string[] = ['content:gore'];
 
 export function sourceRankFor(mode: MapMode | undefined): Record<AssetSourceKind, number> {
   return mode === 'battlemap' ? BATTLEMAP_SOURCE_RANK : SOURCE_RANK;
@@ -56,6 +67,12 @@ export function filterAssets(rows: readonly EditorAssetInfo[], f: AssetFilters):
     if (f.sets?.length && !f.sets.includes(a.set ?? '')) return false;
     if (f.tags?.length && !f.tags.every((t) => a.tags.includes(t))) return false;
     if (f.sources?.length && !f.sources.includes(a.sourceKind) && !f.sources.includes(a.source)) return false;
+    // An unstyled row (your uploads) is never hidden by a style filter - only another style is.
+    if (f.styles?.length) {
+      const st = assetStyle(a);
+      if (st && !f.styles.includes(st)) return false;
+    }
+    if (!f.includeHidden && a.tags.some((t) => HIDDEN_CONTENT_TAGS.includes(t) && !f.tags?.includes(t))) return false;
     if (f.favoritesOnly && !a.isFavorite) return false;
     if (ids && !ids.has(a.id)) return false;
     return true;
@@ -103,7 +120,13 @@ function rankByCategory(rows: readonly EditorAssetInfo[], query: string, signals
   const rank = sourceRankFor(signals.mode);
   for (const list of categories.values()) {
     // Stable sort: keeps relevance order within each source.
-    out.push(...list.map((a, i) => ({ a, i })).sort((x, y) => (rank[x.a.sourceKind] ?? 9) - (rank[y.a.sourceKind] ?? 9) || x.i - y.i).map((x) => x.a));
+    // Plan/09 ART1: the map's style first, then source priority.
+    out.push(
+      ...list
+        .map((a, i) => ({ a, i, st: styleRank(a, signals.styles) }))
+        .sort((x, y) => x.st - y.st || (rank[x.a.sourceKind] ?? 9) - (rank[y.a.sourceKind] ?? 9) || x.i - y.i)
+        .map((x) => x.a),
+    );
   }
   return out;
 }
@@ -120,10 +143,10 @@ export interface FacetCount {
 }
 
 /** Counts for the filter chips, most common first (ties alphabetical). */
-export function assetFacets(rows: readonly EditorAssetInfo[], key: 'category' | 'pack' | 'set' | 'sourceKind' | 'tags'): FacetCount[] {
+export function assetFacets(rows: readonly EditorAssetInfo[], key: 'category' | 'pack' | 'set' | 'sourceKind' | 'tags' | 'style'): FacetCount[] {
   const counts = new Map<string, number>();
   for (const a of rows) {
-    const vals = key === 'tags' ? a.tags : [a[key]];
+    const vals = key === 'tags' ? a.tags : key === 'style' ? [assetStyle(a)] : [a[key]];
     for (const v of vals) if (v) counts.set(v, (counts.get(v) ?? 0) + 1);
   }
   return [...counts].map(([value, count]) => ({ value, count })).sort((a, b) => b.count - a.count || a.value.localeCompare(b.value));

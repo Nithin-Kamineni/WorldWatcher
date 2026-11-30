@@ -9,6 +9,9 @@ each import to see what is still missing:
 `--style` counts only rows whose raw_data.style (or a `style:<id>` tag) matches, i.e. "is the house
 style complete?". Without it every source counts, and game-icons are shown in their own column,
 because a flat icon does not really fill a gap. DB credentials come from Server/.env.
+
+Rows tagged with a hidden-by-default content tag (`content:gore`, Plan/09 §7) are left out of the
+concept counts, as the browser leaves them out; `--include-hidden` counts them too.
 """
 from __future__ import annotations
 
@@ -113,6 +116,14 @@ def _style(row) -> str:
     return "(none)"
 
 
+#: Content tags the asset browser hides by default (Plan/09 §7).
+HIDDEN_TAGS = ("content:gore",)
+
+
+def _hidden(row) -> bool:
+    return any(t in HIDDEN_TAGS for t in row["tags"] or [])
+
+
 def _text(row) -> str:
     return " ".join([row["name"] or "", row["set_name"] or "", row["category"] or "", " ".join(row["tags"] or [])]).lower().replace("_", " ").replace("-", " ")
 
@@ -121,6 +132,7 @@ async def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("--mode", choices=["atlas", "battlemap"], default=None)
     ap.add_argument("--style", default=None, help="count only this raw_data.style / style:<id>")
+    ap.add_argument("--include-hidden", action="store_true", help="count content:gore rows in the concepts too")
     args = ap.parse_args()
     e = _env()
     conn = await asyncpg.connect(host=e.get("WW_DB_HOST", "localhost"), port=int(e.get("WW_DB_PORT", 5432)),
@@ -143,7 +155,16 @@ async def main() -> None:
     for c in sorted(cats):
         print(f"  {sum(cats[c].values()):6d}  {c:14s} " + ", ".join(f"{s} {n}" for s, n in cats[c].most_common()))
 
-    texts = [(r, _text(r)) for r in rows if not args.style or _style(r) == args.style]
+    hidden = Counter(_style(r) for r in rows if _hidden(r))
+    if hidden:
+        print("== hidden by default (" + ", ".join(HIDDEN_TAGS) + "): " + ", ".join(f"{s} {n}" for s, n in hidden.most_common())
+              + ("  [counted below: --include-hidden]" if args.include_hidden else "  [left out of the concepts below]"))
+    texts = [(r, _text(r)) for r in rows if (not args.style or _style(r) == args.style)
+             and (args.include_hidden or not _hidden(r))]
+    if args.style:
+        cat_counts = Counter(r["category"] or "(none)" for r, _t in texts)
+        print(f"== style {args.style}: {len(texts)} stamps by category: "
+              + ", ".join(f"{c} {n}" for c, n in cat_counts.most_common()))
     for title, table in (("ATLAS", ATLAS), ("BATTLEMAP", BATTLEMAP)):
         if args.mode and args.mode.upper() != title:
             continue

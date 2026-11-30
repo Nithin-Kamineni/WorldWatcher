@@ -2,7 +2,7 @@
  * compass roses, windrose rhumb lines and scale bars. Each runs the same code as the box and
  * Cartography tools and their menu (overlay/overlayActions.ts) - one undo step per command, or
  * the batch's step. Rotations are degrees clockwise here (radians in the document). Pure. */
-import { isSearchable } from '../assets/catalog';
+import { compassAssets, isSearchable } from '../assets/catalog';
 import { findLayer } from '../document/createDocument';
 import { BOX_TEXTURES, FRAME_TEXTURES, frameOf, normalizeOverlay, type OverlayItem, type OverlayKind } from '../document/overlays';
 import type { Editor } from '../Editor';
@@ -257,13 +257,7 @@ export function registerOverlayCommands(r: CommandRegistry): void {
     run: async (ctx) => {
       const ed = ctx.editor();
       const cat = ed.assets;
-      if (isSearchable(cat)) await cat.loadAll?.();
-      const compasses = isSearchable(cat)
-        ? cat
-            .all()
-            .filter((x) => /compass/i.test(x.set ?? '') || /compass/i.test(x.name))
-            .map((x) => ({ id: x.id, name: x.name, customColours: x.customColours }))
-        : [];
+      const compasses = isSearchable(cat) ? (await compassAssets(cat)).map((x) => ({ id: x.id, name: x.name, customColours: x.customColours })) : [];
       const u = ed.doc.canvas.units;
       return { boxes: [...BOX_TEXTURES], frames: [...FRAME_TEXTURES], compasses, fonts: [...ALL_FONT_FAMILIES], units: { name: u.name, label: UNIT_NAMES[u.name], perPixel: u.perPixel } };
     },

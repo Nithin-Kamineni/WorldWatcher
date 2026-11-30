@@ -13,6 +13,7 @@
  * per click ("Place <asset name>"). */
 import { newObjectId, type PlacedObject } from '../document/objects';
 import type { Editor } from '../Editor';
+import { footprintScale } from '../objects/footprint';
 import { clearObjectGhost, setObjectGhost } from '../objects/ghost';
 import { nextObjectSeed, seededRng } from '../objects/random';
 import { ensureStampsLayer, findStampsLayer } from '../objects/stampsLayer';
@@ -38,7 +39,9 @@ export function stampAt(editor: Editor, x: number, y: number, o: ToolOptionValue
   const rFlip = rng();
   const asset = (o.shuffle ?? 0) >= 0.5 && pal.assets.length > 1 ? pal.assets[Math.floor(rPick * pal.assets.length)] : (pal.current ?? pal.assets[0]);
   const rotDeg = (o.rotation ?? 0) + (rRot * 2 - 1) * (o.jitterRotation ?? 0);
-  const scale = Math.min(STAMP_SCALE_MAX, Math.max(STAMP_SCALE_MIN, (o.scale ?? 1) * (1 + (rScale * 2 - 1) * (o.jitterScale ?? 0))));
+  // Plan/09 ART2b: on a battlemap the art's px per square sets its size against the grid.
+  const grid = footprintScale(editor.assets.get(asset), editor.doc);
+  const scale = Math.min(STAMP_SCALE_MAX * grid, Math.max(STAMP_SCALE_MIN, (o.scale ?? 1) * grid * (1 + (rScale * 2 - 1) * (o.jitterScale ?? 0))));
   const flipX = ((o.mirror ?? 0) >= 0.5) !== ((o.randomFlip ?? 0) >= 0.5 && rFlip < 0.5);
   const out: Omit<PlacedObject, 'id'> = { asset, x, y };
   const rot = (((rotDeg % 360) + 360) % 360) * DEG;

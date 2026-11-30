@@ -15,7 +15,7 @@ import DialogTitle from '@mui/material/DialogTitle';
 import Stack from '@mui/material/Stack';
 import TextField from '@mui/material/TextField';
 import Typography from '@mui/material/Typography';
-import { isSearchable } from '../../editor/core/assets/catalog';
+import { catalogFacets, isSearchable } from '../../editor/core/assets/catalog';
 import type { EditorAssetInfo } from '../../editor/core/assets/types';
 import { objectSelection } from '../../editor/core/objects/objectSelection';
 import { saveSelectionAsStamp } from '../../editor/io/outputService';
@@ -54,12 +54,20 @@ export function SaveStampDialog() {
     setName(`My stamp ${new Date().toLocaleDateString(undefined, { day: 'numeric', month: 'short' })}`);
   }, [opened]);
 
-  const categories = useMemo(() => {
+  // Plan/09 §5.6: the catalogue's categories from the facet counts (it is never loaded whole).
+  const [known, setKnown] = useState<string[]>([]);
+  useEffect(() => {
     const c = editor.assets;
-    const set = new Set<string>(['custom', 'trees', 'buildings', 'mountains', 'symbols', 'furniture', 'decor']);
-    if (isSearchable(c)) for (const a of c.all()) if (a.category) set.add(a.category);
-    return [...set].sort();
-  }, [editor, open]); // eslint-disable-line react-hooks/exhaustive-deps
+    if (!open || !isSearchable(c)) return;
+    let live = true;
+    catalogFacets(c, { kind: 'stamp' })
+      .then((f) => live && setKnown(f.categories.map((x) => x.value)))
+      .catch(() => {});
+    return () => {
+      live = false;
+    };
+  }, [editor, open]);
+  const categories = useMemo(() => [...new Set<string>(['custom', 'trees', 'buildings', 'mountains', 'symbols', 'furniture', 'decor', ...known])].sort(), [known]);
 
   const n = open ? objectSelection(editor).size : 0;
   const save = async () => {

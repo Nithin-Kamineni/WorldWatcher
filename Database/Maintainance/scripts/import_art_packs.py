@@ -12,9 +12,15 @@ database. ``--write`` does the real seed:
 * an ``editor_assets`` row per stamp: kind 'stamp', source ``art-pack:<pack>`` / ``dd-pack:<id>``,
   keyed on ``raw_data.pack_key``; raw_data carries style, pxPerSquare, footprint, licence,
   licence_url, licence_checked, credit, source_url and the file path. Anchor (0.5, 0.5).
-  ``default_scale`` is set on INSERT only to 140 / pxPerSquare (the editor's default battlemap
-  grid), so a 1x1 FA barrel lands on one square until the footprint-aware placement of Plan/09
-  §5.2 exists; it is user state afterwards and never overwritten.
+  ``default_scale`` is 1.0 on INSERT: the editor scales a battlemap stamp by project pxPerSquare /
+  raw_data.pxPerSquare (Plan/09 §5.2). Rows still at the old 140 / pxPerSquare stopgap (0.7 for
+  FA) are reset to 1.0; any other value is user state and never overwritten.
+
+Curation (Plan/09 §7, in ``importer/art_packs/categories.py``): the FA horror biome and any
+``Gore`` / ``Corpses`` / ``Flesh`` folder are tagged ``content:gore`` (hidden by default in the
+browser); crops are nature; FA's ``!Effects`` tree (bar its webs) is category ``effects``; a
+file name without a ``WxH`` footprint gets one from the image size / pxPerSquare
+(``raw_data.footprint_source = "image"``).
 
 Idempotent: a second ``--write`` inserts nothing. ``--prune`` deletes this importer's rows whose
 file is gone, and never runs when the root folder is missing (that would read as "every pack is
@@ -41,11 +47,16 @@ sys.path.insert(0, ROOT)
 sys.path.insert(0, HERE)
 
 from importer.art_packs import catalogue as cat  # noqa: E402
-from importer.art_packs.categories import BATTLEMAP_CATEGORIES  # noqa: E402
+from importer.art_packs.categories import BATTLEMAP_CATEGORIES, GORE_TAG  # noqa: E402
 
 ASSET_SOURCE = "art-pack"
 STORE_DIR = "editor/art-packs/_store"
-DEFAULT_BATTLEMAP_PX = 140  # Client automation/editorCommands.ts DEFAULT_PX_PER_SQUARE ("VTT norm 140")
+#: New rows: 1.0. The editor sizes a battlemap stamp by project pxPerSquare / raw_data.pxPerSquare
+#: (Plan/09 §5.2), so a 1x1 FA barrel lands on one square at any grid size.
+DEFAULT_SCALE = 1.0
+#: The old stopgap: rows were inserted at 140 (the editor's default grid) / pxPerSquare = 0.7 for
+#: FA. ``write_db`` resets exactly that value to DEFAULT_SCALE.
+STOPGAP_BATTLEMAP_PX = 140
 SOURCE_PREFIXES = ("art-pack:", "dd-pack:")
 
 #: Plan/09 §4 battlemap targets. The last three are not browser categories: they are counted from
@@ -93,7 +104,9 @@ def summarise(rows: List["cat.Row"]) -> dict:
     return {"rows": len(rows), "sets": sets, "categories": dict(by_cat.most_common()),
             "subs": dict(by_sub.most_common()), "groups": dict(by_group), "biomes": dict(by_biome.most_common()),
             "targets": targets, "bytes": sum(r.size for r in rows),
-            "no_footprint": sum(1 for r in rows if not r.footprint)}
+            "no_footprint": sum(1 for r in rows if not r.footprint),
+            "footprint_from_image": sum(1 for r in rows if r.footprint_derived),
+            "gore": sum(1 for r in rows if GORE_TAG in r.tags)}
 
 
 # ------------------------------------------------------------------------------ contact sheets
@@ -207,6 +220,16 @@ def write_db(packs_rows, assets_dir: str, prune: bool, root_ok: bool, summary: d
         cur.execute("SELECT raw_data->>'pack_key', id FROM editor_assets WHERE (source LIKE %s OR source LIKE %s) "
                     "AND raw_data ? 'pack_key'", ("art-pack:%", "dd-pack:%"))
         existing = dict(cur.fetchall())
+        # Plan/09 §5.2: rows seeded with the old 140 / pxPerSquare stopgap scale go back to 1.0 (the
+        # editor now scales by project pxPerSquare / raw_data.pxPerSquare). Any other value is the
+        # user's own and stays.
+        for pack, _rows in packs_rows:
+            px = pack.profile.px_per_square
+            if px:
+                cur.execute("UPDATE editor_assets SET default_scale = %s::real WHERE source = %s "
+                            "AND abs(default_scale - %s) < 1e-4",
+                            (DEFAULT_SCALE, pack.profile.source, round(STOPGAP_BATTLEMAP_PX / px, 4)))
+                summary["rescaled"] += cur.rowcount
         cache: dict = {}
         seen = set()
         ph = ", ".join(f"%s{CASTS.get(c, '')}" for c in COLS)
@@ -219,9 +242,8 @@ def write_db(packs_rows, assets_dir: str, prune: bool, root_ok: bool, summary: d
                 vals = values(r, asset_id, storage_rel)
                 ea = existing.get(r.key)
                 if ea is None:
-                    scale = round(DEFAULT_BATTLEMAP_PX / pack.profile.px_per_square, 4) if pack.profile.px_per_square else 1.0
                     cur.execute(f"INSERT INTO editor_assets (source, default_scale, {', '.join(COLS)}) "
-                                f"VALUES (%s, %s::real, {ph})", (r.source, scale) + vals)
+                                f"VALUES (%s, %s::real, {ph})", (r.source, DEFAULT_SCALE) + vals)
                     summary["inserted"] += 1
                 else:
                     cur.execute(
@@ -262,7 +284,7 @@ def run(root: str, assets_dir: str, write: bool, base_only: bool, max_per_set: i
     root_ok = bool(root) and os.path.isdir(root)
     summary: dict = {"ok": True, "mode": "write" if write else "dry-run", "root": root if root_ok else None,
                      "base_variants_only": base_only, "max_per_set": max_per_set, "packs": [], "inserted": 0,
-                     "updated": 0, "unchanged": 0, "pruned": 0, "problems": []}
+                     "updated": 0, "unchanged": 0, "pruned": 0, "rescaled": 0, "problems": []}
     packs_rows = []
     all_rows: List["cat.Row"] = []
     for pack, rows in cat.scan(root, base_only, max_per_set, only):
@@ -294,7 +316,8 @@ def print_summary(s: dict) -> None:
         for reason, n in sorted(p["skipped"].items(), key=lambda kv: -kv[1]):
             print(f"      skipped {n:7}  {reason}")
     rep = s["report"]
-    print(f"stamps: {rep['rows']} in {rep['sets']} sets, {rep['bytes'] / 1e6:.0f} MB, {rep['no_footprint']} without a footprint")
+    print(f"stamps: {rep['rows']} in {rep['sets']} sets, {rep['bytes'] / 1e6:.0f} MB, {rep['no_footprint']} without a footprint"
+          f" ({rep['footprint_from_image']} footprints from the image size), {rep['gore']} tagged {GORE_TAG}")
     print("vs Plan/09 §4 battlemap targets:")
     for t in rep["targets"]:
         print(f"  {t['category']:18} {t['have']:7} / {t['target']:4}  {'ok' if t['ok'] else 'SHORT'}")
@@ -306,7 +329,8 @@ def print_summary(s: dict) -> None:
     for path in s.get("contact_sheets", []):
         print(f"contact sheet: {path}")
     if s["mode"] == "write":
-        print(f"editor_assets: {s['inserted']} inserted, {s['updated']} updated, {s['unchanged']} unchanged, {s['pruned']} pruned")
+        print(f"editor_assets: {s['inserted']} inserted, {s['updated']} updated, {s['unchanged']} unchanged, {s['pruned']} pruned"
+              f", {s['rescaled']} reset from the 0.7 stopgap scale")
     for msg in s["problems"][:30]:
         print("  ! " + msg)
     if len(s["problems"]) > 30:

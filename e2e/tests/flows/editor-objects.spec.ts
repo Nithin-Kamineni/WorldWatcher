@@ -147,8 +147,13 @@ test('objects: scatter 1,000+ trees, GPU = CPU, select 100, rotate, undo, reload
   await run(page, [{ name: 'landmass.generate', args: { pattern: 'pangaea', seed: 4242, waterLevel: 0.3 } }]);
   const layer = (await run(page, [{ name: 'layer.add', args: { kind: 'stamps', name: 'Forest' } }])).results[0].result.layerId as string;
   expect(layer).toBeTruthy();
-  const found = await run(page, [{ name: 'asset.search', args: { categories: ['trees'], limit: 4 } }]);
-  const trees = (found.results[0].result.items as Array<{ id: string }>).map((t) => t.id);
+  // The four narrowest built-in trees: the 1,000-tree count assumes WD-sized trees, and the paged
+  // catalogue's first rows (HD cedars, ink trees) are 2-5x wider.
+  const found = await run(page, [{ name: 'asset.search', args: { categories: ['trees'], sources: ['wonderdraft'], limit: 300 } }]);
+  const trees = (found.results[0].result.items as Array<{ id: string; width: number }>)
+    .sort((p, q) => p.width - q.width || (p.id < q.id ? -1 : 1))
+    .slice(0, 4)
+    .map((t) => t.id);
   expect(trees.length, 'tree stamps in the catalogue (seed_editor_assets.py)').toBeGreaterThan(0);
   await run(page, [{ name: 'asset.pick', args: { ids: trees } }]);
   await run(page, [{ name: 'camera.fit', args: {} }]);

@@ -33,6 +33,7 @@ sys.path.insert(0, HERE)
 
 import psycopg2  # noqa: E402
 
+from importer import asset_styles  # noqa: E402
 from importer.wonderdraft import community  # noqa: E402
 from seed_editor_assets import db_settings, table_ready  # noqa: E402
 
@@ -93,9 +94,11 @@ CASTS = {"tags": "::text[]", "raw_data": "::jsonb", "anchor_x": "::real", "ancho
 
 
 def values(r: "community.Row", asset_id, mask_id) -> tuple:
-    return (r.kind, r.pack.slug, r.set_name, r.category, r.name, r.tags, str(asset_id),
+    # Plan/09 ART1: Tang / Arabia / Gothic packs carry their style (backfill_asset_styles.py rules).
+    tags, raw = asset_styles.with_style(r.tags, r.raw(), asset_styles.style_for(r.pack.source, r.pack.slug, r.set_name))
+    return (r.kind, r.pack.slug, r.set_name, r.category, r.name, tags, str(asset_id),
             str(mask_id) if mask_id else None, r.width, r.height, r.anchor_x, r.anchor_y, r.paintable,
-            r.custom_colours, json.dumps(r.raw(), sort_keys=True))
+            r.custom_colours, json.dumps(raw, sort_keys=True))
 
 
 def run(root: str, assets_dir: str, prune: bool, dry_run: bool) -> dict:

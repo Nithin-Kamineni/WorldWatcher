@@ -68,6 +68,9 @@ export interface ScatterParams {
   flipChance: number;
   /** Asset ids to mix (the stamp palette). Each point picks one by hash. */
   assets: string[];
+  /** Plan/09 ART2b: per-asset placement factors (battlemap grid / art px per square,
+   * objects/footprint.ts); only assets whose factor isn't 1. Omitted = none (goldens unchanged). */
+  assetScales?: Record<string, number>;
 }
 
 /** Wonderdraft's tree brush defaults: symbol scale 100%, placement density 1, trees overlapping
@@ -87,6 +90,15 @@ export const SPACING_FACTOR_DEFAULT = 0.5;
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
 const num = (v: unknown, d: number) => (typeof v === 'number' && Number.isFinite(v) ? v : d);
 
+function normalizeAssetScales(raw: unknown): Record<string, number> | undefined {
+  if (!raw || typeof raw !== 'object') return undefined;
+  let out: Record<string, number> | undefined;
+  for (const [k, v] of Object.entries(raw as Record<string, unknown>)) {
+    if (typeof v === 'number' && Number.isFinite(v) && v > 0 && v !== 1) (out ??= {})[k] = clamp(v, 0.01, 100);
+  }
+  return out;
+}
+
 export function normalizeScatterParams(p: Partial<ScatterParams>): ScatterParams {
   return {
     seed: (num(p.seed, 1) >>> 0) as number,
@@ -97,6 +109,7 @@ export function normalizeScatterParams(p: Partial<ScatterParams>): ScatterParams
     rotJitter: clamp(num(p.rotJitter, SCATTER_DEFAULTS.rotJitter), 0, 180),
     flipChance: clamp(num(p.flipChance, SCATTER_DEFAULTS.flipChance), 0, 1),
     assets: Array.isArray(p.assets) ? p.assets.filter((a) => typeof a === 'string' && a) : [],
+    ...(normalizeAssetScales(p.assetScales) ? { assetScales: normalizeAssetScales(p.assetScales) } : {}),
   };
 }
 
@@ -311,7 +324,7 @@ export function scatterObject(p: ScatterParams, g: ScatterGrid, gx: number, gy: 
     x: candX(g, gx, gy) / UNITS,
     y: candY(g, gx, gy) / UNITS,
   };
-  const s = round4(p.scale * (1 + p.scaleJitter * signed(scatterHash(gx, gy, g.seed ^ SALT_SCALE))));
+  const s = round4(p.scale * (p.assetScales?.[o.asset] ?? 1) * (1 + p.scaleJitter * signed(scatterHash(gx, gy, g.seed ^ SALT_SCALE))));
   if (s !== 1) o.scale = s;
   if (p.rotJitter > 0) {
     const r = round4(((p.rotJitter * Math.PI) / 180) * signed(scatterHash(gx, gy, g.seed ^ SALT_ROT)));

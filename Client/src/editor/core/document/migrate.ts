@@ -138,6 +138,13 @@ function migrateTiles(raw: unknown, layerIds: Set<string>): TileRef[] {
 }
 
 /** Returns a current-schema document. Throws DocumentVersionError for a newer schema. */
+/** Plan/09 ART1: the map's art style ids (distinct, non-empty strings); undefined = house style. */
+function normalizeArtStyle(raw: unknown): string[] | undefined {
+  if (!Array.isArray(raw)) return undefined;
+  const ids = [...new Set(raw.filter((s): s is string => typeof s === 'string' && s.length > 0 && s.length <= 64))];
+  return ids.length ? ids : undefined;
+}
+
 export function migrate(raw: unknown): MapProjectDoc {
   const src: Obj = isObj(raw) ? raw : {};
   const version = num(src.schemaVersion, 0);
@@ -188,6 +195,7 @@ export function migrate(raw: unknown): MapProjectDoc {
     ...(normalizeThemeExtras(src.themeExtras) ? { themeExtras: normalizeThemeExtras(src.themeExtras) } : {}),
     // Phase 8 (document/pins.ts): same rule as the vector items; a bad link leaves the pin unlinked.
     pins: normalizePins(src.pins),
+    ...(normalizeArtStyle(src.artStyle) ? { artStyle: normalizeArtStyle(src.artStyle) } : {}),
     ...(isObj(src.raw) ? { raw: src.raw } : {}),
     // Phase 7 (document/battle.ts): same rule as the vector items.
     walls: normalizeWalls(src.walls),

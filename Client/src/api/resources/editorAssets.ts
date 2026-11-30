@@ -2,10 +2,11 @@
  * Also the `EditorAssetsApi` the editor's `ApiAssetCatalog` (editor/core/assets/catalog.ts) is
  * built on: the catalogue stays free of fetch, this module free of editor logic. */
 import { apiDelete, apiGet, apiPatch, apiPost, apiUpload, apiUrl, type QueryParams } from '../client';
-import type { ApiEditorAsset, ApiEditorAssetImage, ApiEditorAssetPage, ApiPackRescanResult } from '../types';
+import type { ApiEditorAsset, ApiEditorAssetFacets, ApiEditorAssetImage, ApiEditorAssetPage, ApiPackRescanResult } from '../types';
 import type { AssetImage, EditorAssetInfo } from '../../editor/core/assets/types';
 import { sourceKind } from '../../editor/core/assets/types';
-import type { EditorAssetsApi, UploadOptions } from '../../editor/core/assets/catalog';
+import type { AssetPageQuery, EditorAssetsApi, UploadOptions } from '../../editor/core/assets/catalog';
+import type { AssetFilters } from '../../editor/core/assets/priority';
 
 export interface EditorAssetQuery {
   kind?: string;
@@ -18,9 +19,16 @@ export interface EditorAssetQuery {
   favorites?: boolean;
   limit?: number;
   offset?: number;
+  /** Plan/09 §5.6: art styles (comma list), ranking-only preferred styles, the map mode (source
+   * order) and whether hidden content (`content:gore`) is shown. */
+  style?: string;
+  prefer_style?: string;
+  mode?: string;
+  include_hidden?: boolean;
 }
 
 export const listEditorAssets = (query: EditorAssetQuery = {}) => apiGet<ApiEditorAssetPage>('/editor-assets', query as QueryParams);
+export const getEditorAssetFacets = (query: EditorAssetQuery = {}) => apiGet<ApiEditorAssetFacets>('/editor-assets/facets', query as QueryParams);
 export const getEditorAssetsByIds = (ids: readonly string[]) => apiPost<ApiEditorAsset[]>('/editor-assets/batch', { ids });
 export const setEditorAssetFavorite = (id: string, isFavorite: boolean) => apiPatch<ApiEditorAsset>(`/editor-assets/${id}`, { is_favorite: isFavorite });
 export const updateEditorAsset = (id: string, body: Partial<Pick<ApiEditorAsset, 'name' | 'tags' | 'category' | 'anchor_x' | 'anchor_y' | 'default_scale' | 'brush'>>) =>
@@ -41,6 +49,24 @@ export const uploadBrushTip = (file: File, opts: { name?: string; spacing: numbe
 export const rescanWonderdraftPacks = () => apiPost<ApiPackRescanResult>('/editor-assets/rescan-packs');
 
 // ------------------------------------------------------------------------------ adapter
+
+const csv = (v: readonly string[] | undefined): string | undefined => (v && v.length ? v.join(',') : undefined);
+
+/** The browser's filters as `/editor-assets` query params. */
+export function assetFilterParams(f: AssetFilters): EditorAssetQuery {
+  return {
+    kind: f.kind ?? 'stamp',
+    q: f.query?.trim() || undefined,
+    category: csv(f.categories),
+    pack: csv(f.packs),
+    set: csv(f.sets),
+    tag: f.tags?.length ? f.tags : undefined,
+    source: csv(f.sources),
+    style: csv(f.styles),
+    favorites: f.favoritesOnly ? true : undefined,
+    include_hidden: f.includeHidden ? true : undefined,
+  };
+}
 
 function toImage(img: ApiEditorAssetImage): AssetImage {
   if (img.kind === 'atlas') {
@@ -74,6 +100,9 @@ export function toEditorAssetInfo(dto: ApiEditorAsset): EditorAssetInfo {
     thumbUrl: apiUrl(dto.thumb_url),
     credit: dto.credit ?? null,
     brush: dto.brush ?? null,
+    style: dto.style ?? dto.tags.find((t) => t.startsWith('style:'))?.slice(6) ?? null,
+    pxPerSquare: dto.px_per_square ?? null,
+    footprint: dto.footprint ?? null,
   };
 }
 
@@ -89,6 +118,20 @@ export const editorAssetsApi: EditorAssetsApi = {
       offset += page.items.length;
       if (!page.items.length || offset >= page.total) return items;
     }
+  },
+  async page(q: AssetPageQuery) {
+    const res = await listEditorAssets({
+      ...assetFilterParams(q),
+      limit: q.limit,
+      offset: q.offset,
+      mode: q.mode,
+      prefer_style: csv(q.preferStyles),
+    });
+    return { items: res.items.map(toEditorAssetInfo), total: res.total };
+  },
+  async facets(f) {
+    const r = await getEditorAssetFacets(assetFilterParams(f));
+    return { total: r.total, sources: r.sources, categories: r.categories, packs: r.packs, styles: r.styles ?? [], sets: r.sets ?? [], tags: r.tags ?? [] };
   },
   async byIds(ids) {
     return (await getEditorAssetsByIds(ids)).map(toEditorAssetInfo);

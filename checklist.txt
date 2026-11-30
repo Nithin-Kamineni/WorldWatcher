@@ -650,7 +650,7 @@ ED9a ❌ Phase 9 follow-ups: (1) hillshade (P2) deferred by decision. (2)
         Tab, editor-river theme textures, editor-ux palette undo label. (15)
         the 60-minute soak (`npm run desktop:soak`) not yet run on the fixed
         build; soak:igpu not run.
-ART  ❌ Art expansion (placeable stamps), plan Plan/09-art-expansion.md,
+ART  ⚠️ Art expansion (placeable stamps), plan Plan/09-art-expansion.md,
         after Phase 9 lands. Gap audit 2026-11-29: battlemap has ZERO
         top-down props (every packUpload category empty); atlas has no
         single style covering terrain + settlements + landmarks; 2,115
@@ -674,9 +674,24 @@ ART  ❌ Art expansion (placeable stamps), plan Plan/09-art-expansion.md,
         downloaded, 41,661 rows base variants; ART3/4 fetch_asset_bank
         --only symbols + importer/abr.py + scripts/seed_symbol_bank.py -
         17,329 rows; ART5 editor/core/props (20 generators, not wired).
-        NEXT: two sessions, see the table at the top of Plan/09 - Session A
-        (after Phase 9 commits: paging, style filter, size, seed, curate),
-        Session B (props, browser polish, dress-test, docs); C only if gaps.
+        ✅ Session A DONE 2026-11-29 - ART1 ✅ ART2 ✅ ART3 ✅ ART4 ✅:
+        paged catalogue (server ranks style > source per mode > relevance,
+        faceted counts, facet cache keyed on a table fingerprint, alembic
+        c7a2e9f4b1d6 GIN/btree indexes; client searchPage/facets/preload,
+        never loads it whole), core/assets/styles.ts + doc.artStyle + style
+        chips + asset.styles / project.setArtStyle, source kinds artpack /
+        symbols, objects/footprint.ts (battlemap scale = grid px / art px),
+        seeded 22,012 FA + 12,512 ink rows (backup WorldWatcher_DB_2026-11-29_
+        2210.dump), backfill_asset_styles.py, 2,064 content:gore hidden,
+        crops -> nature, !Effects -> effects, every FA row has a footprint,
+        FA credit on exports. Perf (catalogue.perf.spec.ts, 40k stamps):
+        battlemap open 0.8 s, browser 0.22 s, search 0.32-0.36 s.
+        Audit gaps: FA bush 22/30, market stall 0/6; ink standing stones 1,
+        volcano 3, canyon/mesa/glacier/dunes 0 (ART5 covers all but stones).
+        Not seeded yet: the remaining FA variants (--max-per-set) and the
+        east-asian / lumbia ink sets - seed later if wanted (perf headroom).
+        NEXT: Session B (props, browser polish, dress-test, docs); C only
+        if gaps.
 GLB  ❌ Globe view + unexplored blackout, plan Plan/10-globe-and-blackout.md
         (mock-ups Plan/screenshots/globe/), after Plan/09 Session B. User's
         calls 2026-11-29: globe maps are 2:1 equirectangular and wrap; globe
