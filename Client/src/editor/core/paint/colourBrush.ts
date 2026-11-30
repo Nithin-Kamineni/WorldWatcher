@@ -23,6 +23,7 @@
 import type { SparseMaskTiles } from '../../../engine/maskTiles';
 import { tileKey } from '../../../engine/maskTiles';
 import { sampleDabTip, type DabTip } from '../../../engine/dabTip';
+import { SphereCap } from '../../../engine/sphereCap';
 import { terrainNoise } from '../raster/noise';
 import { unpackRgb } from './colourBlend';
 
@@ -97,18 +98,22 @@ export class ColourStroke {
    * `stretch` (Plan/10 GLB6) widens it horizontally (rx = r x stretch: a round dab on the globe is
    * an ellipse in the equirect image); `noiseShiftX` moves where the cloud tip samples its noise
    * (a seam copy of a dab, x +- W, samples the original's noise so the cloud is continuous). The
-   * defaults are the round dab, byte-identical. Returns the keys of the tiles it changed. */
-  dab(x: number, y: number, flow = 1, pressure = 1, cos = 1, sin = 0, stretch = 1, noiseShiftX = 0): number[] {
+   * defaults are the round dab, byte-identical. `sphere` (Plan/10 GLB-S3) is the globe dab: the
+   * exact spherical cap (engine/sphereCap.ts) in place of the ellipse, `stretch` ignored. Returns
+   * the keys of the tiles it changed. */
+  dab(x: number, y: number, flow = 1, pressure = 1, cos = 1, sin = 0, stretch = 1, noiseShiftX = 0, sphere = false): number[] {
     const st = this.store;
     const s = st.scale;
     const ts = st.tileSize;
     const cx = x * s;
     const cy = y * s;
     const r = Math.max(0.75, this.opts.radius * s);
-    const x0 = Math.max(0, Math.floor(cx - r * stretch));
-    const y0 = Math.max(0, Math.floor(cy - r));
-    const x1 = Math.min(st.maskWidth - 1, Math.ceil(cx + r * stretch));
-    const y1 = Math.min(st.maskHeight - 1, Math.ceil(cy + r));
+    const sc = sphere ? new SphereCap(cx, cy, r, st.width * s, st.height * s) : null;
+    const hR = sc ? sc.havOf(r) : 0;
+    const x0 = sc ? Math.max(0, sc.x0) : Math.max(0, Math.floor(cx - r * stretch));
+    const y0 = sc ? sc.y0 : Math.max(0, Math.floor(cy - r));
+    const x1 = sc ? Math.min(st.maskWidth - 1, sc.x1) : Math.min(st.maskWidth - 1, Math.ceil(cx + r * stretch));
+    const y1 = sc ? Math.min(st.maskHeight - 1, sc.y1) : Math.min(st.maskHeight - 1, Math.ceil(cy + r));
     if (x1 < x0 || y1 < y0 || flow <= 0) return [];
     const cap = Math.min(1, Math.max(0, this.opts.opacity * pressure));
     const f = Math.min(1, flow);
@@ -142,13 +147,24 @@ export class ColourStroke {
           const row = (py - oy) * ts - ox;
           for (let px = ax; px <= bx; px++, o += 4) {
             const i = row + px;
-            const dx = (px + 0.5 - cx) / stretch;
-            const d = Math.sqrt(dx * dx + dy * dy) / r;
+            let dx: number;
+            let ey = dy;
+            let d: number;
+            if (sc) {
+              // The globe: great-circle distance; a custom tip reads the cap's local east / south.
+              const h = sc.hav(px, py);
+              d = h < hR ? sc.distOfHav(h) / r : 2;
+              if (d < 1 && this.opts.customTip) [dx, ey] = sc.offset(px, py);
+              else dx = 0;
+            } else {
+              dx = (px + 0.5 - cx) / stretch;
+              d = Math.sqrt(dx * dx + dy * dy) / r;
+            }
             let c = cov[i];
             if (d < 1) {
               const custom = this.opts.customTip;
               const n = !custom && this.noise ? 0.5 + 0.5 * this.noise((px + 0.5) / s - noiseShiftX, (py + 0.5) / s) : 0.5;
-              const t = cap * (custom ? sampleDabTip(custom, dx / r, dy / r, cos, sin) : tipAlpha(this.opts.tip, d, r, n)) * 65535;
+              const t = cap * (custom ? sampleDabTip(custom, dx / r, ey / r, cos, sin) : tipAlpha(this.opts.tip, d, r, n)) * 65535;
               if (t > c) {
                 c = Math.min(65535, Math.round(c + (t - c) * f));
                 cov[i] = c;

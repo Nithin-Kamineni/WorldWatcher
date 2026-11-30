@@ -8,7 +8,13 @@
  *     uView   (world container x, y, scale, -)   screen px -> canvas px = (p - xy) / scale
  *     uCanvas (canvas width, height, vignette, grade amount)
  *     uStop0..3  gradient stops (rgb), evenly spaced over luminance; uParams.x = stop count
- *     uParams (stop count, paper amount, -, -)
+ *     uParams (stop count, paper amount, globe wrap width, -)
+ *
+ * Plan/10 GLB-S3: on a globe map (uParams.z = the canvas width, world px; 0 = flat) the paper
+ * grain's value-noise lattices wrap in x - each cell width snapped so W is a whole number of cells
+ * - so it is seamless where the Atlas globe joins the published render's edges. The flat path is
+ * the original expressions, untouched. The vignette is positional by nature: a globe map's region
+ * renders leave it out (TerrainLook.setVignetteOff), the gradient map is per pixel and stays.
  *
  * `vGlobal` is the fragment's position in the filter's output space (Pixi's uOutputFrame is the
  * filtered bounds in global px when the filter writes the final target, which it does here: one
@@ -56,6 +62,20 @@ float vnoise(vec2 p) {
   vec2 u = f * f * (3.0 - 2.0 * f);
   return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), u.x), mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), u.x), u.y);
 }
+// Value noise whose lattice repeats every 'period' cells in x (Plan/10 GLB-S3).
+float vnoiseP(vec2 p, float period) {
+  vec2 i = floor(p);
+  vec2 f = fract(p);
+  vec2 u = f * f * (3.0 - 2.0 * f);
+  float x0 = i.x - period * floor((i.x + 0.5) / period);
+  float x1 = x0 + 1.0 >= period ? 0.0 : x0 + 1.0;
+  return mix(mix(hash(vec2(x0, i.y)), hash(vec2(x1, i.y)), u.x), mix(hash(vec2(x0, i.y + 1.0)), hash(vec2(x1, i.y + 1.0)), u.x), u.y);
+}
+// vnoise(canvas / cell) with the cell's width snapped so W is a whole number of cells.
+float vnoiseW(vec2 canvas, vec2 cell, float wrapW) {
+  float n = max(1.0, floor(wrapW / cell.x + 0.5));
+  return vnoiseP(vec2(canvas.x * (n / wrapW), canvas.y / cell.y), n);
+}
 vec3 gradientAt(float t) {
   float segs = max(uParams.x - 1.0, 1.0);
   float x = clamp(t, 0.0, 1.0) * segs;
@@ -75,8 +95,16 @@ void main() {
   col = mix(col, gradientAt(gray), uCanvas.w);
 
   // paper: soft blotches + fine fibres, multiplied in
-  float blot = vnoise(canvas / 220.0) * 0.6 + vnoise(canvas / 57.0) * 0.4;
-  float fibre = vnoise(vec2(canvas.x / 2.5, canvas.y / 31.0)) * vnoise(vec2(canvas.x / 29.0, canvas.y / 2.2));
+  float blot;
+  float fibre;
+  float wrapW = uParams.z;
+  if (wrapW > 0.0) {
+    blot = vnoiseW(canvas, vec2(220.0), wrapW) * 0.6 + vnoiseW(canvas, vec2(57.0), wrapW) * 0.4;
+    fibre = vnoiseW(canvas, vec2(2.5, 31.0), wrapW) * vnoiseW(canvas, vec2(29.0, 2.2), wrapW);
+  } else {
+    blot = vnoise(canvas / 220.0) * 0.6 + vnoise(canvas / 57.0) * 0.4;
+    fibre = vnoise(vec2(canvas.x / 2.5, canvas.y / 31.0)) * vnoise(vec2(canvas.x / 29.0, canvas.y / 2.2));
+  }
   col *= 1.0 - uParams.y * (0.16 * blot + 0.12 * fibre);
 
   // vignette (Wonderdraft: radius 0.8, softness 0.8, burnt towards a warm brown)
@@ -139,6 +167,18 @@ fn vnoise(p: vec2<f32>) -> f32 {
   let u = f * f * (3.0 - 2.0 * f);
   return mix(mix(hash(i), hash(i + vec2<f32>(1.0, 0.0)), u.x), mix(hash(i + vec2<f32>(0.0, 1.0)), hash(i + vec2<f32>(1.0, 1.0)), u.x), u.y);
 }
+fn vnoiseP(p: vec2<f32>, period: f32) -> f32 {
+  let i = floor(p);
+  let f = fract(p);
+  let u = f * f * (3.0 - 2.0 * f);
+  let x0 = i.x - period * floor((i.x + 0.5) / period);
+  let x1 = select(x0 + 1.0, 0.0, x0 + 1.0 >= period);
+  return mix(mix(hash(vec2<f32>(x0, i.y)), hash(vec2<f32>(x1, i.y)), u.x), mix(hash(vec2<f32>(x0, i.y + 1.0)), hash(vec2<f32>(x1, i.y + 1.0)), u.x), u.y);
+}
+fn vnoiseW(canvas: vec2<f32>, cell: vec2<f32>, wrapW: f32) -> f32 {
+  let n = max(1.0, floor(wrapW / cell.x + 0.5));
+  return vnoiseP(vec2<f32>(canvas.x * (n / wrapW), canvas.y / cell.y), n);
+}
 fn gradientAt(t: f32) -> vec3<f32> {
   let G = gradeUniforms;
   let segs = max(G.uParams.x - 1.0, 1.0);
@@ -160,8 +200,16 @@ fn mainFragment(@location(0) uv: vec2<f32>, @location(1) gpos: vec2<f32>) -> @lo
   let gray = dot(col, vec3<f32>(0.299, 0.587, 0.114));
   col = mix(col, gradientAt(gray), G.uCanvas.w);
 
-  let blot = vnoise(canvas / 220.0) * 0.6 + vnoise(canvas / 57.0) * 0.4;
-  let fibre = vnoise(vec2<f32>(canvas.x / 2.5, canvas.y / 31.0)) * vnoise(vec2<f32>(canvas.x / 29.0, canvas.y / 2.2));
+  var blot: f32;
+  var fibre: f32;
+  let wrapW = G.uParams.z;
+  if (wrapW > 0.0) {
+    blot = vnoiseW(canvas, vec2<f32>(220.0), wrapW) * 0.6 + vnoiseW(canvas, vec2<f32>(57.0), wrapW) * 0.4;
+    fibre = vnoiseW(canvas, vec2<f32>(2.5, 31.0), wrapW) * vnoiseW(canvas, vec2<f32>(29.0, 2.2), wrapW);
+  } else {
+    blot = vnoise(canvas / 220.0) * 0.6 + vnoise(canvas / 57.0) * 0.4;
+    fibre = vnoise(vec2<f32>(canvas.x / 2.5, canvas.y / 31.0)) * vnoise(vec2<f32>(canvas.x / 29.0, canvas.y / 2.2));
+  }
   col = col * (1.0 - G.uParams.y * (0.16 * blot + 0.12 * fibre));
 
   let v = 1.0 - smoothstep(0.0, 0.8, length(cuv - 0.5));

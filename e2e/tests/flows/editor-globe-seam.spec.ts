@@ -211,3 +211,199 @@ test(`globe seam (${renderer}): first and last columns match in the globe textur
   expect(cmp.vsEdt.p99).toBeLessThanOrEqual(4);
 });
 }
+
+/** Plan/10 GLB-S3 (Session 3): the leftovers that need a real GPU.
+ *   - a FLAT 2:1 map flipped to a globe map with no remount filters its coast field across the seam
+ *     at once (the field texture's address mode follows the projection live);
+ *   - a globe map's region render (its export / published render) leaves the vignette out - it
+ *     would darken the seam and the poles round the Atlas globe - while grade and paper stay, and
+ *     the paper grain is seamless;
+ *   - the Unexplored blackout's noise is periodic (no cross-fade) and seamless in the player render;
+ *   - a stamp's copy one period over draws UNDER an in-place "over symbols" path, as the stamp does;
+ *   - what Pixi's instruction rebuilds cost while painting on the globe (logged; loose bound). */
+async function edgeStats(page: Page, W: number, H: number, player = false): Promise<ColumnStats> {
+  const cols = await page.evaluate(async ({ W, H, player }) => {
+    const sc = window.__wwEditor!.scene;
+    await Promise.all([sc.objects.settled(), sc.labels.settled(), sc.texturePaint.settled(), sc.look?.settled(), sc.fieldSettled()]);
+    await new Promise((r) => requestAnimationFrame(() => r(null)));
+    const strip = 64;
+    const was = sc.exportUnexplored;
+    if (player) sc.exportUnexplored = 'player';
+    let left: Uint8Array;
+    let right: Uint8Array;
+    try {
+      left = sc.renderRegion(0, 0, strip, H) as Uint8Array;
+      right = sc.renderRegion(W - strip, 0, strip, H) as Uint8Array;
+    } finally {
+      sc.exportUnexplored = was;
+    }
+    // Per row: the map's first column, an inner pair (from the left strip), the map's last column.
+    const out: number[] = [];
+    const at = (buf: Uint8Array, x: number, y: number) => Array.from(buf.subarray((y * strip + x) * 4, (y * strip + x) * 4 + 4));
+    for (let y = 0; y < H; y++) out.push(...at(left, 0, y), ...at(left, strip >> 1, y), ...at(left, (strip >> 1) + 1, y), ...at(right, strip - 1, y));
+    return out;
+  }, { W, H, player });
+  return columnStats(cols, 4, H);
+}
+
+const expectSeam = (s: ColumnStats, what: string) => {
+  console.log(`[seam] ${what}`, JSON.stringify(s));
+  expect(s.seam.mean, what).toBeLessThanOrEqual(Math.max(8, 2.5 * s.inner.mean));
+  expect(s.seam.p95, what).toBeLessThanOrEqual(Math.max(24, 2.5 * s.inner.p95));
+};
+
+for (const renderer of ['webgpu', 'webgl2'] as const) {
+test(`globe seam (${renderer}): live flip, graded export, blackout, layering of seam copies, rebuild cost`, async ({ page, scratch }) => {
+  test.setTimeout(300_000);
+  await seedConsent(page, renderer === 'webgl2');
+  await page.goto(scratch.worldUrl('/atlas'));
+  await bridge(page);
+  const W = 4096;
+  const H = 2048;
+  // FLAT first (no projection): it becomes a globe map below, in place.
+  const created = await one(page, 'project.create', { worldId: scratch.world.id, name: 'E2E Globe Seam S3', width: W, height: H });
+  scratch.track('map-projects', created.projectId as string);
+  await page.waitForFunction(() => !!window.__wwEditor?.ready && window.__wwEditor.scene.framesRendered > 2, null, { timeout: 60_000 });
+  await one(page, 'theme.set', { themeId: 'adventure' });
+  const disc = (cx: number, cy: number, r: number) => Array.from({ length: 25 }, (_, i) => ({ x: cx + r * Math.cos((i / 24) * 2 * Math.PI), y: cy + r * Math.sin((i / 24) * 2 * Math.PI) }));
+  await run(page, [
+    { name: 'land.paint', args: { points: disc(0, 1000, 90), size: 220, hardness: 0.9 } },
+    { name: 'land.paint', args: { points: disc(W, 1000, 90), size: 220, hardness: 0.9 } },
+    { name: 'land.paint', args: { points: disc(W - 150, 520, 40), size: 160, hardness: 0.9 } },
+    { name: 'land.paint', args: { points: disc(140, 1480, 40), size: 160, hardness: 0.9 } },
+  ]);
+  await page.evaluate(async () => {
+    const sc = window.__wwEditor!.scene;
+    await sc.fieldSettled();
+    (window as unknown as { __seamScene: unknown }).__seamScene = sc;
+  });
+
+  // ---- 3: flip to a globe map with no remount; the field filters across the seam straight away.
+  const flip = await one(page, 'canvas.makeGlobeReady', { markUnexplored: false });
+  expect(flip.action).toBe('flipped');
+  const live = await page.evaluate(async () => {
+    const sc = window.__wwEditor!.scene;
+    await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => r(null))));
+    await sc.fieldSettled();
+    return { same: sc === (window as unknown as { __seamScene: unknown }).__seamScene, wrapX: sc.fieldWrapX, width: sc.fieldWidth, address: sc.fieldSource?.style?.addressModeU, mode: sc.fieldMode };
+  });
+  console.log('[seam] live flip', JSON.stringify(live));
+  expect(live.same).toBe(true); // no remount
+  expect(live.wrapX).toBe(live.width);
+  expect(live.address).toBe('repeat');
+  await one(page, 'look.set', { vignette: 0, paper: 0, gradeAmount: 0 });
+  expectSeam(await edgeStats(page, W, H), 'flipped live, look off');
+  const cmp = await page.evaluate(() => window.__wwEditor!.scene.fieldCompare(true));
+  if (cmp?.vsJfa) expect(cmp.vsJfa.max).toBeLessThanOrEqual(0.5);
+  // The startup self-test ran wrapped too (GPU field only: the CPU worker has none).
+  const selfTest = await page.evaluate(() => window.__wwEditor!.scene.fieldSelfTest);
+  console.log('[seam] field self-test', JSON.stringify(selfTest));
+  if (live.mode !== 'cpu') expect(selfTest?.ok).toBe(true);
+
+  // ---- 1: a graded export of a globe map: no vignette, seamless paper, grade kept.
+  const strip = async () =>
+    page.evaluate(async ({ H }) => {
+      const sc = window.__wwEditor!.scene;
+      await Promise.all([sc.look?.settled(), sc.fieldSettled()]);
+      await new Promise((r) => requestAnimationFrame(() => r(null)));
+      const px = Array.from(sc.renderRegion(0, 0, 128, H) as Uint8Array);
+      // The editor's own view keeps its vignette (put back after the render).
+      const vignetteLive = sc.look?.filter?.resources?.gradeUniforms?.uniforms?.uCanvas?.[2] ?? null;
+      return { px, vignetteLive };
+    }, { H });
+  await one(page, 'look.set', { vignette: 0.8, paper: 0.6, gradeAmount: 0.4 });
+  const withVignette = await strip();
+  expect(withVignette.vignetteLive).toBeGreaterThan(0.5);
+  await one(page, 'look.set', { vignette: 0, paper: 0.6, gradeAmount: 0.4 });
+  const noVignette = await strip();
+  let vMax = 0;
+  for (let i = 0; i < withVignette.px.length; i++) if ((i & 3) !== 3) vMax = Math.max(vMax, Math.abs(withVignette.px[i] - noVignette.px[i]));
+  console.log('[seam] vignette 0.8 vs 0 in a globe map render, max channel diff', vMax);
+  expect(vMax).toBeLessThanOrEqual(1);
+  // Still graded (grade 0.4 vs 0 differs).
+  await one(page, 'look.set', { vignette: 0, paper: 0.6, gradeAmount: 0 });
+  const ungraded = await strip();
+  let gDiff = 0;
+  for (let i = 0; i < ungraded.px.length; i++) gDiff = Math.max(gDiff, Math.abs(ungraded.px[i] - noVignette.px[i]));
+  expect(gDiff).toBeGreaterThan(8);
+  // Paper grain (and grade) seamless.
+  await one(page, 'look.set', { vignette: 0.8, paper: 0.8, gradeAmount: 0.4 });
+  expectSeam(await edgeStats(page, W, H), 'graded export (vignette 0.8 left out, paper 0.8, grade 0.4)');
+
+  // ---- 4: the blackout's periodic noise: the player render matches across the seam in every style.
+  await one(page, 'look.set', { vignette: 0, paper: 0, gradeAmount: 0 });
+  await one(page, 'unexplored.hideAll');
+  await one(page, 'unexplored.reveal', { rect: { x: 1500, y: 700, width: 1000, height: 600 } });
+  for (const style of ['parchment', 'black', 'mist'] as const) {
+    await one(page, 'unexplored.setStyle', { style, label: '' });
+    expectSeam(await edgeStats(page, W, H, true), `blackout ${style} (player render)`);
+  }
+  await one(page, 'unexplored.revealAll');
+
+  // ---- 6: a stamp crossing the right edge; its copy lands on the left edge, where an "over
+  // symbols" path runs. The path must stay on top of the copy, as it is of the stamp itself.
+  const stamp = await one(page, 'prop.place', { prop: 'ink-volcano', x: W - 10, y: 1250, scale: 3 });
+  const pathX = 14;
+  await one(page, 'path.add', { points: [pathX, 1050, pathX, 1300], style: 'solid', colour: '#d01010', width: 10, roughness: 0, overObjects: true, sharp: true });
+  const layering = await page.evaluate(async ({ id, pathX }) => {
+    const sc = window.__wwEditor!.scene;
+    await Promise.all([sc.objects.settled(), sc.labels.settled(), sc.fieldSettled()]);
+    await new Promise((r) => requestAnimationFrame(() => r(null)));
+    const box = { x: 0, y: 1050, w: 96, h: 250 };
+    const a = sc.renderRegion(box.x, box.y, box.w, box.h) as Uint8Array;
+    sc.objects.setHidden([id]);
+    sc.objects.update();
+    let b: Uint8Array;
+    try {
+      b = sc.renderRegion(box.x, box.y, box.w, box.h) as Uint8Array;
+    } finally {
+      sc.objects.setHidden(null);
+      sc.objects.update();
+    }
+    // On the path's centre line: identical with and without the stamp. Beside it: the copy shows.
+    let pathDiff = 0;
+    let copyPx = 0;
+    for (let y = 0; y < box.h; y++)
+      for (let x = 0; x < box.w; x++) {
+        const i = (y * box.w + x) * 4;
+        const d = Math.abs(a[i] - b[i]) + Math.abs(a[i + 1] - b[i + 1]) + Math.abs(a[i + 2] - b[i + 2]);
+        if (Math.abs(x - pathX) <= 2) pathDiff = Math.max(pathDiff, d);
+        else if (x > pathX + 8 && d > 30) copyPx++;
+      }
+    return { pathDiff, copyPx };
+  }, { id: stamp.id as string, pathX });
+  console.log('[seam] layering', JSON.stringify(layering));
+  expect(layering.copyPx).toBeGreaterThan(50); // the stamp's copy really is there
+  expect(layering.pathDiff).toBeLessThanOrEqual(3); // and under the path
+
+  // ---- 7: Pixi instruction rebuilds while painting on the globe (facing the seam: seam tiles too).
+  await one(page, 'globe.show', { lon: 180, lat: 0, zoom: 2.5 });
+  const view = await page.evaluate(() => window.__wwEditor!.scene.viewSize as { width: number; height: number });
+  await page.evaluate(() => {
+    const sc = window.__wwEditor!.scene;
+    const w = window as unknown as { __probeStop: unknown; __probeFrames: number };
+    w.__probeStop = sc.probeRebuilds();
+    w.__probeFrames = sc.framesRendered;
+  });
+  const cx = view.width / 2;
+  const cy = view.height / 2;
+  for (let i = 0; i < 12; i++) {
+    const y = cy - 120 + i * 20;
+    await one(page, 'globe.stroke', { tool: 'landBrush', points: Array.from({ length: 9 }, (_, k) => ({ x: cx - 160 + k * 40, y })), options: { size: 40 } });
+    await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => r(null)))));
+  }
+  await one(page, 'globe.show', { lon: 180, lat: 0, zoom: 2.5 }); // waits for the texture to catch up
+  const rebuilds = await page.evaluate(() => {
+    const w = window as unknown as { __probeStop: (() => unknown) | null; __probeFrames: number };
+    const stats = w.__probeStop ? w.__probeStop() : null;
+    const sc = window.__wwEditor!.scene;
+    return { stats, frames: sc.framesRendered - w.__probeFrames, globe: sc.globe.stats?.() ?? null };
+  });
+  console.log(`[seam] instruction rebuilds while painting on the globe (${renderer})`, JSON.stringify(rebuilds));
+  test.info().annotations.push({ type: `globe-rebuilds-${renderer}`, description: JSON.stringify(rebuilds) });
+  expect(rebuilds.stats).not.toBeNull();
+  // Loose: a world rebuild is a tree walk without the stamps / labels / paths (their slots are
+  // render groups); it must stay well under a frame.
+  expect((rebuilds.stats as { world: { maxMs: number } }).world.maxMs).toBeLessThan(8);
+});
+}

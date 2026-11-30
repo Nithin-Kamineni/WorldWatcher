@@ -718,7 +718,7 @@ ART-C ✅ DONE 2026-11-30: Session C gaps filled with generators (no ART6 /
         sheets; flow editor-props.spec.ts (also passes on the dev server).
 ART-D ❌ Optional seeding, not done: the other FA colour variants and the
         east-asian / lumbia ink sets (import_art_packs.py / seed_symbol_bank.py).
-GLB  ✅ Globe view + unexplored blackout (Sessions 1-2 done 2026-11-30; leftovers GLB-S3), plan Plan/10-globe-and-blackout.md
+GLB  ✅ Globe view + unexplored blackout (Sessions 1-3 done 2026-11-30; GLB-S3 leftovers closed), plan Plan/10-globe-and-blackout.md
         (mock-ups Plan/screenshots/globe/), after Plan/09 Session B. User's
         calls 2026-11-29: globe maps are 2:1 equirectangular and wrap; globe
         editing = pins, labels, stamps, terrain + paint brushes (territories,
@@ -760,7 +760,15 @@ GLB8 ✅ DONE 2026-11-30: Atlas page globe (AtlasGlobe.ts, ?view=globe, player r
 GLB9 ✅ DONE 2026-11-30: CLAUDE.md, Plan/07, Plan/10. GLB-S1 leftovers closed: pin hover name +
         cursor lat/lon, picker / hover card / label editor anchored through the projection, label
         typing drawn on the globe, /children filter, river across the seam.
-GLB-S3 ❌ Session 3 (Plan/10): stamp ghost, scatter / lake / river previews not drawn on the globe;
+GLB-S3 ✅ DONE 2026-11-30 (Session 3): every item below closed - GlobeOverlays (ghost / lake / river /
+        caret), faded unexplored pins, spherical-cap dabs, coast filter + lake + legacy brush + bucket /
+        area fill on the globe, wrapped scatter regions + GPU Luby, lake odd widths, globe exports
+        without vignette + periodic paper, coast snap wrap, live projection flip, periodic unexplored
+        noise, wrapped field self-test, seam-copy layering, rebuilds measured (4 world rebuilds,
+        <= 0.3 ms per globe stroke), Atlas legend / banner / options / camera kept / e2e, New Map
+        "Generate land now". Found in the screenshot review: a label typed in place on the date
+        line was cut off at the seam until Enter (its draft was not in seamOverhang; widenOverhang).
+        Was: stamp ghost, scatter / lake / river previews not drawn on the globe;
         coast brush neighbourhood filter not stretched by latitude; lake (K), legacy R8 brush,
         bucket / area fill flat-only; near-pole dab is an axis-aligned ellipse, not the exact
         projected circle; no scatter-on-globe unit test; exports of globe maps still apply
@@ -780,6 +788,15 @@ E2E-PINS ❌ editor-pins.spec.ts fails its reload canvas comparison (largest cha
         GLB Session 2. Find what draws 1 level differently after a reload (or whether 3 is noise).
 PERF-IGPU-DRAG ❌ perf:igpu WebGL label drag (labels.perf) and path drag (vector.perf) flake: 0-12
         frames over 25 ms per run (limit 0); also fails on 09c34f4, so it predates GLB Session 2.
+PERF-GLOBE-PAINT ❌ globe.perf "painting on the globe at display rate" flakes on the RTX with the panel
+        at ~166 Hz (vsync 6 ms): 1 / 9 / 17 dropped of ~180 with GLB Session 3, 4 / 9 / 11 on HEAD
+        779c2ee (limit 2% = 4) - not a Session 3 regression. Session 2 measured 1-7 of ~390 at 240 Hz.
+        Recheck at native 240 Hz before changing the budget.
+E2E-PARALLEL ❌ The globe / atlas flows overload the single-process test backend when several run at
+        once: ECONNRESET on chunk PUTs (atlasFixture now retries), export jobs timing out, and
+        pyramid.py `_replace_with_retry` failing with WinError 5 (Access is denied) on
+        `_pyramids/<id>.tmp-*` -> `<id>` (a reader holds the old folder). One at a time
+        (--workers=1) they all pass. Make the pyramid swap survive a concurrent reader.
 ED2-JFA ✅ DONE 2026-11-28: GPU distance field (jump flooding). engine/jfa.ts
         (TS reference + incremental regions), shaders/jfa.ts (WGSL compute,
         GLSL ping-pong), GpuDistanceField.ts, wired in EditorScene with a

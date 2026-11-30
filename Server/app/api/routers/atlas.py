@@ -9,8 +9,11 @@
   (services/atlas_visibility.py) plus the player render only - never the GM render, GM-only
   layers or pins, note links, secret factions, trace images or import reports.
 """
+import math
 import uuid
 from typing import Optional
+
+import numpy as np
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from fastapi.responses import Response
@@ -32,10 +35,13 @@ from app.schemas.atlas import (
     LinkResolveRequest,
     PlayerProjectRead,
     ResolvedLink,
+    UnexploredHiddenCounts,
+    UnexploredInfo,
+    UnexploredSummary,
 )
 from app.services.atlas_links import resolve_links
 from app.services import unexplored_mask
-from app.services.atlas_visibility import player_document, rect_fully_unexplored
+from app.services.atlas_visibility import player_document, rect_fully_unexplored, unexplored_hidden_counts
 from app.services.map_publish import project_state
 
 router = APIRouter(prefix="/atlas", tags=["atlas"])
@@ -177,11 +183,49 @@ async def children(project_id: uuid.UUID, player: bool = False, db: AsyncSession
 VIEW_LAYER_KINDS = ("pins", "regions")
 
 
-async def _player_doc(p: MapProject) -> dict:
+async def _load_mask(p: MapProject) -> Optional[unexplored_mask.UnexploredMask]:
+    doc = p.document or {}
+    return await run_in_threadpool(unexplored_mask.load_mask, p.id, doc) if unexplored_mask.unexplored_layer(doc) else None
+
+
+async def _player_doc(p: MapProject, mask: Optional[unexplored_mask.UnexploredMask] = None) -> dict:
     """THE player filter with the Unexplored sampler built from the tiles on disk (Plan/10 GLB2)."""
     doc = p.document or {}
-    mask = await run_in_threadpool(unexplored_mask.load_mask, p.id, doc) if unexplored_mask.unexplored_layer(doc) else None
+    if mask is None:
+        mask = await _load_mask(p)
     return player_document(doc, unexplored_mask.sampler(mask))
+
+
+UNEXPLORED_STYLES = ("parchment", "black", "mist")
+
+
+def unexplored_fraction(mask: unexplored_mask.UnexploredMask, equirect: bool) -> float:
+    """Plan/10 GLB-S3: the share of the map's AREA under the blackout (mask px >= 128), 0..1. On a
+    globe map each mask row is weighted by cos(latitude) - an equirect row near a pole is a sliver
+    of the sphere - so "46%" means 46% of the world's surface. Only the canvas's own px count (the
+    mask's last row / column can overhang it by the 1:4 rounding)."""
+    data = mask.data
+    mh = min(data.shape[0], max(1, math.ceil(mask.height * mask.scale)))
+    mw = min(data.shape[1], max(1, math.ceil(mask.width * mask.scale)))
+    hidden = (data[:mh, :mw] >= unexplored_mask.UNEXPLORED_THRESHOLD)
+    if not equirect:
+        return float(hidden.mean()) if hidden.size else 0.0
+    rows = hidden.mean(axis=1)
+    y = (np.arange(mh, dtype=np.float64) + 0.5) / mask.scale  # row centres, image px
+    lat = np.clip(90.0 - (y / mask.height) * 180.0, -90.0, 90.0)
+    w = np.cos(np.radians(lat))
+    total = float(w.sum())
+    return float((rows * w).sum() / total) if total > 0 else 0.0
+
+
+def _unexplored_info(doc: dict, mask: Optional[unexplored_mask.UnexploredMask]) -> Optional[UnexploredInfo]:
+    layer = unexplored_mask.unexplored_layer(doc)
+    if layer is None or mask is None:
+        return None
+    params = layer.get("params") if isinstance(layer.get("params"), dict) else {}
+    style = params.get("style") if params.get("style") in UNEXPLORED_STYLES else "parchment"
+    frac = unexplored_fraction(mask, canvas_projection(doc) == "equirect")
+    return UnexploredInfo(fraction=round(frac, 4), style=style)
 
 
 def _mask_url(p: MapProject) -> Optional[str]:
@@ -213,9 +257,9 @@ async def atlas_view(project_id: uuid.UUID, player: bool = False, db: AsyncSessi
     p = await get_or_404(db, MapProject, project_id)
     if p.mode != "atlas":
         raise HTTPException(status_code=404, detail="not an atlas map")
-    doc = p.document or {}
-    if player:
-        doc = await _player_doc(p)
+    full = p.document or {}
+    mask = await _load_mask(p)
+    doc = await _player_doc(p, mask) if player else full
     layers = [
         {k: layer.get(k) for k in ("id", "kind", "name", "visible", "gmOnly", "params")}
         for g in doc.get("groups") or []
@@ -235,7 +279,30 @@ async def atlas_view(project_id: uuid.UUID, player: bool = False, db: AsyncSessi
         parent=doc.get("parent") if isinstance(doc.get("parent"), dict) else None,
         unexplored_mask_url=_mask_url(p),
         projection=canvas_projection(doc),
+        unexplored=_unexplored_info(full, mask),
     )
+
+
+@router.get("/projects/{project_id}/unexplored/summary", response_model=UnexploredSummary)
+async def unexplored_summary(project_id: uuid.UUID, db: AsyncSession = Depends(get_db)):
+    """Plan/10 GLB-S3, GM ONLY: the blackout's share of the map and how many pins, labels,
+    territories and detail maps it hides from players - THE player filter run here, never counted
+    by the client. The Atlas viewer reads it for its legend and the player preview's banner.
+    Player-facing reads (`/view?player=true`, `/player`, `/children?player=true`) never carry
+    these counts: the number alone would tell a player something is out there. When players get
+    their own login (checklist PV), this route is GM-gated like the GM view."""
+    p = await get_or_404(db, MapProject, project_id)
+    if p.mode != "atlas":
+        raise HTTPException(status_code=404, detail="not an atlas map")
+    doc = p.document or {}
+    mask = await _load_mask(p)
+    if mask is None:
+        return UnexploredSummary()
+    under = unexplored_mask.sampler(mask)
+    counts = unexplored_hidden_counts(doc, under)
+    kids = (await db.execute(select(MapProject).where(MapProject.parent_project_id == project_id))).scalars().all()
+    detail = sum(1 for c in await _cards(db, list(kids)) if rect_fully_unexplored(c.parent_rect, under))
+    return UnexploredSummary(unexplored=_unexplored_info(doc, mask), hidden=UnexploredHiddenCounts(**counts, detail_maps=detail))
 
 
 @router.get("/projects/{project_id}/player", response_model=PlayerProjectRead)

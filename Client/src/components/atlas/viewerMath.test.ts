@@ -10,6 +10,9 @@ import {
   screenToWorld,
   worldToScreen,
   zoomAt,
+  formatUnexploredPercent,
+  hiddenBannerText,
+  hiddenCountsList,
   zoomLimits,
 } from './viewerMath';
 import { resolveAtlasMapPrefs } from '../../store/useAtlasViewerStore';
@@ -134,5 +137,24 @@ describe('atlas viewer prefs', () => {
   it('fills in a legacy record', () => {
     expect(resolveAtlasMapPrefs(undefined)).toEqual({ hiddenGroups: [], showTerritories: true });
     expect(resolveAtlasMapPrefs({ hiddenGroups: ['a', 3 as unknown as string] })).toEqual({ hiddenGroups: ['a'], showTerritories: true });
+  });
+});
+
+describe('Plan/10 GLB-S3: blackout legend + banner text', () => {
+  it('formats the unexplored share without lying at the ends', () => {
+    expect(formatUnexploredPercent(0)).toBe('0%');
+    expect(formatUnexploredPercent(0.004)).toBe('<1%');
+    expect(formatUnexploredPercent(0.4612)).toBe('46%');
+    expect(formatUnexploredPercent(0.995)).toBe('>99%');
+    expect(formatUnexploredPercent(1)).toBe('100%');
+    expect(formatUnexploredPercent(Number.NaN)).toBe('0%');
+  });
+
+  it('lists only what is hidden, with plurals', () => {
+    const none = { pins: 0, labels: 0, territories: 0, detailMaps: 0 };
+    expect(hiddenBannerText(none)).toBeNull();
+    expect(hiddenBannerText({ ...none, pins: 3, territories: 1 })).toBe('3 pins and 1 territory are under unexplored land and hidden');
+    expect(hiddenBannerText({ ...none, pins: 1 })).toBe('1 pin is under unexplored land and hidden');
+    expect(hiddenCountsList({ pins: 2, labels: 1, territories: 4, detailMaps: 1 })).toBe('2 pins, 1 label, 4 territories and 1 detail map');
   });
 });

@@ -32,6 +32,11 @@ export interface LakeParams {
   detail: number;
   /** uint32. */
   seed: number;
+  /** Plan/10 GLB-S3: a lake placed on the globe is an ellipse in the equirect image, rx = r x
+   * stretchX (1 / cos φ at its centre, `globeBrush.dabStretch`): the whole shape, noise included,
+   * is stretched east-west, so it reads as round on the sphere. Omitted / 1 = the flat lake
+   * (goldens unchanged). */
+  stretchX?: number;
 }
 
 export const LAKE_SIZE_MIN = 32;
@@ -47,7 +52,11 @@ export const LAKE_WORKER_PX = 32 * 1024;
 const clamp01 = (v: number) => (v < 0 ? 0 : v > 1 ? 1 : v);
 const fin = (v: unknown, d: number) => (typeof v === 'number' && Number.isFinite(v) ? v : d);
 
+/** Most a lake is stretched (1 / cos 85°, the globe dab's clamp). */
+export const LAKE_MAX_STRETCH = 1 / Math.cos((85 * Math.PI) / 180);
+
 export function normalizeLakeParams(p: Partial<LakeParams>): LakeParams {
+  const sx = Math.min(LAKE_MAX_STRETCH, fin(p.stretchX, 1));
   return {
     x: fin(p.x, 0),
     y: fin(p.y, 0),
@@ -55,6 +64,7 @@ export function normalizeLakeParams(p: Partial<LakeParams>): LakeParams {
     roughness: clamp01(fin(p.roughness, LAKE_DEFAULTS.roughness)),
     detail: clamp01(fin(p.detail, LAKE_DEFAULTS.detail)),
     seed: Math.floor(fin(p.seed, 1)) >>> 0,
+    ...(sx > 1 ? { stretchX: sx } : {}),
   };
 }
 
@@ -108,6 +118,8 @@ interface Shape {
   norm: number;
   /** World px beyond which s < 0 for sure (noise is clamped to -1..1). */
   reach: number;
+  /** East-west stretch (1 = round): x is measured as cx + (x - cx) / sx. */
+  sx: number;
 }
 
 function prepare(p: LakeParams): Shape {
@@ -116,11 +128,13 @@ function prepare(p: LakeParams): Shape {
   let norm = 0;
   for (let o = 0, a = 1; o < octaves; o++, a *= 0.5) norm += a;
   const amp = p.roughness * 0.5 * r;
-  return { cx: p.x, cy: p.y, r, amp, invFeature: 1 / (0.8 * r), octaves, seed: p.seed, norm: 1 / norm, reach: r + amp };
+  return { cx: p.x, cy: p.y, r, amp, invFeature: 1 / (0.8 * r), octaves, seed: p.seed, norm: 1 / norm, reach: r + amp, sx: p.stretchX ?? 1 };
 }
 
-/** Signed depth at a world point: world px inside the shore (+) or outside it (-). */
-function depth(sh: Shape, wx: number, wy: number): number {
+/** Signed depth at a world point: world px inside the shore (+) or outside it (-). A stretched
+ * lake (the globe) is the round one squeezed back: x -> cx + (x - cx) / sx, noise and all. */
+function depth(sh: Shape, wx0: number, wy: number): number {
+  const wx = sh.sx === 1 ? wx0 : sh.cx + (wx0 - sh.cx) / sh.sx;
   const dx = wx - sh.cx;
   const dy = wy - sh.cy;
   const d = Math.sqrt(dx * dx + dy * dy);
@@ -155,22 +169,29 @@ export interface LakeRegion {
   data: Uint8Array;
 }
 
-/** Mask-px bounds the lake can touch at this mask scale (mask px = world px * scale). */
-export function lakeBounds(params: LakeParams, scale: number): { mx: number; my: number; w: number; h: number } {
+/** Mask-px bounds the lake can touch at this mask scale (mask px = world px * scale). `shiftX`
+ * (world px): the bounds of the lake's copy moved by that much (a seam copy, +-W). */
+export function lakeBounds(params: LakeParams, scale: number, shiftX = 0): { mx: number; my: number; w: number; h: number } {
   const sh = prepare(params);
   const ext = sh.reach + EDGE_RAMP_WORLD;
-  const mx = Math.floor((sh.cx - ext) * scale);
+  const extX = sh.sx === 1 ? ext : sh.reach * sh.sx + EDGE_RAMP_WORLD;
+  const cx = sh.cx + shiftX;
+  const mx = Math.floor((cx - extX) * scale);
   const my = Math.floor((sh.cy - ext) * scale);
-  const mx1 = Math.ceil((sh.cx + ext) * scale);
+  const mx1 = Math.ceil((cx + extX) * scale);
   const my1 = Math.ceil((sh.cy + ext) * scale);
   return { mx, my, w: Math.max(1, mx1 - mx), h: Math.max(1, my1 - my) };
 }
 
-/** Rasterise a lake. Pixel (mx, my) samples the world point at its centre. */
-export function lakeRegion(params: LakeParams, scale: number): LakeRegion {
+/** Rasterise a lake. Pixel (mx, my) samples the world point at its centre. `shiftX` (world px,
+ * GLB-S3): rasterise the lake's copy shifted by that much - each pixel samples the ORIGINAL lake at
+ * its own world position minus the shift, so a seam copy (+-W) continues the shore exactly, even
+ * when W x scale isn't a whole number of mask px (shifting the original's bytes by a rounded
+ * period was up to half a mask px off). shiftX 0 is the plain lake, byte for byte. */
+export function lakeRegion(params: LakeParams, scale: number, shiftX = 0): LakeRegion {
   const p = normalizeLakeParams(params);
   const sh = prepare(p);
-  const { mx, my, w, h } = lakeBounds(p, scale);
+  const { mx, my, w, h } = lakeBounds(p, scale, shiftX);
   const data = new Uint8Array(w * h);
   const inv = 1 / scale;
   const k = 255 / EDGE_RAMP_WORLD;
@@ -178,7 +199,7 @@ export function lakeRegion(params: LakeParams, scale: number): LakeRegion {
     const wy = (my + j + 0.5) * inv;
     const row = j * w;
     for (let i = 0; i < w; i++) {
-      const s = depth(sh, (mx + i + 0.5) * inv, wy);
+      const s = depth(sh, shiftX === 0 ? (mx + i + 0.5) * inv : (mx + i + 0.5) * inv - shiftX, wy);
       const v = 127.5 + s * k;
       data[row + i] = v <= 0 ? 0 : v >= 255 ? 255 : Math.round(v);
     }
@@ -193,6 +214,9 @@ export function lakeOutline(params: LakeParams, rays = 96): Array<{ x: number; y
   const sh = prepare(p);
   const out: Array<{ x: number; y: number }> = [];
   const max = sh.reach + 2;
+  // A stretched lake (the globe): march the round one, then stretch x back out.
+  const sx = sh.sx;
+  const at = (l: number, ux: number, uy: number) => depth(sh, sh.cx + ux * l * sx, sh.cy + uy * l);
   for (let i = 0; i < rays; i++) {
     // Directions from a rotation recurrence would drift; Math.cos/sin are fine here - the
     // preview is never compared byte for byte.
@@ -203,17 +227,17 @@ export function lakeOutline(params: LakeParams, rays = 96): Array<{ x: number; y
     let hi = max;
     let lo = hi;
     const step = Math.max(2, sh.r / 16);
-    while (lo > 0 && depth(sh, sh.cx + ux * lo, sh.cy + uy * lo) < 0) {
+    while (lo > 0 && at(lo, ux, uy) < 0) {
       hi = lo;
       lo -= step;
     }
     if (lo <= 0) lo = 0;
     for (let k = 0; k < 12; k++) {
       const mid = (lo + hi) / 2;
-      if (depth(sh, sh.cx + ux * mid, sh.cy + uy * mid) >= 0) lo = mid;
+      if (at(mid, ux, uy) >= 0) lo = mid;
       else hi = mid;
     }
-    out.push({ x: sh.cx + ux * lo, y: sh.cy + uy * lo });
+    out.push({ x: sh.cx + ux * lo * sx, y: sh.cy + uy * lo });
   }
   return out;
 }
@@ -228,6 +252,18 @@ export function lakeWrapShifts(r: { mx: number; w: number }, maskWidth: number):
   const out: number[] = [];
   if (r.mx < 0) out.push(P);
   if (r.mx + r.w > P) out.push(-P);
+  return out;
+}
+
+/** Plan/10 GLB-S3: on a globe (equirect) map `width` world px wide, the world-px shifts (+-W) of
+ * the copies a lake needs because its bounds run past the left or right edge. Write each with
+ * `lakeRegion(params, scale, shift)`, which recomputes the copy at its own pixel centres. */
+export function lakeCopyShifts(params: LakeParams, width: number): number[] {
+  if (!(width > 0)) return [];
+  const b = lakeBounds(normalizeLakeParams(params), 1);
+  const out: number[] = [];
+  if (b.mx < 0) out.push(width);
+  if (b.mx + b.w > width) out.push(-width);
   return out;
 }
 

@@ -271,7 +271,7 @@ function EditorWorkspace({ editor, meta }: { editor: Editor; meta: { campaignId:
     if (recipeRan.current) return;
     recipeRan.current = true;
     void runPendingRecipe(editor, editorOnlyHost(editor, () => handleRef.current?.scene.viewSize ?? null))
-      .then((name) => name && show(`Started from the “${name}” template - undo (Ctrl+Z) takes it back to a blank map`, 'success'))
+      .then((message) => message && show(message, 'success'))
       .catch((e: unknown) => show(e instanceof Error ? e.message : String(e), 'error'));
   }, [editor, show]);
 

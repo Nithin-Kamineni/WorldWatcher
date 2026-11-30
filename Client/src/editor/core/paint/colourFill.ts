@@ -51,6 +51,9 @@ export interface FillJobInput {
   selection: Paths | null;
   /** Region mode: the seed, colour mask px. */
   seed: { x: number; y: number } | null;
+  /** Plan/10 GLB-S3: a globe (equirect) map - a region fill over the whole width floods across
+   * the seam (column maskWidth - 1 touches column 0). Omitted = flat. */
+  wrapX?: boolean;
 }
 
 export interface FillJobOutput {
@@ -147,6 +150,36 @@ export function floodFill(w: number, h: number, seed: { x: number; y: number }, 
   return out;
 }
 
+/** 4-connected flood fill whose first `period` columns wrap (column period-1 touches column 0);
+ * columns past the period (off the canvas) never fill. 255 = filled, like colourFill's floodFill. */
+export function floodFillWrapX(w: number, h: number, period: number, seed: { x: number; y: number }, same: (i: number) => boolean): Uint8Array {
+  const out = new Uint8Array(w * h);
+  if (seed.x < 0 || seed.y < 0 || seed.x >= period || seed.y >= h) return out;
+  const start = seed.y * w + seed.x;
+  if (!same(start)) return out;
+  // Each pixel is pushed at most once (marked when pushed), so a w*h stack never overflows; no
+  // per-pixel allocation (a whole-globe bucket fill is millions of pixels).
+  const stack = new Int32Array(w * h);
+  let top = 0;
+  stack[top++] = start;
+  out[start] = 255;
+  const visit = (n: number) => {
+    if (out[n] || !same(n)) return;
+    out[n] = 255;
+    stack[top++] = n;
+  };
+  while (top) {
+    const i = stack[--top];
+    const x = i % w;
+    const row = i - x;
+    visit(row + (x === 0 ? period - 1 : x - 1));
+    visit(row + (x + 1 >= period ? 0 : x + 1));
+    if (row > 0) visit(i - w);
+    if (row < (h - 1) * w) visit(i + w);
+  }
+  return out;
+}
+
 /** What to fill: a 0..255 coverage over `rect`. */
 export function fillCoverage(input: FillJobInput): Uint8Array {
   const { rect, mode } = input;
@@ -171,11 +204,13 @@ export function fillCoverage(input: FillJobInput): Uint8Array {
   const ref = [px[s], px[s + 1], px[s + 2], px[s + 3]];
   const tol = Math.round(Math.min(1, Math.max(0, input.tolerance)) * 255);
   const seedLand = land ? land[seed.y * rect.w + seed.x] >= 128 : false;
-  return floodFill(rect.w, rect.h, seed, (i) => {
+  const same = (i: number) => {
     if (land && land[i] >= 128 !== seedLand) return false;
     const j = i * 4;
     return Math.abs(px[j] - ref[0]) <= tol && Math.abs(px[j + 1] - ref[1]) <= tol && Math.abs(px[j + 2] - ref[2]) <= tol && Math.abs(px[j + 3] - ref[3]) <= tol;
-  });
+  };
+  if (input.wrapX && rect.x === 0 && rect.w >= input.geometry.maskWidth) return floodFillWrapX(rect.w, rect.h, input.geometry.maskWidth, seed, same);
+  return floodFill(rect.w, rect.h, seed, same);
 }
 
 /** Run a fill job: coverage, then composite into finished tiles. */

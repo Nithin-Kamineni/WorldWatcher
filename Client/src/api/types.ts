@@ -1374,6 +1374,20 @@ export interface ApiAtlasView {
   projection?: 'flat' | 'equirect';
   /** Plan/10 GLB2: API-relative path of the 1:16 Unexplored mask PNG, or null. */
   unexplored_mask_url?: string | null;
+  /** Plan/10 GLB-S3: the blackout's share of the map's area (0..1) + style; null = no layer. */
+  unexplored?: ApiUnexploredInfo | null;
+}
+
+export interface ApiUnexploredInfo {
+  fraction: number;
+  style: 'parchment' | 'black' | 'mist';
+}
+
+/** Plan/10 GLB-S3, GM only (`/atlas/projects/{id}/unexplored/summary`): what THE player filter
+ * hides under the blackout, counted server-side. */
+export interface ApiUnexploredSummary {
+  unexplored: ApiUnexploredInfo | null;
+  hidden: { pins: number; labels: number; territories: number; detail_maps: number };
 }
 
 export interface ApiPlayerProject {

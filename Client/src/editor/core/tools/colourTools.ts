@@ -68,13 +68,13 @@ function colourStrokeTool(id: typeof COLOUR_BRUSH_ID | typeof COLOUR_ERASER_ID, 
       });
       for (const p of pts) {
         const cd = customDab(editor, p.x, p.y, o.size / 2); // Phase 9 custom brush tip
-        // Plan/10 §4.6: on the globe, the latitude ellipse plus a copy across the seam (the copy
-        // samples the cloud noise at the original's position, so the cloud runs across it).
+        // Plan/10 §4.6: on the globe, the exact spherical cap (GLB-S3) plus a copy across the seam
+        // (the copy samples the cloud noise at the original's position, so the cloud runs across).
         for (const g of brushDabs(editor, cd?.x ?? p.x, cd?.y ?? p.y, o.size / 2, 0)) {
-          if (g.stretch === 1 && g.shift === 0) {
+          if (g.stretch === 1 && g.shift === 0 && !g.sphere) {
             if (cd) stroke.dab(cd.x, cd.y, flow, pressure, cd.cos, cd.sin);
             else stroke.dab(p.x, p.y, flow, pressure);
-          } else stroke.dab(g.x, g.y, flow, pressure, cd?.cos ?? 1, cd?.sin ?? 0, g.stretch, g.shift);
+          } else stroke.dab(g.x, g.y, flow, pressure, cd?.cos ?? 1, cd?.sin ?? 0, g.stretch, g.shift, !!g.sphere);
         }
       }
     });
@@ -126,6 +126,7 @@ function fillTool(): Tool {
     hint: 'Fill an area, the land, the water or the selection with the brush colour. Alt+click picks a colour.',
     cursor: 'crosshair',
     layerKinds: ['colourPaint'],
+    globe: true, // Plan/10 GLB-S3: a click is one point (the projector's image px); regions flood across the seam
     options: {
       strength: { default: 1, label: 'Opacity' },
       extra: [{ key: 'tolerance', label: 'Tolerance', min: 0, max: 1, step: 0.02, default: 0.1, hint: 'Area fill: how different a colour may be and still fill' }],

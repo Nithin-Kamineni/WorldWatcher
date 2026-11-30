@@ -75,18 +75,21 @@ export function createGpuDistanceField(renderer: Renderer, target: TextureSource
 export const SELF_TEST_TOLERANCE = 0.5;
 
 /** The synthetic mask the startup self-test (and e2e) checks: a soft disc, a hard blob, a
- * one-texel line and a lone point, so every seed case and both signs are exercised. */
-export function selfTestCover(w = 128, h = 128): Uint8Array {
+ * one-texel line and a lone point, so every seed case and both signs are exercised. `rollX`
+ * (Plan/10 GLB-S3) rolls it left by that many texels, wrapping round: rolled by 100 the blob and
+ * the line straddle x = 0 / x = w, which is what the wrapped self-test needs. */
+export function selfTestCover(w = 128, h = 128, rollX = 0): Uint8Array {
   const cover = new Uint8Array(w * h);
   for (let y = 0; y < h; y++) {
-    for (let x = 0; x < w; x++) {
+    for (let x0 = 0; x0 < w; x0++) {
+      const x = rollX ? (x0 + rollX) % w : x0;
       const px = x + 0.5;
       const py = y + 0.5;
       const disc = Math.max(0, Math.min(1, 22.3 - Math.hypot(px - 40.2, py - 44.7) + 0.5));
       const blob = Math.hypot(px - 92, py - 30) < 14 || (px > 80 && px < 112 && py > 70 && py < 84) ? 1 : 0;
       const line = Math.abs(py - 0.4 * px - 60) < 0.5 ? 1 : 0;
       const point = x === 100 && y === 110 ? 1 : 0;
-      cover[y * w + x] = Math.round(Math.max(disc, blob, line, point) * 255);
+      cover[y * w + x0] = Math.round(Math.max(disc, blob, line, point) * 255);
     }
   }
   return cover;
@@ -94,7 +97,9 @@ export function selfTestCover(w = 128, h = 128): Uint8Array {
 
 /** Run the GPU field on `selfTestCover` and compare it with the TS reference. Used once per
  * backend at startup: a driver that compiles the shaders but computes garbage falls back to
- * the CPU worker instead of drawing wrong coasts. */
+ * the CPU worker instead of drawing wrong coasts. Plan/10 GLB-S3: the same field is then run
+ * again WRAPPED (a globe map's field: period = the width) on the cover rolled across the seam and
+ * compared with the wrapped reference; either failing fails the test. */
 export async function selfTestGpuField(renderer: Renderer, worldPerTexel: number): Promise<{ ok: boolean; maxError: number; backend: FieldBackend | null; reason?: string }> {
   const w = 128;
   const h = 128;
@@ -105,20 +110,34 @@ export async function selfTestGpuField(renderer: Renderer, worldPerTexel: number
     return { ok: false, maxError: Infinity, backend: null, reason: 'unavailable' };
   }
   try {
-    const cover = selfTestCover(w, h);
-    field.uploadCover(cover, { x0: 0, y0: 0, x1: w, y1: h });
-    field.run(null);
-    const got = await field.readback();
-    const want = jfaField({ cover, width: w, height: h }, worldPerTexel).field;
-    let maxError = 0;
-    for (let i = 0; i < want.length; i++) maxError = Math.max(maxError, Math.abs(got[i] - want[i]) || (Number.isNaN(got[i]) ? Infinity : 0));
-    return { ok: maxError <= SELF_TEST_TOLERANCE, maxError, backend: field.backend };
+    const check = async (cover: Uint8Array, wrapX: number): Promise<number> => {
+      field.setWrap(wrapX);
+      field.uploadCover(cover, { x0: 0, y0: 0, x1: w, y1: h });
+      field.run(null);
+      const got = await field.readback();
+      return selfTestError(got, jfaField({ cover, width: w, height: h }, worldPerTexel, wrapX).field);
+    };
+    const flat = await check(selfTestCover(w, h), 0);
+    if (!(flat <= SELF_TEST_TOLERANCE)) return { ok: false, maxError: flat, backend: field.backend };
+    const wrapped = await check(selfTestCover(w, h, SELF_TEST_ROLL), w);
+    const maxError = Math.max(flat, wrapped);
+    return { ok: wrapped <= SELF_TEST_TOLERANCE, maxError, backend: field.backend, ...(wrapped <= SELF_TEST_TOLERANCE ? {} : { reason: 'wrapped (globe) field' }) };
   } catch (e) {
     return { ok: false, maxError: Infinity, backend: field.backend, reason: String(e) };
   } finally {
     field.destroy();
     target.destroy();
   }
+}
+
+/** How far the wrapped self-test rolls its cover (texels): puts the blob and the line on the seam. */
+export const SELF_TEST_ROLL = 100;
+
+/** Max |got - want| (world px); NaN anywhere = Infinity. */
+export function selfTestError(got: Float32Array, want: Float32Array): number {
+  let maxError = 0;
+  for (let i = 0; i < want.length; i++) maxError = Math.max(maxError, Math.abs(got[i] - want[i]) || (Number.isNaN(got[i]) ? Infinity : 0));
+  return maxError;
 }
 
 /** Yield one task without setTimeout's 4 ms nesting clamp (polling a WebGL fence). */

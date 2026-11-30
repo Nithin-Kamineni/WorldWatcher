@@ -11,13 +11,16 @@
  * `blockers` are existing objects' anchors: nothing is placed closer than the spacing to one.
  *
  * Pure: no DOM, no Pixi. */
-import { floodFill } from '../paint/colourFill';
+import { capHalfWidthMask, sphereDistance } from '../../../engine/sphereCap';
+import { floodFill, floodFillWrapX } from '../paint/colourFill';
 import { pathsBounds, rasterizePaths, type Paths } from '../raster/polygon';
 import { acceptedCells, candidatesFor, cellRectFor, eligibility, greedyFinish, MAX_CELLS, normalizeScatterParams, scatterGrid, UNITS, WRAP_REACH, wrapColumns, type CandidateWrap, type Candidates, type CellRect, type ScatterGrid, type ScatterParams } from './placement';
 
 export type ScatterRegion =
-  /** `rx` (Plan/10 GLB6): an axis-aligned ellipse, half-width rx, half-height r (a globe dab). */
-  | { kind: 'circle'; x: number; y: number; r: number; rx?: number }
+  /** `rx` (Plan/10 GLB6): an axis-aligned ellipse, half-width rx, half-height r. `sphere`
+   * (GLB-S3, a globe dab): the exact spherical cap - every point within great-circle distance r
+   * (vertical px) of the centre on the equirect canvas; wins over `rx`. */
+  | { kind: 'circle'; x: number; y: number; r: number; rx?: number; sphere?: boolean }
   | { kind: 'rect'; x: number; y: number; w: number; h: number }
   | { kind: 'paths'; paths: Paths }
   | { kind: 'connected'; x: number; y: number };
@@ -106,13 +109,17 @@ interface Box {
 
 function regionBox(r: ScatterRegion, canvas: { width: number; height: number }, wrapX = false): Box | null {
   let b: Box | null;
-  if (r.kind === 'circle') b = { minX: r.x - (r.rx ?? r.r), minY: r.y - r.r, maxX: r.x + (r.rx ?? r.r), maxY: r.y + r.r };
+  if (r.kind === 'circle') {
+    const hx = r.sphere ? capHalfWidthMask(r.y, r.r, canvas.width, canvas.height) : (r.rx ?? r.r);
+    b = { minX: r.x - hx, minY: r.y - r.r, maxX: r.x + hx, maxY: r.y + r.r };
+  }
   else if (r.kind === 'rect') b = { minX: r.x, minY: r.y, maxX: r.x + r.w, maxY: r.y + r.h };
   else if (r.kind === 'paths') b = pathsBounds(r.paths);
   else b = { minX: 0, minY: 0, maxX: canvas.width, maxY: canvas.height };
   if (!b) return null;
-  // A globe's brush circle keeps its unwrapped x extent (at most one period): it fills across the seam.
-  const free = wrapX && r.kind === 'circle';
+  // A globe's brush circle, lasso / polygon or box keeps its unwrapped x extent (at most one
+  // period): it fills across the seam (GLB-S3: paths and rects too, not only circles).
+  const free = wrapX && r.kind !== 'connected';
   const out = {
     minX: free ? Math.max(b.minX, b.maxX - canvas.width) : Math.max(0, b.minX),
     minY: Math.max(0, b.minY),
@@ -195,7 +202,9 @@ export function prepareScatter(input: ScatterJobInput): PreparedScatter | null {
   const sample = input.land ? landSampler(input.land) : null;
   const r = input.region;
   let inRegion: (x: number, y: number) => boolean;
-  if (r.kind === 'circle' && r.rx !== undefined && r.rx !== r.r) {
+  if (r.kind === 'circle' && r.sphere) {
+    inRegion = (x, y) => sphereDistance(r.x, r.y, x, y, width, height) <= r.r;
+  } else if (r.kind === 'circle' && r.rx !== undefined && r.rx !== r.r) {
     const k = r.r / r.rx;
     const r2 = r.r * r.r;
     inRegion = (x, y) => (x - r.x) * k * ((x - r.x) * k) + (y - r.y) * (y - r.y) <= r2;
@@ -219,10 +228,13 @@ export function prepareScatter(input: ScatterJobInput): PreparedScatter | null {
   }
   const blocked = blockerTest(wrapX ? wrapBlockers(input.blockers, params.spacing, width) : input.blockers, params.spacing);
   const clip = input.clip;
+  // Globe (GLB-S3): a region drawn past an edge (a lasso across the seam) also holds candidates a
+  // period away - in a cyclic rect vx is the real x, so test the region at vx +- W as well.
+  const inRegionAt = wrapX ? (vx: number, y: number) => inRegion(vx, y) || inRegion(vx - width, y) || inRegion(vx + width, y) : inRegion;
   // x = the candidate's real map position; vx = where the region sees it (unwrapped near the seam).
   const inside = (x: number, y: number, vx: number): boolean => {
     if (x < 0 || y < 0 || x >= width || y >= height) return false;
-    if (!inRegion(vx, y)) return false;
+    if (!inRegionAt(vx, y)) return false;
     if (clip !== 'all') {
       const isLand = sample ? sample(x, y) >= 128 : true;
       if ((clip === 'land') !== isLand) return false;
@@ -254,8 +266,16 @@ export function wrapCellRect(g: ScatterGrid, box: Box, widthPx: number): { rect:
   const widthUnits = Math.round(widthPx * UNITS);
   const gy0 = Math.max(0, Math.floor((box.minY * UNITS) / g.C));
   const gy1 = Math.max(gy0, Math.floor((box.maxY * UNITS) / g.C));
-  const gx0 = Math.floor((box.minX * UNITS) / g.C);
-  const gx1 = Math.max(gx0, Math.floor((box.maxX * UNITS) / g.C));
+  let gx0 = Math.floor((box.minX * UNITS) / g.C);
+  let gx1 = Math.max(gx0, Math.floor((box.maxX * UNITS) / g.C));
+  // GLB-S3: when a period isn't a whole number of cells (the last column is partial, by
+  // d = cols x C - W units), virtual columns past the left edge sit d units RIGHT of v x C and
+  // those past the right edge d units LEFT of it - so the box's first / last d units fall in the
+  // next column out. Without it a lasso drawn past the left edge missed a sliver of candidates.
+  if (cols * g.C !== widthUnits) {
+    if (gx0 < 0) gx0--;
+    if (gx1 + 1 >= cols) gx1++;
+  }
   const h = gy1 - gy0 + 1;
   if (gx1 - gx0 + 1 + 2 * WRAP_REACH >= cols) return { rect: { gx0: 0, gy0, w: cols, h }, wrap: { cols, widthUnits, cyclic: true } };
   return { rect: { gx0, gy0, w: gx1 - gx0 + 1, h }, wrap: { cols, widthUnits, cyclic: false } };
@@ -276,25 +296,5 @@ export function wrapBlockers(blockers: Float64Array, spacing: number, widthPx: n
   return out;
 }
 
-/** 4-connected flood fill whose first `period` columns wrap (column period-1 touches column 0);
- * columns past the period (off the canvas) never fill. 255 = filled, like colourFill's floodFill. */
-export function floodFillWrapX(w: number, h: number, period: number, seed: { x: number; y: number }, same: (i: number) => boolean): Uint8Array {
-  const out = new Uint8Array(w * h);
-  if (seed.x < 0 || seed.y < 0 || seed.x >= period || seed.y >= h) return out;
-  const start = seed.y * w + seed.x;
-  if (!same(start)) return out;
-  const stack = [start];
-  out[start] = 255;
-  while (stack.length) {
-    const i = stack.pop()!;
-    const x = i % w;
-    const y = (i - x) / w;
-    const ns = [y * w + (x === 0 ? period - 1 : x - 1), y * w + (x + 1 >= period ? 0 : x + 1), y > 0 ? i - w : -1, y < h - 1 ? i + w : -1];
-    for (const n of ns) {
-      if (n < 0 || out[n] || !same(n)) continue;
-      out[n] = 255;
-      stack.push(n);
-    }
-  }
-  return out;
-}
+/** Moved to paint/colourFill.ts (the bucket fill floods across the seam too); re-exported. */
+export { floodFillWrapX };

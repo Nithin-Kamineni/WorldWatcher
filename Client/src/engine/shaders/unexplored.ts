@@ -18,7 +18,7 @@
  *     uMaskInfo (uv per world px x, y, texel u, texel v)
  *     uPaperInfo(repeat world px, paper loaded 0/1, label world width, label world height)
  *     uParams2  (label on 0/1, label spacing x, label spacing y, mask px per world px)
- *     uWrap     (Plan/10 GLB7: globe map width in world px or 0, seam cross-fade band px, -, -)
+ *     uWrap     (Plan/10 GLB7: globe map width in world px or 0, -, -, -)
  *
  * Looks (6-blackout-styles.png): parchment = aged paper (texture + low-frequency stains + fibre
  * noise), faint broken diagonal hatching, a darker burnt rim and a soft shadow on the explored
@@ -65,20 +65,34 @@ float ueFbm(vec2 p) {
   vec2 p3 = mat2(0.485, -0.875, 0.875, 0.485) * p * 4.13 + 5.1;
   return coastNoise(p) * 0.5 + coastNoise(p2) * 0.3 + coastNoise(p3) * 0.2;
 }
-// Plan/10 GLB7: on a globe map (uWrap.x = width, world px) the rotated fbm can't wrap its lattice,
-// so within uWrap.y px of the seam it is cross-faded with its value one period over: equal at
-// x = 0 and x = W, continuous everywhere. Flat (0): exactly ueFbm(w / cell + off).
+// Plan/10 GLB-S3: value noise whose lattice hash is the same at i and i + v (v whole, v.x > 0),
+// so it repeats along v. (+0.5: i.x is whole, and the GPU's divide may round a whole quotient down.)
+float ueHashV(vec2 i, vec2 v) {
+  return coastHash(i - v * floor((i.x + 0.5) / v.x));
+}
+float ueNoiseV(vec2 p, vec2 v) {
+  vec2 i = floor(p);
+  vec2 f = fract(p);
+  vec2 u = f * f * (3.0 - 2.0 * f);
+  return mix(mix(ueHashV(i, v), ueHashV(i + vec2(1.0, 0.0), v), u.x), mix(ueHashV(i + vec2(0.0, 1.0), v), ueHashV(i + vec2(1.0, 1.0), v), u.x), u.y);
+}
+// The fbm on a globe map (uWrap.x = width W, world px): the same three octaves, each scaled so one
+// width moves its lattice by a WHOLE vector v - octave 1 axis-aligned (n1 cells across W), octave 2
+// rotated by the exact (4/5, 3/5) (5 k2 cells: v = (4 k2, 3 k2)), octave 3 by (8/17, -15/17)
+// (17 k3 cells: v = (8 k3, -15 k3)) - and hashed periodically along v. Periodic at W everywhere,
+// so the contrast at the seam is the same as anywhere else (the cross-fade this replaced halved it
+// there). Frequencies stay within a few % of the flat ones. Flat (0): exactly ueFbm(w / cell + off).
+// TS mirror: ueFbmWrappedRef below (unexplored.test.ts).
 float ueFbmW(vec2 w, float cell, vec2 off) {
-  float a = ueFbm(w / cell + off);
   float W = uWrap.x;
-  if (W <= 0.0) return a;
-  float band = min(uWrap.y, W * 0.25);
-  float t = 0.0;
-  float sx = 0.0;
-  if (w.x < band) { t = 0.5 * (1.0 - w.x / band); sx = W; }
-  else if (w.x > W - band) { t = 0.5 * (1.0 - (W - w.x) / band); sx = -W; }
-  if (t <= 0.0) return a;
-  return mix(a, ueFbm((w + vec2(sx, 0.0)) / cell + off), t);
+  if (W <= 0.0) return ueFbm(w / cell + off);
+  float n1 = max(1.0, floor(W / cell + 0.5));
+  float k2 = max(1.0, floor(W * 2.07 / (cell * 5.0) + 0.5));
+  float k3 = max(1.0, floor(W * 4.13 / (cell * 17.0) + 0.5));
+  vec2 p1 = w * (n1 / W) + off;
+  vec2 p2 = mat2(0.8, 0.6, -0.6, 0.8) * (w * (5.0 * k2 / W) + off * 2.07) + 11.3;
+  vec2 p3 = mat2(8.0 / 17.0, -15.0 / 17.0, 15.0 / 17.0, 8.0 / 17.0) * (w * (17.0 * k3 / W) + off * 4.13) + 5.1;
+  return ueNoiseV(p1, vec2(n1, 0.0)) * 0.5 + ueNoiseV(p2, vec2(4.0 * k2, 3.0 * k2)) * 0.3 + ueNoiseV(p3, vec2(8.0 * k3, -15.0 * k3)) * 0.2;
 }
 float ueTap(vec2 uv, vec2 o) {
   return textureLod(uMask, uv + o * uMaskInfo.zw, 0.0).r;
@@ -220,18 +234,26 @@ fn ueFbm(p: vec2<f32>) -> f32 {
   let p3 = mat2x2<f32>(0.485, -0.875, 0.875, 0.485) * p * 4.13 + 5.1;
   return coastNoise(p) * 0.5 + coastNoise(p2) * 0.3 + coastNoise(p3) * 0.2;
 }
-// Plan/10 GLB7 (see the GLSL).
+// Plan/10 GLB-S3 (see the GLSL).
+fn ueHashV(i: vec2<f32>, v: vec2<f32>) -> f32 {
+  return coastHash(i - v * floor((i.x + 0.5) / v.x));
+}
+fn ueNoiseV(p: vec2<f32>, v: vec2<f32>) -> f32 {
+  let i = floor(p);
+  let f = fract(p);
+  let u = f * f * (3.0 - 2.0 * f);
+  return mix(mix(ueHashV(i, v), ueHashV(i + vec2<f32>(1.0, 0.0), v), u.x), mix(ueHashV(i + vec2<f32>(0.0, 1.0), v), ueHashV(i + vec2<f32>(1.0, 1.0), v), u.x), u.y);
+}
 fn ueFbmW(w: vec2<f32>, cell: f32, off: vec2<f32>) -> f32 {
-  let a = ueFbm(w / cell + off);
   let W = ueUniforms.uWrap.x;
-  if (W <= 0.0) { return a; }
-  let band = min(ueUniforms.uWrap.y, W * 0.25);
-  var t = 0.0;
-  var sx = 0.0;
-  if (w.x < band) { t = 0.5 * (1.0 - w.x / band); sx = W; }
-  else if (w.x > W - band) { t = 0.5 * (1.0 - (W - w.x) / band); sx = -W; }
-  if (t <= 0.0) { return a; }
-  return mix(a, ueFbm((w + vec2<f32>(sx, 0.0)) / cell + off), t);
+  if (W <= 0.0) { return ueFbm(w / cell + off); }
+  let n1 = max(1.0, floor(W / cell + 0.5));
+  let k2 = max(1.0, floor(W * 2.07 / (cell * 5.0) + 0.5));
+  let k3 = max(1.0, floor(W * 4.13 / (cell * 17.0) + 0.5));
+  let p1 = w * (n1 / W) + off;
+  let p2 = mat2x2<f32>(0.8, 0.6, -0.6, 0.8) * (w * (5.0 * k2 / W) + off * 2.07) + 11.3;
+  let p3 = mat2x2<f32>(8.0 / 17.0, -15.0 / 17.0, 15.0 / 17.0, 8.0 / 17.0) * (w * (17.0 * k3 / W) + off * 4.13) + 5.1;
+  return ueNoiseV(p1, vec2<f32>(n1, 0.0)) * 0.5 + ueNoiseV(p2, vec2<f32>(4.0 * k2, 3.0 * k2)) * 0.3 + ueNoiseV(p3, vec2<f32>(8.0 * k3, -15.0 * k3)) * 0.2;
 }
 fn ueTap(uv: vec2<f32>, o: vec2<f32>) -> f32 {
   return textureSampleLevel(uMask, uMaskSampler, uv + o * ueUniforms.uMaskInfo.zw, 0.0).r;
@@ -320,6 +342,49 @@ fn mainFrag(@builtin(position) frag: vec4<f32>, @location(0) vWorld: vec2<f32>) 
   return vec4<f32>(clamp(outC.rgb + vec3<f32>(dither * outC.a), vec3<f32>(0.0), vec3<f32>(1.0)), clamp(outC.a, 0.0, 1.0));
 }
 `;
+
+/** TS mirror of the shaders' globe-map `ueFbmW` (Plan/10 GLB-S3), for unexplored.test.ts: the same
+ * octave scales, rotations, offsets and periodic hash, in float64. */
+export function ueFbmWrappedRef(x: number, y: number, cell: number, offX: number, offY: number, W: number): number {
+  const fract = (v: number) => v - Math.floor(v);
+  const hash = (px: number, py: number) => {
+    let a = fract(px * 123.34);
+    let b = fract(py * 456.21);
+    const d = a * (a + 45.32) + b * (b + 45.32);
+    a += d;
+    b += d;
+    return fract(a * b);
+  };
+  const hashV = (ix: number, iy: number, vx: number, vy: number) => {
+    const m = Math.floor((ix + 0.5) / vx);
+    return hash(ix - vx * m, iy - vy * m);
+  };
+  const noiseV = (px: number, py: number, vx: number, vy: number) => {
+    const ix = Math.floor(px);
+    const iy = Math.floor(py);
+    const fx = px - ix;
+    const fy = py - iy;
+    const ux = fx * fx * (3 - 2 * fx);
+    const uy = fy * fy * (3 - 2 * fy);
+    const mix = (a: number, b: number, t: number) => a + (b - a) * t;
+    return mix(mix(hashV(ix, iy, vx, vy), hashV(ix + 1, iy, vx, vy), ux), mix(hashV(ix, iy + 1, vx, vy), hashV(ix + 1, iy + 1, vx, vy), ux), uy);
+  };
+  const n1 = Math.max(1, Math.floor(W / cell + 0.5));
+  const k2 = Math.max(1, Math.floor((W * 2.07) / (cell * 5) + 0.5));
+  const k3 = Math.max(1, Math.floor((W * 4.13) / (cell * 17) + 0.5));
+  const p1x = x * (n1 / W) + offX;
+  const p1y = y * (n1 / W) + offY;
+  // GLSL mat2(a, b, c, d) * v = (a vx + c vy, b vx + d vy).
+  const s2x = x * ((5 * k2) / W) + offX * 2.07;
+  const s2y = y * ((5 * k2) / W) + offY * 2.07;
+  const p2x = 0.8 * s2x - 0.6 * s2y + 11.3;
+  const p2y = 0.6 * s2x + 0.8 * s2y + 11.3;
+  const s3x = x * ((17 * k3) / W) + offX * 4.13;
+  const s3y = y * ((17 * k3) / W) + offY * 4.13;
+  const p3x = (8 / 17) * s3x + (15 / 17) * s3y + 5.1;
+  const p3y = (-15 / 17) * s3x + (8 / 17) * s3y + 5.1;
+  return noiseV(p1x, p1y, n1, 0) * 0.5 + noiseV(p2x, p2y, 4 * k2, 3 * k2) * 0.3 + noiseV(p3x, p3y, 8 * k3, -15 * k3) * 0.2;
+}
 
 /** Style -> uParams.x. */
 export const UNEXPLORED_STYLE_INDEX = { parchment: 0, black: 1, mist: 2 } as const;

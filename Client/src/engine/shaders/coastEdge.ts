@@ -39,7 +39,7 @@ float coastNoiseP(vec2 p, float period) {
   vec2 i = floor(p);
   vec2 f = fract(p);
   vec2 u = f * f * (3.0 - 2.0 * f);
-  float x0 = i.x - period * floor(i.x / period);
+  float x0 = i.x - period * floor((i.x + 0.5) / period); // +0.5: i.x is whole, the GPU divide may round down
   float x1 = x0 + 1.0 >= period ? 0.0 : x0 + 1.0;
   return mix(mix(coastHash(vec2(x0, i.y)), coastHash(vec2(x1, i.y)), u.x), mix(coastHash(vec2(x0, i.y + 1.0)), coastHash(vec2(x1, i.y + 1.0)), u.x), u.y);
 }
@@ -86,7 +86,7 @@ fn coastNoiseP(p: vec2<f32>, period: f32) -> f32 {
   let i = floor(p);
   let f = fract(p);
   let u = f * f * (3.0 - 2.0 * f);
-  let x0 = i.x - period * floor(i.x / period);
+  let x0 = i.x - period * floor((i.x + 0.5) / period);
   let x1 = select(x0 + 1.0, 0.0, x0 + 1.0 >= period);
   return mix(mix(coastHash(vec2<f32>(x0, i.y)), coastHash(vec2<f32>(x1, i.y)), u.x), mix(coastHash(vec2<f32>(x0, i.y + 1.0)), coastHash(vec2<f32>(x1, i.y + 1.0)), u.x), u.y);
 }

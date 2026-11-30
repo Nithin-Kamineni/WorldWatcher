@@ -34,7 +34,7 @@ describe('ellipse by latitude', () => {
   });
 
   it('copies a dab across the seam only when its ellipse crosses it, x wrapped into [0, W)', () => {
-    expect(globeDabCopies(2000, H / 2, 64, W, H)).toEqual([{ x: 2000, y: H / 2, stretch: 1, shift: 0 }]);
+    expect(globeDabCopies(2000, H / 2, 64, W, H)).toEqual([{ x: 2000, y: H / 2, stretch: 1, shift: 0, sphere: true }]);
     const left = globeDabCopies(20, H / 2, 64, W, H);
     expect(left.map((d) => [d.x, d.shift])).toEqual([
       [20, 0],
@@ -104,9 +104,9 @@ describe('brushes on the globe (Editor)', () => {
   });
 
   it('the globe tools say so; flat-only tools do not', () => {
-    for (const id of ['landBrush', 'landEraser', 'raiseCoast', 'lowerCoast', 'freshwaterBrush', 'freshwaterEraser', 'unexploredReveal', 'unexploredHide', 'stamp', 'scatter', 'textureBrush', 'textureEraser', 'colourBrush', 'colourEraser', 'eyedropper'])
+    for (const id of ['landBrush', 'landEraser', 'raiseCoast', 'lowerCoast', 'freshwaterBrush', 'freshwaterEraser', 'unexploredReveal', 'unexploredHide', 'stamp', 'scatter', 'textureBrush', 'textureEraser', 'colourBrush', 'colourEraser', 'eyedropper', 'lake', 'brush', 'eraser', 'colourFill', 'areaFill'])
       expect(editor.tools.get(id)?.globe, id).toBe(true);
-    for (const id of ['lasso', 'path', 'lake']) expect(editor.tools.get(id)?.globe ?? false, id).toBe(false);
+    for (const id of ['lasso', 'path']) expect(editor.tools.get(id)?.globe ?? false, id).toBe(false);
   });
 
   it('flat view: one round dab, the plain sampler', () => {

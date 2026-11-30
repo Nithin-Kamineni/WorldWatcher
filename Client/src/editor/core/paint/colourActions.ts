@@ -138,6 +138,8 @@ export async function colourFill(editor: Editor, o: ColourFillOptions): Promise<
       land,
       selection: o.mode === 'selection' ? editor.selection.paths : null,
       seed: o.x !== undefined && o.y !== undefined ? { x: o.x * store.scale, y: o.y * store.scale } : null,
+      // Plan/10 GLB-S3: on a globe map a region fill continues across the seam.
+      ...(editor.doc.canvas.projection === 'equirect' ? { wrapX: true } : {}),
     };
     const big = rect.w * rect.h > FILL_SYNC_MAX_AREA && !!editor.regionOps.fill;
     const out = big ? await editor.regionOps.fill!(input) : runFillJob(input);

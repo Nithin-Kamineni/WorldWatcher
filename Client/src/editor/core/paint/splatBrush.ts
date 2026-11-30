@@ -16,6 +16,7 @@
 import type { SparseMaskTiles } from '../../../engine/maskTiles';
 import { tileCoords, tileKey } from '../../../engine/maskTiles';
 import { sampleDabTip, type DabTip } from '../../../engine/dabTip';
+import { SphereCap } from '../../../engine/sphereCap';
 import { splatRasterId } from './materials';
 
 export interface SplatDab {
@@ -35,6 +36,9 @@ export interface SplatDab {
   /** Plan/10 GLB6: horizontal stretch rx / ry (a round dab on the globe is an ellipse in the
    * equirect image). Absent / 1 = round, byte-identical. */
   stretchX?: number;
+  /** Plan/10 GLB-S3: the globe dab - the exact spherical cap (engine/sphereCap.ts) of the layer
+   * store's own map size; wins over `stretchX`. */
+  sphere?: boolean;
 }
 
 /** What the stroke needs from the editor (Editor satisfies it). */
@@ -60,6 +64,9 @@ interface DabShape {
   sin: number;
   /** Horizontal stretch (1 = round). */
   sx: number;
+  /** The globe's exact cap (null = flat / ellipse) and the haversine of r. */
+  cap: SphereCap | null;
+  hR: number;
 }
 
 interface TileState {
@@ -121,14 +128,15 @@ export class SplatStroke {
         const cy = d.y * s;
         const r = Math.max(0.5, d.radius * s);
         const sx = d.stretchX !== undefined && d.stretchX > 0 ? d.stretchX : 1;
-        const x0 = Math.max(0, Math.floor(cx - r * sx));
-        const y0 = Math.max(0, Math.floor(cy - r));
-        const x1 = Math.min(geo.maskWidth - 1, Math.ceil(cx + r * sx));
-        const y1 = Math.min(geo.maskHeight - 1, Math.ceil(cy + r));
+        const cap = d.sphere ? new SphereCap(cx, cy, r, geo.width * s, geo.height * s) : null;
+        const x0 = cap ? Math.max(0, cap.x0) : Math.max(0, Math.floor(cx - r * sx));
+        const y0 = cap ? cap.y0 : Math.max(0, Math.floor(cy - r));
+        const x1 = cap ? Math.min(geo.maskWidth - 1, cap.x1) : Math.min(geo.maskWidth - 1, Math.ceil(cx + r * sx));
+        const y1 = cap ? Math.min(geo.maskHeight - 1, cap.y1) : Math.min(geo.maskHeight - 1, Math.ceil(cy + r));
         if (x1 < x0 || y1 < y0) continue;
         const hard = Math.min(0.999, Math.max(0, d.hardness));
         const solid = r * hard;
-        shapes.push({ cx, cy, r, x0, y0, x1, y1, solid, fall: Math.max(1e-6, r - solid), flow: Math.min(1, Math.max(0, d.flow)), tip: d.tip ?? null, cos: d.cos ?? 1, sin: d.sin ?? 0, sx });
+        shapes.push({ cx, cy, r, x0, y0, x1, y1, solid, fall: Math.max(1e-6, r - solid), flow: Math.min(1, Math.max(0, d.flow)), tip: d.tip ?? null, cos: d.cos ?? 1, sin: d.sin ?? 0, sx, cap, hR: cap ? cap.havOf(r) : 0 });
         for (let ty = Math.floor(y0 / ts); ty <= Math.floor(y1 / ts); ty++) for (let tx = Math.floor(x0 / ts); tx <= Math.floor(x1 / ts); tx++) tileKeys.add(tileKey(tx, ty));
       }
       if (!shapes.length) return;
@@ -154,8 +162,40 @@ export class SplatStroke {
           const bx = Math.min(d.x1, ox + ts - 1);
           const by = Math.min(d.y1, oy + ts - 1);
           if (bx < ax || by < ay) continue;
-          const { cx, cy, solid, fall, flow, tip, sx } = d;
+          const { cx, cy, solid, fall, flow, tip, sx, cap } = d;
           const r2 = d.r * d.r;
+          if (cap) {
+            // The globe (GLB-S3): great-circle distance per pixel, the cap's own bounds.
+            for (let y = ay; y <= by; y++) {
+              const trow = (y - oy) * ts - ox;
+              for (let x = ax; x <= bx; x++) {
+                const hv = cap.hav(x, y);
+                if (!(hv < d.hR)) continue;
+                let a: number;
+                if (tip) {
+                  const [ex, ey] = cap.offset(x, y);
+                  a = sampleDabTip(tip, ex / d.r, ey / d.r, d.cos, d.sin) * flow;
+                } else {
+                  const dist = cap.distOfHav(hv);
+                  a = dist <= solid ? 1 : 1 - (dist - solid) / fall;
+                  a = a * a * (3 - 2 * a) * flow;
+                }
+                if (a <= 0) continue;
+                const ti = trow + x;
+                const c = cov[ti] / 65535;
+                const q = Math.round((c + (1 - c) * a) * 65535);
+                if (q === cov[ti]) continue;
+                cov[ti] = q;
+                if (mark[ti]) continue;
+                mark[ti] = 1;
+                if (x < mx0) mx0 = x;
+                if (x > mx1) mx1 = x;
+                if (y < my0) my0 = y;
+                if (y > my1) my1 = y;
+              }
+            }
+            continue;
+          }
           for (let y = ay; y <= by; y++) {
             const dy = y + 0.5 - cy;
             const dy2 = dy * dy;

@@ -50,6 +50,16 @@ export function seamOverhang(idx: SeamIndexes, width: number): SeamOverhang {
   return { left: Math.ceil(left), right: Math.ceil(right) };
 }
 
+/** `o` widened by a box the indexes don't hold - an in-place label edit's draft, which the globe
+ * texture draws (keepDraft) but `seamOverhang` can't see. Typing a label on the date line would
+ * otherwise cut its text off at the seam. */
+export function widenOverhang(o: SeamOverhang, b: AABB, width: number, pad = SEAM_VECTOR_PAD): SeamOverhang {
+  return {
+    left: b.minX - pad < 0 ? Math.max(o.left, Math.ceil(pad - b.minX)) : o.left,
+    right: b.maxX + pad > width ? Math.max(o.right, Math.ceil(b.maxX + pad - width)) : o.right,
+  };
+}
+
 /** The shifts (image px) to draw the world at, beyond the plain pass, for a target covering image
  * x in [x0, x1): -W where content past the right edge lands (x < right), +W where content before
  * the left edge lands (x > W - left). */

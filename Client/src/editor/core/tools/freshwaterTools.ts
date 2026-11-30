@@ -14,7 +14,7 @@ import type { Editor } from '../Editor';
 import { addLake } from '../procgen/applyLake';
 import { LAKE_DEFAULTS, LAKE_SIZE_MAX, LAKE_SIZE_MIN, nextLakeSeed, type LakeParams } from '../procgen/lake';
 import { terrainNoise } from '../raster/noise';
-import { brushDabs, seamNoise, strokeSamplerFor, type DabSampler } from '../globe/globeBrush';
+import { brushDabs, dabShape, dabStretch, globeBrushActive, seamNoise, strokeSamplerFor, type DabSampler } from '../globe/globeBrush';
 import { brushPressure } from './pressure';
 import type { PointerSample, Tool } from './types';
 
@@ -32,7 +32,7 @@ function freshwaterBrush(id: 'freshwaterBrush' | 'freshwaterEraser', mode: 'add'
     const o = editor.toolOptions(id);
     // Plan/10 §4.6: on the globe, the latitude ellipse plus a copy across the seam.
     for (const g of brushDabs(editor, x, y, o.size / 2)) {
-      editor.strokeDab({ x: g.x, y: g.y, radius: o.size / 2, hardness: o.hardness, mode, strength: o.strength * pressureOf(s), roughness: o.roughness ?? 0, noise: seamNoise(noise, g.shift), ...(g.stretch !== 1 ? { stretchX: g.stretch } : {}) });
+      editor.strokeDab({ x: g.x, y: g.y, radius: o.size / 2, hardness: o.hardness, mode, strength: o.strength * pressureOf(s), roughness: o.roughness ?? 0, noise: seamNoise(noise, g.shift), ...dabShape(g) });
     }
   };
   const end = (editor: Editor) => {
@@ -94,10 +94,19 @@ export function getLakePreview(editor: object): LakePreview {
   return p;
 }
 
-/** The lake the tool would place at a point with its current options. */
+/** The lake the tool would place at a point with its current options. On the globe (Plan/10
+ * GLB-S3) it is stretched east-west by its latitude (`dabStretch` of its widest reach, so it never
+ * spans more than half the map) - round on the sphere; the preview outline follows. */
 export function lakeParamsAt(editor: Editor, x: number, y: number): LakeParams {
   const o = editor.toolOptions('lake');
-  return { x, y, size: o.size, roughness: o.roughness ?? LAKE_DEFAULTS.roughness, detail: o.detail ?? LAKE_DEFAULTS.detail, seed: o.seed ?? 1 };
+  const p: LakeParams = { x, y, size: o.size, roughness: o.roughness ?? LAKE_DEFAULTS.roughness, detail: o.detail ?? LAKE_DEFAULTS.detail, seed: o.seed ?? 1 };
+  if (globeBrushActive(editor)) {
+    const { width, height } = editor.doc.canvas;
+    const reach = (p.size / 2) * (1 + 0.5 * p.roughness);
+    const sx = dabStretch(y, reach, width, height);
+    if (sx > 1) p.stretchX = sx;
+  }
+  return p;
 }
 
 function lakeTool(): Tool {
@@ -116,6 +125,7 @@ function lakeTool(): Tool {
     cursor: 'crosshair',
     layerKinds: ['freshwater'],
     modes: ['atlas'],
+    globe: true, // Plan/10 GLB-S3: stretched by latitude on the globe, copied across the seam
     options: {
       size: { min: LAKE_SIZE_MIN, max: LAKE_SIZE_MAX, step: 16, default: LAKE_DEFAULTS.size },
       extra: [

@@ -209,7 +209,9 @@ export function AtlasPage() {
   const viewer = shownId ? (
     <Suspense fallback={<ViewerFallback />}>
       <AtlasViewer
-        key={`${shownId}:${player ? 'p' : 'gm'}`}
+        // One viewer per MAP: the player preview toggle refetches in place (Plan/10 GLB-S3), so
+        // the flat / globe camera survives it.
+        key={shownId}
         worldId={worldId}
         projectId={shownId}
         player={player}

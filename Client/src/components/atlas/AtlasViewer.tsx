@@ -16,6 +16,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import Box from '@mui/material/Box';
 import Button from '@mui/material/Button';
+import ButtonBase from '@mui/material/ButtonBase';
 import CircularProgress from '@mui/material/CircularProgress';
 import IconButton from '@mui/material/IconButton';
 import Paper from '@mui/material/Paper';
@@ -31,11 +32,13 @@ import PublicIcon from '@mui/icons-material/Public';
 import ToggleButton from '@mui/material/ToggleButton';
 import ToggleButtonGroup from '@mui/material/ToggleButtonGroup';
 import PublishIcon from '@mui/icons-material/Publish';
-import { getAtlasChildren, getAtlasView } from '../../api/resources/atlas';
+import GridOnIcon from '@mui/icons-material/GridOn';
+import WbSunnyIcon from '@mui/icons-material/WbSunny';
+import { getAtlasChildren, getAtlasView, getUnexploredSummary } from '../../api/resources/atlas';
 import { PixiHost } from '../../engine/PixiHost';
 import type { BackgroundSource } from '../../map/render/background';
 import { selectAtlasMapPrefs, useAtlasViewerStore } from '../../store/useAtlasViewerStore';
-import type { AtlasProjectCard, AtlasView } from '../../types/atlas';
+import type { AtlasProjectCard, AtlasView, UnexploredSummary } from '../../types/atlas';
 import { su } from '../../theme/uiScale';
 import { collectLinks, pinTitle, territoryColour, type LinkResolver, type ResolvedEntity } from '../../editor/core/atlas/links';
 import { isPinPlayerVisible } from '../../editor/core/atlas/visibility';
@@ -56,6 +59,7 @@ import {
   detailOutlines,
   distToOutline,
   fitView,
+  hiddenBannerText,
   zoomAt,
   zoomLimits,
   type DetailOutline,
@@ -65,7 +69,15 @@ import {
 declare global {
   interface Window {
     /** Dev/e2e handle on the Atlas viewer (perf harness, flows). */
-    __wwAtlas?: { scene: AtlasScene; host: PixiHost; hoverAt: (x: number, y: number) => HoverTarget | null; view: () => AtlasView | null };
+    __wwAtlas?: {
+      scene: AtlasScene;
+      host: PixiHost;
+      hoverAt: (x: number, y: number) => HoverTarget | null;
+      view: () => AtlasView | null;
+      /** Which side the shown read is for: 'gm' / 'player', or null while none (Plan/10 GLB-S3:
+       * a preview toggle refetches in place, so tests wait for the side to flip). */
+      viewSide: () => 'gm' | 'player' | null;
+    };
   }
 }
 
@@ -114,6 +126,9 @@ export default function AtlasViewer({ worldId, projectId, player = false, resolv
   const animTargetRef = useRef<StageView | null>(null);
 
   const [view, setView] = useState<AtlasView | null>(null);
+  /** Which side (`player`) the shown `view` was read for. Right after a preview toggle the old
+   * read stays up (camera and picture keep their place) but draws no pins / territories. */
+  const [viewPlayer, setViewPlayer] = useState(player);
   const [children, setChildren] = useState<AtlasProjectCard[]>([]);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [background, setBackground] = useState<BackgroundSource | null>(null);
@@ -129,18 +144,29 @@ export default function AtlasViewer({ worldId, projectId, player = false, resolv
   const legendOpen = useAtlasViewerStore((s) => s.legendOpen);
   const setLegendOpen = useAtlasViewerStore((s) => s.setLegendOpen);
 
-  // ---- data: the light read + children; reset the camera for a new map
+  // ---- data: the light read + children; reset the camera for a new map. Plan/10 GLB-S3: toggling
+  // "Preview as players" refetches IN PLACE (the page no longer remounts the viewer for it), so
+  // the flat camera, the globe camera and the Flat | Globe mode all stay where they were; the old
+  // picture stays up until the other render has loaded.
+  const loadedProjectRef = useRef<string | null>(null);
   useEffect(() => {
     let cancelled = false;
-    setView(null);
+    const sameMap = loadedProjectRef.current === projectId;
+    loadedProjectRef.current = projectId;
+    if (!sameMap) {
+      setView(null);
+      userMovedRef.current = false;
+    }
     setChildren([]);
     setLoadError(null);
     setHover(null);
-    userMovedRef.current = false;
+    setCardPos(null);
+    sceneRef.current?.setHover({ pinId: null, territoryId: null, outlineId: null });
     takeAtlasView(projectId, player)
       .then((v) => {
         if (cancelled) return;
         setView(v);
+        setViewPlayer(player);
         onLoaded?.(v);
       })
       .catch((e: unknown) => !cancelled && setLoadError(e instanceof Error ? e.message : 'Could not load this map'));
@@ -166,15 +192,18 @@ export default function AtlasViewer({ worldId, projectId, player = false, resolv
       .then((v) => {
         if (liveKey.current !== key) return;
         setView(v);
+        setViewPlayer(player);
         onLoaded?.(v);
       })
       .catch(() => undefined);
   });
 
-  const assetId = view ? (player ? view.playerAssetId : view.renderedAssetId) : null;
+  const viewStale = !!view && viewPlayer !== player;
+  // undefined = keep whatever is up (the other side's read is on its way).
+  const assetId = view && !viewStale ? (player ? view.playerAssetId : view.renderedAssetId) : undefined;
   const hasView = !!view;
   useEffect(() => {
-    if (!hasView) return;
+    if (!hasView || assetId === undefined) return;
     if (!assetId) {
       setBackground(null);
       setBgState('unpublished');
@@ -197,7 +226,7 @@ export default function AtlasViewer({ worldId, projectId, player = false, resolv
 
   // ---- Plan/10 GLB2: the Unexplored mask (player view only): outlines and names under the
   // blackout are masked out by the scene. The blackout itself is in the player render.
-  const maskUrl = player ? (view?.unexploredMaskUrl ?? null) : null;
+  const maskUrl = player && !viewStale ? (view?.unexploredMaskUrl ?? null) : null;
   const [unexploredMask, setUnexploredMask] = useState<ImageBitmap | null>(null);
   useEffect(() => {
     if (!maskUrl) {
@@ -214,6 +243,27 @@ export default function AtlasViewer({ worldId, projectId, player = false, resolv
       cancelled = true;
     };
   }, [maskUrl]);
+
+  // ---- Plan/10 GLB-S3: what the blackout hides from players, counted by THE player filter on the
+  // server (GM summary) - the legend's hint and the player preview's banner. Refetched per
+  // revision (a save or a reveal changes it); never derived from the pins this client holds.
+  const hasBlackout = (view?.unexplored?.fraction ?? 0) > 0;
+  const viewRevision = view?.revision ?? -1;
+  const [summary, setSummary] = useState<UnexploredSummary | null>(null);
+  useEffect(() => {
+    if (!hasBlackout) {
+      setSummary(null);
+      return;
+    }
+    let cancelled = false;
+    getUnexploredSummary(projectId)
+      .then((s) => !cancelled && setSummary(s))
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, [projectId, hasBlackout, viewRevision]);
+  const hiddenText = player && summary ? hiddenBannerText(summary.hidden) : null;
 
   // ---- links: one shared resolver, renderers key on its version
   useEffect(() => resolver.subscribe(() => setResolverVersion(resolver.version)), [resolver]);
@@ -301,13 +351,13 @@ export default function AtlasViewer({ worldId, projectId, player = false, resolv
             world,
             background: bgState === 'ready' ? background : null,
             renderScale: background ? world.width / background.width : 1,
-            pins: bgState === 'ready' ? scenePins : [],
-            territories: bgState === 'ready' ? territories : [],
-            outlines: bgState === 'ready' ? outlines : [],
+            pins: bgState === 'ready' && !viewStale ? scenePins : [],
+            territories: bgState === 'ready' && !viewStale ? territories : [],
+            outlines: bgState === 'ready' && !viewStale ? outlines : [],
             unexplored: unexploredMask,
           }
         : null,
-    [world, background, bgState, scenePins, territories, outlines, unexploredMask],
+    [world, background, bgState, scenePins, territories, outlines, unexploredMask, viewStale],
   );
 
   // ---- Plan/10 GLB8: flat or globe (only a 2:1 globe map has the switch)
@@ -326,6 +376,17 @@ export default function AtlasViewer({ worldId, projectId, player = false, resolv
     [onGlobeChange],
   );
   const globeCam = () => sceneRef.current?.globe.camera ?? null;
+  // Plan/10 GLB-S3: day / night shading and the 15° graticule (persisted, viewer-wide).
+  const globeLighting = useAtlasViewerStore((s) => s.globeLighting);
+  const globeGraticule = useAtlasViewerStore((s) => s.globeGraticule);
+  const setGlobeOptions = useAtlasViewerStore((s) => s.setGlobeOptions);
+  useEffect(() => {
+    const scene = sceneRef.current;
+    if (!scene) return;
+    scene.globe.lighting = globeLighting;
+    scene.globe.graticule = globeGraticule;
+    scene.invalidate();
+  }, [globeLighting, globeGraticule]);
   const kick = () => sceneRef.current?.invalidate();
 
   // ---- camera
@@ -399,6 +460,10 @@ export default function AtlasViewer({ worldId, projectId, player = false, resolv
     const markerSize = Math.max(26, su(PIN_MARKER_SCREEN_PX));
     const scene = new AtlasScene(markerSize, Math.max(11, su(14)));
     sceneRef.current = scene;
+    // The globe options effect above ran before the scene existed: seed them here.
+    const opts = useAtlasViewerStore.getState();
+    scene.globe.lighting = opts.globeLighting;
+    scene.globe.graticule = opts.globeGraticule;
     const host = new PixiHost(el, {
       // WebGL2 for this light, sprite-only view: it is up in a fraction of WebGPU's start-up
       // (measured ~600 ms for a WebGPU device here, the bulk of the first frame), and a viewer
@@ -413,7 +478,7 @@ export default function AtlasViewer({ worldId, projectId, player = false, resolv
       },
       teardown: () => scene.teardown(),
     });
-    window.__wwAtlas = { scene, host, hoverAt: (x, y) => hitTestRef.current(x, y), view: () => viewDataRef.current };
+    window.__wwAtlas = { scene, host, hoverAt: (x, y) => hitTestRef.current(x, y), view: () => viewDataRef.current, viewSide: () => viewSideRef.current };
     void host.start();
     return () => {
       cancelAnimationFrame(animRef.current);
@@ -426,6 +491,8 @@ export default function AtlasViewer({ worldId, projectId, player = false, resolv
 
   const viewDataRef = useRef<AtlasView | null>(null);
   viewDataRef.current = view;
+  const viewSideRef = useRef<'gm' | 'player' | null>(null);
+  viewSideRef.current = view && !viewStale ? (player ? 'player' : 'gm') : null;
 
   useEffect(() => {
     if (sceneData) sceneRef.current?.setData(sceneData);
@@ -484,7 +551,7 @@ export default function AtlasViewer({ worldId, projectId, player = false, resolv
 
   const hitTest = useCallback(
     (sx: number, sy: number): HoverTarget | null => {
-      if (bgState !== 'ready') return null;
+      if (bgState !== 'ready' || viewStale) return null;
       const v = viewRef.current;
       const headDy = (markerSize * (23 - 9)) / 24;
       const headR = markerSize * 0.4;
@@ -527,7 +594,7 @@ export default function AtlasViewer({ worldId, projectId, player = false, resolv
       for (const o of outlines) if (pointInPolygon(o.points, w.x, w.y)) return { kind: 'outline', id: o.projectId };
       return null;
     },
-    [bgState, markerSize, pinsFrontFirst, outlines, prefs.showTerritories, regionOutlines],
+    [bgState, viewStale, markerSize, pinsFrontFirst, outlines, prefs.showTerritories, regionOutlines],
   );
   const hitTestRef = useRef(hitTest);
   hitTestRef.current = hitTest;
@@ -883,11 +950,13 @@ export default function AtlasViewer({ worldId, projectId, player = false, resolv
           onToggleTerritories={() => setShowTerritories(projectId, !prefs.showTerritories)}
           searchItems={searchItems}
           onPick={flyToPin}
+          unexplored={view.unexplored}
+          hidden={summary?.hidden ?? null}
         />
       )}
 
       {/* Phase 8: "Previewing as players" / "Edited since last publish" (top centre) */}
-      <AtlasStatusBanner view={view} player={player} worldId={worldId} />
+      <AtlasStatusBanner view={view} player={player} worldId={worldId} hiddenText={hiddenText} />
 
       {/* Toolbar (top-right) */}
       <Box sx={{ position: 'absolute', top: su(12), right: su(12), display: 'flex', gap: 0.75, alignItems: 'center' }}>
@@ -923,14 +992,47 @@ export default function AtlasViewer({ worldId, projectId, player = false, resolv
         {toolbar}
       </Box>
 
-      {/* Globe hint (bottom-left) */}
+      {/* Globe options + hint (bottom-left) */}
       {globeOn && view && bgState === 'ready' && (
-        <Typography
-          data-testid="atlas-globe-hint"
-          sx={{ position: 'absolute', left: su(14), bottom: su(12), px: 1.25, py: 0.5, borderRadius: `${su(8)}px`, fontSize: su(11.5), color: alpha('#f4ecdc', 0.82), bgcolor: alpha('#0b0d14', 0.55), backdropFilter: 'blur(4px)', border: `1px solid ${alpha('#fff', 0.08)}`, pointerEvents: 'none' }}
-        >
-          Drag to spin · wheel to zoom · double-click to centre
-        </Typography>
+        <Box sx={{ position: 'absolute', left: su(14), bottom: su(12), display: 'flex', alignItems: 'center', gap: 1, pointerEvents: 'none' }}>
+          <Box
+            data-testid="atlas-globe-options"
+            onPointerDown={(e) => e.stopPropagation()}
+            sx={{
+              pointerEvents: 'auto',
+              display: 'flex',
+              gap: 0.5,
+              p: 0.4,
+              borderRadius: `${su(9)}px`,
+              bgcolor: alpha('#0b0d14', 0.62),
+              backdropFilter: 'blur(4px)',
+              border: `1px solid ${alpha('#fff', 0.1)}`,
+            }}
+          >
+            <GlobeOption
+              testId="atlas-globe-graticule"
+              on={globeGraticule}
+              onToggle={() => setGlobeOptions({ graticule: !globeGraticule })}
+              icon={<GridOnIcon sx={{ fontSize: su(15) }} />}
+              label="Graticule 15°"
+              tip="Lines of latitude and longitude every 15° (the equator brighter)"
+            />
+            <GlobeOption
+              testId="atlas-globe-lighting"
+              on={globeLighting}
+              onToggle={() => setGlobeOptions({ lighting: !globeLighting })}
+              icon={<WbSunnyIcon sx={{ fontSize: su(15) }} />}
+              label="Lighting"
+              tip="A soft day / night side - off, the whole map reads evenly"
+            />
+          </Box>
+          <Typography
+            data-testid="atlas-globe-hint"
+            sx={{ px: 1.25, py: 0.5, borderRadius: `${su(8)}px`, fontSize: su(11.5), color: alpha('#f4ecdc', 0.82), bgcolor: alpha('#0b0d14', 0.55), backdropFilter: 'blur(4px)', border: `1px solid ${alpha('#fff', 0.08)}`, display: { xs: 'none', md: 'block' } }}
+          >
+            Drag to spin · wheel to zoom · double-click to centre
+          </Typography>
+        </Box>
       )}
 
       {/* Zoom (bottom-right) */}
@@ -988,6 +1090,35 @@ export default function AtlasViewer({ worldId, projectId, player = false, resolv
         </Box>
       )}
     </Box>
+  );
+}
+
+function GlobeOption({ on, onToggle, icon, label, tip, testId }: { on: boolean; onToggle: () => void; icon: ReactNode; label: string; tip: string; testId: string }) {
+  return (
+    <Tooltip title={tip}>
+      <ButtonBase
+        onClick={onToggle}
+        aria-pressed={on}
+        data-testid={testId}
+        sx={(t) => ({
+          height: su(28),
+          px: 1,
+          gap: 0.6,
+          borderRadius: `${su(7)}px`,
+          fontSize: su(12),
+          fontWeight: 600,
+          whiteSpace: 'nowrap',
+          color: on ? t.palette.primary.contrastText : alpha('#f4ecdc', 0.86),
+          bgcolor: on ? t.palette.primary.main : 'transparent',
+          transition: 'background-color 120ms ease, color 120ms ease',
+          '&:hover': { bgcolor: on ? t.palette.primary.dark : alpha('#fff', 0.1) },
+          '&.Mui-focusVisible': { outline: `2px solid ${t.palette.primary.light}`, outlineOffset: 1 },
+        })}
+      >
+        {icon}
+        {label}
+      </ButtonBase>
+    </Tooltip>
   );
 }
 

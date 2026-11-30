@@ -1,6 +1,9 @@
 /** The Atlas viewer's map key (ED8): pin groups as toggleable layers (colour, glyph, count,
  * GM-only lock in the GM view), the territories toggle, and "search places" (by the pins' live
- * names; picking one flies to it). Floating, compact, collapsible. */
+ * names; picking one flies to it). Floating, compact, collapsible.
+ *
+ * Plan/10 GLB-S3: an "Unexplored 46%" row when the map has a blackout - the share from the light
+ * view, the "hides N pins from players" line from the server's GM summary (never counted here). */
 import { memo, useMemo, useState } from 'react';
 import Box from '@mui/material/Box';
 import ButtonBase from '@mui/material/ButtonBase';
@@ -21,7 +24,9 @@ import HexagonOutlinedIcon from '@mui/icons-material/HexagonOutlined';
 import type { PinGlyph } from '../../editor/core/document/pins';
 import { pinMarkerSvg } from '../../editor/core/atlas/pinGlyphPaths';
 import { su } from '../../theme/uiScale';
+import type { UnexploredInfo } from '../../types/atlas';
 import { ATLAS_DISPLAY_FONT } from './PinPreviewCard';
+import { formatUnexploredPercent, hiddenCountsList, type HiddenCounts } from './viewerMath';
 
 export interface LegendGroup {
   id: string;
@@ -57,9 +62,21 @@ interface Props {
   onToggleTerritories: () => void;
   searchItems: LegendSearchItem[];
   onPick: (pinId: string) => void;
+  /** Plan/10 GLB-S3: the blackout's share + style (light view), null = no Unexplored layer. */
+  unexplored?: UnexploredInfo | null;
+  /** What the blackout hides from players (GM summary, server-counted); null while loading. */
+  hidden?: HiddenCounts | null;
 }
 
-function AtlasLegendImpl({ open, onOpenChange, groups, player, onToggleGroup, showTerritories, territoryCount, onToggleTerritories, searchItems, onPick }: Props) {
+/** The legend swatch per blackout style (the mock-ups' parchment chip). */
+const UNEXPLORED_SWATCH: Record<UnexploredInfo['style'], string> = {
+  parchment: 'linear-gradient(135deg, #e7d7b0 0%, #d9c7a0 55%, #c9b48a 100%)',
+  black: 'linear-gradient(135deg, #26262b 0%, #16161a 100%)',
+  mist: 'radial-gradient(circle at 35% 35%, #eef1f4 0%, #c3cad2 70%, #a9b2bc 100%)',
+};
+const STYLE_NAME: Record<UnexploredInfo['style'], string> = { parchment: 'parchment', black: 'black', mist: 'mist' };
+
+function AtlasLegendImpl({ open, onOpenChange, groups, player, onToggleGroup, showTerritories, territoryCount, onToggleTerritories, searchItems, onPick, unexplored, hidden }: Props) {
   const [q, setQ] = useState('');
   const hits = useMemo(() => {
     const needle = q.trim().toLowerCase();
@@ -184,10 +201,43 @@ function AtlasLegendImpl({ open, onOpenChange, groups, player, onToggleGroup, sh
                 />
               </>
             )}
+            {unexplored && unexplored.fraction > 0 && <UnexploredRow info={unexplored} hidden={hidden ?? null} player={player} />}
           </>
         )}
       </Box>
     </Paper>
+  );
+}
+
+function UnexploredRow({ info, hidden, player }: { info: UnexploredInfo; hidden: HiddenCounts | null; player: boolean }) {
+  const list = hidden ? hiddenCountsList(hidden) : '';
+  const hint = player
+    ? `Players see ${STYLE_NAME[info.style]} here: the art, labels, pins and territory names under it are gone.`
+    : list
+      ? `Hides ${list} from players.`
+      : hidden
+        ? `Players see ${STYLE_NAME[info.style]} here. Nothing on the map is under it.`
+        : `Players see ${STYLE_NAME[info.style]} here.`;
+  return (
+    <Box data-testid="atlas-unexplored-row" sx={{ mt: 0.75, mx: 1.25, pt: 0.75, borderTop: 1, borderColor: 'divider' }}>
+      <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, px: 0.25, py: 0.35 }}>
+        <Box
+          aria-hidden
+          sx={{ width: su(18), height: su(18), mx: `${su(3)}px`, flexShrink: 0, borderRadius: `${su(4)}px`, background: UNEXPLORED_SWATCH[info.style], boxShadow: `inset 0 0 0 1px ${alpha('#000', 0.28)}` }}
+        />
+        <Typography sx={{ fontSize: su(13), flex: 1, minWidth: 0 }} noWrap>
+          Unexplored
+        </Typography>
+        <Tooltip title={`${formatUnexploredPercent(info.fraction)} of the map is under the blackout`}>
+          <Typography data-testid="atlas-unexplored-percent" sx={{ fontSize: su(12), color: 'text.secondary', fontVariantNumeric: 'tabular-nums' }}>
+            {formatUnexploredPercent(info.fraction)}
+          </Typography>
+        </Tooltip>
+      </Box>
+      <Typography data-testid="atlas-unexplored-hint" sx={{ px: 0.25, pb: 0.25, fontSize: su(11), lineHeight: 1.45, color: 'text.secondary' }}>
+        {hint}
+      </Typography>
+    </Box>
   );
 }
 

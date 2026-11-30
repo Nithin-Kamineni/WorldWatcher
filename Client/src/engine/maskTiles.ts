@@ -12,6 +12,7 @@
  *
  * Pure: no DOM, no Pixi. `maskTiles.test.ts` covers it. */
 import { sampleDabTip, type DabTip } from './dabTip';
+import { SphereCap } from './sphereCap';
 
 export interface MaskTilesOptions {
   /** Side of a square world in px (shorthand for width = height = worldSize). */
@@ -60,6 +61,12 @@ export interface Dab {
    * the globe at latitude φ is an ellipse in the equirect image, rx = r / cos φ, ry = r
    * (`editor/core/globe/globeBrush.ts`). Absent or 1 = the round dab, byte-identical. */
   stretchX?: number;
+  /** Plan/10 GLB-S3: the exact spherical cap instead of the latitude ellipse - every pixel whose
+   * great-circle distance from (x, y) is <= radius, the store's own width / height taken as the
+   * equirect map (W = 360°, H = 180°; engine/sphereCap.ts). Wins over `stretchX`. Pixels are
+   * limited to one period around the centre, so a seam copy (x +- W) never writes the same
+   * pixel twice. */
+  sphere?: boolean;
 }
 
 /** How `writeRegion` combines a source value with what is there. */
@@ -198,6 +205,7 @@ export class SparseMaskTiles {
   /** Stamp one dab. Returns the keys of the tiles it changed. An erase never creates a tile. */
   stampDab(dab: Dab): number[] {
     if (this.channels !== 1) return []; // RGBA colour paint dabs through paint/colourBrush.ts
+    if (dab.sphere) return this.stampSphereDab(dab);
     if (dab.stretchX !== undefined && dab.stretchX !== 1 && dab.stretchX > 0) return this.stampEllipseDab(dab, dab.stretchX);
     if (dab.tip) return this.stampTipDab(dab, dab.tip);
     const s = this.scale;
@@ -389,6 +397,96 @@ export class SparseMaskTiles {
               if (noise) {
                 if (d - band >= r) continue;
                 if (d + band > solid) d += band * noise((ox + lx + 0.5) / s, (oy + ly + 0.5) / s);
+                if (d < 0) d = 0;
+              }
+              if (d >= r) continue;
+              a = d <= solid ? 1 : 1 - (d - solid) / fall;
+              a = a * a * (3 - 2 * a) * strength; // smoothstep falloff
+            }
+            const i = row + lx;
+            const old = tile[i];
+            const next = dab.mode === 'add' ? Math.max(old, Math.round(a * 255)) : Math.min(old, Math.round((1 - a) * 255));
+            if (next !== old) {
+              tile[i] = next;
+              touched = true;
+            }
+          }
+        }
+        if (touched) {
+          this.markDirty(key);
+          changed.push(key);
+        } else if (created) {
+          this.tiles.delete(key);
+        }
+      }
+    }
+    return changed;
+  }
+
+  /** `stampDab` on the sphere (Plan/10 GLB-S3): the exact cap - a pixel's distance is its
+   * great-circle distance from the centre in vertical mask px (`SphereCap`), so the round
+   * falloff, the roughness band (noise at the pixel's own world position) and a custom tip (in
+   * the cap's local east / south frame) look on the globe exactly as the round dab does flat,
+   * at any latitude and over a pole. Same add (max) / erase (min) rule and tile bookkeeping;
+   * kept apart so the round and ellipse dabs' bytes are untouched. */
+  private stampSphereDab(dab: Dab): number[] {
+    const s = this.scale;
+    const r = Math.max(0.5, dab.radius * s);
+    const tip = dab.tip ?? null;
+    const noise = !tip && dab.noise && dab.roughness ? dab.noise : null;
+    const band = noise ? r * 0.4 * Math.min(1, Math.max(0, dab.roughness!)) : 0;
+    const cap = new SphereCap(dab.x * s, dab.y * s, r + band, this.width * s, this.height * s);
+    const x0 = Math.max(0, cap.x0);
+    const y0 = cap.y0;
+    const x1 = Math.min(Math.ceil(this.width * s) - 1, cap.x1);
+    const y1 = cap.y1;
+    if (x1 < x0 || y1 < y0) return [];
+    const ts = this.tileSize;
+    const hard = Math.min(0.999, Math.max(0, dab.hardness));
+    const strength = Math.min(1, Math.max(0, dab.strength));
+    const solid = r * hard;
+    const fall = Math.max(1e-6, r - solid);
+    const cos = dab.cos ?? 1;
+    const sin = dab.sin ?? 0;
+    const hOuter = cap.havOf(tip ? r : r + band);
+    // Inside this the alpha is 1 whatever the noise does (d + band <= solid).
+    const hSolid = solid - band > 0 ? cap.havOf(solid - band) : -1;
+    const changed: number[] = [];
+    for (let ty = Math.floor(y0 / ts); ty <= Math.floor(y1 / ts); ty++) {
+      for (let tx = Math.floor(x0 / ts); tx <= Math.floor(x1 / ts); tx++) {
+        const key = tileKey(tx, ty);
+        let tile = this.tiles.get(key);
+        if (!tile && dab.mode === 'erase') continue;
+        this.beforeWrite?.(key, tile);
+        const created = !tile;
+        if (!tile) {
+          tile = new Uint8Array(ts * ts);
+          this.tiles.set(key, tile);
+        }
+        const ox = tx * ts;
+        const oy = ty * ts;
+        const lx0 = Math.max(x0, ox) - ox;
+        const ly0 = Math.max(y0, oy) - oy;
+        const lx1 = Math.min(x1, ox + ts - 1) - ox;
+        const ly1 = Math.min(y1, oy + ts - 1) - oy;
+        let touched = false;
+        for (let ly = ly0; ly <= ly1; ly++) {
+          const py = oy + ly;
+          const row = ly * ts;
+          for (let lx = lx0; lx <= lx1; lx++) {
+            const px = ox + lx;
+            const h = cap.hav(px, py);
+            if (!(h < hOuter)) continue;
+            let a: number;
+            if (tip) {
+              const [ex, ey] = cap.offset(px, py);
+              a = sampleDabTip(tip, ex / r, ey / r, cos, sin) * strength;
+              if (a <= 0) continue;
+            } else if (h <= hSolid) a = strength;
+            else {
+              let d = cap.distOfHav(h);
+              if (noise) {
+                if (d + band > solid) d += band * noise((px + 0.5) / s, (py + 0.5) / s);
                 if (d < 0) d = 0;
               }
               if (d >= r) continue;

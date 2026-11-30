@@ -17,7 +17,7 @@
  * `scatterGpuSelfTest` compares it with the CPU once per context (like the JFA self-test) and the
  * worker falls back to the CPU on any mismatch or error. GLSL starts with `#version 300 es`
  * (CLAUDE.md: without it Pixi/WebGL compiles ES 1.0 and draws nothing). */
-import { candidatesFor, greedyFinish, normalizeScatterParams, REACH, scatterGrid, scatterHash, type Candidates, type ScatterGrid } from './placement';
+import { candidatesFor, greedyFinish, normalizeScatterParams, REACH, scatterGrid, scatterHash, UNITS, WRAP_REACH, wrapColumns, type Candidates, type ScatterGrid } from './placement';
 
 const VS = `#version 300 es
 void main() {
@@ -35,6 +35,12 @@ uniform usampler2D uState;
 uniform int uD2;
 uniform int uPass;
 uniform ivec2 uSize;
+// Plan/10 GLB-S3, globe maps (placement.ts CandidateWrap): uReach is ${REACH} flat, ${WRAP_REACH} on a
+// globe; uCyclic 1 = the rect is one whole period, so columns wrap modulo uSize.x and x
+// differences wrap into (-W/2, W/2] (uWidthUnits = W). A virtual window needs only the reach.
+uniform int uReach;
+uniform int uCyclic;
+uniform int uWidthUnits;
 out uvec4 outState;
 void main() {
   ivec2 p = ivec2(gl_FragCoord.xy);
@@ -42,11 +48,16 @@ void main() {
   if (s != 1u) { outState = uvec4(s, 0u, 0u, 0u); return; }
   ivec4 c = texelFetch(uCand, p, 0);
   bool hit = false;
-  for (int dy = -${REACH}; dy <= ${REACH}; dy++) {
-    for (int dx = -${REACH}; dx <= ${REACH}; dx++) {
-      if (hit || (dx == 0 && dy == 0)) continue;
+  for (int dy = -${WRAP_REACH}; dy <= ${WRAP_REACH}; dy++) {
+    for (int dx = -${WRAP_REACH}; dx <= ${WRAP_REACH}; dx++) {
+      if (hit || (dx == 0 && dy == 0) || abs(dx) > uReach || abs(dy) > uReach) continue;
       ivec2 q = p + ivec2(dx, dy);
-      if (q.x < 0 || q.y < 0 || q.x >= uSize.x || q.y >= uSize.y) continue;
+      if (uCyclic == 1) {
+        // Modulo with only non-negative operands (ES 3.00 leaves % of a negative undefined).
+        if (q.x < 0) q.x += uSize.x * ((uSize.x - 1 - q.x) / uSize.x);
+        q.x = q.x % uSize.x;
+      }
+      if (q.x < 0 || q.y < 0 || q.x >= uSize.x || q.y >= uSize.y || q == p) continue;
       uint ns = texelFetch(uState, q, 0).r;
       ivec4 n = texelFetch(uCand, q, 0);
       if (uPass == 0) {
@@ -55,6 +66,10 @@ void main() {
         if (!beats) continue;
       } else if (ns != 2u) continue;
       int ex = n.x - c.x;
+      if (uCyclic == 1) {
+        if (2 * ex > uWidthUnits) ex -= uWidthUnits;
+        else if (2 * ex <= -uWidthUnits) ex += uWidthUnits;
+      }
       int ey = n.y - c.y;
       if (ex * ex + ey * ey < uD2) hit = true;
     }
@@ -120,13 +135,6 @@ export class GpuScatterSelector {
     const { gl } = this;
     const { w, h } = c.rect;
     const t0 = performance.now();
-    if (c.wrap) {
-      // Globe candidates (Plan/10 GLB7): the shader's neighbourhood doesn't wrap, so these never
-      // run here (the worker routes them to the CPU); if one does, the CPU result is THE result.
-      const state = elig.slice();
-      greedyFinish(g, c, state);
-      return { state, rounds: 0, cpuFinished: w * h, gpuMs: 0 };
-    }
     gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
     gl.pixelStorei(gl.PACK_ALIGNMENT, 1);
     // Candidates: (x, y, prio, 0) as RGBA32I.
@@ -149,6 +157,10 @@ export class GpuScatterSelector {
       gl.uniform1i(gl.getUniformLocation(this.round, 'uState'), 1);
       gl.uniform1i(gl.getUniformLocation(this.round, 'uD2'), g.D2);
       gl.uniform2i(gl.getUniformLocation(this.round, 'uSize'), w, h);
+      // Globe candidates (GLB-S3): the same wrap rules as placement.ts wrapHit.
+      gl.uniform1i(gl.getUniformLocation(this.round, 'uReach'), c.wrap ? WRAP_REACH : REACH);
+      gl.uniform1i(gl.getUniformLocation(this.round, 'uCyclic'), c.wrap?.cyclic ? 1 : 0);
+      gl.uniform1i(gl.getUniformLocation(this.round, 'uWidthUnits'), c.wrap?.widthUnits ?? 0);
       const uPass = gl.getUniformLocation(this.round, 'uPass');
       gl.activeTexture(gl.TEXTURE0);
       gl.bindTexture(gl.TEXTURE_2D, cand);
@@ -249,8 +261,37 @@ export function scatterGpuSelfTest(sel: GpuScatterSelector): { ok: boolean; deta
       const got = sel.select(g, c, elig, rounds).state;
       for (let i = 0; i < ref.length; i++) if (got[i] !== ref[i]) return { ok: false, detail: `mismatch at cell ${i} after ${rounds} rounds` };
     }
+    // Globe candidates (GLB-S3): a cyclic period with a partial last column, and a virtual window
+    // across the seam - the wrapped neighbourhood must match placement.ts wrapHit exactly.
+    for (const wc of wrapSelfTestCases()) {
+      const wref = wc.elig.slice();
+      greedyFinish(wc.g, wc.c, wref);
+      for (const rounds of [2, 40]) {
+        const got = sel.select(wc.g, wc.c, wc.elig, rounds).state;
+        for (let i = 0; i < wref.length; i++) if (got[i] !== wref[i]) return { ok: false, detail: `${wc.name}: mismatch at cell ${i} after ${rounds} rounds` };
+      }
+    }
     return { ok: true, detail: 'match' };
   } catch (e) {
     return { ok: false, detail: e instanceof Error ? e.message : String(e) };
   }
+}
+
+/** The globe cases the self-test runs (exported so placement tests run the same problems through
+ * the CPU rounds): a cyclic whole period whose last column is partial, and a virtual window of
+ * unwrapped columns across the seam. */
+export function wrapSelfTestCases(): Array<{ name: string; g: ScatterGrid; c: Candidates; elig: Uint8Array }> {
+  const g = scatterGrid(normalizeScatterParams({ seed: 0x9105e, spacing: 7.3, density: 1 }));
+  const widthPx = 613; // 9808 units: not a whole number of C = 59 cells
+  const cols = wrapColumns(g, widthPx);
+  const widthUnits = Math.round(widthPx * UNITS);
+  const out: Array<{ name: string; g: ScatterGrid; c: Candidates; elig: Uint8Array }> = [];
+  const cyc = candidatesFor(g, { gx0: 0, gy0: 31, w: cols, h: 61 }, { cols, widthUnits, cyclic: true });
+  const virt = candidatesFor(g, { gx0: -23, gy0: 5, w: 57, h: 47 }, { cols, widthUnits, cyclic: false });
+  for (const [name, c] of [['cyclic', cyc], ['virtual', virt]] as const) {
+    const elig = new Uint8Array(c.x.length);
+    for (let i = 0; i < elig.length; i++) elig[i] = scatterHash(i, 17, 5) % 5 === 0 ? 0 : 1;
+    out.push({ name, g, c, elig });
+  }
+  return out;
 }

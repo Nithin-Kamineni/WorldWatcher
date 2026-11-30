@@ -139,3 +139,93 @@ test('globe editing: land across the seam is one undo step, ellipses by latitude
   await one(page, 'globe.show');
   await shot(page, 'stamp');
 });
+
+/** Plan/10 GLB-S3: the tools Session 3 brought onto the globe, in a real browser - a lake placed
+ * on the seam at 60° north (stretched by latitude, copied across the seam), a bucket fill of an
+ * island that runs across the seam (floods both edges), and the GPU scatter selection on a globe
+ * map (it wraps now) matching the CPU byte for byte - whole map and a polygon across the seam. */
+test('globe editing (Session 3): lake on the seam, bucket fill across it, GPU scatter = CPU on a globe', async ({ page, scratch }) => {
+  test.setTimeout(180_000);
+  await seedConsent(page);
+  await page.goto(scratch.worldUrl('/atlas'));
+  await bridge(page);
+  const created = await one(page, 'project.create', { worldId: scratch.world.id, name: 'E2E Globe Tools', width: 4096, height: 2048, projection: 'equirect' });
+  scratch.track('map-projects', created.projectId as string);
+  await page.waitForFunction(() => !!window.__wwEditor?.ready && window.__wwEditor.scene.framesRendered > 2, null, { timeout: 60_000 });
+  const W = 4096;
+  const box = (await page.getByTestId('editor-canvas').boundingBox())!;
+  const cx = box.width / 2;
+  const cy = box.height / 2;
+
+  /** Values of a layer's store at image points (the R8 value, or alpha on an RGBA store). */
+  const storeAt = (kind: string, pts: Array<[number, number]>) =>
+    page.evaluate(
+      ([k, p]) => {
+        const ed = window.__wwEditor!.editor;
+        const layer = ed.doc.groups.flatMap((g: { layers: Array<{ id: string; kind: string }> }) => g.layers).find((l: { kind: string }) => l.kind === k);
+        if (!layer) return p.map(() => -1);
+        const st = ed.rasterFor(layer.id);
+        return p.map(([x, y]) => (st.channels === 4 ? st.readRegion(Math.floor(x * st.scale), Math.floor(y * st.scale), 1, 1)[3] : st.sample(x, y)) as number);
+      },
+      [kind, pts] as [string, Array<[number, number]>],
+    );
+
+  // ---- a lake on the seam at 60° north: wider than tall, on both edges, one step
+  await one(page, 'globe.show', { lon: 180, lat: 60, zoom: 3 });
+  const lake = await run(page, [{ name: 'globe.stroke', args: { tool: 'lake', options: { size: 160, roughness: 0, detail: 0, seed: 3 }, points: [{ x: cx, y: cy }] } }]);
+  const at = lake.results[0].result.image[0] as { x: number; y: number };
+  const wrap = (x: number) => ((x % W) + W) % W;
+  await expect.poll(async () => (await storeAt('freshwater', [[at.x, at.y]]))[0], { timeout: 10_000 }).toBe(255);
+  const [east, west, north, far] = await storeAt('freshwater', [
+    [wrap(at.x + 130), at.y], // 80 px radius x 2 east-west at 60°
+    [wrap(at.x - 130), at.y],
+    [at.x, at.y - 110], // but only 80 north-south
+    [wrap(at.x + W / 2), at.y],
+  ]);
+  expect(east).toBe(255);
+  expect(west).toBe(255);
+  expect(north).toBe(0);
+  expect(far).toBe(0);
+  // Both edges of the image hold water (the lake sits on the seam).
+  const [l, r] = await storeAt('freshwater', [[2, at.y], [W - 2, at.y]]);
+  expect(l).toBe(255);
+  expect(r).toBe(255);
+  await one(page, 'globe.show');
+  await shot(page, 'lake-seam');
+
+  // ---- bucket fill: an island across the seam fills on both edges
+  await one(page, 'globe.lookAt', { lon: 180, lat: 0, zoom: 3 });
+  const isl = Array.from({ length: 9 }, (_, i) => ({ x: cx - 80 + i * 20, y: cy }));
+  await run(page, [{ name: 'globe.stroke', args: { tool: 'landBrush', options: { size: 200, hardness: 0.9, strength: 1, roughness: 0 }, points: isl } }]);
+  const seed = await one(page, 'globe.pointer', { x: cx - 50, y: cy });
+  const other = await one(page, 'globe.pointer', { x: cx + 50, y: cy });
+  expect(Math.abs(seed.x - other.x)).toBeGreaterThan(W / 2); // the two points are on opposite edges
+  await run(page, [{ name: 'globe.stroke', args: { tool: 'colourFill', options: { mode: 0, strength: 1, tolerance: 0.1 }, points: [{ x: cx - 50, y: cy }] } }]);
+  await expect.poll(async () => (await storeAt('colourPaint', [[seed.x, seed.y]]))[0], { timeout: 10_000 }).toBe(255);
+  const [otherSide, sea] = await storeAt('colourPaint', [[other.x, other.y], [W / 2, seed.y]]);
+  expect(otherSide).toBe(255);
+  expect(sea).toBe(0);
+  await one(page, 'globe.show');
+  await shot(page, 'bucket-seam');
+
+  // ---- the GPU scatter selection wraps: GPU = CPU on a globe map
+  const props = await one(page, 'prop.list', { mode: 'atlas' });
+  await one(page, 'asset.pick', { ids: [(props.props as Array<{ assetIds: string[] }>)[0].assetIds[0]] });
+  const status = (await one(page, 'scatter.status')) as { gpu: { ok: boolean; detail: string } | null };
+  console.log(`scatter GPU self-test (with the globe cases): ${JSON.stringify(status.gpu)}`);
+  const probe = await one(page, 'scatter.preview', { region: 'polygon', polygon: [{ x: 0, y: 0 }, { x: 10, y: 0 }, { x: 0, y: 10 }], spacing: 1, scale: 1 });
+  const spacing = Math.round((4 / (probe.spacing as number)) * 1e4) / 1e4; // ~4 px: a few million cells
+  for (const args of [
+    { region: 'all', spacing, scale: 1, seed: 21 },
+    { region: 'polygon', polygon: [{ x: W - 600, y: 400 }, { x: W + 600, y: 450 }, { x: W + 500, y: 1500 }, { x: W - 500, y: 1400 }], spacing, scale: 1, seed: 22 },
+  ]) {
+    const cpu = await one(page, 'scatter.preview', { ...args, backend: 'cpu' });
+    const gpu = await one(page, 'scatter.preview', { ...args, backend: 'gpu' });
+    console.log(`globe ${args.region}: ${cpu.candidates} cells, ${cpu.placed} objects; CPU ${cpu.computeMs} ms, ${gpu.backend} ${gpu.computeMs} ms`);
+    expect(cpu.placed).toBeGreaterThan(1000);
+    expect(gpu.placed).toBe(cpu.placed);
+    if (status.gpu?.ok) expect(gpu.backend).toBe('gpu');
+  }
+  // No GPU here is fine (the CPU ran); a GPU that disagrees with the CPU on a globe case is not.
+  if (status.gpu && !status.gpu.ok) expect(status.gpu.detail).not.toMatch(/mismatch|shader|program/);
+});

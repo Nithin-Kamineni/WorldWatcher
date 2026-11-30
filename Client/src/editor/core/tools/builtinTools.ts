@@ -2,8 +2,8 @@
  * builds on (Plan/06 §2 hotkeys). The brush paints whichever raster layer is active - land on
  * an atlas, the floor or a colour layer elsewhere - which is Plan/06's "layer decides tools"
  * turned around: picking the brush selects a layer it can paint. */
-import { StrokeSampler } from '../../../engine/maskTiles';
 import type { Editor } from '../Editor';
+import { brushDabs, dabShape, strokeSamplerFor, type DabSampler } from '../globe/globeBrush';
 import { FRESHWATER_TOOL_ORDER, registerFreshwaterTools } from './freshwaterTools';
 import { RIVER_TOOL_ID, registerRiverTool } from './riverTool';
 import { TERRAIN_TOOL_ORDER, registerTerrainTools } from './terrainTools';
@@ -33,10 +33,12 @@ import type { PointerSample, Tool } from './types';
 const RASTER_EDIT_KINDS = ['land', 'colourPaint', 'texturePaint'] as const;
 
 function rasterTool(id: 'brush' | 'eraser', mode: 'add' | 'erase'): Tool {
-  let sampler: StrokeSampler | null = null;
+  let sampler: DabSampler | null = null;
   const dab = (editor: Editor, x: number, y: number, pressure: number) => {
     const o = editor.toolOptions(id);
-    editor.strokeDab({ x, y, radius: o.size / 2, hardness: o.hardness, mode, strength: o.strength * pressure });
+    // Plan/10 GLB-S3: on the globe, the exact spherical cap plus a copy across the seam; flat,
+    // the one round dab exactly as before.
+    for (const g of brushDabs(editor, x, y, o.size / 2, 0)) editor.strokeDab({ x: g.x, y: g.y, radius: o.size / 2, hardness: o.hardness, mode, strength: o.strength * pressure, ...dabShape(g) });
   };
   return {
     id,
@@ -46,6 +48,7 @@ function rasterTool(id: 'brush' | 'eraser', mode: 'add' | 'erase'): Tool {
     hint: mode === 'add' ? 'Paint the active land or paint layer' : 'Erase from the active land or paint layer',
     cursor: 'brush',
     layerKinds: [...RASTER_EDIT_KINDS],
+    globe: true, // Plan/10 GLB-S3: the legacy R8 brush paints on the globe too (sphere dabs, seam copies)
     options: { size: { min: 8, max: 2048, step: 8, default: 256 }, hardness: { default: 0.5 }, strength: { default: 1 } },
     onDown(editor, s) {
       if (s.button !== 0) return;
@@ -56,7 +59,7 @@ function rasterTool(id: 'brush' | 'eraser', mode: 'add' | 'erase'): Tool {
       }
       const verb = mode === 'add' ? 'Paint' : 'Erase';
       if (!editor.beginStroke(layer.id, `${verb} ${layer.name}`)) return;
-      sampler = new StrokeSampler(editor.toolOptions(id).size / 2, 0.25);
+      sampler = strokeSamplerFor(editor, editor.toolOptions(id).size / 2, 0.25);
       for (const p of sampler.begin(s.x, s.y)) dab(editor, p.x, p.y, brushPressure(s));
     },
     onMove(editor, s) {

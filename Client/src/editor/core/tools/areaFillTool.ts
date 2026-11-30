@@ -7,6 +7,7 @@
  * ONE undo step ("Scatter 1,204 trees"). Placement is the scatter brush's (same seed = same
  * symbols); big fills compute in the scatter worker (GPU when available) and land in chunks. */
 import type { Editor } from '../Editor';
+import { globeBrushActive } from '../globe/globeBrush';
 import { normalizeLasso, pathsBounds } from '../raster/polygon';
 import { scatterFill, scatterProgress, type FillResult } from '../scatter/applyScatter';
 import type { ScatterRegion } from '../scatter/job';
@@ -17,6 +18,17 @@ import type { PointerSample, Tool } from './types';
 export const CLICK_FILL_NAMES = ['region', 'land', 'water', 'all'] as const;
 
 const CLICK_PX = 4;
+
+/** Plan/10 GLB-S3: on the globe the projector hands back x wrapped into [0, W), so a lasso dragged
+ * across the seam jumps by ~W between two points. Unwrap each point to within W / 2 of the one
+ * before it: the polygon then runs past the edge (the scatter job wraps it, job.ts). Flat: as is. */
+export function unwrapLassoPoint(prev: { x: number; y: number } | undefined, p: { x: number; y: number }, width: number): { x: number; y: number } {
+  if (!prev || !(width > 0)) return p;
+  let x = p.x;
+  while (x - prev.x > width / 2) x -= width;
+  while (prev.x - x > width / 2) x += width;
+  return x === p.x ? p : { x, y: p.y };
+}
 
 let running: Promise<FillResult> | null = null;
 
@@ -62,6 +74,7 @@ export function areaFillTool(): Tool {
     hint: 'Drag a lasso to fill it with the picked stamps; click to fill the selection, or the land or sea under the pointer.',
     cursor: 'crosshair',
     layerKinds: ['stamps'],
+    globe: true, // Plan/10 GLB-S3: lasso / click fills on the globe (image px via the projector; regions wrap at the seam)
     options: { extra: SCATTER_EXTRA },
     onDown(_editor, s: PointerSample) {
       if (s.button !== 0) return;
@@ -76,7 +89,8 @@ export function areaFillTool(): Tool {
         editor.selection.draftCursor = null;
       }
       if (dragging && editor.selection.draft) {
-        editor.selection.draft.push({ x: s.x, y: s.y });
+        const d = editor.selection.draft;
+        editor.selection.draft.push(globeBrushActive(editor) ? unwrapLassoPoint(d[d.length - 1], { x: s.x, y: s.y }, editor.doc.canvas.width) : { x: s.x, y: s.y });
         editor.selection.touch(); // the scene redraws the rubber band; React is not notified
       }
     },

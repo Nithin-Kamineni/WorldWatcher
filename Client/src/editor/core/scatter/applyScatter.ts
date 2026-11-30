@@ -8,6 +8,7 @@
 import { allLayers, findLayer } from '../document/createDocument';
 import type { PlacedObject } from '../document/objects';
 import type { Editor } from '../Editor';
+import { capHalfWidthMask } from '../../../engine/sphereCap';
 import type { Paths } from '../raster/polygon';
 import { runScatterJobCpu, type LandTiles, type ScatterBackendPref, type ScatterClip, type ScatterJobInput, type ScatterJobOutput, type ScatterRegion } from './job';
 import { footprintScale, footprintScales } from '../objects/footprint';
@@ -141,17 +142,24 @@ export function scatterNoun(editor: Editor, assets: readonly string[]): string {
 // ------------------------------------------------------------------------------ brush
 
 /** One brush dab: the objects to add inside the circle (sync). `limit` caps new ones. `stretchX`
- * (Plan/10 GLB6, the globe) widens the circle into an ellipse rx = radius x stretchX. */
-export function scatterDab(editor: Editor, layerId: string, x: number, y: number, radius: number, o: ScatterOptions, assets: readonly string[], limit?: number, stretchX = 1): PlacedObject[] {
+ * (Plan/10 GLB6, the globe) widens the circle into an ellipse rx = radius x stretchX; `sphere`
+ * (GLB-S3, the globe dab) makes it the exact spherical cap instead (stretchX ignored) - on a globe
+ * map the job wraps, so one call covers a dab across the seam. */
+export function scatterDab(editor: Editor, layerId: string, x: number, y: number, radius: number, o: ScatterOptions, assets: readonly string[], limit?: number, stretchX = 1, sphere = false): PlacedObject[] {
   const params = scatterParamsFor(editor, o, assets);
   // Budget: a dab looks at ~16 r^2 / spacing^2 cells; spacing >= r / 32 keeps that under ~16K
   // (a few ms) however big the brush and small the stamps (charter S2: < 4 ms on the main thread).
   params.spacing = Math.max(params.spacing, radius / 32);
-  const box = { minX: x - radius * stretchX, minY: y - radius, maxX: x + radius * stretchX, maxY: y + radius };
+  const { width, height } = editor.doc.canvas;
+  const hx = sphere ? capHalfWidthMask(y, radius, width, height) : radius * stretchX;
+  // The same budget for the cap's box (2 hx x 2 r, and over a pole hx is W / 2): spacing >=
+  // sqrt(hx r) / 32. At mid latitudes that is ~r / 32 again.
+  if (sphere) params.spacing = Math.max(params.spacing, Math.sqrt(hx * radius) / 32);
+  const box = { minX: x - hx, minY: y - radius, maxX: x + hx, maxY: y + radius };
   const input: ScatterJobInput = {
     params,
-    canvas: { width: editor.doc.canvas.width, height: editor.doc.canvas.height },
-    region: stretchX !== 1 ? { kind: 'circle', x, y, r: radius, rx: radius * stretchX } : { kind: 'circle', x, y, r: radius },
+    canvas: { width, height },
+    region: sphere ? { kind: 'circle', x, y, r: radius, sphere: true } : stretchX !== 1 ? { kind: 'circle', x, y, r: radius, rx: radius * stretchX } : { kind: 'circle', x, y, r: radius },
     clip: o.clip,
     land: o.clip === 'all' ? null : scatterLand(editor, false),
     blockers: scatterBlockers(editor, layerId, o.avoid, box, params.spacing),

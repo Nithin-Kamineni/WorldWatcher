@@ -25,13 +25,24 @@ import { useEffectiveHardware } from '../../store/useEditorUiStore';
 import { useMapProjectStore } from '../../store/useMapProjectStore';
 import { useVttImport } from './useVttImport';
 import { TemplatePicker, type TemplatePick } from './TemplatePicker';
-import { createFromBuiltin, instantiateTemplate } from '../../editor/io/docOps';
+import { createFromBuiltin, instantiateTemplate, requestCreationRecipe } from '../../editor/io/docOps';
+import { LANDMASS_DEFAULTS, randomSeed, type LandmassPattern } from '../../editor/core/procgen/landmass';
 import type { BuiltinTemplateId } from '../../editor/core/templates/builtins';
 import { DEFAULT_EQUATOR, perPixelForEquator } from '../../editor/core/canvas/globeReady';
 import { GlobeSizeOptions, MapShapePicker, type GlobeUnit, type MapShape } from './GlobeMapOptions';
 import Checkbox from '@mui/material/Checkbox';
 import FormControlLabel from '@mui/material/FormControlLabel';
 import { requestStartUnexplored } from '../../editor/core/document/unexplored';
+
+/** Plan/10 GLB-S3 "Generate land now" (World (globe) only): the landmass wizard's patterns, named
+ * for a whole world. Generated on the sphere (procgen/landmass.ts equirect path). */
+const GLOBE_LAND_PATTERNS: Array<{ value: LandmassPattern; label: string; done: string }> = [
+  { value: 'continent', label: 'Continents', done: 'continents' },
+  { value: 'archipelago', label: 'Archipelago', done: 'an archipelago' },
+  { value: 'pangaea', label: 'Pangaea', done: 'a pangaea' },
+  { value: 'island', label: 'One island', done: 'one island' },
+  { value: 'uniform', label: 'Scattered land', done: 'scattered land' },
+];
 
 const ATLAS_PRESETS = [
   { label: '8K (8192 × 4096)', width: 8192, height: 4096 },
@@ -76,6 +87,9 @@ export function NewMapDialog({
   const [equator, setEquator] = useState<number>(DEFAULT_EQUATOR.km);
   const globe = mode === 'atlas' && shape === 'globe';
   const [startUnexplored, setStartUnexplored] = useState(false);
+  // Plan/10 GLB-S3: a World (globe) can start with land, generated on the sphere.
+  const [generateLand, setGenerateLand] = useState(true);
+  const [landPattern, setLandPattern] = useState<LandmassPattern>('continent');
   const [busy, setBusy] = useState(false);
   // Phase 9: start blank, or from a template (the 4 built-ins + your saved ones).
   const [source, setSource] = useState<'blank' | 'template'>('blank');
@@ -115,6 +129,17 @@ export function NewMapDialog({
         ...(globe ? { projection: 'equirect' as const } : {}),
       });
       if (mode === 'atlas' && startUnexplored) requestStartUnexplored(row.id); // applied once the editor opens
+      if (globe && generateLand) {
+        // Run by the editor once the map is open (docOps.runPendingRecipe): the wizard's own
+        // `landmass.generate`, one undo step, saved - so the new globe opens with its land.
+        const seed = randomSeed();
+        const p = GLOBE_LAND_PATTERNS.find((x) => x.value === landPattern) ?? GLOBE_LAND_PATTERNS[0];
+        requestCreationRecipe(row.id, {
+          label: 'Generate land',
+          commands: [{ name: 'landmass.generate', args: { ...LANDMASS_DEFAULTS, pattern: p.value, seed } }],
+          done: `Generated ${p.done} on the globe (seed ${seed}) - undo (Ctrl+Z) takes it back to open ocean`,
+        });
+      }
       onClose();
       navigate(editorPath(worldId, row.id));
     } catch (e) {
@@ -220,6 +245,43 @@ export function NewMapDialog({
               control={<Checkbox size="small" checked={startUnexplored} onChange={(_, v) => setStartUnexplored(v)} slotProps={{ input: { 'data-testid': 'new-map-start-unexplored' } as Record<string, unknown> }} />}
               label={<Typography variant="body2">Start with everything unexplored <Typography component="span" variant="caption" color="text.secondary">- players see only what you reveal (F)</Typography></Typography>}
             />
+          )}
+          {source === 'blank' && globe && (
+            // Plan/10 GLB-S3 (mock-up 2): land generated on the sphere as part of creating the map.
+            <Stack direction="row" sx={{ alignItems: 'flex-start', mt: '-8px !important' }}>
+              <Checkbox
+                size="small"
+                checked={generateLand}
+                onChange={(_, v) => setGenerateLand(v)}
+                slotProps={{ input: { 'aria-label': 'Generate land now', 'data-testid': 'new-map-generate-land' } as Record<string, unknown> }}
+                sx={{ ml: '-11px', mt: '-1px' }}
+              />
+              <Stack spacing={0.25} sx={{ pt: '7px', minWidth: 0 }}>
+                <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
+                  <Typography variant="body2" sx={{ cursor: 'pointer', userSelect: 'none' }} onClick={() => setGenerateLand((v) => !v)}>
+                    Generate land now:
+                  </Typography>
+                  <TextField
+                    select
+                    size="small"
+                    value={landPattern}
+                    disabled={!generateLand}
+                    onChange={(e) => setLandPattern(e.target.value as LandmassPattern)}
+                    sx={{ minWidth: '11em', '& .MuiInputBase-root': { height: 30, fontSize: 14 } }}
+                    slotProps={{ htmlInput: { 'aria-label': 'Land pattern', 'data-testid': 'new-map-land-pattern' } }}
+                  >
+                    {GLOBE_LAND_PATTERNS.map((p) => (
+                      <MenuItem key={p.value} value={p.value}>
+                        {p.label}
+                      </MenuItem>
+                    ))}
+                  </TextField>
+                </Stack>
+                <Typography variant="caption" color="text.secondary">
+                  Generated on the sphere, so coasts meet at the seam and the poles aren’t pinched. Reroll or reshape it later with the landmass wizard (Ctrl+G).
+                </Typography>
+              </Stack>
+            </Stack>
           )}
           {source === 'blank' && tooBig && <Alert severity="error">The largest map is {MAX_CANVAS.toLocaleString()} px on a side.</Alert>}
           {source === 'blank' && tooSmall && <Alert severity="error">The smallest map is {MIN_CANVAS} px on a side.</Alert>}

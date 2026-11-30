@@ -13,6 +13,10 @@
  *   - Incremental: `onVector('pins')` deltas mark the changed pins; a group's look, the link
  *     resolver's version and the pin tool's UI state are compared once per frame by identity /
  *     version. Keys on its own versions and `resolver.version`, never `editor.version`.
+ *   - Unexplored (Plan/10 GLB-S3): a pin whose tip lies under the Unexplored mask (the player
+ *     filter's own rule - `maskSampler`, mask >= 128) draws faded (`UNEXPLORED_PIN_ALPHA`), since
+ *     players will not get it; the pin tool's ghost fades over the mask too. Resampled only when
+ *     the mask store's version (or the pin) changes - one O(1) sample per pin, never per frame.
  *   - Context loss: `teardown` + `build` rebuild from the document; marker canvases are the CPU copy. */
 import { Container, Graphics, Sprite, Text, type Application } from 'pixi.js';
 import { PIN_MARKER_SCREEN_PX, pinGlyph, pinGroupStyle, defaultPinGlyph, type PinItem } from '../core/document/pins';
@@ -23,6 +27,11 @@ import type { Editor } from '../core/Editor';
 import { PIN_TOOL_ID, pinDisplay, pinTargetLayer, pinUi } from '../core/atlas/pinActions';
 import { editorLinkResolver } from '../core/atlas/editorLinks';
 import { MARKER_ANCHOR, MARKER_TEX_PX, MARKER_UNITS, MarkerCache, type MarkerLook, type MarkerState } from './pinMarkers';
+import { UNEXPLORED_LAYER_ID, findUnexploredLayer, maskSampler } from '../core/document/unexplored';
+
+/** Opacity of a pin under the Unexplored mask (GM view: players won't see it). */
+export const UNEXPLORED_PIN_ALPHA = 0.4;
+const GHOST_ALPHA = 0.55;
 
 /** A pin's name tag (flat: PinRenderer; globe: GlobeView), in screen px with its bottom centre at
  * (0, 0). */
@@ -72,6 +81,8 @@ interface Node {
   /** Current / target scale factor (hover / selection). */
   k: number;
   target: number;
+  /** The tip is under the Unexplored mask (drawn faded). */
+  unexplored: boolean;
 }
 
 interface GroupView {
@@ -99,6 +110,13 @@ export class PinRenderer {
   private lastResolverVersion = -1;
   private lastUiVersion = -1;
   private lastGhostKey = '';
+  /** The Unexplored mask the pins were last sampled against (store identity + version). */
+  private maskStore: unknown = null;
+  private maskVersion = -1;
+  private sampler: ((x: number, y: number) => boolean) | null = null;
+  private maskGroups: unknown = null;
+  private maskLayer = false;
+  private fadedCount = 0;
   private animating = new Set<Node>();
   private lastFrame = 0;
   private readonly unsub: () => void;
@@ -119,7 +137,7 @@ export class PinRenderer {
     this.animating.clear();
     this.ghost = new Sprite();
     this.ghost.anchor.set(MARKER_ANCHOR.x, MARKER_ANCHOR.y);
-    this.ghost.alpha = 0.55;
+    this.ghost.alpha = GHOST_ALPHA;
     this.ghost.visible = false;
     const tag = createPinTag();
     this.tagBg = tag.bg;
@@ -133,6 +151,9 @@ export class PinRenderer {
     this.lastResolverVersion = -1;
     this.lastUiVersion = -1;
     this.lastGhostKey = '';
+    this.maskStore = null;
+    this.maskVersion = -1;
+    this.fadedCount = 0;
     this.update();
   }
 
@@ -140,6 +161,7 @@ export class PinRenderer {
     this.container.destroy({ children: true });
     this.groups.clear();
     this.nodes.clear();
+    this.fadedCount = 0;
     this.animating.clear();
     this.ghost = null;
     this.tag = null;
@@ -162,6 +184,11 @@ export class PinRenderer {
 
   get count(): number {
     return this.nodes.size;
+  }
+
+  /** Pins drawn faded because they lie under the Unexplored mask. */
+  get unexploredCount(): number {
+    return this.fadedCount;
   }
 
   // ---------------------------------------------------------------------------- deltas
@@ -196,6 +223,7 @@ export class PinRenderer {
       this.dirty.clear();
       for (const n of this.nodes.values()) n.sprite.destroy();
       this.nodes.clear();
+      this.fadedCount = 0;
       this.animating.clear();
       for (const p of ed.doc.pins) this.dirty.add(p.id);
     }
@@ -208,6 +236,7 @@ export class PinRenderer {
       }
       this.tagFor = '#'; // force a re-sync (even to hidden)
     }
+    this.syncMask();
     let zoomChanged = false;
     if (zoom !== this.lastZoom) {
       this.lastZoom = zoom;
@@ -225,6 +254,33 @@ export class PinRenderer {
     this.syncTag(zoomChanged);
   }
 
+  /** Re-sample every pin when the Unexplored mask changed (a stroke, undo, a new / removed layer).
+   * The flags of pins synced later this frame are set in `syncPin`. */
+  private syncMask(): void {
+    const ed = this.editor;
+    if (ed.doc.groups !== this.maskGroups) {
+      this.maskGroups = ed.doc.groups;
+      this.maskLayer = !!findUnexploredLayer(ed.doc);
+    }
+    const store = this.maskLayer ? (ed.raster.get(UNEXPLORED_LAYER_ID) ?? null) : null;
+    const version = store ? store.version : -1;
+    if (store === this.maskStore && version === this.maskVersion) return;
+    this.maskStore = store;
+    this.maskVersion = version;
+    this.sampler = store ? maskSampler(store) : null;
+    for (const n of this.nodes.values()) this.applyUnexplored(n);
+    this.lastGhostKey = ''; // the ghost fades over the mask too
+  }
+
+  private applyUnexplored(n: Node): void {
+    const under = !!this.sampler && this.sampler(n.pin.x, n.pin.y);
+    if (under !== n.unexplored) {
+      n.unexplored = under;
+      this.fadedCount += under ? 1 : -1;
+    }
+    n.sprite.alpha = under ? UNEXPLORED_PIN_ALPHA : 1;
+  }
+
   private targetFor(id: string): number {
     const ui = pinUi(this.editor);
     return ui.hover === id ? HOVER_SCALE : ui.selected === id ? SELECTED_SCALE : 1;
@@ -240,7 +296,11 @@ export class PinRenderer {
       if (wanted.has(id)) continue;
       g.root.destroy({ children: true });
       this.groups.delete(id);
-      for (const [pid, n] of this.nodes) if (n.pin.layer === id) this.nodes.delete(pid);
+      for (const [pid, n] of this.nodes) {
+        if (n.pin.layer !== id) continue;
+        if (n.unexplored) this.fadedCount--;
+        this.nodes.delete(pid);
+      }
     }
     layers.forEach((layer, i) => {
       let g = this.groups.get(layer.id);
@@ -271,6 +331,7 @@ export class PinRenderer {
     const g = pin ? this.groups.get(pin.layer) : undefined;
     if (!pin || !g) {
       if (n) {
+        if (n.unexplored) this.fadedCount--;
         n.sprite.destroy();
         this.nodes.delete(id);
         this.animating.delete(n);
@@ -284,7 +345,7 @@ export class PinRenderer {
       sprite.anchor.set(MARKER_ANCHOR.x, MARKER_ANCHOR.y);
       sprite.label = `pin:${id}`;
       const target = this.targetFor(id);
-      n = { pin, sprite, lookKey: '', k: target, target };
+      n = { pin, sprite, lookKey: '', k: target, target, unexplored: false };
       this.nodes.set(id, n);
     }
     if (n.sprite.parent !== g.root) g.root.addChild(n.sprite);
@@ -292,6 +353,7 @@ export class PinRenderer {
     n.sprite.texture = tex;
     n.lookKey = `${look.colour}|${look.glyph}|${look.state}|${look.gm ? 1 : 0}|${look.selected ? 1 : 0}`;
     n.sprite.position.set(pin.x, pin.y);
+    this.applyUnexplored(n);
     // y-sort inside the group (z first); zIndex sorting is stable, ties keep insertion order.
     n.sprite.zIndex = (pin.z ?? 0) * 1e6 + pin.y;
     const target = this.targetFor(id);
@@ -335,7 +397,8 @@ export class PinRenderer {
     const at = ed.activeToolId === PIN_TOOL_ID ? ui.ghost : null;
     const layerId = at ? pinTargetLayer(ed) : null;
     const layer = layerId ? allLayers(ed.doc).find((l) => l.id === layerId) : undefined;
-    const key = at ? `${at.x},${at.y}|${ed.camera.zoom}|${layerId}|${String(layer?.params.colour)}|${String(layer?.params.glyph)}` : '';
+    const under = !!at && !!this.sampler && this.sampler(at.x, at.y);
+    const key = at ? `${at.x},${at.y}|${ed.camera.zoom}|${layerId}|${String(layer?.params.colour)}|${String(layer?.params.glyph)}|${under ? 1 : 0}` : '';
     if (key === this.lastGhostKey) return;
     this.lastGhostKey = key;
     if (!at) {
@@ -349,6 +412,7 @@ export class PinRenderer {
     ghost.texture = this.markers.texture({ colour: style.colour, glyph, state: 'ok', gm: !!layer?.gmOnly, selected: false });
     ghost.position.set(at.x, at.y);
     ghost.scale.set(SPRITE_SCREEN_PX / MARKER_TEX_PX / Math.max(1e-6, ed.camera.zoom));
+    ghost.alpha = under ? GHOST_ALPHA * UNEXPLORED_PIN_ALPHA * 1.5 : GHOST_ALPHA;
     ghost.visible = true;
   }
 
@@ -392,15 +456,16 @@ export class PinRenderer {
 
   /** Plan/10 globe view (render/GlobeView.ts): every marker as drawn - pins of visible groups and
    * the pin tool's ghost - with its image-px tip, texture, hover / selection scale factor and
-   * alpha. The globe projects them itself (constant screen size, hidden on the far side). */
-  forEachMarker(fn: (x: number, y: number, sprite: Sprite, k: number, alpha: number) => void): void {
+   * alpha (the group's opacity x the pin's own - faded under the Unexplored mask, `unexplored`).
+   * The globe projects them itself (constant screen size, hidden on the far side). */
+  forEachMarker(fn: (x: number, y: number, sprite: Sprite, k: number, alpha: number, unexplored: boolean) => void): void {
     for (const n of this.nodes.values()) {
       const group = n.sprite.parent;
       if (!group || !group.visible || n.sprite.destroyed) continue;
-      fn(n.pin.x, n.pin.y, n.sprite, n.k, group.alpha);
+      fn(n.pin.x, n.pin.y, n.sprite, n.k, group.alpha * n.sprite.alpha, n.unexplored);
     }
     const g = this.ghost;
-    if (g && g.visible && !g.destroyed) fn(g.position.x, g.position.y, g, 1, g.alpha);
+    if (g && g.visible && !g.destroyed) fn(g.position.x, g.position.y, g, 1, g.alpha, false);
   }
 
   /** Export / pixel tests: nothing of the pin UI in a region render (the slot is hidden anyway). */

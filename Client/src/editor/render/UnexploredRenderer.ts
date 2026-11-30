@@ -312,7 +312,7 @@ export class UnexploredRenderer {
       [u.uMaskInfo, [1 / (WORLD_PER_TEXEL * mask.width), 1 / (WORLD_PER_TEXEL * mask.height), 1 / mask.width, 1 / mask.height]],
       [u.uPaperInfo, [this.paperBitmap?.width ?? 1024, this.paperSource ? 1 : 0, LABEL_W, LABEL_H]],
       [u.uParams2, [p.label && this.labelSource ? 1 : 0, spacingX, LABEL_SPACING[1], 1 / WORLD_PER_TEXEL]],
-      [u.uWrap, [wrapW, 512, 0, 0]],
+      [u.uWrap, [wrapW, 0, 0, 0]],
     ];
     let changed = false;
     for (const [arr, next] of vals) {

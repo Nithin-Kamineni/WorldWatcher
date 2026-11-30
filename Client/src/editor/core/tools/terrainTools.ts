@@ -17,7 +17,7 @@ import type { Editor } from '../Editor';
 import { terrainNoise } from '../raster/noise';
 import { brushSpacing, customDab } from '../paint/customBrush';
 import { coastDab } from '../raster/regionOps';
-import { brushDabs, seamNoise, strokeSamplerFor, type DabSampler } from '../globe/globeBrush';
+import { brushDabs, dabShape, seamNoise, strokeSamplerFor, type DabSampler } from '../globe/globeBrush';
 import type { SelectMode } from '../raster/polygon';
 import { colourBrushForKey } from './colourTools';
 import { beginPastePlacement, lassoClear, lassoCopy, lassoCut, lassoErase, lassoFill, lassoPaste, lassoSelect } from './lassoActions';
@@ -85,7 +85,7 @@ function landBrush(id: 'landBrush' | 'landEraser', mode: 'add' | 'erase'): Tool 
       const cd = customDab(editor, x, y, o.size / 2); // Phase 9 custom brush tip, else round
       // Flat: the one round dab. Globe: the latitude ellipse, plus a copy across the seam.
       for (const g of brushDabs(editor, cd?.x ?? x, cd?.y ?? y, o.size / 2)) {
-        editor.strokeDab({ x: g.x, y: g.y, radius: o.size / 2, hardness: o.hardness, mode, strength: o.strength * pressureOf(s), roughness: o.roughness ?? 0, noise: seamNoise(noise, g.shift), ...(cd ? { tip: cd.tip, cos: cd.cos, sin: cd.sin } : {}), ...(g.stretch !== 1 ? { stretchX: g.stretch } : {}) });
+        editor.strokeDab({ x: g.x, y: g.y, radius: o.size / 2, hardness: o.hardness, mode, strength: o.strength * pressureOf(s), roughness: o.roughness ?? 0, noise: seamNoise(noise, g.shift), ...(cd ? { tip: cd.tip, cos: cd.cos, sin: cd.sin } : {}), ...dabShape(g) });
       }
     },
   );
@@ -105,7 +105,7 @@ function coastBrush(id: 'raiseCoast' | 'lowerCoast', mode: 'raise' | 'lower'): T
     (editor, x, y, s) => {
       const o = editor.toolOptions(id);
       for (const g of brushDabs(editor, x, y, o.size / 2, 0.1)) {
-        editor.strokeEdit((store) => coastDab(store, { x: g.x, y: g.y, radius: o.size / 2, hardness: o.hardness, strength: o.strength * pressureOf(s), roughness: o.roughness ?? 0, mode, noise: seamNoise(noise, g.shift), ...(g.stretch !== 1 ? { stretchX: g.stretch } : {}) }));
+        editor.strokeEdit((store) => coastDab(store, { x: g.x, y: g.y, radius: o.size / 2, hardness: o.hardness, strength: o.strength * pressureOf(s), roughness: o.roughness ?? 0, mode, noise: seamNoise(noise, g.shift), ...dabShape(g) }));
       }
     },
   );

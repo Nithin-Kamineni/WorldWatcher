@@ -16,6 +16,7 @@
  * Flat view (and flat maps) are untouched: `brushDabs` returns the one dab with stretch 1 and
  * `strokeSamplerFor` the plain StrokeSampler, so every flat stroke is byte-identical. */
 import { StrokeSampler } from '../../../engine/maskTiles';
+import { capHalfWidthMask } from '../../../engine/sphereCap';
 import type { Editor } from '../Editor';
 import { globeShown } from './globeState';
 
@@ -46,6 +47,9 @@ export interface GlobeDab {
   stretch: number;
   /** World px this copy is shifted by (0 for the original, +-W for a seam copy). */
   shift: number;
+  /** GLB-S3: write the exact spherical cap (engine/sphereCap.ts) rather than the latitude
+   * ellipse. Every globe dab sets it; a flat dab never has it. */
+  sphere?: true;
 }
 
 /** The dab(s) to write for one globe dab at (x, y): the original with x wrapped into [0, W) and
@@ -54,11 +58,19 @@ export interface GlobeDab {
 export function globeDabCopies(x: number, y: number, radius: number, width: number, height: number, margin = 0.4): GlobeDab[] {
   const wx = ((x % width) + width) % width;
   const stretch = dabStretch(y, radius, width, height);
-  const ext = radius * (1 + margin) * stretch;
-  const out: GlobeDab[] = [{ x: wx, y, stretch, shift: 0 }];
-  if (wx - ext < 0) out.push({ x: wx + width, y, stretch, shift: width });
-  if (wx + ext > width) out.push({ x: wx - width, y, stretch, shift: -width });
+  // GLB-S3: the exact cap's x extent (it bulges poleward, and spans every longitude over a pole).
+  const ext = Math.max(radius * (1 + margin) * stretch, capHalfWidthMask(y, radius * (1 + margin), width, height));
+  const out: GlobeDab[] = [{ x: wx, y, stretch, shift: 0, sphere: true }];
+  if (wx - ext < 0) out.push({ x: wx + width, y, stretch, shift: width, sphere: true });
+  if (wx + ext > width) out.push({ x: wx - width, y, stretch, shift: -width, sphere: true });
   return out;
+}
+
+/** The Dab fields a globe dab adds (the exact cap), or none for a flat one - spread into a Dab /
+ * SplatDab / CoastDab. Flat dabs get nothing, so their bytes are unchanged. */
+export function dabShape(g: GlobeDab): { sphere?: true; stretchX?: number } {
+  if (g.sphere) return { sphere: true };
+  return g.stretch !== 1 ? { stretchX: g.stretch } : {};
 }
 
 /** True while brush dabs follow the globe rules: the Globe view shows on a globe map. */

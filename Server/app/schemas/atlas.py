@@ -89,6 +89,32 @@ class BreadcrumbItem(BaseModel):
     slug: Optional[str] = None
 
 
+class UnexploredInfo(BaseModel):
+    """Plan/10 GLB-S3: how much of the map is under the blackout - player-safe (it is only the
+    mask's area; the mask PNG itself is served to players). `fraction` is 0..1 of the map's
+    AREA: on a globe map (equirect) rows are weighted by cos(latitude), so it is the share of
+    the sphere's surface, not of the flat image."""
+    fraction: float
+    style: Literal["parchment", "black", "mist"] = "parchment"
+
+
+class UnexploredHiddenCounts(BaseModel):
+    """How many things rule 8 (services/atlas_visibility.py) takes away from players: present in
+    the player read WITHOUT the blackout, gone with it. Never part of a player read."""
+    pins: int = 0
+    labels: int = 0
+    territories: int = 0
+    detail_maps: int = 0
+
+
+class UnexploredSummary(BaseModel):
+    """GM-only (`GET /atlas/projects/{id}/unexplored/summary`): the legend's "Unexplored 46%" and
+    the player preview's "3 pins and 1 territory are hidden" banner. Counts come from running THE
+    player filter server-side - the client never derives them."""
+    unexplored: Optional[UnexploredInfo] = None
+    hidden: UnexploredHiddenCounts = Field(default_factory=UnexploredHiddenCounts)
+
+
 class AtlasViewRead(BaseModel):
     """The Atlas viewer's light read: no stamps, paths, labels or raster - those are in the
     render. Pin groups / territory layers (meta only), pins, territories, canvas and the
@@ -122,6 +148,10 @@ class AtlasViewRead(BaseModel):
     #: Plan/10 GLB3: "equirect" = a 2:1 globe map (wraps left-right; the Atlas page can show it
     #: on the globe), "flat" otherwise. Mirrors document.canvas.projection (omitted = flat).
     projection: Literal["flat", "equirect"] = "flat"
+    #: Plan/10 GLB-S3: the blackout's share of the map + its style (legend "Unexplored 46%"), or
+    #: None when the map has no Unexplored layer. Player-safe; the hidden COUNTS are not here (GM
+    #: only, `/unexplored/summary`).
+    unexplored: Optional[UnexploredInfo] = None
 
 
 class PlayerProjectRead(BaseModel):

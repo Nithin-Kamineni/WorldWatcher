@@ -19,11 +19,16 @@ interface AtlasViewerState {
   /** "Preview as players" per world. */
   playerPreview: Record<string, boolean>;
   legendOpen: boolean;
+  /** Plan/10 GLB-S3: the Atlas globe's day / night shading and 15° graticule (viewer-wide, like
+   * the editor's GlobeChrome toggles). Both default off: the map should read edge to edge. */
+  globeLighting: boolean;
+  globeGraticule: boolean;
   toggleGroup: (projectId: string, layerId: string) => void;
   setGroupsHidden: (projectId: string, layerIds: string[]) => void;
   setShowTerritories: (projectId: string, on: boolean) => void;
   setPlayerPreview: (worldId: string, on: boolean) => void;
   setLegendOpen: (open: boolean) => void;
+  setGlobeOptions: (opts: { lighting?: boolean; graticule?: boolean }) => void;
 }
 
 /** A persisted record may predate a field (CLAUDE.md "Both Play stores must tolerate older
@@ -47,6 +52,8 @@ export const useAtlasViewerStore = create<AtlasViewerState>()(
       maps: {},
       playerPreview: {},
       legendOpen: true,
+      globeLighting: false,
+      globeGraticule: false,
       toggleGroup: (projectId, layerId) =>
         set((s) => {
           const cur = resolveAtlasMapPrefs(s.maps[projectId]);
@@ -59,6 +66,8 @@ export const useAtlasViewerStore = create<AtlasViewerState>()(
         set((s) => ({ maps: { ...s.maps, [projectId]: { ...resolveAtlasMapPrefs(s.maps[projectId]), showTerritories: on } } })),
       setPlayerPreview: (worldId, on) => set((s) => ({ playerPreview: { ...s.playerPreview, [worldId]: on } })),
       setLegendOpen: (open) => set({ legendOpen: open }),
+      setGlobeOptions: (opts) =>
+        set((s) => ({ globeLighting: opts.lighting ?? s.globeLighting, globeGraticule: opts.graticule ?? s.globeGraticule })),
     }),
     {
       name: 'worldwatcher-atlas-viewer',
@@ -71,6 +80,8 @@ export const useAtlasViewerStore = create<AtlasViewerState>()(
           maps,
           playerPreview: p.playerPreview && typeof p.playerPreview === 'object' ? p.playerPreview : {},
           legendOpen: typeof p.legendOpen === 'boolean' ? p.legendOpen : true,
+          globeLighting: typeof p.globeLighting === 'boolean' ? p.globeLighting : false,
+          globeGraticule: typeof p.globeGraticule === 'boolean' ? p.globeGraticule : false,
         };
       },
     },

@@ -7,7 +7,7 @@
 import { SparseMaskTiles, type MaskTilesOptions } from '../../../engine/maskTiles';
 import { ensureFreshwaterLayer } from '../document/freshwater';
 import type { Editor } from '../Editor';
-import { LAKE_WORKER_PX, lakeBounds, lakeRegion, lakeWrapShifts, normalizeLakeParams, type LakeParams } from './lake';
+import { LAKE_WORKER_PX, lakeBounds, lakeCopyShifts, lakeRegion, normalizeLakeParams, type LakeParams } from './lake';
 
 export interface LakeJobInput {
   params: LakeParams;
@@ -30,17 +30,22 @@ export function lakeJob(input: LakeJobInput): LakeJobOutput {
   const t0 = performance.now();
   const scratch = new SparseMaskTiles(input.geometry);
   for (const [k, t] of input.tiles) scratch.putTile(k, t);
-  const r = lakeRegion(input.params, scratch.scale);
-  const changed = writeLake(scratch, r, !!input.wrapX);
+  const changed = writeLake(scratch, input.params, !!input.wrapX);
   return { tiles: changed.map((k) => [k, scratch.getTileByKey(k) ?? null]), ms: performance.now() - t0 };
 }
 
-/** Write a lake region ('max'), plus its copies across the seam on a globe map. Changed keys. */
-function writeLake(s: Pick<SparseMaskTiles, 'writeRegion' | 'width' | 'scale'>, r: ReturnType<typeof lakeRegion>, wrapX: boolean): number[] {
+/** Write a lake ('max'), plus its copies across the seam on a globe map: each copy is
+ * rasterised at its own pixel centres (`lakeRegion(..., shift)`, GLB-S3), so it lines up exactly
+ * whatever the canvas width. Changed keys. */
+function writeLake(s: Pick<SparseMaskTiles, 'writeRegion' | 'width' | 'scale'>, params: LakeParams, wrapX: boolean): number[] {
+  const r = lakeRegion(params, s.scale);
   const changed = s.writeRegion(r.mx, r.my, r.w, r.h, r.data, 'max');
   if (!wrapX) return changed;
   const keys = new Set(changed);
-  for (const dx of lakeWrapShifts(r, s.width * s.scale)) for (const k of s.writeRegion(r.mx + dx, r.my, r.w, r.h, r.data, 'max')) keys.add(k);
+  for (const shift of lakeCopyShifts(params, s.width)) {
+    const c = lakeRegion(params, s.scale, shift);
+    for (const k of s.writeRegion(c.mx, c.my, c.w, c.h, c.data, 'max')) keys.add(k);
+  }
   return [...keys];
 }
 
@@ -94,8 +99,7 @@ export async function addLake(editor: Editor, raw: Partial<LakeParams>): Promise
   const run = b.w * b.h > LAKE_WORKER_PX ? workerRunner() : null;
   if (!run) {
     return editor.editRaster(layerId, 'Add lake', (s) => {
-      const r = lakeRegion(params, s.scale);
-      writeLake(s, r, wrapX);
+      writeLake(s, params, wrapX);
     });
   }
   return editor.editRasterAsync(layerId, 'Add lake', async (s) => {
@@ -103,12 +107,14 @@ export async function addLake(editor: Editor, raw: Partial<LakeParams>): Promise
     // there when the writer runs.
     const tiles: Array<[number, Uint8Array]> = [];
     const seen = new Set<number>();
-    for (const dx of [0, ...(wrapX ? lakeWrapShifts(b, s.width * s.scale) : [])])
-      for (const k of s.keysInRect(b.mx + dx, b.my, b.w, b.h)) {
+    for (const shift of [0, ...(wrapX ? lakeCopyShifts(params, s.width) : [])]) {
+      const cb = lakeBounds(params, s.scale, shift);
+      for (const k of s.keysInRect(cb.mx, cb.my, cb.w, cb.h)) {
         const t = seen.has(k) ? null : s.getTileByKey(k);
         seen.add(k);
         if (t) tiles.push([k, t.slice()]);
       }
+    }
     const geometry: MaskTilesOptions = { width: s.width, height: s.height, scale: s.scale, tileSize: s.tileSize };
     const out = await run({ params, geometry, tiles, ...(wrapX ? { wrapX } : {}) });
     return (w) => {

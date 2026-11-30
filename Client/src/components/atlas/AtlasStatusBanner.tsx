@@ -1,19 +1,23 @@
 /** The Atlas viewer's status line (Phase 8, top centre): "Previewing as players" while the DM
  * previews the player view, and "Edited since last publish" when the shown render is older than
  * the map (services/map_publish.py). Pins and territories are live, so this only ever means the
- * PICTURE is behind - the editor publishes on the way out. */
+ * PICTURE is behind - the editor publishes on the way out.
+ *
+ * Plan/10 GLB-S3: in the player preview, "3 pins and 1 territory are under unexplored land and
+ * hidden" (mock-up 5) - text built from the server's GM summary, never counted on the client. */
 import Box from '@mui/material/Box';
 import Button from '@mui/material/Button';
 import Tooltip from '@mui/material/Tooltip';
 import Typography from '@mui/material/Typography';
 import { alpha } from '@mui/material/styles';
 import EditNoteIcon from '@mui/icons-material/EditNote';
+import VisibilityOffIcon from '@mui/icons-material/VisibilityOff';
 import VisibilityIcon from '@mui/icons-material/Visibility';
 import { useAtlasViewerStore } from '../../store/useAtlasViewerStore';
 import type { AtlasView } from '../../types/atlas';
 import { su } from '../../theme/uiScale';
 
-export function AtlasStatusBanner({ view, player, worldId }: { view: AtlasView | null; player: boolean; worldId: string }) {
+export function AtlasStatusBanner({ view, player, worldId, hiddenText = null }: { view: AtlasView | null; player: boolean; worldId: string; hiddenText?: string | null }) {
   const setPlayerPreview = useAtlasViewerStore((s) => s.setPlayerPreview);
   const stale = !!view && view.publishedRevision !== null && view.editedSincePublish;
   if (!player && !stale) return null;
@@ -50,6 +54,29 @@ export function AtlasStatusBanner({ view, player, worldId }: { view: AtlasView |
           >
             Exit
           </Button>
+        </Box>
+      )}
+      {player && hiddenText && (
+        <Box
+          data-testid="atlas-hidden-banner"
+          sx={(t) => ({
+            display: 'flex',
+            alignItems: 'center',
+            gap: 0.75,
+            px: 1.25,
+            minHeight: su(28),
+            maxWidth: `min(${su(560)}px, calc(100vw - ${su(48)}px))`,
+            borderRadius: `${su(8)}px`,
+            border: `1px solid ${alpha('#6fa8dc', 0.5)}`,
+            color: t.palette.mode === 'dark' ? '#dbe8f5' : '#1f4466',
+            bgcolor: t.palette.mode === 'dark' ? alpha('#16202b', 0.9) : alpha('#eef5fc', 0.94),
+            backdropFilter: 'blur(6px)',
+            boxShadow: 1,
+            animation: 'atlasBannerIn 160ms ease-out',
+          })}
+        >
+          <VisibilityOffIcon sx={{ fontSize: su(15), opacity: 0.85, flexShrink: 0 }} />
+          <Typography sx={{ fontSize: su(12), fontWeight: 600, lineHeight: 1.35, py: 0.4 }}>{hiddenText}</Typography>
         </Box>
       )}
       {stale && (

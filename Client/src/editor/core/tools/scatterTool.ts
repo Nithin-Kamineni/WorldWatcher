@@ -16,6 +16,7 @@ import type { Editor } from '../Editor';
 import { scatterAssets, scatterDab, scatterLayerId, scatterNoun, scatterSingle, scatterSpacingPx, SCATTER_OPTION_DEFAULTS, type ScatterOptions } from '../scatter/applyScatter';
 import { SPACING_FACTOR_DEFAULT } from '../scatter/placement';
 import { brushDabs, strokeSamplerFor } from '../globe/globeBrush';
+import { capHalfWidthMask, sphereDistance } from '../../../engine/sphereCap';
 import type { ExtraOptionSpec, PointerSample, Tool, ToolOptionValues } from './types';
 
 export const SCATTER_TOOL_ID = 'scatter';
@@ -113,6 +114,14 @@ export function beginScatterStroke(editor: Editor, v: ToolOptionValues, opts: { 
     if (erase) {
       const ids = new Set<string>();
       for (const g of brushDabs(editor, x, y, r, 0)) {
+        if (g.sphere) {
+          // GLB-S3: the exact spherical cap (its x reach can be up to W / 2 over a pole).
+          const { width, height } = editor.doc.canvas;
+          for (const q of editor.objectIndex.withinRadius(g.x, g.y, Math.hypot(capHalfWidthMask(g.y, r, width, height), r), layerId)) {
+            if (sphereDistance(g.x, g.y, q.x, q.y, width, height) <= r) ids.add(q.id);
+          }
+          continue;
+        }
         for (const q of editor.objectIndex.withinRadius(g.x, g.y, r * g.stretch, layerId)) {
           const dx = (q.x - g.x) / g.stretch;
           if (dx * dx + (q.y - g.y) ** 2 <= r * r) ids.add(q.id);
@@ -123,7 +132,10 @@ export function beginScatterStroke(editor: Editor, v: ToolOptionValues, opts: { 
         removed += ids.size;
       }
     } else if (spray) {
-      const put = brushDabs(editor, x, y, r, 0).flatMap((g) => scatterDab(editor, layerId, g.x, g.y, r, o, assets, limit, g.stretch));
+      // A globe dab (GLB-S3) is one spherical cap; the job wraps the seam itself, so its copies add nothing.
+      const put = brushDabs(editor, x, y, r, 0)
+        .filter((g) => !g.sphere || g.shift === 0)
+        .flatMap((g) => scatterDab(editor, layerId, g.x, g.y, r, o, assets, limit, g.stretch, !!g.sphere));
       if (put.length) {
         editor.objectStrokeAdd({ put, remove: [] });
         placed += put.length;

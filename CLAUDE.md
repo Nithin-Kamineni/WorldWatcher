@@ -792,7 +792,7 @@ definition of done, measured by `cd e2e; npm run perf` (discrete GPU) / `npm run
 
 ### Globe and unexplored blackout (GLB, Plan/10)
 
-Sessions 1 and 2 built 2026-11-30 (GLB1-GLB9). Leftovers are checklist `GLB-S3` (Session 3).
+Sessions 1-3 built 2026-11-30 (GLB1-GLB9, then the GLB-S3 leftovers).
 
 - **Unexplored = one R8 mask layer** (`document/unexplored.ts`, kind `unexplored`, fixed id,
   atlas only, 255 = hidden, 1:4). Added by `ensureUnexploredLayer` (journaled, not an undo step);
@@ -821,18 +821,35 @@ Sessions 1 and 2 built 2026-11-30 (GLB1-GLB9). Leftovers are checklist `GLB-S3` 
   pin name tag is redrawn by GlobeView (`PinRenderer.tagTarget`, shared `createPinTag`). An in-place
   label edit / style preview keeps its draft in the globe texture (`beginRegionRender({keepDraft})`);
   the X tool's placement ghost does not.
-- **Brushes on the globe** (`core/globe/globeBrush.ts`): while the globe shows, a dab is an ellipse
-  rx = r / cos φ (clamped 85°, rx <= W/2) via `Dab.stretchX` -> `maskTiles.stampEllipseDab` (the
-  round dab path and its goldens are untouched), copied at x ± W when it crosses the seam (same
-  RasterCommand; `seamNoise` keeps a rough edge continuous), and `SphereStrokeSampler` spaces dabs on
-  the sphere the short way round. Colour / splat / coast / scatter dabs take the same stretch. Flat
+- **Previews on the globe are NOT in the globe texture** (redrawing tiles per pointer move costs a
+  whole-world draw per tile): `render/GlobeOverlays.ts`, owned by GlobeView, projects the stamp
+  ghost (ObjectRenderer's ghost container rendered to a small texture, laid on a 12×12 sphere mesh),
+  lake shoreline, river course and the label caret / selection (`LabelToolOverlay` / `RiverOverlay`
+  take a flat or globe view; maths `core/globe/overlayView.ts`). Redrawn only on a camera or data
+  change. Pins under the Unexplored mask draw at 0.4 for the GM (flat and globe, player rule's
+  `maskSampler`, resampled on mask / pin version).
+- **Brushes on the globe** (`core/globe/globeBrush.ts`): while the globe shows, a dab is the exact
+  spherical cap (`engine/sphereCap.ts`, `Dab.sphere` -> `maskTiles.stampSphereDab`; columns limited
+  to one half-open period so a dab and its seam copy never write the same pixel; over a pole it
+  covers every longitude). The older ellipse (`Dab.stretchX` -> `stampEllipseDab`) and the round dab
+  keep their goldens. Copied at x ± W when it crosses the seam (same RasterCommand; `seamNoise` keeps
+  a rough edge continuous), and `SphereStrokeSampler` spaces dabs on the sphere the short way round.
+  Colour / splat / coast / scatter / legacy R8 dabs take the cap; the coast filter stretches its disc
+  per row and reads wrapped (`regionOps.ts` `coastDabSphere`). Lake (K) takes `LakeParams.stretchX`;
+  bucket fill floods across the seam (`FillJobInput.wrapX`); area-fill lassos unwrap as drawn. Flat
   strokes on globe maps are unchanged. `globe.stroke` automation drives the real pointer path.
 - **Seams (equirect only; flat byte-identical)**: the JFA field and CPU EDT take `wrapX`
   (`EditorScene.fieldWrapX` follows `canvas.projection`); coast / unexplored noise lattices and
   every texture repeat are snapped so W is whole periods (`coastNoiseW`, `coastWrapSize`, the width
   rides `uParams2.w`); objects and vectors overhanging an edge are drawn again shifted ±W
   (`core/globe/seamWrap.ts`, `EditorScene.drawWrapped`, used by globe tiles AND `renderRegion`);
-  scatter cells, rivers and lakes wrap. `editor-globe-seam.spec.ts` checks first vs last column on
+  scatter cells, rivers and lakes wrap; so do lasso / polygon scatter regions and the GPU Luby
+  selection (its self-test has two globe cases), territory coast snap (`coastSnap.ts` `wrapX`), the
+  GPU field self-test (a wrapped pass) and the Unexplored noise (each octave periodic in W - no
+  cross-fade). A projection flip takes effect live (`syncFieldAddressMode`). Wrapped copies keep
+  layering: `drawWrapped` draws each slot in place then shifted before the next slot. **Exports of
+  equirect maps leave out the vignette and use periodic paper grain** (grade stays) - the published
+  render is what the Atlas globe wraps. `editor-globe-seam.spec.ts` checks first vs last column on
   WebGPU and WebGL2. The 1 px line you may see at lon 180 is the graticule's meridian; the
   horizontal dashes off every coast in the Adventure theme are its `water_hatch` coast style.
 - **Atlas page globe** (`components/atlas/render/AtlasGlobe.ts`, `globeTexture.ts`): Flat | Globe
@@ -840,7 +857,11 @@ Sessions 1 and 2 built 2026-11-30 (GLB1-GLB9). Leftovers are checklist `GLB-S3` 
   render's pyramid (player render for players), 8192 on a discrete GPU else 4096; pins / detail
   outlines projected and clickable; the 1:16 mask hides outlines and names. GLSL only - the viewer
   stays WebGL2 and editor-free (`viewerChunk.test.ts` walks its import graph). `/children?player=true`
-  drops detail maps entirely under the blackout server-side (`rect_fully_unexplored`).
+  drops detail maps entirely under the blackout server-side (`rect_fully_unexplored`). The view
+  carries `unexplored {fraction, style}` (cos-latitude area on globes); the GM-only
+  `/atlas/projects/{id}/unexplored/summary` counts what the blackout hides by running the player
+  filter with and without it - **gate it when players get logins (PV)**. The player-preview toggle
+  refetches in place (the viewer is keyed by map only), so both cameras survive it.
 
 ### Art and the asset catalogue (ART, Plan/09)
 

@@ -186,6 +186,23 @@ def player_document(doc: dict[str, Any], is_unexplored: Optional[Sampler] = None
     return out
 
 
+def unexplored_hidden_counts(doc: dict[str, Any], is_unexplored: Optional[Sampler]) -> dict[str, int]:
+    """Plan/10 GLB-S3, GM ONLY: how many pins, labels and territories rule 8 takes from players -
+    what the player read keeps WITHOUT the blackout minus what it keeps WITH it. Both sides run
+    `player_document` itself, so a GM-only pin under the blackout is not counted (it was never
+    the players' to lose) and the numbers can never disagree with what players get. Never put
+    the result in a player-facing read: the count alone tells a player something is there."""
+    if is_unexplored is None or not has_unexplored_layer(doc):
+        return {"pins": 0, "labels": 0, "territories": 0}
+    base = player_document(doc)
+    under = player_document(doc, is_unexplored)
+    return {
+        "pins": len(base["pins"]) - len(under["pins"]),
+        "labels": len(base["labels"]) - len(under["labels"]),
+        "territories": len(base["regions"]) - len(under["regions"]),
+    }
+
+
 def rect_fully_unexplored(rect: Any, is_unexplored: Optional[Sampler]) -> bool:
     """Plan/10 GLB8: a detail map's `parent.rect` ({x, y, width, height}, parent image px) lies
     entirely under the parent's blackout - the same rule 8 applies to a territory's detail link.

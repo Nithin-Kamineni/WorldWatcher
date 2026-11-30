@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { FIELD_RANGE_WORLD, decodeFieldByte, encodeSignedField } from './distanceField';
 import { createJfaState, jfaField, jfaRegions, jfaRun, wrapDx, type JfaGrid } from './jfa';
+import { SELF_TEST_ROLL, SELF_TEST_TOLERANCE, selfTestCover, selfTestError } from './GpuDistanceField';
 
 /** Plan/10 GLB7: on a globe map (equirect, wraps left-right) the coast distance field must wrap
  * too, so coast glow / rings / hatching meet at the seam. Both the exact CPU EDT (the fallback)
@@ -111,5 +112,44 @@ describe('CPU EDT with wrap', () => {
     const wrapped = encodeSignedField(land, w, h, WPT, undefined, w);
     expect(decodeFieldByte(flat[24 * w + w - 1])).toBeGreaterThan(300 - 64); // clamped far sea
     expect(decodeFieldByte(wrapped[24 * w + w - 1])).toBeLessThan(4);
+  });
+});
+
+/** Plan/10 GLB-S3: the GPU self-test also runs the field wrapped, on its cover rolled across the
+ * seam, against the wrapped TS reference. These pin that the reference it compares with is right. */
+describe('wrapped self-test reference', () => {
+  const w = 128;
+  const h = 128;
+  const roll = (a: Float32Array | Uint8Array, by: number) => {
+    const out = a.slice();
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) out[y * w + x] = a[y * w + ((x + by) % w)];
+    return out;
+  };
+
+  it('the rolled cover straddles the seam (land in the first and the last column)', () => {
+    const c = selfTestCover(w, h, SELF_TEST_ROLL);
+    let first = 0;
+    let last = 0;
+    for (let y = 0; y < h; y++) {
+      first += c[y * w] > 127 ? 1 : 0;
+      last += c[y * w + w - 1] > 127 ? 1 : 0;
+    }
+    expect(first).toBeGreaterThan(4);
+    expect(last).toBeGreaterThan(4);
+    expect(selfTestCover(w, h, 0)).toEqual(selfTestCover(w, h));
+  });
+
+  it('wrapped, the field of the rolled cover is the rolled field (it really wraps)', () => {
+    const plain = jfaField({ cover: selfTestCover(w, h), width: w, height: h }, WPT, w).field;
+    const rolled = jfaField({ cover: selfTestCover(w, h, SELF_TEST_ROLL), width: w, height: h }, WPT, w).field;
+    expect(selfTestError(rolled, roll(plain, SELF_TEST_ROLL) as Float32Array)).toBeLessThanOrEqual(1e-3);
+    // Not wrapping gives a different field near the seam - the wrapped test checks something flat doesn't.
+    const flat = jfaField({ cover: selfTestCover(w, h, SELF_TEST_ROLL), width: w, height: h }, WPT, 0).field;
+    expect(selfTestError(flat, rolled)).toBeGreaterThan(SELF_TEST_TOLERANCE);
+  });
+
+  it('selfTestError reports NaN as a failure', () => {
+    expect(selfTestError(new Float32Array([0, NaN]), new Float32Array([0, 0]))).toBe(Infinity);
+    expect(selfTestError(new Float32Array([1, 2]), new Float32Array([1, 2.25]))).toBe(0.25);
   });
 });

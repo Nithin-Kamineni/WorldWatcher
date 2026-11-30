@@ -53,7 +53,15 @@ export function setCoastFieldProvider(editor: object, provider: CoastFieldProvid
 
 function landVersion(editor: Editor): number {
   if (editor.doc.mode !== 'atlas') return -2;
-  return editor.raster.get('land')?.version ?? -2;
+  const v = editor.raster.get('land')?.version ?? -2;
+  // Plan/10 GLB-S3: flipping a map to a globe (no land edit) traces a different, wrapped coast.
+  return v < 0 ? v : v * 2 + (editor.doc.canvas.projection === 'equirect' ? 1 : 0);
+}
+
+/** A globe map's field wraps: the period in field texels (as EditorScene.fieldWrapX); 0 = flat. */
+export function coastWrapTexels(editor: Editor, fieldWidth: number): number {
+  const c = editor.doc.canvas;
+  return c.projection === 'equirect' ? Math.min(fieldWidth, Math.round(c.width / WORLD_PER_TEXEL)) : 0;
 }
 
 /** CPU field from the land mask (TS JFA, the GPU field's reference). */
@@ -65,7 +73,10 @@ export function cpuCoastField(editor: Editor): CoastField | null {
   const height = (land.tilesY * land.tileSize) / FIELD_FACTOR;
   const grid = { cover: new Uint8Array(width * height), width, height };
   coverageFromTiles(land, grid, land.tileSize, FIELD_FACTOR);
-  return { data: jfaField(grid, WORLD_PER_TEXEL).field, width, height, worldPerTexel: WORLD_PER_TEXEL };
+  const wrapX = coastWrapTexels(editor, width);
+  const field: CoastField = { data: jfaField(grid, WORLD_PER_TEXEL, wrapX).field, width, height, worldPerTexel: WORLD_PER_TEXEL };
+  if (wrapX) field.wrapX = wrapX;
+  return field;
 }
 
 /** The cached coastline when it matches the current land, else null (call `loadCoast`). */

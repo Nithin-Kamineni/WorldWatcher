@@ -89,4 +89,19 @@ export interface AtlasView {
    * when nothing is hidden. Only the shape - player-safe. The viewer masks territory outlines
    * and names with it in player mode. */
   unexploredMaskUrl: string | null;
+  /** Plan/10 GLB-S3: the blackout's share of the map's AREA (0..1; on a globe, of the sphere's
+   * surface) and its style - the legend's "Unexplored 46%". Null = no Unexplored layer. */
+  unexplored: UnexploredInfo | null;
+}
+
+export interface UnexploredInfo {
+  fraction: number;
+  style: 'parchment' | 'black' | 'mist';
+}
+
+/** Plan/10 GLB-S3, GM only: how much the blackout hides from players, counted by THE player filter
+ * on the server (`getUnexploredSummary`). Never derived on the client. */
+export interface UnexploredSummary {
+  unexplored: UnexploredInfo | null;
+  hidden: { pins: number; labels: number; territories: number; detailMaps: number };
 }

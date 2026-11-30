@@ -217,3 +217,47 @@ export function boundsOfPoints(points: readonly number[]): { minX: number; minY:
   }
   return { minX, minY, maxX, maxY };
 }
+
+// ---- Plan/10 GLB-S3: the blackout's legend row and the player preview's banner (text only;
+// every number comes from the server - the view's `unexplored` and the GM summary).
+
+/** "46%" for the legend. Never rounds a sliver to "0%" or a near-total to "100%". */
+export function formatUnexploredPercent(fraction: number): string {
+  const f = Math.max(0, Math.min(1, Number.isFinite(fraction) ? fraction : 0));
+  if (f === 0) return '0%';
+  if (f < 0.01) return '<1%';
+  if (f === 1) return '100%';
+  if (f > 0.99) return '>99%';
+  return `${Math.round(f * 100)}%`;
+}
+
+export interface HiddenCounts {
+  pins: number;
+  labels: number;
+  territories: number;
+  detailMaps: number;
+}
+
+const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
+
+/** The non-zero counts as an English list: "3 pins, 2 labels and 1 territory". Empty when nothing
+ * is hidden. */
+export function hiddenCountsList(h: HiddenCounts): string {
+  const parts = [
+    h.pins > 0 ? plural(h.pins, 'pin', 'pins') : '',
+    h.labels > 0 ? plural(h.labels, 'label', 'labels') : '',
+    h.territories > 0 ? plural(h.territories, 'territory', 'territories') : '',
+    h.detailMaps > 0 ? plural(h.detailMaps, 'detail map', 'detail maps') : '',
+  ].filter(Boolean);
+  if (parts.length <= 1) return parts[0] ?? '';
+  return `${parts.slice(0, -1).join(', ')} and ${parts[parts.length - 1]}`;
+}
+
+/** The player preview's banner (mock-up 5): "3 pins and 1 territory are under unexplored land and
+ * hidden", or null when the blackout hides nothing. */
+export function hiddenBannerText(h: HiddenCounts): string | null {
+  const list = hiddenCountsList(h);
+  if (!list) return null;
+  const total = h.pins + h.labels + h.territories + h.detailMaps;
+  return `${list} ${total === 1 ? 'is' : 'are'} under unexplored land and hidden`;
+}

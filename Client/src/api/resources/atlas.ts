@@ -3,12 +3,12 @@
  * LIGHT on purpose: the Atlas viewer imports this, and it must not pull in the editor bundle - so
  * no imports from editor/core beyond the pure atlas/links + document/pins types. */
 import { apiGet, apiPost, apiPut, apiUrl } from '../client';
-import type { ApiAtlasView, ApiAtlasOverview, ApiBreadcrumbItem, ApiAtlasProjectCard, ApiEntitySearchHit, ApiPlayerProject, ApiResolvedLink } from '../types';
+import type { ApiAtlasView, ApiAtlasOverview, ApiUnexploredInfo, ApiUnexploredSummary, ApiBreadcrumbItem, ApiAtlasProjectCard, ApiEntitySearchHit, ApiPlayerProject, ApiResolvedLink } from '../types';
 import { adaptAtlasOverview, adaptAtlasProjectCard, adaptEntitySearchHit, adaptPlayerProject, adaptResolvedLink } from '../adapters';
 import { normalizePins, type PinEntityType, type PinLink } from '../../editor/core/document/pins';
 import { normalizeRegions } from '../../editor/core/document/vector';
 import type { ResolvedEntity } from '../../editor/core/atlas/links';
-import type { AtlasOverview, AtlasProjectCard, AtlasView, BreadcrumbItem, EntitySearchHit, PlayerProject } from '../../types/atlas';
+import type { AtlasOverview, AtlasProjectCard, AtlasView, BreadcrumbItem, EntitySearchHit, PlayerProject, UnexploredInfo, UnexploredSummary } from '../../types/atlas';
 
 export async function getAtlasOverview(worldId: string): Promise<AtlasOverview> {
   return adaptAtlasOverview(await apiGet<ApiAtlasOverview>(`/atlas/worlds/${worldId}`));
@@ -67,5 +67,19 @@ export async function getAtlasView(projectId: string, opts: { player?: boolean }
     editedSincePublish: !!r.edited_since_publish,
     projection: r.projection === 'equirect' ? 'equirect' : 'flat',
     unexploredMaskUrl: r.unexplored_mask_url ? apiUrl(r.unexplored_mask_url) : null,
+    unexplored: adaptUnexploredInfo(r.unexplored),
   };
+}
+
+function adaptUnexploredInfo(u: ApiUnexploredInfo | null | undefined): UnexploredInfo | null {
+  if (!u || typeof u.fraction !== 'number') return null;
+  return { fraction: Math.max(0, Math.min(1, u.fraction)), style: u.style === 'black' || u.style === 'mist' ? u.style : 'parchment' };
+}
+
+/** Plan/10 GLB-S3, GM only: the blackout's share + how many pins / labels / territories / detail
+ * maps it hides from players, counted by THE player filter server-side. */
+export async function getUnexploredSummary(projectId: string): Promise<UnexploredSummary> {
+  const r = await apiGet<ApiUnexploredSummary>(`/atlas/projects/${projectId}/unexplored/summary`);
+  const h = r.hidden ?? { pins: 0, labels: 0, territories: 0, detail_maps: 0 };
+  return { unexplored: adaptUnexploredInfo(r.unexplored), hidden: { pins: h.pins ?? 0, labels: h.labels ?? 0, territories: h.territories ?? 0, detailMaps: h.detail_maps ?? 0 } };
 }

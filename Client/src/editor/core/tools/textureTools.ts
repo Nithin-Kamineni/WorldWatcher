@@ -11,7 +11,7 @@ import { getMaterial } from '../paint/materials';
 import { SplatStroke, jitterOffset, type SplatDab } from '../paint/splatBrush';
 import { materialsOf, texturePaintLayer } from '../paint/texturePaintActions';
 import { brushSpacing, customDab } from '../paint/customBrush';
-import { brushDabs, strokeSamplerFor, type DabSampler } from '../globe/globeBrush';
+import { brushDabs, dabShape, strokeSamplerFor, type DabSampler } from '../globe/globeBrush';
 import { brushPressure } from './pressure';
 import type { PointerSample, Tool } from './types';
 
@@ -50,8 +50,8 @@ function textureTool(id: string, erase: boolean): Tool {
     const r = editor.toolOptions(id).size / 2;
     for (const p of pts) {
       const d = dab(editor, p.x, p.y, s);
-      // Plan/10 §4.6: on the globe, the latitude ellipse plus a copy across the seam.
-      for (const g of brushDabs(editor, d.x, d.y, r, 0)) list.push(g.stretch === 1 && g.shift === 0 ? d : { ...d, x: g.x, y: g.y, stretchX: g.stretch });
+      // Plan/10 §4.6: on the globe, the exact spherical cap (GLB-S3) plus a copy across the seam.
+      for (const g of brushDabs(editor, d.x, d.y, r, 0)) list.push(g.stretch === 1 && g.shift === 0 && !g.sphere ? d : { ...d, x: g.x, y: g.y, ...dabShape(g) });
     }
     stroke.dabs(list);
   };

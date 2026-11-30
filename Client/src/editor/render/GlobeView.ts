@@ -17,7 +17,9 @@
  *     redraw, which is one draw of the whole world.
  *   - Left OUT of the texture: the canvas-space grade / vignette / paper, the frame / compass /
  *     rhumb lines / scale bar slot, the grid, trace images, measure line, pins (drawn projected
- *     here instead, at constant screen size, hidden on the far side) and tool chrome.
+ *     here instead, at constant screen size, hidden on the far side) and tool chrome - the stamp
+ *     ghost, lake / river previews and the label caret are drawn projected on this view's stage
+ *     (GlobeOverlays, GLB-S3) so a pointer move never redraws texture tiles.
  *   - The editor's flat camera is kept on the globe's local tangent while it shows
  *     (`tangentCamera`), so tools' screen-px tolerances (pin hit tests, label handles, the pin
  *     picker's position) stay right near the centre; "Open flat view here" is that camera.
@@ -42,9 +44,10 @@ import { labelUi } from '../core/labels/labelActions';
 import type { LabelItem } from '../core/document/labels';
 import { vectorDrafts } from '../core/vector/drafts';
 import { sphereCircleImage } from '../core/globe/globeBrush';
-import { seamShifts } from '../core/globe/seamWrap';
+import { seamShifts, widenOverhang } from '../core/globe/seamWrap';
 import { MARKER_ANCHOR, MARKER_TEX_PX, MARKER_UNITS } from './pinMarkers';
 import { createPinTag, paintPinTag, pinTagAbovePx } from './PinRenderer';
+import { GlobeOverlays } from './GlobeOverlays';
 import type { InputProjector } from './CanvasInput';
 import type { EditorScene } from './EditorScene';
 
@@ -101,6 +104,8 @@ export class GlobeView {
   private pinTag: ReturnType<typeof createPinTag> | null = null;
   private pinTagLook = '';
   private pinPool: Sprite[] = [];
+  /** GLB-S3: the stamp ghost, lake / river previews and the label caret / gizmo, projected. */
+  private overlays: GlobeOverlays | null = null;
   private geomKey = '';
   private uniformKey = '';
 
@@ -129,7 +134,7 @@ export class GlobeView {
   private readonly unsubs: Array<() => void> = [];
 
   // stats
-  private stat = { tilesDrawn: 0, fullDraws: 0, lastUpdateMs: 0, maxUpdateMs: 0, lastFullMs: 0, pinsShown: 0 };
+  private stat = { tilesDrawn: 0, fullDraws: 0, lastUpdateMs: 0, maxUpdateMs: 0, lastFullMs: 0, pinsShown: 0, pinsUnexplored: 0 };
   private settleRuns = 0;
 
   /** CanvasInput's point mapping while the globe shows (Plan/10 §4.6). */
@@ -207,7 +212,8 @@ export class GlobeView {
     this.pinPool = [];
     this.pinTag = createPinTag();
     this.pinTagLook = '';
-    this.stage.addChild(this.quad, this.pinLayer, this.pinTag.c);
+    this.overlays = new GlobeOverlays(this.editor, this.scene);
+    this.stage.addChild(this.quad, this.overlays.under, this.pinLayer, this.overlays.over, this.pinTag.c);
     this.brushRing = new Graphics({ label: 'globe-brush' });
     this.brushDrawn = '';
     this.stage.addChild(this.brushRing);
@@ -219,6 +225,8 @@ export class GlobeView {
     if (this.flatStage && app.stage !== this.flatStage) app.stage = this.flatStage;
     this.active = false;
     this.dropTexture();
+    this.overlays?.destroy();
+    this.overlays = null;
     this.stage?.destroy({ children: true });
     this.stage = null;
     this.quad = null;
@@ -303,6 +311,7 @@ export class GlobeView {
     this.syncGeometry(app.screen.width, app.screen.height);
     this.syncUniforms(app);
     this.syncPins();
+    this.overlays?.update(app, now);
     this.syncBrushCursor();
   }
 
@@ -354,6 +363,7 @@ export class GlobeView {
     this.active = false;
     this.brushAt = null;
     this.syncBrushCursor();
+    this.overlays?.leave();
     globeUi(this.editor).camera.stop();
     this.scene.drawCursor(null, 0);
   }
@@ -440,7 +450,18 @@ export class GlobeView {
     const s = tiles.scale;
     // GLB7: what crosses the seam is drawn a second time one period over (EditorScene.drawWrapped).
     const imageW = this.editor.doc.canvas.width;
-    const overhang = this.scene.seamOverhang();
+    let overhang = this.scene.seamOverhang();
+    // A label typed in place is drawn from its draft, which the indexes behind seamOverhang don't
+    // hold: on the date line its text was cut off at the seam until Enter.
+    const draft = this.labelEditing() ? vectorDrafts(this.editor).label : null;
+    if (draft && overhang) {
+      try {
+        const b = anyItemBounds('labels', draft as never, this.editor.vectorIndex.overlayContext);
+        if (Number.isFinite(b.minX + b.maxX)) overhang = widenOverhang(overhang, b, imageW);
+      } catch {
+        // no layout yet (font loading): nothing to widen by
+      }
+    }
     const restore = this.beginPass();
     let drew = false;
     let full = false;
@@ -734,9 +755,11 @@ export class GlobeView {
     const { width: W, height: H } = this.editor.doc.canvas;
     const base = PIN_SPRITE_PX / MARKER_TEX_PX;
     let i = 0;
-    this.scene.pins.forEachMarker((x, y, src, k, alpha) => {
+    let faded = 0;
+    this.scene.pins.forEachMarker((x, y, src, k, alpha, unexplored) => {
       const hit = cam.imageToScreen(x, y, W, H);
       if (hit.depth <= 0.01) return;
+      if (unexplored) faded++;
       let s = this.pinPool[i];
       if (!s) {
         s = new Sprite();
@@ -754,6 +777,7 @@ export class GlobeView {
     });
     for (let j = i; j < this.pinPool.length; j++) this.pinPool[j].visible = false;
     this.stat.pinsShown = i;
+    this.stat.pinsUnexplored = faded;
     // The hovered pin's name, above its marker (the flat view's tag, at the projected tip).
     const tag = this.pinTag;
     if (!tag) return;
@@ -815,7 +839,9 @@ export class GlobeView {
       maxUpdateMs: this.stat.maxUpdateMs,
       lastFullMs: this.stat.lastFullMs,
       pinsShown: this.stat.pinsShown,
+      pinsUnexplored: this.stat.pinsUnexplored,
       bytes: this.gpuBytes,
+      overlays: this.overlays?.stats() ?? null,
     };
   }
 }

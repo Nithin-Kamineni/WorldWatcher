@@ -11,7 +11,7 @@
  * so a rebuild just makes a new one and recomputes. If the GPU path is unavailable or fails its
  * startup self-test, the exact CPU worker (distanceField.worker.ts) takes over; its lifetime is
  * the scene's, not one Application's, and a rebuild re-uploads its CPU field copy. */
-import { BufferImageSource, Container, Graphics, Matrix, Mesh, MeshGeometry, Rectangle, RenderTexture, Shader, TextureSource, UPDATE_PRIORITY, type Application } from 'pixi.js';
+import { BufferImageSource, Container, Graphics, Matrix, Mesh, MeshGeometry, Rectangle, RenderTexture, Shader, Sprite, TextureSource, UPDATE_PRIORITY, type Application } from 'pixi.js';
 import { transfer, wrap, type Remote } from 'comlink';
 import { MemoryGovernor, readHeap, type GovernorChange } from '../../engine/MemoryGovernor';
 import { FrameRecorder } from '../../engine/frameStats';
@@ -312,7 +312,9 @@ export class EditorScene {
     setCoastFieldProvider(editor, {
       read: async () => {
         const data = await this.fieldReadback();
-        return data ? { data, width: this.fieldWidth, height: this.fieldHeight, worldPerTexel: FIELD_WORLD_PER_TEXEL } : null;
+        // GLB-S3: a globe map's field wraps, and so does the coast traced from it.
+        const wrapX = this.fieldWrapX;
+        return data ? { data, width: this.fieldWidth, height: this.fieldHeight, worldPerTexel: FIELD_WORLD_PER_TEXEL, ...(wrapX ? { wrapX } : {}) } : null;
       },
     });
     // The eyedropper reads the real composite: one pixel through the whole pipeline.
@@ -439,6 +441,9 @@ export class EditorScene {
     this.world.addChild(this.overlaySlots.measure); // Phase 6: measure line, above every tool overlay
     this.world.addChildAt(os.pins, this.world.getChildIndex(os.measure)); // Phase 8: pins, just under the measure line
     this.overlays.build(app, os.boxes, os.overlays, app.stage);
+    // GLB-S3: the slots drawWrapped draws on their own (and one period over) are render groups, so
+    // drawing one directly neither converts it mid-frame nor rebuilds the world's instructions.
+    for (const c of [this.vectorSlots.shapes, this.vectorSlots.paths, this.vectorSlots.regions, this.vectorSlots.pathsOver, this.objects.container, os.boxes, os.labels, os.unexplored]) c.enableRenderGroup();
     this.grid.build(os.gridUnder, os.gridOver);
     this.trace.build(os.traceUnder, os.traceOver);
     this.measure.build(os.measure);
@@ -937,6 +942,7 @@ export class EditorScene {
   private stepField(): void {
     const land = this.editor.raster.get('land');
     if (!land) return;
+    this.syncFieldAddressMode();
     const dirty = land.hasDirty('field');
     if (dirty && !this.fieldDirtyAt) this.fieldDirtyAt = performance.now();
     if (this.fieldMode === 'cpu') {
@@ -960,6 +966,19 @@ export class EditorScene {
       if (rect) gpu.uploadCover(this.cover!, rect);
     }
     if (rect || this.gpuNeedsRun) this.runGpuField(this.gpuNeedsRun ? null : rect);
+  }
+
+  /** GLB-S3: the field texture filters across the seam (repeat in U) exactly when the map is a
+   * globe whose field is one period wide. Set at creation, and re-checked here every frame (one
+   * compare) so flipping a map to / from a globe takes effect without a rebuild: the sampler is
+   * re-made through the style's change event, which every coast tile's bind group listens to. */
+  private syncFieldAddressMode(): void {
+    const src = this.fieldSource;
+    if (!src || src === this.emptySource) return;
+    const want = this.fieldWrapX === this.fieldWidth ? 'repeat' : 'clamp-to-edge';
+    if (src.style.addressModeU === want) return;
+    src.style.addressModeU = want;
+    src.style.update();
   }
 
   /** `changed` = the coverage rect edited since the last run; null = recompute everything. */
@@ -1185,9 +1204,14 @@ export class EditorScene {
       for (const c of this.layerContainers(id)) if (c?.visible) hiddenLayers.push(c);
     }
     for (const c of hiddenLayers) c.visible = false;
+    // Plan/10 GLB-S3: a globe map's renders (its export, the published render the Atlas page wraps
+    // round the globe) leave out the vignette - it would darken the seam and the poles. The grade
+    // stays, the paper grain is periodic there; the editor's own view keeps everything.
+    const globe = this.editor.doc.canvas.projection === 'equirect';
     try {
       world.position.set(-x, -y);
       world.scale.set(scale);
+      if (globe) this.look?.setVignetteOff(true);
       this.syncLook(); // the grade pass reads the chunk's transform: vignette in canvas space
       // An explicit `transform` REPLACES the render group's local transform (Pixi
       // RenderGroupSystem), so it must carry the chunk offset: an identity matrix rendered the
@@ -1200,6 +1224,7 @@ export class EditorScene {
     } finally {
       world.position.set(savedPos.x, savedPos.y);
       world.scale.set(savedScale);
+      this.look?.setVignetteOff(false);
       this.syncLook();
       this.lastCameraVersion = -1;
       restoreObjects();
@@ -1283,6 +1308,33 @@ export class EditorScene {
     return true;
   }
 
+  /** GLB-S3 (e2e / perf, "each globe tile draw rebuilds the world container's instructions"):
+   * count and time Pixi's instruction rebuilds - the world render group's and every other group's
+   * - until the returned `stop()`. Wraps the renderer's RenderGroupSystem._buildInstructions for
+   * that long (Pixi internals: a probe, never on in normal use). Null without a renderer. */
+  probeRebuilds(): (() => { world: { count: number; ms: number; maxMs: number }; other: { count: number; ms: number; maxMs: number } }) | null {
+    type Sys = { _buildInstructions: (group: { root: Container }, r: unknown) => void };
+    const sys = (this.app?.renderer as unknown as { renderGroup?: Sys } | undefined)?.renderGroup;
+    if (!sys || typeof sys._buildInstructions !== 'function') return null;
+    const own = Object.prototype.hasOwnProperty.call(sys, '_buildInstructions');
+    const orig = sys._buildInstructions;
+    const stats = { world: { count: 0, ms: 0, maxMs: 0 }, other: { count: 0, ms: 0, maxMs: 0 } };
+    sys._buildInstructions = (group, r) => {
+      const t0 = performance.now();
+      orig.call(sys, group, r);
+      const ms = performance.now() - t0;
+      const s = group.root === this.world ? stats.world : stats.other;
+      s.count++;
+      s.ms += ms;
+      s.maxMs = Math.max(s.maxMs, ms);
+    };
+    return () => {
+      if (own) sys._buildInstructions = orig;
+      else delete (sys as Partial<Sys>)._buildInstructions;
+      return stats;
+    };
+  }
+
   /** Plan/10 GLB7: on a globe map, how far stamps / labels / paths / territories overhang each edge
    * (image px) - null on a flat map. From the spatial indexes, cheap enough to ask per update. */
   seamOverhang(): SeamOverhang | null {
@@ -1293,14 +1345,20 @@ export class EditorScene {
   /** Draw the world into `target` through `base` (image px -> target px). With `shifts` (image px,
    * GLB7 - see core/globe/seamWrap.ts) the stamps, paths, territories, shapes, boxes and labels are
    * drawn again moved by each shift, so what crosses the seam shows on the other side too. Raster
-   * layers and the background are never shifted (their copies are the wrapped shaders' job), and
-   * the order stays right: the map below the labels, its shifted copy, the labels (both), then
-   * the blackout over everything. The shifted map copy is drawn without the canvas-space grade. */
+   * layers and the background are never shifted (their copies are the wrapped shaders' job).
+   *
+   * GLB-S3: the copies keep the originals' layering. The world is walked in draw order; each
+   * shifted slot (shapes, paths, territories, stamps, paths over stamps, boxes, labels) is drawn in
+   * place and then once per shift before the next slot, and everything between them in one pass.
+   * So a stamp's copy lands under an in-place "over symbols" path, a territory's copy under the
+   * stamps, and so on. The shifted slots are render groups (`build`), drawn directly - no
+   * visibility toggles, so no instruction rebuilds of the world for them. When the look root's
+   * grade is on (an export), its part of the map is composited without it into an intermediate
+   * texture and graded once, so the copies are graded exactly like the originals. */
   private drawWrapped(app: Application, world: Container, target: RenderTexture | GlobeTexture, base: Matrix, clear: boolean, shifts: readonly number[]): void {
-    const render = (m: Matrix, c: boolean) => app.renderer.render({ container: world, target, clear: c, transform: m });
     const lookRoot = this.lookRoot;
     if (!shifts.length || !lookRoot) {
-      render(base, clear);
+      app.renderer.render({ container: world, target, clear, transform: base });
       return;
     }
     const os = this.overlaySlots;
@@ -1309,29 +1367,83 @@ export class EditorScene {
     const saved = kids.map((c) => c.visible);
     const lookKids = lookRoot.children.slice();
     const lookSaved = lookKids.map((c) => c.visible);
-    const keepLook = new Set<Container>([this.vectorSlots.shapes, this.vectorSlots.paths, this.vectorSlots.regions, this.objects.container, this.vectorSlots.pathsOver]);
-    const top: Container[] = [os.boxes, os.labels];
-    const only = (set: readonly Container[]) => kids.forEach((c, i) => (c.visible = saved[i] && set.includes(c)));
+    const shiftable = new Set<Container>([this.vectorSlots.shapes, this.vectorSlots.paths, this.vectorSlots.regions, this.objects.container, this.vectorSlots.pathsOver, os.boxes, os.labels]);
     const filters = lookRoot.filters ?? [];
     const filterWas = filters.map((f) => f.enabled);
-    try {
-      // 1 the map under the labels
-      kids.forEach((c, i) => (c.visible = saved[i] && !top.includes(c) && c !== os.unexplored));
-      render(base, clear);
-      // 2 its stamps / paths / territories / shapes one period over
-      only([lookRoot]);
-      lookKids.forEach((c, i) => (c.visible = lookSaved[i] && keepLook.has(c)));
-      for (const f of filters) f.enabled = false;
-      for (const k of shifts) render(shifted(k), false);
+    const graded = lookRoot.visible && filterWas.some(Boolean);
+    // What draws, in order: `look` = inside the look root (under its grade).
+    type Unit = { c: Container; look: boolean; direct: boolean };
+    const units: Unit[] = [];
+    kids.forEach((c, i) => {
+      if (!saved[i]) return;
+      if (c !== lookRoot) units.push({ c, look: false, direct: shiftable.has(c) || c === os.unexplored });
+      else lookKids.forEach((lc, j) => lookSaved[j] && units.push({ c: lc, look: true, direct: shiftable.has(lc) }));
+    });
+    const draws = (c: Container) => !!(c as Container & { renderPipeId?: string }).renderPipeId || c.children.length > 0;
+    let inter: RenderTexture | null = null;
+    let interFresh = true;
+    let targetFresh = clear;
+    let graderDone = !graded;
+    const dest = (look: boolean): { t: RenderTexture | GlobeTexture; clear: boolean } => {
+      if (look && graded) {
+        inter ??= RenderTexture.create({ width: target.width, height: target.height, resolution: 1 });
+        const c = interFresh;
+        interFresh = false;
+        return { t: inter, clear: c };
+      }
+      const c = targetFresh;
+      targetFresh = false;
+      return { t: target, clear: c };
+    };
+    // The look root's part, graded once into the target (after its last unit).
+    const flushGrade = () => {
+      if (graderDone) return;
+      graderDone = true;
+      if (!inter) return;
       filters.forEach((f, i) => (f.enabled = filterWas[i]));
-      lookKids.forEach((c, i) => (c.visible = lookSaved[i]));
-      // 3 boxes and labels, in place and one period over
-      only(top);
-      render(base, false);
-      for (const k of shifts) render(shifted(k), false);
-      // 4 the blackout over everything
-      only([os.unexplored]);
-      render(base, false);
+      const sprite = new Sprite(inter);
+      sprite.filters = filters.slice();
+      try {
+        const d = dest(false);
+        app.renderer.render({ container: sprite, target: d.t, clear: d.clear });
+      } finally {
+        sprite.filters = null;
+        sprite.destroy();
+        for (const f of filters) f.enabled = false;
+      }
+    };
+    try {
+      for (const f of filters) f.enabled = false;
+      let i = 0;
+      while (i < units.length) {
+        const u = units[i];
+        if (!u.look) flushGrade();
+        if (u.direct) {
+          i++;
+          if (!draws(u.c)) continue;
+          u.c.visible = true; // saved visible; a run before may have hidden it
+          const d = dest(u.look);
+          app.renderer.render({ container: u.c, target: d.t, clear: d.clear, transform: base });
+          if (shiftable.has(u.c)) for (const k of shifts) app.renderer.render({ container: u.c, target: d.t, clear: false, transform: shifted(k) });
+          continue;
+        }
+        // A run of in-place units on the same side of the grade: one pass through the world.
+        const run = new Set<Container>();
+        let any = false;
+        while (i < units.length && !units[i].direct && units[i].look === u.look) {
+          run.add(units[i].c);
+          any ||= draws(units[i].c);
+          i++;
+        }
+        if (!any) continue;
+        kids.forEach((c, k) => (c.visible = saved[k] && (c === lookRoot ? u.look : run.has(c))));
+        if (u.look) lookKids.forEach((c, k) => (c.visible = lookSaved[k] && run.has(c)));
+        const d = dest(u.look);
+        app.renderer.render({ container: world, target: d.t, clear: d.clear, transform: base });
+      }
+      flushGrade();
+      // Nothing drew at all (everything hidden): still honour the clear.
+      if (targetFresh) app.renderer.render({ container: new Container(), target, clear: true });
     } finally {
       filters.forEach((f, i) => (f.enabled = filterWas[i]));
       lookKids.forEach((c, i) => {
@@ -1340,6 +1452,7 @@ export class EditorScene {
       kids.forEach((c, i) => {
         if (!c.destroyed) c.visible = saved[i];
       });
+      (inter as RenderTexture | null)?.destroy(true);
     }
   }
 

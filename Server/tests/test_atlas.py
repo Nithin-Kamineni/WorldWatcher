@@ -286,3 +286,72 @@ def test_rect_fully_unexplored_rule():
     assert not rect_fully_unexplored({"x": 1200, "y": 0, "width": 300, "height": 300}, None)
     assert not rect_fully_unexplored(None, right_half)
     assert not rect_fully_unexplored({"x": "1200", "y": 0, "width": 300, "height": 300}, right_half)
+
+
+def test_unexplored_hidden_counts_rule():
+    """Plan/10 GLB-S3: the counts are THE player filter's own difference (with vs without the
+    blackout), so a GM-only pin under the blackout is not counted, and no layer = nothing hidden."""
+    from app.services.atlas_visibility import unexplored_hidden_counts
+    from tests.test_unexplored import _doc
+
+    def right(x, y):
+        return x >= 1024
+
+    doc = _doc({0: "x"})
+    assert unexplored_hidden_counts(doc, right) == {"pins": 1, "labels": 1, "territories": 1}
+    assert unexplored_hidden_counts(doc, None) == {"pins": 0, "labels": 0, "territories": 0}
+    assert unexplored_hidden_counts(_doc({0: "x"}, with_layer=False), right) == {"pins": 0, "labels": 0, "territories": 0}
+    gm_pin = {**doc, "pins": doc["pins"] + [{"id": "n_gm", "layer": "pins_a", "x": 3000, "y": 100, "gmOnly": True}]}
+    assert unexplored_hidden_counts(gm_pin, right)["pins"] == 1
+
+
+def test_unexplored_fraction_flat_and_globe():
+    import numpy as np
+
+    from app.api.routers.atlas import unexplored_fraction
+    from app.services.unexplored_mask import UnexploredMask
+
+    data = np.zeros((100, 200), dtype=np.uint8)
+    data[:, 150:] = 255  # a quarter of the columns
+    m = UnexploredMask(data=data, scale=0.25, width=800, height=400)
+    assert abs(unexplored_fraction(m, False) - 0.25) < 1e-9
+    assert abs(unexplored_fraction(m, True) - 0.25) < 1e-6  # whole columns: latitude cancels out
+    polar = np.zeros((100, 200), dtype=np.uint8)
+    polar[:10, :] = 255  # the top 10% of rows = the arctic cap
+    pm = UnexploredMask(data=polar, scale=0.25, width=800, height=400)
+    assert abs(unexplored_fraction(pm, False) - 0.10) < 1e-9
+    # 1 - sin(72 deg) ~= 4.9% of a hemisphere = ~2.4% of the sphere.
+    assert 0.02 < unexplored_fraction(pm, True) < 0.03
+
+
+async def test_unexplored_legend_and_summary_never_reach_players(client, ok, world):
+    """Plan/10 GLB-S3: the view says how much is unexplored (player-safe - the mask PNG is public
+    anyway); the hidden COUNTS come only from the GM summary, computed server-side by the player
+    filter, and no player read carries them."""
+    from tests.test_unexplored import _project_with_mask
+
+    p = await _project_with_mask(client, ok, world)  # image x >= 1024 of 4096 unexplored
+    await child_of(client, ok, world, p, {"x": 2000, "y": 300, "width": 500, "height": 400})
+    await child_of(client, ok, world, p, {"x": 200, "y": 300, "width": 400, "height": 300})
+
+    gm = await ok(await client.get(f"/atlas/projects/{p['id']}/view"))
+    assert gm["unexplored"] == {"fraction": 0.75, "style": "parchment"}
+    pl = await ok(await client.get(f"/atlas/projects/{p['id']}/view", params={"player": "true"}))
+    assert pl["unexplored"] == {"fraction": 0.75, "style": "parchment"}
+
+    s = await ok(await client.get(f"/atlas/projects/{p['id']}/unexplored/summary"))
+    assert s["unexplored"] == {"fraction": 0.75, "style": "parchment"}
+    assert s["hidden"] == {"pins": 1, "labels": 1, "territories": 1, "detail_maps": 1}
+
+    for path, params in ((f"/atlas/projects/{p['id']}/view", {"player": "true"}), (f"/atlas/projects/{p['id']}/player", {}), (f"/atlas/projects/{p['id']}/children", {"player": "true"})):
+        dump = json.dumps(await ok(await client.get(path, params=params)))
+        assert "hidden" not in dump and "detail_maps" not in dump and "n_hidden" not in dump, path
+
+    # No Unexplored layer: no legend row, nothing hidden.
+    plain = await _project(client, ok, world, {"schemaVersion": 1, "mode": "atlas", "raster": {"tileSize": 512, "tiles": []}}, name="Plain")
+    assert (await ok(await client.get(f"/atlas/projects/{plain['id']}/view")))["unexplored"] is None
+    s2 = await ok(await client.get(f"/atlas/projects/{plain['id']}/unexplored/summary"))
+    assert s2 == {"unexplored": None, "hidden": {"pins": 0, "labels": 0, "territories": 0, "detail_maps": 0}}
+    # Battlemaps have no Atlas summary.
+    bm = await _project(client, ok, world, {"schemaVersion": 1, "mode": "battlemap", "raster": {"tileSize": 512, "tiles": []}}, name="Cellar", mode="battlemap")
+    assert (await client.get(f"/atlas/projects/{bm['id']}/unexplored/summary")).status_code == 404

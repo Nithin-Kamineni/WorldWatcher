@@ -224,7 +224,7 @@ export class FreshwaterRenderer {
       return;
     }
     const p = lakeParamsAt(editor, point.x, point.y);
-    const shapeKey = `${p.x},${p.y},${p.size},${p.roughness},${p.detail},${p.seed}`;
+    const shapeKey = `${p.x},${p.y},${p.size},${p.roughness},${p.detail},${p.seed},${p.stretchX ?? 1}`;
     const cam = editor.camera;
     const key = `${shapeKey}|${cam.version}`;
     if (key === this.previewKey) return;

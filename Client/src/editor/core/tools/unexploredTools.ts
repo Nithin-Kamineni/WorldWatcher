@@ -14,7 +14,7 @@
 import { ensureUnexploredLayer, findUnexploredLayer, installUnexploredGuard } from '../document/unexplored';
 import type { Editor } from '../Editor';
 import { applyPendingUnexplored } from '../unexplored/unexploredActions';
-import { brushDabs, strokeSamplerFor, type DabSampler } from '../globe/globeBrush';
+import { brushDabs, dabShape, strokeSamplerFor, type DabSampler } from '../globe/globeBrush';
 import { brushPressure } from './pressure';
 import type { PointerSample, Tool } from './types';
 
@@ -35,7 +35,7 @@ function unexploredBrush(id: string, reveal: boolean): Tool {
     const o = editor.toolOptions(id);
     // Plan/10 §4.6: on the globe, the latitude ellipse plus a copy across the seam.
     for (const g of brushDabs(editor, x, y, o.size / 2, 0)) {
-      editor.strokeDab({ x: g.x, y: g.y, radius: o.size / 2, hardness: unexploredHardness(o.softness ?? 0.5), mode: reveal ? 'erase' : 'add', strength: Math.min(1, 0.35 + 0.65 * brushPressure(s)), ...(g.stretch !== 1 ? { stretchX: g.stretch } : {}) });
+      editor.strokeDab({ x: g.x, y: g.y, radius: o.size / 2, hardness: unexploredHardness(o.softness ?? 0.5), mode: reveal ? 'erase' : 'add', strength: Math.min(1, 0.35 + 0.65 * brushPressure(s)), ...dabShape(g) });
     }
   };
   const end = (editor: Editor) => {

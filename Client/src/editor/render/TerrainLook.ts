@@ -52,6 +52,8 @@ export class TerrainLook {
   private lastPreview: LookOverrides | null = null;
   private view = new Float32Array([0, 0, 1, 0]);
   private loading = new Set<Promise<void>>();
+  /** Plan/10 GLB-S3: the vignette is left out of this pass (a globe map's export / publish). */
+  private vignetteOff = false;
 
   constructor(doc: MapProjectDoc) {
     this.look = resolveLook(doc.themeId, doc.themeOverrides, doc.mode);
@@ -139,11 +141,11 @@ export class TerrainLook {
    * has anything to draw. */
   sync(doc: MapProjectDoc, preview: LookOverrides | null): boolean {
     if (!this.group) return false;
-    if (doc === this.lastDoc && preview === this.lastPreview) return gradeActive(this.look);
+    if (doc === this.lastDoc && preview === this.lastPreview) return this.gradeOn();
     const themeChanged = !this.lastDoc || doc.themeId !== this.lastDoc.themeId || doc.themeOverrides !== this.lastDoc.themeOverrides || doc.mode !== this.lastDoc.mode;
     const canvasChanged = !this.lastDoc || doc.canvas !== this.lastDoc.canvas;
     this.lastDoc = doc;
-    if (!themeChanged && !canvasChanged && preview === this.lastPreview) return gradeActive(this.look);
+    if (!themeChanged && !canvasChanged && preview === this.lastPreview) return this.gradeOn();
     this.lastPreview = preview;
     this.look = resolveLook(doc.themeId, doc.themeOverrides, doc.mode, preview);
     this.slots.uWater.want = this.look.waterTexture === 'none' ? '' : this.look.waterTexture;
@@ -151,7 +153,28 @@ export class TerrainLook {
     this.slots.uPattern.want = PATTERN_FOR[this.look.coastStyle] ?? '';
     for (const slot of Object.keys(this.slots) as Slot[]) this.ensureTexture(slot);
     this.writeUniforms(doc);
-    return gradeActive(this.look);
+    return this.gradeOn();
+  }
+
+  /** Plan/10 GLB-S3: leave the vignette out (true) or put it back. A globe map's exports - the
+   * published render is what the Atlas page's globe wraps - must not darken the seam and the
+   * poles; the per-pixel grade stays, and the paper grain is already periodic on a globe map
+   * (grade.ts). EditorScene sets it only for the length of a region render, so the editor's own
+   * flat view keeps its vignette. */
+  setVignetteOff(off: boolean): void {
+    if (this.vignetteOff === off) return;
+    this.vignetteOff = off;
+    const gg = this.gradeGroup;
+    if (!gg) return;
+    (gg.uniforms.uCanvas as Float32Array)[2] = off ? 0 : this.look.vignette;
+    gg.update();
+  }
+
+  /** Whether the grade pass has anything to draw (the vignette counts unless it is left out). */
+  private gradeOn(): boolean {
+    const l = this.look;
+    if (!this.vignetteOff) return gradeActive(l);
+    return l.gradeAmount > 0.001 || l.paper > 0.001;
   }
 
   /** The world container's transform (screen px = canvas px * scale + xy). Cheap when unchanged. */
@@ -196,9 +219,10 @@ export class TerrainLook {
 
     const gg = this.gradeGroup!;
     const canvas = gg.uniforms.uCanvas as Float32Array;
-    canvas.set([doc.canvas.width, doc.canvas.height, u.vignette, u.gradeAmount]);
+    canvas.set([doc.canvas.width, doc.canvas.height, this.vignetteOff ? 0 : u.vignette, u.gradeAmount]);
     for (let i = 0; i < 4; i++) (gg.uniforms[`uStop${i}`] as Float32Array).set(u.gradeStops.subarray(i * 4, i * 4 + 4));
-    (gg.uniforms.uParams as Float32Array).set([u.gradeCount, u.paper, 0, 0]);
+    // .z (Plan/10 GLB-S3): a globe map's width - the paper grain's lattices wrap at the seam.
+    (gg.uniforms.uParams as Float32Array).set([u.gradeCount, u.paper, doc.canvas.projection === 'equirect' ? doc.canvas.width : 0, 0]);
     gg.update();
     this.version++;
   }

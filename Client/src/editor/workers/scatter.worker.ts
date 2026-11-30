@@ -40,12 +40,12 @@ self.onmessage = (e: MessageEvent<ScatterWorkerRequest | { id: number; probe: tr
     if (!p) out = { cells: new Int32Array(0), candidates: 0, eligible: 0, ms: 0, backend: 'cpu' };
     else {
       const n = p.elig.length;
-      // Globe maps (Plan/10 GLB7) always select on the CPU: the GPU rounds index a plain rect and
-      // know nothing of the seam (placement.ts CandidateWrap). Same cells either way.
-      const sel = backend === 'cpu' || input.limit !== undefined || p.cand.wrap ? null : backend === 'gpu' || n >= GPU_MIN_CELLS ? gpu() : null;
+      // Globe maps (Plan/10 GLB-S3) select on the GPU too: the shader wraps the neighbourhood by
+      // the same CandidateWrap rules as the CPU (and the self-test checks both wrap shapes).
+      const sel = backend === 'cpu' || input.limit !== undefined ? null : backend === 'gpu' || n >= GPU_MIN_CELLS ? gpu() : null;
       if (sel && sel.fits(p.cand.rect.w, p.cand.rect.h)) {
         const r = sel.select(p.grid, p.cand, p.elig);
-        out = { cells: acceptedCells(p.grid, p.cand.rect, r.state), candidates: n, eligible: p.eligible, ms: performance.now() - t0, backend: 'gpu', gpuRounds: r.rounds, cpuFinished: r.cpuFinished };
+        out = { cells: acceptedCells(p.grid, p.cand.rect, r.state, p.cand.wrap), candidates: n, eligible: p.eligible, ms: performance.now() - t0, backend: 'gpu', gpuRounds: r.rounds, cpuFinished: r.cpuFinished };
       } else {
         const state = p.elig.slice();
         greedyFinish(p.grid, p.cand, state, input.limit ?? Infinity);

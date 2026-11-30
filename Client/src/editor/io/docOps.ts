@@ -23,7 +23,7 @@ import {
 import { useMapProjectStore } from '../../store/useMapProjectStore';
 import { useEditorUiStore } from '../../store/useEditorUiStore';
 import type { Editor } from '../core/Editor';
-import type { AutomationHost } from '../core/automation/registry';
+import type { AutomationHost, CommandCall } from '../core/automation/registry';
 import type { SnapshotRow, TemplateRow } from '../core/automation/docopsCommands';
 import { applyResize, type ResizeExtras, type ResizeOutcome } from '../core/canvas/resizeCommand';
 import { applyGlobeReady, type GlobeReadyOptions, type GlobeReadyOutcome } from '../core/canvas/globeReadyCommand';
@@ -159,8 +159,26 @@ export async function instantiateTemplate(templateId: string, input: { worldId: 
   return { projectId: res.id, worldId: res.world_id };
 }
 
-/** A built-in recipe waiting for its new project's editor to open (New map > From template). */
-const pendingRecipes = new Map<string, BuiltinTemplateId>();
+/** A recipe built by the New Map dialog itself (Plan/10 GLB-S3 "Generate land now"): commands run
+ * over the fresh map as one undo step, then `done` is the editor's toast. */
+export interface CreationRecipe {
+  /** The undo step's label. */
+  label: string;
+  commands: CommandCall[];
+  /** Shown once it ran ("Generated continents on the globe ..."). */
+  done: string;
+}
+
+/** A recipe waiting for its new project's editor to open: a built-in (New map > From template) or
+ * one the dialog built (`requestCreationRecipe`). */
+const pendingRecipes = new Map<string, BuiltinTemplateId | CreationRecipe>();
+
+/** New map, blank but with work to do on open (Plan/10 GLB-S3: generate land on the sphere). The
+ * editor page runs it once the map is open and drawing (`runPendingRecipe`) - the same automation
+ * commands the wizard and the AI bridge use, one undo step, then a save. Per tab. */
+export function requestCreationRecipe(projectId: string, recipe: CreationRecipe): void {
+  pendingRecipes.set(projectId, recipe);
+}
 
 /** New map from a built-in (UI path): create the blank project and remember the recipe; the
  * editor page runs it once the map is open (`runPendingRecipe`). Resolves the new project. */
@@ -182,17 +200,24 @@ export async function createFromBuiltin(id: BuiltinTemplateId, input: { worldId:
 }
 
 /** EditorPage, once the editor is open and drawing: run the recipe this project was created
- * with, as one undo step "Template: <name>", then save. No-op for other projects. */
+ * with, as one undo step ("Template: <name>", or a creation recipe's own label), then save.
+ * Resolves the toast to show, or null for other projects. */
 export async function runPendingRecipe(editor: Editor, host: AutomationHost): Promise<string | null> {
-  const id = pendingRecipes.get(editor.projectId);
-  if (!id) return null;
+  const pending = pendingRecipes.get(editor.projectId);
+  if (!pending) return null;
   pendingRecipes.delete(editor.projectId);
-  const t = builtinTemplate(id)!;
   const { createAutomationRegistry } = await import('../core/automation');
+  if (typeof pending !== 'string') {
+    const res = await createAutomationRegistry().runBatch(host, pending.commands, { label: pending.label, source: 'new-map' });
+    if (!res.ok) throw new Error(`${pending.label} stopped at step ${res.failedIndex}: ${res.error}`);
+    await editor.save();
+    return pending.done;
+  }
+  const t = builtinTemplate(pending)!;
   const res = await createAutomationRegistry().runBatch(host, t.commands, { label: `Template: ${t.name}`, source: 'template' });
   if (!res.ok) throw new Error(`The "${t.name}" template stopped at step ${res.failedIndex}: ${res.error}`);
   await editor.save();
-  return t.name;
+  return `Started from the “${t.name}” template - undo (Ctrl+Z) takes it back to a blank map`;
 }
 
 /** The smallest AutomationHost for running a recipe on an open editor (no navigation). */

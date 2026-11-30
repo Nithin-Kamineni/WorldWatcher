@@ -78,6 +78,9 @@ export function riverTool(): Tool {
     cursor: 'crosshair',
     layerKinds: ['freshwater'],
     modes: ['atlas'],
+    // Plan/10 GLB-S3: clicks on the globe are image px like any tool; applyRiver unwraps a course
+    // across the seam on globe maps, and the Globe view draws the preview projected.
+    globe: true,
     options: {
       extra: [
         { key: 'width', label: 'Width', min: 2, max: 256, step: 1, default: RIVER_DEFAULTS.width, hint: 'Width at the mouth, world px' },

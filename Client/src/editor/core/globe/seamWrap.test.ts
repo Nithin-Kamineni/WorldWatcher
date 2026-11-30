@@ -3,7 +3,7 @@ import RBush from 'rbush';
 import type { AABB } from '../objects/geometry';
 import type { VectorCollection } from '../document/vector';
 import { GlobeDirtyTiles } from './globeDirty';
-import { SEAM_OBJECT_PAD, SEAM_VECTOR_PAD, seamOverhang, seamShifts } from './seamWrap';
+import { SEAM_OBJECT_PAD, SEAM_VECTOR_PAD, seamOverhang, seamShifts, widenOverhang } from './seamWrap';
 
 function indexes(objects: AABB[], vectors: Array<AABB & { coll: VectorCollection }>) {
   const o = new RBush<AABB>();
@@ -66,5 +66,17 @@ describe('GlobeDirtyTiles.wrapX', () => {
     expect(t.markImageRect({ x: 8150, y: 100, width: 100, height: 10 })).toBe(2);
     t.doneAll();
     expect(t.markImageRect({ x: 3000, y: 100, width: 100, height: 10 }, 20)).toBe(1);
+  });
+});
+
+describe('widenOverhang', () => {
+  it('adds a draft label crossing the right edge, leaves an inside one alone', () => {
+    const o = { left: 0, right: 0 };
+    expect(widenOverhang(o, { minX: 3844, minY: 900, maxX: 4185, maxY: 1040 }, 4096)).toEqual({ left: 0, right: 4185 + SEAM_VECTOR_PAD - 4096 });
+    expect(widenOverhang(o, { minX: 1000, minY: 0, maxX: 1200, maxY: 10 }, 4096)).toEqual(o);
+    expect(widenOverhang({ left: 50, right: 7 }, { minX: -20, minY: 0, maxX: 30, maxY: 10 }, 4096)).toEqual({ left: 50, right: 7 });
+    expect(widenOverhang({ left: 5, right: 7 }, { minX: -20, minY: 0, maxX: 30, maxY: 10 }, 4096)).toEqual({ left: 20 + SEAM_VECTOR_PAD, right: 7 });
+    // and the left edge tile of the globe texture then gets the -W copy
+    expect(seamShifts(0, 1024, 4096, widenOverhang(o, { minX: 3844, minY: 900, maxX: 4185, maxY: 1040 }, 4096))).toEqual([-4096]);
   });
 });

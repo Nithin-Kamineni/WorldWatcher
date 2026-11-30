@@ -166,7 +166,19 @@ export async function publishGeneratedRender(api: Api, projectId: string, width:
       const raw = renderChunk(width, height, cx * chunk, cy * chunk, cw, ch, field, G, seed);
       if (opts.blackoutFromX !== undefined) paintBlackout(raw, cx * chunk, cy * chunk, cw, ch, opts.blackoutFromX, seed);
       const body = deflateSync(raw, { level: 1 });
-      const res = await fetch(`${API_URL}/jobs/${job.job_id}/chunks/${cx}/${cy}`, { method: 'PUT', headers: { 'content-encoding': 'deflate', 'content-type': 'application/octet-stream' }, body });
+      // A chunk PUT is idempotent. Two specs publishing at once keep the single-process test backend
+      // busy long enough for undici to reuse a keep-alive socket the server already closed
+      // (ECONNRESET), so a network error - never an HTTP error - is retried.
+      let res: Response | undefined;
+      for (let attempt = 0; ; attempt++) {
+        try {
+          res = await fetch(`${API_URL}/jobs/${job.job_id}/chunks/${cx}/${cy}`, { method: 'PUT', headers: { 'content-encoding': 'deflate', 'content-type': 'application/octet-stream' }, body });
+          break;
+        } catch (err) {
+          if (attempt >= 3) throw err;
+          await new Promise((r) => setTimeout(r, 500 * (attempt + 1)));
+        }
+      }
       if (!res.ok) throw new Error(`chunk ${cx},${cy}: ${res.status} ${await res.text()}`);
     }
   await api('POST', `/jobs/${job.job_id}/finish`);

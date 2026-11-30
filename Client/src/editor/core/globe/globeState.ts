@@ -32,7 +32,26 @@ export interface GlobeStats {
   lastFullMs: number;
   /** Pins drawn on the visible side. */
   pinsShown: number;
+  /** ... of which under the Unexplored mask (drawn faded for the GM, GLB-S3). */
+  pinsUnexplored?: number;
   bytes: number;
+  /** Tool previews drawn on the globe (GLB-S3); null before the first build. */
+  overlays?: GlobeOverlayStats | null;
+}
+
+/** What GlobeView's tool previews show (render/GlobeOverlays.ts). */
+export interface GlobeOverlayStats {
+  /** The stamp ghost is draped on the sphere and faces the viewer. */
+  ghost: boolean;
+  /** The lake tool's shoreline. */
+  lake: boolean;
+  /** The river tool's course. */
+  river: boolean;
+  /** The in-place label editor's caret / selection highlight. */
+  labelCaret: boolean;
+  labelSelection: boolean;
+  /** Render-texture redraws of the ghost so far. */
+  ghostRenders: number;
 }
 
 export interface GlobeSurface {
