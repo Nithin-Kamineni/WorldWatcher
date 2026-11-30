@@ -57,7 +57,9 @@ export default defineConfig({
     ? [
         {
           // Single process, no --reload: no child to orphan, and fast enough (measured).
-          command: `"${repo}/Server/.venv/Scripts/python.exe" -m uvicorn app.main:app --port ${TEST_API_PORT}`,
+          // Keep-alive 30 s (uvicorn's default is 5): Node's fetch keeps an idle socket for 4 s, and
+          // under parallel load a request landed on one the server was closing (ECONNRESET, E2E-PARALLEL).
+          command: `"${repo}/Server/.venv/Scripts/python.exe" -m uvicorn app.main:app --port ${TEST_API_PORT} --timeout-keep-alive 30`,
           cwd: `${repo}/Server`,
           url: `http://localhost:${TEST_API_PORT}/health`,
           env: { WW_CORS_ORIGINS: `http://localhost:${TEST_APP_PORT},http://127.0.0.1:${TEST_APP_PORT}` },
@@ -84,7 +86,10 @@ export default defineConfig({
   projects: [
     { name: 'smoke', testMatch: /smoke\.spec\.ts/, use: { ...devices['Desktop Chrome'], viewport: { width: 1600, height: 900 } } },
     // Flows drive whole map/Play sessions; under 8 workers one takes ~20 s, so give headroom.
-    { name: 'flows', testMatch: /flows\/.*\.spec\.ts/, timeout: 60_000, use: { ...devices['Desktop Chrome'], viewport: { width: 1600, height: 900 } } },
+    // E2E-PARALLEL (2026-11-30): at most 4 at once. Since the GPU-heavy globe / atlas flows joined,
+    // 8 oversubscribed this PC and the single backend: 13 of 107 failed in 11.8 min (all pass alone),
+    // while 4 workers finished in 6.2 min. E2E_WORKERS still overrides.
+    { name: 'flows', testMatch: /flows\/.*\.spec\.ts/, timeout: 60_000, workers: process.env.E2E_WORKERS ? Number(process.env.E2E_WORKERS) : 4, use: { ...devices['Desktop Chrome'], viewport: { width: 1600, height: 900 } } },
     // Perf gates (charter S8): frame times + memory on the production build, one worker so
     // runs don't share the GPU. The default headless shell renders on SwiftShader (the CPU),
     // which measures nothing, so these use Chromium's new headless mode on the real GPU.

@@ -124,6 +124,55 @@ export class GlobeDirtyTiles {
     this.dirty.delete(key);
   }
 
+  /** The next redraw: the best dirty tile by `priority`, grown to the `maxCols` x `maxRows` window
+   * around it that holds the most dirty tiles, trimmed to their bounding box (texture px). A world
+   * render costs ~1 ms of CPU whatever its target's size (PERF-GLOBE-PAINT), and a brush stroke
+   * dirties neighbouring tiles together, so one render into their union replaces two to four.
+   * Clean tiles inside the box are simply redrawn. Does NOT clear anything - `done` each of `keys`.
+   * Never merges across the texture's right edge (the wrap is the shader's job). */
+  nextBatch(priority: (key: number) => number, maxCols = 2, maxRows = 2): (TextureTile & { keys: number[] }) | null {
+    if (!this.dirty.size) return null;
+    let best = -1;
+    let bestP = -Infinity;
+    for (const k of this.dirty) {
+      const p = priority(k);
+      if (p > bestP || (p === bestP && k < best)) {
+        best = k;
+        bestP = p;
+      }
+    }
+    const bx = best % this.cols;
+    const by = Math.floor(best / this.cols);
+    let win: { c0: number; r0: number; n: number } | null = null;
+    for (let dr = 0; dr < maxRows; dr++) {
+      for (let dc = 0; dc < maxCols; dc++) {
+        const c0 = bx - dc;
+        const r0 = by - dr;
+        if (c0 < 0 || r0 < 0) continue; // a window past the far edge is clipped by the loops below
+        let n = 0;
+        for (let r = r0; r < Math.min(this.rows, r0 + maxRows); r++) for (let c = c0; c < Math.min(this.cols, c0 + maxCols); c++) if (this.dirty.has(r * this.cols + c)) n++;
+        if (!win || n > win.n) win = { c0, r0, n };
+      }
+    }
+    const w = win ?? { c0: bx, r0: by, n: 1 };
+    let cMin = bx, cMax = bx, rMin = by, rMax = by;
+    const keys: number[] = [];
+    for (let r = w.r0; r < Math.min(this.rows, w.r0 + maxRows); r++) {
+      for (let c = w.c0; c < Math.min(this.cols, w.c0 + maxCols); c++) {
+        const k = r * this.cols + c;
+        if (!this.dirty.has(k)) continue;
+        keys.push(k);
+        cMin = Math.min(cMin, c);
+        cMax = Math.max(cMax, c);
+        rMin = Math.min(rMin, r);
+        rMax = Math.max(rMax, r);
+      }
+    }
+    const a = this.tileRect(rMin * this.cols + cMin);
+    const b = this.tileRect(rMax * this.cols + cMax);
+    return { key: best, x: a.x, y: a.y, width: b.x + b.width - a.x, height: b.y + b.height - a.y, keys };
+  }
+
   /** The full redraw ran. */
   doneAll(): void {
     this.full = false;

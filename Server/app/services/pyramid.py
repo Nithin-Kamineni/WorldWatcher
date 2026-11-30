@@ -10,6 +10,14 @@ Encoding fans out over a thread pool: cv2.imencode releases the GIL, so tiles en
 parallel on every core. A pyramid is written into a temp directory and swapped in at the
 end, so a reader never sees half of one and a rebuild replaces the old one atomically.
 
+Assets are content-addressed (sha256), so two exports of the same picture - a re-publish of an
+unchanged map, or two e2e tests rendering the same seeded fixture at once - share one asset id
+and therefore one pyramid folder. Builds of one folder are serialised (`_build_lock`), and a
+folder that already holds a complete pyramid of the same image (`pyramid.json`, written last
+inside the temp folder) is reused when the caller allows it (export jobs do). The swap moves the
+old folder aside before moving the new one in, retrying while a reader holds a tile open (E2E-PARALLEL:
+the old rmtree-then-rename left a half-deleted folder in the way and failed with WinError 5).
+
 `build_pyramid_files` is the DB-free core (export jobs call it with the stitched image they
 already hold); `build_pyramid(asset_id)` loads any existing image asset - e.g. a campaign
 floor background - and records the row (the Phase P backfill).
@@ -31,6 +39,39 @@ from app.core.config import settings
 PYRAMIDS_DIRNAME = "_pyramids"
 DEFAULT_TILE_SIZE = 512
 WEBP_QUALITY = 90
+MANIFEST_NAME = "pyramid.json"
+
+_locks_guard = threading.Lock()
+_locks: dict[str, threading.Lock] = {}
+
+
+def _build_lock(out_dir: str) -> threading.Lock:
+    """One lock per pyramid folder, so two builds of the same asset run one after the other."""
+    key = os.path.normcase(os.path.abspath(out_dir))
+    with _locks_guard:
+        lock = _locks.get(key)
+        if lock is None:
+            lock = _locks[key] = threading.Lock()
+        return lock
+
+
+def complete_levels(out_dir: str, width: int, height: int, tile_size: int, quality: int) -> Optional[int]:
+    """The level count of a finished pyramid of a `width` x `height` image already in `out_dir`
+    at these settings, else None (missing, from before manifests, or built differently)."""
+    import json
+
+    try:
+        with open(os.path.join(out_dir, MANIFEST_NAME), "r", encoding="utf-8") as fh:
+            m = json.load(fh)
+    except (OSError, ValueError):
+        return None
+    want = {"width": width, "height": height, "tile_size": tile_size, "quality": quality}
+    if any(m.get(k) != v for k, v in want.items()):
+        return None
+    levels = m.get("levels")
+    if levels != level_count(width, height, tile_size) or not os.path.isdir(os.path.join(out_dir, str(levels - 1))):
+        return None
+    return levels
 
 
 class Cancelled(Exception):
@@ -89,7 +130,7 @@ def _encode_webp(tile: np.ndarray, quality: int) -> bytes:
     return buf.tobytes()
 
 
-def _replace_with_retry(src: str, dst: str, attempts: int = 8) -> None:
+def _replace_with_retry(src: str, dst: str, attempts: int = 9) -> None:
     """os.replace, retried briefly: on Windows a just-written directory is often held for a
     moment by antivirus or the search indexer, and the rename fails with WinError 5 (7 of 1,189
     floors in the first backlog run). The files are complete; only the rename has to wait."""
@@ -105,6 +146,29 @@ def _replace_with_retry(src: str, dst: str, attempts: int = 8) -> None:
             time.sleep(0.05 * (2 ** i))
 
 
+def _swap_in(tmp_dir: str, out_dir: str) -> None:
+    """Move the finished `tmp_dir` to `out_dir`. An existing folder is first renamed aside (a
+    rename, unlike a delete, either happens whole or not at all), retried while a reader has a
+    tile open, then deleted best-effort; leftovers from earlier swaps go with it."""
+    import glob
+
+    aside = None
+    if os.path.isdir(out_dir):
+        aside = f"{out_dir}.old-{uuid.uuid4().hex[:8]}"
+        _replace_with_retry(out_dir, aside)
+    try:
+        _replace_with_retry(tmp_dir, out_dir)
+    except BaseException:
+        if aside is not None and not os.path.exists(out_dir):
+            try:
+                os.replace(aside, out_dir)  # put the old pyramid back rather than leave none
+            except OSError:
+                pass
+        raise
+    for stale in glob.glob(f"{glob.escape(out_dir)}.old-*"):
+        shutil.rmtree(stale, ignore_errors=True)
+
+
 def build_pyramid_files(
     img: np.ndarray,
     out_dir: str,
@@ -114,10 +178,37 @@ def build_pyramid_files(
     cancel: Optional[threading.Event] = None,
     progress: Optional[Callable[[int, int], None]] = None,
     workers: Optional[int] = None,
+    reuse: bool = False,
 ) -> int:
     """Write the pyramid of `img` (H x W x 3 BGR or H x W x 4 BGRA, uint8) into `out_dir`
     (absolute; replaced if it exists). Returns the level count. Raises `Cancelled` if
-    `cancel` gets set, leaving nothing behind."""
+    `cancel` gets set, leaving nothing behind. With `reuse`, a complete pyramid of an image of
+    the same size and settings already in `out_dir` is kept as is - only for a content-addressed
+    folder, where the same folder means the same pixels."""
+    with _build_lock(out_dir):
+        if reuse:
+            h, w = img.shape[:2]
+            levels = complete_levels(out_dir, w, h, tile_size, quality)
+            if levels is not None:
+                if progress is not None:
+                    total = total_tiles(w, h, tile_size)
+                    progress(total, total)
+                return levels
+        return _build_pyramid_files(img, out_dir, tile_size=tile_size, quality=quality, cancel=cancel, progress=progress, workers=workers)
+
+
+def _build_pyramid_files(
+    img: np.ndarray,
+    out_dir: str,
+    *,
+    tile_size: int,
+    quality: int,
+    cancel: Optional[threading.Event],
+    progress: Optional[Callable[[int, int], None]],
+    workers: Optional[int],
+) -> int:
+    import json
+
     import cv2
 
     height, width = img.shape[:2]
@@ -162,9 +253,10 @@ def build_pyramid_files(
                 f.result()
         if cancel is not None and cancel.is_set():
             raise Cancelled()
-        if os.path.isdir(out_dir):
-            shutil.rmtree(out_dir, ignore_errors=True)
-        _replace_with_retry(tmp_dir, out_dir)
+        # Written last: its presence says every tile above is complete (complete_levels).
+        with open(os.path.join(tmp_dir, MANIFEST_NAME), "w", encoding="utf-8") as fh:
+            json.dump({"width": width, "height": height, "tile_size": tile_size, "quality": quality, "levels": levels}, fh)
+        _swap_in(tmp_dir, out_dir)
     except BaseException:
         shutil.rmtree(tmp_dir, ignore_errors=True)
         raise

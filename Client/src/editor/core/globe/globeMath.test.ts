@@ -361,3 +361,34 @@ describe('globe texture bookkeeping', () => {
     expect(t.tileCentreImage(7)).toEqual({ x: 7168, y: 3072 });
   });
 });
+
+describe('GlobeDirtyTiles.nextBatch (PERF-GLOBE-PAINT)', () => {
+  const mk = () => {
+    const t = new GlobeDirtyTiles(8192, 4096, 8192, 4096, 1024); // 8 x 4 tiles
+    t.doneAll();
+    return t;
+  };
+  it('merges neighbouring dirty tiles into one box and leaves the rest', () => {
+    const t = mk();
+    t.markImageRect({ x: 1000, y: 1000, width: 60, height: 60 }); // tiles (0,0) (1,0) (0,1) (1,1)
+    t.markImageRect({ x: 6000, y: 3000, width: 10, height: 10 }); // tile (5,2)
+    const b = t.nextBatch((k) => (k === 9 ? 10 : 0))!; // tile (1,1) is the best
+    expect({ x: b.x, y: b.y, width: b.width, height: b.height }).toEqual({ x: 0, y: 0, width: 2048, height: 2048 });
+    expect(b.keys.sort((a, c) => a - c)).toEqual([0, 1, 8, 9]);
+    for (const k of b.keys) t.done(k);
+    const c = t.nextBatch(() => 0)!;
+    expect({ x: c.x, y: c.y, width: c.width, height: c.height, keys: c.keys }).toEqual({ x: 5120, y: 2048, width: 1024, height: 1024, keys: [21] });
+    t.done(21);
+    expect(t.nextBatch(() => 0)).toBeNull();
+  });
+  it('a horizontal pair is a 2x1 box; a lone tile stays 1x1; the right edge is never crossed', () => {
+    const t = mk();
+    t.markImageRect({ x: 3000, y: 100, width: 200, height: 10 }); // tiles (2,0) (3,0)
+    const b = t.nextBatch(() => 0)!;
+    expect({ x: b.x, y: b.y, width: b.width, height: b.height }).toEqual({ x: 2048, y: 0, width: 2048, height: 1024 });
+    const e = mk();
+    e.markImageRect({ x: 8100, y: 100, width: 10, height: 10 });
+    const f = e.nextBatch(() => 0)!;
+    expect({ x: f.x, width: f.width, keys: f.keys }).toEqual({ x: 7168, width: 1024, keys: [7] });
+  });
+});

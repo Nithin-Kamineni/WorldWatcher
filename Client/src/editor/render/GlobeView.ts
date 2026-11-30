@@ -426,10 +426,11 @@ export class GlobeView {
     this.tiles = null;
   }
 
-  private tileTexture(key: number): Texture {
+  /** A view of the globe texture over a texture-px box (one tile up to 2x2), kept per box. */
+  private boxTexture(r: { x: number; y: number; width: number; height: number }): Texture {
+    const key = r.y * 65536 * 4 + r.x * 4 + (r.width > (this.tiles?.tile ?? 1024) ? 2 : 0) + (r.height > (this.tiles?.tile ?? 1024) ? 1 : 0);
     let t = this.tileTextures.get(key);
     if (!t) {
-      const r = this.tiles!.tileRect(key);
       t = new Texture({ source: this.source!, frame: new Rectangle(r.x, r.y, r.width, r.height) });
       this.tileTextures.set(key, t);
     }
@@ -477,19 +478,21 @@ export class GlobeView {
         const cam = globeUi(this.editor).camera;
         const fwd = cam.basis().forward;
         const { width: W, height: H } = this.editor.doc.canvas;
-        const order = tiles.ordered((key) => {
+        const facing = (key: number) => {
           const c = tiles.tileCentreImage(key);
           const ll = imageToLonLat(c.x, c.y, W, H);
           const v = lonLatToVec(ll.lon, ll.lat);
           return v[0] * fwd[0] + v[1] * fwd[1] + v[2] * fwd[2];
-        });
-        for (const key of order) {
-          const r = tiles.tileRect(key);
+        };
+        // PERF-GLOBE-PAINT: neighbouring dirty tiles are drawn as ONE box (up to 2x2 tiles) - a world
+        // render costs ~1 ms of CPU whatever its target's size, and a brush stroke dirties tiles in
+        // clumps, so this replaces two to four renders with one.
+        for (let r = tiles.nextBatch(facing); r; r = tiles.nextBatch(facing)) {
           const shifts = seamShifts(r.x / s, (r.x + r.width) / s, imageW, overhang);
-          if (!this.scene.renderWorldPasses([{ target: this.tileTexture(key), transform: new Matrix(s, 0, 0, s, -r.x, -r.y), clear: false, shifts }])) break;
-          tiles.done(key);
+          if (!this.scene.renderWorldPasses([{ target: this.boxTexture(r), transform: new Matrix(s, 0, 0, s, -r.x, -r.y), clear: false, shifts }])) break;
+          for (const k of r.keys) tiles.done(k);
           drew = true;
-          this.stat.tilesDrawn++;
+          this.stat.tilesDrawn += r.keys.length;
           if (performance.now() - t0 > this.updateBudgetMs()) break;
         }
       }

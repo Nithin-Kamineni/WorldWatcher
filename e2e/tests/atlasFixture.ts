@@ -184,9 +184,9 @@ export async function publishGeneratedRender(api: Api, projectId: string, width:
   await api('POST', `/jobs/${job.job_id}/finish`);
   const t0 = Date.now();
   for (;;) {
-    const s = await api<{ status: string; error?: string }>('GET', `/jobs/${job.job_id}`);
+    const s = await api<{ status: string; error?: string; message?: string }>('GET', `/jobs/${job.job_id}`);
     if (s.status === 'done') return;
-    if (s.status === 'failed' || s.status === 'cancelled') throw new Error(`export job ${s.status}: ${s.error ?? ''}`);
+    if (s.status === 'failed' || s.status === 'cancelled') throw new Error(`export job ${s.status}: ${s.message ?? s.error ?? ''}`);
     if (Date.now() - t0 > 120_000) throw new Error('export job timed out');
     await new Promise((r) => setTimeout(r, 250));
   }

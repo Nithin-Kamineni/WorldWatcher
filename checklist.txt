@@ -788,6 +788,487 @@ E2E-PINS ❌ editor-pins.spec.ts fails its reload canvas comparison (largest cha
         GLB Session 2. Find what draws 1 level differently after a reload (or whether 3 is noise).
 PERF-IGPU-DRAG ❌ perf:igpu WebGL label drag (labels.perf) and path drag (vector.perf) flake: 0-12
         frames over 25 ms per run (limit 0); also fails on 09c34f4, so it predates GLB Session 2.
+PERF-GLOBE-PAINT ✅ DONE 2026-11-30: a globe tile redraw rendered the whole world (~1 ms CPU) once
+        PER dirty tile; GlobeDirtyTiles.nextBatch draws neighbouring dirty tiles (up to 2x2) as ONE box.
+        Painting on the globe at 240 Hz: 1 dropped frame per stroke (was 14-24), 3 runs. Mips were not it.
+E2E-PARALLEL ✅ DONE 2026-11-30: pyramid builds of one (content-addressed) asset serialised + reused
+        via pyramid.json, swap renames the old folder aside (tests/test_pyramid_swap.py); export asset
+        insert survives a concurrent duplicate; test backend keep-alive 30 s (ECONNRESET); fixture
+        shows the job's message; flows capped at 4 workers (8 failed 13/107 in 11.8 min, 4 = 8.6 min,
+        103 passed - the 2 left (examples note slug, editor-art) pass alone).
+ED2-JFA), coast styles + water + 9 WD themes +
+        vignette/grade (ED2L). Editor.editRaster / editRasterAsync = the one
+        path for non-dab raster edits. Automation: land.*, coast.*, lasso.*,
+        landmass.generate/preview, theme.*, look.*. Tests: procgen golden
+        hashes, jfa vs EDT, polygon ops, regionOps; flows editor-terrain
+        (generate -> paint -> undo -> reload, mask + pixels), editor-lasso,
+        editor-look; perf field + landmass. DELETE /assets now removes the
+        file (unless shared), pyramid and thumbs; demo.mjs uses the wizard.
+        Desktop: closing/reloading with unsaved edits silently did nothing
+        (Electron cancels beforeunload with no prompt) - main.js now asks
+        Leave/Stay on will-prevent-unload. `npm run desktop:perf` runs the
+        perf specs inside the shell (ED1ba 1).
+ED2a ❌ Phase 2 follow-ups: land-brush roughness > 0.6 leaves specks
+        along the coast; a whole-map mirror is 250-410 ms in the worker with
+        no progress; ✅ DONE 2026-11-29 (ED9): raise/lower dabs are round
+        (coastDiscSpans), a mouse counts as full pressure (tools/pressure.ts),
+        Esc reaches the lasso with focus on a control, a world delete sweeps
+        its tile folders (+ a periodic sweep); other perf/flow specs that upload big bodies pay
+        Playwright's route interception (only the export unroutes); pyramid
+        could build alongside the PNG (~0.5 s). Don't run `npm run flows` and
+        `npm run desktop` at once: both use the dev DB, uploads dedupe by
+        sha256 to ONE asset row, and either suite's scratch teardown deletes
+        it under the other (10 play-map flows failed that way; all pass alone).
+ED2L ⚠️ Phase 2 look (coast styles, water style, themes v1, vignette,
+        grading) built 2026-11-28: engine/shaders/terrain.ts + grade.ts,
+        editor/core/theme (9 WD themes as values, resolve, overrides),
+        render/TerrainLook.ts, Look panel, theme.* / look.* automation,
+        GET /editor-textures/{kind}/{name}; e2e flows/editor-look.spec.ts.
+        Open: (1) ✅ DONE 2026-11-28: 8K export 17-23 s -> 3.0-3.4 s (RTX +
+        Iris Xe, WebGPU + WebGL2): raw chunks as Blobs from an upload worker
+        (no zlib), multi-core PNG (services/png_encode.py), and the perf spec
+        unroutes base.ts's stubs before exporting (Playwright interception
+        made each 16 MB PUT ~1.2 s); perf spec pixel-checks PNG vs renderRegion.
+        (2) ✅ DONE 2026-11-29 (ED9): a 1/8 copy (`?small=1`) draws until
+        the 2048² original lands. (3) ✅ freshwater colours and
+        palettes: done in ED3; label presets still unused until ED6.
+        (4) ✅ DONE 2026-11-29 (ED9): theme manager - partial apply over 8
+        groups, save as, .wwtheme.json import/export, WD theme import.
+ED3  ✅ DONE 2026-11-28 (awaiting checkpoint): Phase 3 painting and
+        freshwater. Splat texture brush (16 materials/layer, slot stores
+        `${layer}~m${i}`, multi-store strokes = one undo step), 12 generated
+        materials + 6 WD grounds; RGBA colour brush (1:4, premultiplied,
+        theme palettes), bucket fill, eyedropper, 5 blend modes; one
+        map-wide freshwater mask + shader, brush/eraser, lake tool, river
+        tool. Automation material/splat/colour/palette/freshwater/lake/river.
+        Tests: goldens (materials, lake, river), flows editor-phase3 /
+        -colour / -freshwater / -river, perf paint.perf (8K stroke 205-210
+        fps RTX, brush p95 2.1-2.6 ms with 2 texture layers).
+ED3a ❌ Phase 3 follow-ups: (1) a water-target colour layer draws OVER the
+        coast FX (hatch/ripple) instead of under them - the terrain shader
+        should sample colour paint. (2) ✅ DONE 2026-11-29 (ED9): dabs merged
+        per move (SplatStroke.dabs, byte-identical): 4.9 / 6.3 -> 2.3 / 2.9 ms
+        p50 / p95 in node; big brushes at 100% zoom still exceed 4 ms (ED9a);
+        colour brush at 2048 px unmeasured. (3) lasso on texture layers
+        touches slot 0 only; lasso cut/copy/paste/mirror refused on RGBA
+        colour layers. (4) no "remove material from the middle" (swap
+        only). (5) river parameters not stored - no re-edit (doc.rivers).
+        (6) ✅ DONE 2026-11-29 (ED9): useBackBuffer only while an overlay /
+        soft-light layer exists (blendModes.syncBackBuffer). (7) colour fill
+        copies all land tiles (~8 MB at 8K) on the main thread before the
+        worker. (8) ✅ DONE 2026-11-29 (ED9): freshwater drops its glow at
+        Governor steps 2-3; the lake preview clears on pointer leave
+        (Tool.onLeave). Still open: faint seams at tiles with no neighbour
+        (land too). (9) colour brush hold-still airbrush not built; WD's tint
+        Filter (which symbols) waits for Phase 4. (10) no default water
+        colour layer on new atlas maps (registry.test expects 2 terrain
+        layers). (11) flaky in the shell only, passed on re-run:
+        playmap-parity D10 (door click not registered in 15 s) and
+        field.perf webgpu (0 field recomputes during the stroke).
+        (12) checkpoint fixes 2026-11-28 done: texture layers clip to
+        land (params.target, atlas default) + params.materialScale (atlas
+        0.25x); river meander smooth (C1 noise, golden c7b2fc89); demo
+        forest on an RGBA colour layer. Still open: the demo's 16 px river
+        looks beaded at fit zoom (~0.22x) in the shell screenshot; the
+        coast outline disappears under a land-clipped material near the
+        shore (rock in the demo).
+ED4  ✅ DONE 2026-11-28 (awaiting checkpoint): Phase 4 stamps and scatter.
+        Typed PlacedObject set + writeObjects deltas (journal/undo stay
+        small), ObjectIndex (rbush), /api/editor-assets catalogue + browser
+        (A; per-category source fallback, usefulness, favourites, recent,
+        PNG/WebP upload to one global library), community-pack importer
+        (folders + zips, fixture-tested), ObjectRenderer (bands, recolour
+        shader, shadows), stamp (S), object eraser (E), scatter (T) + area
+        fill (Shift+T; integer-hash placement, GPU Luby rounds == CPU,
+        goldens), select/transform (V: click/marquee/lasso, move/rotate/
+        scale/flip, align/distribute, order, group, clipboard), properties
+        panel (3 custom colours, HSV, tint, outline, shadow). Automation
+        asset/stamp/objects/scatter/select/transform. Perf: 50k stamps pan
+        102-192 fps (RTX + Iris Xe, WebGPU + WebGL2, shadows on/off).
+ED4a ❌ Phase 4 follow-ups: (1) community masks with a separate image
+        (mask_source 'asset') are not read by the recolour shader. (2)
+        paintable trees don't pick up the ground colour yet (explicit tint
+        only). (3) ✅ DONE 2026-11-29 (ED9): stamp-art LRU (render/artLru.ts;
+        GPU 1/4 of the budget, CPU 768 MB) - pages used only by hidden layers
+        / other floors are never dropped yet (ED9a). (4) ✅ DONE 2026-11-29
+        (ED9): Tool.onLeave clears the stamp / scatter / label / pin / light
+        ghosts. (5) shadow sits under the whole layer.
+        (6) grade filterArea clips stamps overhanging the canvas edge.
+        (7) selection is one layer at a time; uniform scale only; no
+        guide/object-edge snapping; nudges aren't merged. ✅ DONE 2026-11-29
+        (ED9): Esc cancels a drag (Editor.cancelObjectStroke); a live drag
+        journals at most once a second.
+        (8) no "200 trees/s while dragging" perf spec; density not drawn
+        on the cursor; no hold-still dabs. ✅ DONE 2026-11-29 (ED9): rbush
+        bulk-load for deltas >= 64. (9) editor-asset usage is local
+        (localStorage) and placement doesn't count as use; ✅ catalogue
+        gzipped (ED9); no pack-zip upload or anchor/rename
+        UI for uploads (API supports it). (10) document JSON grows ~100 B
+        per object (50k trees ~5 MB per autosave PATCH) - consider a
+        compact encoding or tiles for objects.
+ED5  ✅ DONE 2026-11-29 (awaiting checkpoint): Phase 5 paths, shapes and
+        regions. Typed doc.paths/regions/shapes + Editor.writeVector deltas
+        (journal {t:'vector'}, one-step drags, Esc cancel), VectorIndex,
+        cached geometry (Catmull-Rom, integer-hash wobble, Chaikin), stroke
+        strips. PathRenderer: 10 WD styles + 5 generated textured styles
+        (both modes), over/under objects. Path tool P + edit Shift+P (insert,
+        delete, drag, split, join, reverse, end snapping). Shape tool U
+        (polygon/rect/ellipse, material fill, border). Territory tool Y
+        (4 borders, smoothing, inner opacity, sort, area units²/px², Shift
+        coast snap to the field's zero contour, edges follow the coast);
+        higher sort hides lower at draw time. Automation path.*, shape.*,
+        territory.*. Decisions: textured paths in both modes; overlap drawn
+        with the higher sort hiding; snap to the distance field; rivers stay
+        raster (ED3a 5 open).
+ED5a ❌ Phase 5 follow-ups: (1) PathRenderer never mixes styles in a chunk,
+        so alternating styles in one layer cost ~250-360 meshes per 500
+        paths - a strip atlas with a per-vertex style index would batch them.
+        (2) no Governor quality step for paths/territories/shapes. (3) ✅
+        DONE 2026-11-29 (ED9): renderRegion suspends every draft
+        (suspendVectorDrafts). (4) self-crossing territory outlines fill wrongly (earcut);
+        a territory only hides lower ones on the SAME regions layer. (5)
+        darkDot border is drawn as a coloured line with the WD black dots on
+        top - a guess, compare with Wonderdraft. (6) clicking near a selected
+        territory's border starts a new one; editing needs Ctrl+click select,
+        Alt+click inserts/deletes points; the draft area updates per click,
+        not per move. (7) shape fill is plain tiling (no splat edge noise /
+        anti-repetition) and is not tinted by the fill colour; shapes have no
+        perf spec past the vector one; the shape ghost draws on top of its
+        layer while previewing; no point menu on polygon vertices (Ctrl+click
+        deletes). (8) a snapped path end merges only when style, colour,
+        width and layer all match; Esc on an insert-and-drag also drops the
+        insert; the path tool's panel shows the generic "On layer" caption.
+        (9) clipper2-js 1.2.4 InflatePaths / Difference / executePolyTree are
+        broken - offsets and boolean cuts need another library or own code.
+        (10) ✅ DONE 2026-11-29 (ED9): batch labels read like a sentence
+        ("Add path ×3 and Bring shape to front").
+        (11) vector.perf path drag on the Iris Xe WebGL: passed in the gate
+        run, then twice one frame at 25.1-25.2 ms (limit 25) while that GPU
+        was throttled (pan 79-92 fps vs 174 earlier) - recheck cool. (12) ✅
+        DONE 2026-11-29 (ED9): object strokes are quiet (React hears once at
+        the end; `beginObjectStroke({loud})` for live panels).
+ED6  ✅ DONE 2026-11-29 (awaiting checkpoint): Phase 6 labels and
+        cartography overlays. doc.labels + doc.overlays are vector
+        collections (writeVector deltas, one-step drags, Esc, layer delete).
+        MSDF labels: WD's 15 fonts, atlases built offline
+        (scripts/build_label_fonts.py, msdf-atlas-gen 1.4.0 MTSDF + GPOS
+        kerning via fontTools), /api/editor-fonts, one shader (GLSL+WGSL) for
+        fill/outline/glow/shadow, chunked LabelRenderer (8 atlases per mesh),
+        straight / WD arc / own spline with inner-edge spacing (no overlap on
+        tight curves). Label tool X: ghost, gizmo (rotate, curve, spline
+        points), double-click edits in place (draft only, Enter commits one
+        step), presets per theme (WD label_presets + derived core six;
+        battlemap Room/Area/Note; map presets in doc.labelPresets), fit to
+        path (copied once), right-click menu. Name generator: tables tagged
+        names:<kind> (seed_name_tags.py, also adds 3 original Water / Terrain
+        / Region name tables), seeded roll, usage recorded. Boxes Shift+X
+        (WD 9-patch), Cartography tool Shift+C: compass (catalogue roses or
+        drawn), rhumb lines, scale bar (map units, numbers as MSDF text),
+        frame (17 WD styles). Grid square / flat hex / pointed hex (one
+        shader quad, # toggles, above/below objects, export toggle), measure
+        M (view-only), trace image (uploaded asset, never exported).
+        Automation label.*, name.*, font.*, box.*, frame.*, compass.add,
+        windrose.add, scaleBar.add, overlay.*, grid.*, measure.*, trace.*;
+        territory.add landOnly (demo kingdom no longer bulges into the sea).
+ED6a ❌ Phase 6 follow-ups: (1) semi-transparent outlines darken slightly
+        where neighbouring letters' halos overlap (needs per-label
+        compositing). (2) outline+glow / shadow blur clamp at ~0.157 em (the
+        field range); no atlas mipmaps (slight shimmer far out). (3) a label
+        whose font hasn't loaded doesn't draw (it lays out and hit-tests with
+        stand-in metrics). (4) ✅ DONE 2026-11-29 (ED9): renderRegion
+        suspends the in-place edit's draft and hidden ids. (5) label snapping
+        is square-grid only; double-click edit works from select / pan / label
+        tools only. ✅ DONE 2026-11-29 (ED9): the label ghost shows before a
+        labels layer exists; the active preset (per mode) and the overlay
+        tools' string choices survive a reload. (6) atlas maps have no campaign, so accepted names
+        are counted in localStorage only. (7) trace items have no on-canvas
+        handles (tool + panel only); document/grid.ts cellName is unused
+        outside its test. (8) canvas / unit changes refresh the overlay index
+        from the renderer and commands, not from Editor.writeDoc. (9) ✅ DONE
+        2026-11-29 (ED9): "include grid" is in the new export options dialog.
+        (10) frame-as-cartouche art not checked visually.
+        (11) demo.mjs: the kingdom name follows the territory's long axis
+        and crosses the town / Eastern March labels - place it (or offset
+        the spine) so labels don't collide; longer term an automatic
+        label-collision nudge (WD has none). (12) ✅ DONE 2026-11-29:
+        user's call - KEEP the 3 original Water / Terrain / Region Name
+        tables seed_name_tags.py creates. (13) ✅ DONE 2026-11-29 (ED8):
+        item_usage gained a world scope (world_id, campaign_id nullable,
+        CHECK + partial unique index, alembic c7d1e4a8f2b6); atlas name rolls
+        record into the world and merge with the old localStorage rows.
+ED7  ✅ DONE 2026-11-29 (awaiting checkpoint): Phase 7 battlemap mode. Walls,
+        doors, lights = vector collections (document/battle.ts) in image px;
+        floors in the document (layer.floor, switcher, floorHider); grid snap
+        for every battle tool (battle/snap.ts); W wall / Shift+W edit / D door
+        (cuts the wall) / O light / Shift+O filter mask on battlemaps, atlas W =
+        freshwater; auto-walls append candidates from geometry or OpenCV
+        (/api/wall-detect); lights (shared lightMath, sweep reused, flicker)
+        live in the editor and on the play map (map_floors.lighting, ambient
+        from night filters, DM Lighting toggle), never baked; filter layers
+        night / mist / underwater / vignette / grade with masks; Send to
+        campaign map (floor export variant + pyramid, sendGeometry grid proof,
+        merge rule services/battlemap_send.py, 409 -> Replace / Keep / Merge,
+        tokens + initiative + fog kept); Save to library (library_map_id,
+        alembic d8e3f1a6b2c9, world-level too); THE floor player filter
+        (floorVisibility.ts == floor_visibility.py, secret doors -> walls);
+        .dd2vtt export + import; battlemap art priority + folder upload;
+        flagstone / planks / water materials; Edit in editor from Maps page
+        and encounters; demo.mjs battlemap part. Flows editor-walls,
+        editor-lights, playmap-lighting, editor-floors, editor-send,
+        editor-vtt; perf battlemap.perf.spec.ts.
+ED7a ❌ Phase 7 follow-ups: (1) ✅ DONE 2026-11-29 (ED9): V picks walls,
+        doors and lights (battle/battlePick.ts). (2) hex battlemaps (snap, auto-walls,
+        send treat the grid as square). (3) lights don't gate sight; darkvision
+        vs darkness -> with PV10. (4) ✅ DONE 2026-11-29 (ED9): useMapSession
+        applies map:updated (store/sync/remoteMapMerge.ts) - unit-tested, not
+        yet watched live. (5) sends are always full size (no export scale
+        option). (6) ✅ DONE 2026-11-29 (ED9): editor-send covers the conflict
+        dialog (Merge keeps all walls), editor-floors covers Alt+PgUp. (7) floor-edge auto-walls see a texture layer's
+        combined coverage - two materials on one layer give no wall between
+        them. (8) on-canvas wall length readout in ft; welding a new wall onto
+        an existing end. (9) grade filter is a per-channel duotone, not a
+        luminance gradient map; night masks aren't carried to the play map.
+        (10) ✅ DONE 2026-11-29 (ED9): LightMap.gpuBytes counted in
+        scene.gpuBytes() (the target stays allocated after the last light). (11) VTT:
+        fractional map_size / map_origin when the canvas isn't whole squares
+        or the grid is offset; secret doors / bright radius / flicker lost by
+        the format; import error shows only as menu secondary text. (12) pack
+        category guessing is name-based only. (13) ✅ DONE 2026-11-29 (ED9):
+        top-bar "Lighting" toggle on battlemaps. (14) ✅ DONE 2026-11-29: at
+        the panel's native 240 Hz the drop commit is 7.7-8.7 ms (Konva 21.1),
+        work p95 0.3 ms - the 25-27 ms was 60 Hz frame-binding; budgets
+        unchanged. (15) ✅ DONE 2026-11-29 (ED9): atlas-page / editor-publish /
+        editor-send waits hardened, 36/36 in 3 x 6-worker runs. (16) ✅ DONE
+        2026-11-29 (ED9): 16 NO ACTION campaign FKs + campaigns_world_id_fkey
+        CASCADE (alembic b4f9e2a7c3d1); global-setup deletes "E2E scratch"
+        worlds over 2 h old.
+ED8  ✅ DONE 2026-11-29 (awaiting checkpoint): Phase 8 atlas mode. Pins = a
+        `pins` vector collection, groups = `pins` layers (per map); links,
+        never names (editor/core/atlas/links.ts + /atlas/links/resolve, live
+        names, missing-link flag, every campaign of the world); THE player
+        filter (atlas/visibility.ts == services/atlas_visibility.py, shared
+        cases); Atlas page (hero map, cards, light viewer streaming the pyramid,
+        map key, place search, preview as players, /w/:w/atlas/:project +
+        breadcrumb); pin tool N + picker + hover card + right-click; territory
+        -> faction (factions.color, hashed fallback, secret faction keeps its
+        own colour); Publish (GM + player renders, render key, stamps, WS room
+        map-project-<id>, auto-publish on the editor's back button); detail maps
+        (crop -> 8K/2x/4x child, terrain resampled, re-pull terrain, parent
+        trace, outlines, breadcrumb); .wonderdraft_map import (server job,
+        auto-substitute, report in document.raw.wonderdraft); free asset bank
+        (41 OFL fonts, 4,180 game-icons CC BY, 22 CC0 textures; scripts/
+        fetch_asset_bank.py + seed_asset_bank.py); world-level battlemaps.
+ED8a ❌ Phase 8 follow-ups: (1) ✅ DONE 2026-11-29 (ED9): useLeaveBlocker
+        (router push/replace + the Navigation API's cancelable traverse) runs
+        publisher.leave first - no e2e; a non-cancelable Back is not held. (2)
+        editor pin names refresh on focus + every 15 s; entity
+        renames/deletes have no WS push. (3) ✅ DONE 2026-11-29 (ED9): "Place
+        and link pin" is one step (History.pushFolded). (4) import: paths, boxes, scale bar, trace, water tint,
+        custom-colour and rotated/mirrored stamps mapped from format notes
+        only - needs a test map with each; grid enum + label size scale are
+        inferred; WD trace images are skipped; substituted stamps have a
+        per-map chip, not a per-stamp badge; a substitute must share a name
+        token or category, else it stays a placeholder; the original file is
+        asset_type 'other' (raw_data.kind 'wonderdraft_map'). (5) ✅ DONE
+        2026-11-29 (ED9): the catalogue returns each credit; the asset browser
+        shows it and export offers an attribution line. (6) the stamp catalogue grew to
+        5,570 rows (several MB first load, was ~1.1 MB) - lazy-load bank rows
+        on search if the editor's open time suffers; icon PNGs are 174 MB
+        (384 px would halve it). (7) no CC0 top-down water texture in the bank.
+        (8) ✅ DONE 2026-11-29 (ED7): world-level battlemaps save straight to
+        the map library (POST /map-projects/{id}/library). (9) the full PLAYER VIEW is its own phase (PV1-
+        PV25 above). (10) the Atlas viewer forces WebGL2 (WebGPU init cost
+        ~600 ms of first frame for a sprite view).
+ED9  ✅ DONE 2026-11-29 (awaiting checkpoint): Phase 9 polish, soak and
+        performance (M7). Minimap; snapshots UI (auto ones before restore /
+        resize / re-pull, 10 kept); canvas resize / crop (9-way anchor, keep
+        or scale content, one undo step); duplicate, save as template, start
+        from template (global rows + 4 built-in recipes); rename from the
+        title; export options (1K-8K, 16K experimental with a disk / time
+        estimate, region, layer subsets, grid, floor, credit line); print
+        tiles (A4/A3/Letter PDF, overlap, crop marks, overview); theme manager
+        (partial apply, save as, .wwtheme.json, WD theme import); save as
+        stamp; custom brushes (tip PNG, spacing, scatter, jitter); hotkey
+        remapping (per mode, clash swap, `?` sheet); command palette ("This
+        page" = tools + actions + automation registry); editor tour; U1-U12
+        pass. Server alembic b4f9e2a7c3d1 (snapshot auto, templates, themes,
+        campaign/world deletes cascade). Soak harness (e2e/tests/soak,
+        soak.sample, debug.loseContext, HTML report). SOAK (release gate,
+        desktop shell, RTX, 15 min per spec - the user's call): editor PASS
+        (heap +3.9 MB, 0.77 MB/min by block floors; GPU / tiles / undo flat;
+        frames +0-1 %; 5/5 context losses; 0 errors), play map PASS (heap
+        -5.5 MB, 5/5, 0 errors); browser RTX 10 min PASS. Found + fixed: every
+        editor stayed in memory (VectorIndex never left the font registry,
+        since ED6 - ~100 MB per project switch); WebGPU uLandSampler left on a
+        destroyed tile (editor-land-undo.spec.ts); play-map context-loss
+        rebuild (X3); one dropped frame per light / label drag (stroke-end
+        commit + minimap readback mid-drag). Verdict: heap compared by block
+        floors per kind (same limits); soak paint confined so content
+        saturates.
+ED9a ❌ Phase 9 follow-ups: (1) hillshade (P2) deferred by decision. (2)
+        palette forms with pickers (layer / theme / floor) so id-taking
+        commands show; "reset all keys" from the palette has no confirm; keys
+        bind to tools + page actions only. (3) print job is synchronous (no
+        progress / cancel, fine to ~50 pages); PDF stored as asset_type
+        'other' (a print type needs a CHECK migration). (4) custom brushes:
+        no pressure-driven tip, no tip-shaped cursor, no per-tool spacing.
+        (5) 16K: no RAM warning (~1.5 GB during encode). (6) theme "Paths"
+        group only sets the colour of NEW paths. (7) save as stamp can't
+        replace the originals with the new stamp. (8) after a resize the
+        camera re-fits; scale-content downscale is 2-tap bilinear (can
+        alias); keep-content / crop drop items outside (undo / auto snapshot
+        bring them back). (9) atlas-page cards have no Duplicate / Save as
+        template. (10) big texture / colour brushes at 100% zoom still exceed
+        the 4 ms rule (worker / GPU path); art LRU never drops pages used only
+        by hidden layers / other floors; scatter + eraser strokes have no Esc
+        cancel yet. (11) no e2e for Back-button publish or the tour's
+        first-open auto start. (12) Send dialog: "Create map" is clickable
+        before the linked map loads as the default target. (13) layer panel
+        keyboard navigation + right-click (U10 / U12). (14) load-flaky in the
+        8-way flows run, pass 9/9 alone: editor-docops minimap + title rename,
+        editor-publish leave-the-editor publish (150 s), fog player view; in
+        the shell's all-flows run (82/85), pass 11/11 alone: combat initiative
+        Tab, editor-river theme textures, editor-ux palette undo label. (15)
+        the 60-minute soak (`npm run desktop:soak`) not yet run on the fixed
+        build; soak:igpu not run.
+ART  ✅ Art expansion (placeable stamps), plan Plan/09-art-expansion.md,
+        after Phase 9 lands. Gap audit 2026-11-29: battlemap has ZERO
+        top-down props (every packUpload category empty); atlas has no
+        single style covering terrain + settlements + landmarks; 2,115
+        game-icons sit in the catch-all "icons" category. Steps: ART0 ✅
+        audit (scripts/audit_editor_assets.py, --mode / --style); ART1 style as data
+        (raw_data.style + style:<id> tag, doc.artStyle, style-first ranking,
+        style chips); ART2 battlemap "Painted" = Forgotten Adventures core
+        pack, imported from your own download (.dungeondraft_pack via pck.py
+        + PNG folders, footprint -> scale); ART3 atlas "Ink" = WD inked +
+        K.M. Alexander (CC0, ABR reader) + Sanson 1688 / PD engravings;
+        ART4 open-licence sources into fetch_asset_bank.py; ART5 procedural
+        props (integer hash, goldens); ART6 optional local image model;
+        ART7 browser polish (re-categorise icons, sub: tags, "suggested for
+        this map", favourite sets, credits for any raw_data.credit); ART8
+        re-audit vs Plan/09 §4 targets + dress-test + perf with the bigger
+        catalogue (see ED8a 6). User's calls 2026-11-29 (Plan/09 §8): personal
+        use only, all sources OK, no FA email, ART6 wanted; Inkarnate not
+        built (its terms forbid extraction). Bulk seeds wait for Phase 9.
+        2026-11-29 progress (dry runs, nothing seeded): ART2 importer
+        (importer/art_packs, scripts/import_art_packs.py) - FA Core pack
+        downloaded, 41,661 rows base variants; ART3/4 fetch_asset_bank
+        --only symbols + importer/abr.py + scripts/seed_symbol_bank.py -
+        17,329 rows; ART5 editor/core/props (20 generators, not wired).
+        ✅ Session A DONE 2026-11-29 - ART1 ✅ ART2 ✅ ART3 ✅ ART4 ✅:
+        paged catalogue (server ranks style > source per mode > relevance,
+        faceted counts, facet cache keyed on a table fingerprint, alembic
+        c7a2e9f4b1d6 GIN/btree indexes; client searchPage/facets/preload,
+        never loads it whole), core/assets/styles.ts + doc.artStyle + style
+        chips + asset.styles / project.setArtStyle, source kinds artpack /
+        symbols, objects/footprint.ts (battlemap scale = grid px / art px),
+        seeded 22,012 FA + 12,512 ink rows (backup WorldWatcher_DB_2026-11-29_
+        2210.dump), backfill_asset_styles.py, 2,064 content:gore hidden,
+        crops -> nature, !Effects -> effects, every FA row has a footprint,
+        FA credit on exports. Perf (catalogue.perf.spec.ts, 40k stamps):
+        battlemap open 0.8 s, browser 0.22 s, search 0.32-0.36 s.
+        Audit gaps: FA bush 22/30, market stall 0/6; ink standing stones 1,
+        volcano 3, canyon/mesa/glacier/dunes 0 (ART5 covers all but stones).
+        Not seeded yet: the remaining FA variants (--max-per-set) and the
+        east-asian / lumbia ink sets - seed later if wanted (perf headroom).
+        ✅ Session B DONE 2026-11-29 - ART5 ✅ ART7 ✅ ART8 ✅ ART9 ✅: the
+        24 procedural props wired in (gen:<def>:<seed> client-side rows,
+        core/assets/generatedProps.ts, props worker + thumbnails,
+        prop.list / prop.place, no shadow on decals); mushrooms, ink canyon,
+        ink jungle redone; new ink standing stones, portal, reef, whirlpool
+        (PROPS_VERSION 2); game-icons re-categorised (icons 2,115 -> 163,
+        sub: tags); browser sub: chip row, "Suggested for this map"
+        (doc.mapTags, core/assets/suggest.ts, project.setMapTags /
+        asset.suggest), saved filter sets per mode; dress-test
+        (e2e/tests/flows/art-dress.spec.ts, ART_DRESS=1) built a dungeon,
+        tavern, forest, ship deck and atlas region in house style. It found
+        and fixed: stamp bitmaps were uploaded straight-alpha on WebGL, so
+        FA's white-transparent WebPs drew as white boxes (now premultiplied
+        at decode, objectTextures.ts); fuzzy-matched / off-style generated
+        props leading a search. CLAUDE.md "Art and the asset catalogue".
+ART-C ✅ DONE 2026-11-30: Session C gaps filled with generators (no ART6 /
+        PD art needed). New painted props (PROPS_VERSION 3, goldens):
+        ship's wheel, anchor, bar counter (straight / L), market stall
+        (striped awning, 5 kinds of goods) in battlemap/furniture.ts; leafy
+        shrub + fern in battlemap/plants.ts (+16 bush-like variants on
+        top of FA's 12 and the 8 generated bushes). Ink canyon (wandering ledge, soft gully shading) and
+        jungle (uneven broadleaf fans) reworked on purpose (new goldens).
+        Dress-test now has a market map and finds every term in house
+        style. Also: picking a stamp in the asset browser arms the stamp
+        tool (it used to leave the brush on); propsSheet.test.ts contact
+        sheets; flow editor-props.spec.ts (also passes on the dev server).
+ART-D ❌ Optional seeding, not done: the other FA colour variants and the
+        east-asian / lumbia ink sets (import_art_packs.py / seed_symbol_bank.py).
+GLB  ✅ Globe view + unexplored blackout (Sessions 1-3 done 2026-11-30; GLB-S3 leftovers closed), plan Plan/10-globe-and-blackout.md
+        (mock-ups Plan/screenshots/globe/), after Plan/09 Session B. User's
+        calls 2026-11-29: globe maps are 2:1 equirectangular and wrap; globe
+        editing = pins, labels, stamps, terrain + paint brushes (territories,
+        paths, lasso, shapes stay flat-only); blackout is atlas-only. Steps:
+        GLB0 ✅ plan; GLB1 Unexplored layer (parchment / black / mist, F /
+        Shift+F reveal-hide brush, reveal territory / selection); GLB2 player
+        rules (shared filter cases, publish split, viewer mask, detail maps
+        inherit); GLB3 globe maps (canvas.projection, New Map preset, Make
+        globe-ready); GLB4 landmass on the sphere (3D integer-hash noise, new
+        goldens, flat goldens unchanged); GLB5 globe view (sphere shader, live
+        render texture, Alt+G); GLB6 editing on the globe (input projector,
+        elliptical dabs by latitude, seam split); GLB7 seam audit; GLB8 Atlas
+        page globe (light viewer, no editor bundle); GLB9 docs. NEXT: Session 2
+        (GLB6 second half - brushes / stamps on the globe -, GLB7-GLB9), 3 only
+        if Session 2 leaves seam / speed items.
+GLB1 ✅ DONE 2026-11-30: Unexplored layer (document/unexplored.ts, UnexploredRenderer +
+        shaders/unexplored.ts, parchment / black / mist, GM veil + "Preview as players",
+        F / Shift+F, reveal territory / selection / all, unexplored.* automation).
+GLB2 ✅ DONE 2026-11-30: player rules - playerDocument / player_document take an
+        isUnexplored sampler (pins, labels, fully covered territories / detail links
+        dropped; shared cases), publish split, /atlas/projects/{id}/unexplored.png mask
+        in AtlasScene, detail maps resample the mask.
+GLB3 ✅ DONE 2026-11-30: canvas.projection 'equirect', New Map "World (globe)" shape,
+        Make globe-ready (core/canvas/globeReady*.ts, one undo step), polar detail warning.
+GLB4 ✅ DONE 2026-11-30: procgen/noise3.ts + landmass on the sphere, equirect goldens;
+        flat goldens unchanged.
+GLB5 ✅ DONE 2026-11-30: Globe view (core/globe/, shaders/globe.ts, render/GlobeView.ts,
+        GlobeChrome.tsx, Alt+G, globe.* automation); perf RTX 8192 tex 240 fps rotate,
+        switch 113 ms, iGPU 4096 tex 240 fps. GLB6 first half (input projector, pin /
+        label / select on the globe) done too.
+GLB6 ✅ DONE 2026-11-30: brushes / stamps on the globe - land, coast, texture, colour, eyedropper,
+        freshwater, unexplored, stamp, scatter (core/globe/globeBrush.ts, stampEllipseDab, seam
+        copies in one RasterCommand, sphere stroke spacing, projected brush ring, globe.stroke).
+GLB7 ✅ DONE 2026-11-30: seam audit - wrapped JFA / EDT, coast + unexplored noise, texture repeats,
+        objects / labels / vectors drawn ±W (seamWrap.ts, drawWrapped), scatter, rivers, lakes;
+        editor-globe-seam.spec.ts (WebGPU + WebGL2).
+GLB8 ✅ DONE 2026-11-30: Atlas page globe (AtlasGlobe.ts, ?view=globe, player render, projected
+        pins / outlines, mask), /children filtered by the blackout server-side.
+GLB9 ✅ DONE 2026-11-30: CLAUDE.md, Plan/07, Plan/10. GLB-S1 leftovers closed: pin hover name +
+        cursor lat/lon, picker / hover card / label editor anchored through the projection, label
+        typing drawn on the globe, /children filter, river across the seam.
+GLB-S3 ✅ DONE 2026-11-30 (Session 3): every item below closed - GlobeOverlays (ghost / lake / river /
+        caret), faded unexplored pins, spherical-cap dabs, coast filter + lake + legacy brush + bucket /
+        area fill on the globe, wrapped scatter regions + GPU Luby, lake odd widths, globe exports
+        without vignette + periodic paper, coast snap wrap, live projection flip, periodic unexplored
+        noise, wrapped field self-test, seam-copy layering, rebuilds measured (4 world rebuilds,
+        <= 0.3 ms per globe stroke), Atlas legend / banner / options / camera kept / e2e, New Map
+        "Generate land now". Found in the screenshot review: a label typed in place on the date
+        line was cut off at the seam until Enter (its draft was not in seamOverhang; widenOverhang).
+        Was: stamp ghost, scatter / lake / river previews not drawn on the globe;
+        coast brush neighbourhood filter not stretched by latitude; lake (K), legacy R8 brush,
+        bucket / area fill flat-only; near-pole dab is an axis-aligned ellipse, not the exact
+        projected circle; no scatter-on-globe unit test; exports of globe maps still apply
+        grade / vignette / paper (the published render the Atlas globe shows); territory coast
+        snap doesn't wrap; flipping a map to a globe without remount keeps clamp addressing on
+        the field / mask textures until rebuild; unexplored fbm cross-fade halves contrast at the
+        seam; GPU field self-test only checks wrap 0; shifted stamp copies draw over in-place
+        overObjects paths; lasso / polygon scatter regions and GPU Luby selection don't wrap
+        (CPU fallback); lake copy up to half a mask px off on odd widths; label caret / selection
+        not drawn on the globe while typing; each globe tile draw rebuilds the world container's
+        instructions (watch); unexplored pins drawn faded for the GM not built; New Map "Generate
+        land now" checkbox not built. Atlas viewer: "Unexplored 46%" legend + hidden-count banner,
+        lighting / graticule toggles, camera resets on player preview, no e2e for search fly-to /
+        territory hover / context loss on the globe.
+E2E-PINS ❌ editor-pins.spec.ts fails its reload canvas comparison (largest channel difference 3,
+        limit 2) - reproduced on the committed Session 1 code (09c34f4) on 2026-11-30, so it predates
+        GLB Session 2. Find what draws 1 level differently after a reload (or whether 3 is noise).
+PERF-IGPU-DRAG ❌ perf:igpu WebGL label drag (labels.perf) and path drag (vector.perf) flake: 0-12
+        frames over 25 ms per run (limit 0); also fails on 09c34f4, so it predates GLB Session 2.
 PERF-GLOBE-PAINT ❌ globe.perf "painting on the globe at display rate" flakes on the RTX with the panel
         at ~166 Hz (vsync 6 ms): 1 / 9 / 17 dropped of ~180 with GLB Session 3, 4 / 9 / 11 on HEAD
         779c2ee (limit 2% = 4) - not a Session 3 regression. Session 2 measured 1-7 of ~390 at 240 Hz.

@@ -431,6 +431,7 @@ def _build_pyramid(job: ExportJob, img: np.ndarray, asset_id: uuid.UUID) -> int:
         pyramid_service._abs(pyramid_service.pyramid_rel_dir(asset_id)),
         cancel=job.cancel,
         progress=progress,
+        reuse=True,  # the asset is content-addressed: same id = same pixels (E2E-PARALLEL)
     )
     job.timings["pyramid"] = time.perf_counter() - t0
     return levels
@@ -438,6 +439,7 @@ def _build_pyramid(job: ExportJob, img: np.ndarray, asset_id: uuid.UUID) -> int:
 
 async def _run(job: ExportJob) -> None:
     from sqlalchemy import select
+    from sqlalchemy.exc import IntegrityError
 
     from app.core.database import AsyncSessionLocal
     from app.models import Asset
@@ -470,7 +472,13 @@ async def _run(job: ExportJob) -> None:
                     raw_data={"project_id": str(job.project_id), **({"purpose": "file"} if job.variant == "file" else {})},
                 )
                 db.add(asset)
-                await db.commit()
+                try:
+                    await db.commit()
+                except IntegrityError:
+                    # Another job stored the same picture between our select and insert
+                    # (sha256 is unique): use its row.
+                    await db.rollback()
+                    asset = (await db.execute(select(Asset).where(Asset.sha256 == sha))).scalar_one()
             asset_id = asset.id
         del png
 
