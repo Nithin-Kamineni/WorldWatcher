@@ -29,6 +29,75 @@ each phase to get the matching "after" shots.
 
 ---
 
+## Sessions: read only this to know what to run next
+
+**Not one session: 9 sessions, plus 1 only if needed.** Each takes roughly **3-7 hours** of
+wall-clock time, mostly agents working and the gates running (the full e2e perf gate alone is about
+25 minutes). Total: about **40-55 hours** of running time, spread over as many days as you like.
+
+**How to use it:**
+1. Start each session as a **new session**.
+2. Paste the prompt from its row.
+3. Let it finish. Each session commits and pushes to main, then updates its own row here (⬜ → ✅ with
+   the date, plus any leftovers).
+4. Start the next row only when the one before it shows ✅.
+
+Rows marked "low priority" or "only if needed" can be skipped.
+
+Status: ⬜ not started · 🟡 in progress · ✅ done · ⏭ skipped
+
+| # | Status | Start when | Paste this | What it does | Time | Done when |
+|---|---|---|---|---|---|---|
+| **1** | ⬜ | now (`git status` clean) | *Run Plan/11-ui-redesign.md Session 1.* | **UI0 + UI1.** Theme tokens and layout constants. The calm top bar (8 controls: Map ▾ + View ▾, History popover, Publish split button). The view cluster on the map. The progress-card stack, so the publish card never covers the minimap. Trimmed status bar with Ctrl+K and ? buttons. Menu key hints read from the keymap | 4-6 h | The top bar shows 8 controls at rest; zoom, grid, minimap, Flat/Globe and the players eye sit on the map; the flows that used the old buttons pass |
+| **2** | ⬜ | Session 1 ✅ | *Run Plan/11-ui-redesign.md Session 2.* | **UI2.** The right panel becomes tabs Tool · Layers · Style. Each tool shows ≤ 6 essentials plus More. The layer chip ("▣ Symbols ▾"). Selection cards. Look and Grid move into Style. Rail refinements: 12 groups, the Landmass wizard in the Land strip, Paint down to 6 tools. New maps open on Land. Store v3 | 5-7 h | Every rail tool shows ≤ 6 controls at rest; the explore spec passes; perf is unchanged |
+| **3** | ⬜ | Session 2 ✅ | *Run Plan/11-ui-redesign.md Session 3.* | **UI3.** Layers: keyboard navigation, right-click menu, calm rows. The material list, including removing a material from the middle. **Sea depth bands**, controls and drawing. Mark ED9a 1 and AU5 ✅ | 3-5 h | Arrow keys, Space and F2 work in the Layers tab; the sea shows depth bands; you can remove a middle material |
+| **4** | ⬜ | Session 3 ✅ | *Run Plan/11-ui-redesign.md Session 4.* | **UI4, part 1.** Click inside a territory to edit it (live area). Double-click a label to edit it from any tool. Trace images get handles. A tip-shaped cursor for custom brushes and a density cursor for scatter. "Substituted" badges on Wonderdraft imports | 4-6 h | Each item has a passing flow; goldens are unchanged |
+| **5** | ⬜ | Session 4 ✅ | *Run Plan/11-ui-redesign.md Session 5.* | **UI4, part 2.** Select across layers, and snap guides (Alt turns them off). **Re-edit a river** after placing it (`doc.rivers`) | 4-6 h | You can move trees and towns on two layers together with guides, and drag a river's mouth to re-draw it |
+| **6** | ⬜ | Session 5 ✅ | *Run Plan/11-ui-redesign.md Session 6.* | **UI5 + UI6.** Asset browser: a Filters popover, "Mine" with rename / anchor / category / delete, and pack (.zip) upload. Command palette pickers (layer / theme / floor / use selection / pick on map), confirms, keys for any command. The **tour rewritten** for the new layout, with its first-open e2e | 4-6 h | Every document-changing command can be run from Ctrl+K; the new tour's 8 steps all point at real things |
+| **7** | ⬜ | Session 6 ✅ | *Run Plan/11-ui-redesign.md Session 7.* | **UI7 + UI8.** Atlas page: the full-width map, one GM/Players eye, Edit map ▾, the "New map" tile, card menus (Rename / Duplicate / Save as template / Delete), Present (fullscreen). **Map chat "coming soon"** in all three layouts, and the **Activity log**, which works | 4-6 h | The Atlas page matches W25-W27; the chat opens as a panel tab, beside the map and full screen; Activity lists real automation batches |
+| **8** | ⬜ | Session 7 ✅; **Claude Code installed and signed in on this PC** | *Run Plan/11-ui-redesign.md Session 8.* | **UI9: the map chat goes live** (options 1 + 3). The backend drives your Claude Code through the Claude Agent SDK. Claude proposes plans; WorldWatcher tools do the heavy work (sketch → land, region outlines, names, stamps). Preview, take back step by step, Keep | 5-7 h | You describe a map in the chat, see a plan, preview it, untick a step and keep the rest, and it's one undo step. CI tests use a recorded plan, so they spend no tokens |
+| **9** | ⬜ low priority | Session 8 ✅, and only if you want it | *Run Plan/11-ui-redesign.md Session 9.* | **UI10: Claude writes its own generators** (opt-in per chat, every command asked first, scratch folder only). "Save as a generator" | 3-4 h | A script's output arrives as a plan step you can untick; a denied command never runs |
+| **10** | ⬜ only if needed | a session lists leftovers in its row | *Run Plan/11-ui-redesign.md Session 10.* | Closes the leftovers the earlier sessions listed. Doesn't widen scope | 1-3 h | No leftovers remain |
+
+**What every session does** (so the prompt can stay one line):
+1. Read this table, its session section below and the phase sections it names (§9 UIn). Then read
+   CLAUDE.md.
+2. Use parallel agents where the parts don't touch the same files.
+3. Keep existing `data-testid`s; update the e2e flows that use the ones it moves (listed per phase).
+4. Run the gates:
+   - `cd Client; npm test`, `npx tsc -b`, `npx oxlint src`, `npm run build`;
+   - backend pytest when the server changed;
+   - `cd e2e; npm run smoke`, plus the editor and atlas `npm run flows` specs;
+   - `npm run perf` in Sessions 1, 2 and 7.
+5. Take "after" screenshots with `ui-audit.spec.ts` (`UI_AUDIT_DIR`), converted to WebP with
+   `node Plan/mockups/webp.mjs`.
+6. Update `checklist.txt` (✅ with a one-line DONE note on the items it closes), CLAUDE.md (an "Editor
+   chrome (UI)" section, grown each session), Plan/07's UI row, and this table's row.
+7. Commit and push to main.
+
+**Session steps:**
+
+- **Session 1:** [UI0](#ui0--groundwork-s), then [UI1](#ui1--calm-top-bar-view-cluster-status-bar-m).
+- **Session 2:** [UI2](#ui2--inspector-with-tabs-l).
+- **Session 3:** [UI3](#ui3--layers-materials-relief-and-depth-m).
+- **Session 4:** [UI4](#ui4--canvas-interactions-xl):
+  - territory editing;
+  - label double-click from any tool;
+  - trace handles;
+  - tip and density cursors;
+  - substitution badges.
+- **Session 5:** [UI4](#ui4--canvas-interactions-xl): selection across layers + snap guides; river
+  re-edit.
+- **Session 6:** [UI5](#ui5--asset-browser-m), then [UI6](#ui6--palette-keys-tour-m).
+- **Session 7:** [UI7](#ui7--atlas-page-m), then [UI8](#ui8--map-chat-coming-soon--activity-m).
+- **Session 8:** [UI9](#ui9--map-chat-goes-live-1--3-l). It needs Claude Code installed and signed in.
+  It first confirms the three SDK points in §5.10 (images, sign-in / usage-limit errors, restricting
+  tools).
+- **Session 9:** [UI10](#ui10--claudes-own-generators-opt-in-option-4-m-low-priority).
+- **Session 10:** the leftovers listed in rows 1-9.
+
+---
+
 ## Contents
 
 0. [The plan in one table](#0-the-plan-in-one-table)
@@ -1873,7 +1942,7 @@ Painted sea depth (negative elevation), and the battlemap pass of this redesign.
 
 | Phase | Status |
 |---|---|
-| UI0-UI10 | ⬜ not started (planned and answered 2026-11-30) |
+| UI0-UI10 | Tracked per session in [Sessions](#sessions-read-only-this-to-know-what-to-run-next) at the top of this file |
 
 ---
 

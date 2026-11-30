@@ -68,6 +68,7 @@ and Phase 4 needs stamps.
 | 9 · Polish, soak and performance | ✅ done 2026-11-29 — follow-ups in `checklist.txt` ED9a; the soak gate ran at 15 min per spec (your call) |
 | ART · Art expansion (Plan/09) | ✅ done 2026-11-29 — Sessions A + B: 22k FA + 12.5k ink stamps, paged catalogue, styles, grid-sized props, 24 procedural props, browser polish, 5-map dress-test; leftovers = `checklist.txt` ART-C (Session C) |
 | GLB · Globe + unexplored blackout (Plan/10) | ✅ Sessions 1-3 done 2026-11-30 — Unexplored layer + player rules, 2:1 globe maps, sphere landmass, Globe view; brushes / stamps / scatter on the globe, seam audit, Atlas page globe (GLB1-GLB9 ✅). Session 3 closed every GLB-S3 leftover (globe previews, spherical-cap dabs, more tools on the globe, the rest of the seam list, Atlas legend / banner / options, "Generate land now") |
+| UI · Calm UI redesign + Map chat (Plan/11) | ⬜ planned 2026-11-30, decisions D1-D21 answered; 9 sessions (+1 only if needed), tracked in Plan/11's Sessions table. Not started |
 
 Size key: **S** ≈ one focused session · **M** ≈ 2–3 · **L** ≈ 4–6 · **XL** ≈ 7+.
 These are relative sizes, not dates. Phase 0A is deliberately open-ended (R6).
