@@ -18,7 +18,20 @@
  *
  * EDGES. Coast bytes are anti-aliased, not 0/255: alpha = 0.5 + (h - level) / (1.5 |grad h|),
  * using central differences over a one-pixel margin around the region - about a 1.5 px ramp,
- * which is what the coast shader's threshold edge wants. */
+ * which is what the coast shader's threshold edge wants.
+ *
+ * GLOBE MAPS (Plan/10 GLB4). On an `equirect` grid the noise is sampled at each pixel's point on
+ * the unit sphere, (cos φ cos λ, cos φ sin λ, sin φ), from its whole-map position, with 3D noise
+ * (noise3.ts) and props/math.ts's polynomial sin / cos. Columns are wrapped (mod the grid width)
+ * BEFORE anything is computed, so the generator is exactly periodic in x: the coast meets itself
+ * at the seam and the poles don't pinch. Pattern shapes become chord distance on the sphere to
+ * seeded centres (monotonic in great-circle distance, no acos). Flat grids take the old path
+ * untouched - their goldens are pinned. */
+import { cosT, sinT } from '../props/math';
+import { gnoise3, warpNoise3 } from './noise3';
+
+/** How a grid maps onto the world: a flat sheet, or a 2:1 equirectangular globe that wraps. */
+export type LandmassProjection = 'flat' | 'equirect';
 
 export type LandmassPattern = 'uniform' | 'continent' | 'archipelago' | 'pangaea' | 'island';
 export const LANDMASS_PATTERNS: readonly LandmassPattern[] = ['continent', 'archipelago', 'pangaea', 'island', 'uniform'];
@@ -148,16 +161,60 @@ export interface Prepared {
   /** Continent: the main mass's centre in -1..1 coordinates. */
   mx: number;
   my: number;
+  /** Globe grid (equirect): sample on the sphere. False = the flat path, byte-for-byte as before. */
+  sphere: boolean;
+  /** Sphere only: the third warp component's seed. */
+  warpSeedZ: number;
+  /** Sphere only: pattern centres as unit vectors (x, y, z triples) ... */
+  centres: Float64Array;
+  /** ... and 1 / R² per centre (chord² units). */
+  centreInvR2: Float64Array;
 }
 
-export function prepare(params: LandmassParams, gridW: number, gridH: number): Prepared {
+const INV_2PI = 0.15915494309189535;
+/** Sphere base-frequency multiplier (see prepare). Changing it changes every globe golden. */
+const SPHERE_FREQ = 2;
+/** Sphere noise-amplitude multiplier: 3D gradient noise is a little quieter than the 2D one, and
+ * a whole-world mass wants a raggeder coast than a bump on a regional map. */
+const SPHERE_NOISE = 1.3;
+
+/** Seeded pattern centres on the sphere: lon anywhere, lat within ±36° (continents sit away from
+ * the poles, like a world map expects). Continent = three masses spread round the globe. */
+function sphereCentres(p: LandmassParams): { centres: Float64Array; inv: Float64Array } {
+  const n = p.pattern === 'continent' ? 3 : p.pattern === 'island' || p.pattern === 'pangaea' ? 1 : 0;
+  const centres = new Float64Array(n * 3);
+  const inv = new Float64Array(n);
+  const base = (hash3(0xc1, 0x2b, p.seed) & 0xffff) / 65536;
+  for (let i = 0; i < n; i++) {
+    const h = hash3(0xc0 + i, 0x117, p.seed);
+    const lon = base + i / 3 + (((h & 0xffff) / 65535) - 0.5) * 0.16;
+    const lat = ((h >>> 16) / 65535 - 0.5) * 0.2;
+    const cl = cosT(lat);
+    centres[i * 3] = cl * cosT(lon);
+    centres[i * 3 + 1] = cl * sinT(lon);
+    centres[i * 3 + 2] = sinT(lat);
+    // Chord² at which a mass's bump crosses the default water level (see shapeSphere).
+    let r2: number;
+    if (p.pattern === 'island') r2 = 1.95; // ~45° radius
+    else if (p.pattern === 'pangaea') r2 = 2.7; // ~a third of the globe
+    else r2 = 0.853 * (i === 0 ? 1.25 : 0.6 + 0.5 * ((hash3(0xc8 + i, 0x5a, p.seed) & 0xffff) / 65535)); // ~33° radius, the first one bigger
+    inv[i] = 1 / r2;
+  }
+  return { centres, inv };
+}
+
+export function prepare(params: LandmassParams, gridW: number, gridH: number, projection: LandmassProjection = 'flat'): Prepared {
   const p = normalizeLandmassParams(params);
   const spec = PATTERNS[p.pattern];
   const s = Math.max(gridW, gridH);
   const wanted = p.detail + 3;
   // Drop octaves finer than ~4 grid px: they would only alias into speckle.
   let octaves = 1;
-  let f = spec.f0;
+  // A circle of circumference C crosses fewer 3D lattice cells than a C-long line crosses 2D
+  // ones, so the sphere samples at a higher base frequency to look as busy as a flat map.
+  const sphere = projection === 'equirect';
+  const f0 = sphere ? spec.f0 * SPHERE_FREQ : spec.f0;
+  let f = f0;
   while (octaves < wanted && f * 2 <= s / 4) {
     f *= 2;
     octaves++;
@@ -172,22 +229,27 @@ export function prepare(params: LandmassParams, gridW: number, gridH: number): P
   const octaveSeeds = new Int32Array(octaves);
   for (let i = 0; i < octaves; i++) octaveSeeds[i] = hash3(i, 0x51ed, p.seed) | 0;
   const cSeed = hash3(0xc0, 0x17, p.seed);
+  const sc = sphere ? sphereCentres(p) : { centres: new Float64Array(0), inv: new Float64Array(0) };
   return {
+    sphere,
+    warpSeedZ: hash3(0x77, 3, p.seed) | 0,
+    centres: sc.centres,
+    centreInvR2: sc.inv,
     p,
     gridW,
     gridH,
     s,
-    f0: spec.f0,
+    f0,
     octaves,
     gain,
     norm: 1 / ampSum,
     octaveSeeds,
     warpSeedX: hash3(0x77, 1, p.seed) | 0,
     warpSeedY: hash3(0x77, 2, p.seed) | 0,
-    warpFreq: spec.f0 * 0.8,
+    warpFreq: f0 * 0.8,
     warpAmt: 0.15 + 0.6 * p.roughness,
     warpStep: Math.max(1, Math.floor(s / 512)),
-    noiseAmp: spec.noiseAmp,
+    noiseAmp: sphere ? spec.noiseAmp * SPHERE_NOISE : spec.noiseAmp,
     level: spec.bias + (p.waterLevel - 0.5),
     mx: ((cSeed & 0xffff) / 65535 - 0.5) * 0.5,
     my: ((cSeed >>> 16) / 65535 - 0.5) * 0.4,
@@ -233,10 +295,142 @@ function shapeAt(q: Prepared, cx: number, cy: number): number {
   }
 }
 
+/** Pattern shape at unit-sphere point (x, y, z): the same bumps as `shapeAt`, measured by chord²
+ * to the seeded centres (2 - 2 P.C, monotonic in great-circle distance). A globe has no border,
+ * so archipelago is the level bias alone and continent's satellites come from the -0.3 floor. */
+function shapeSphere(q: Prepared, x: number, y: number, z: number): number {
+  const C = q.centres;
+  switch (q.p.pattern) {
+    case 'uniform':
+    case 'archipelago':
+      return 0;
+    case 'island': {
+      const d2 = 2 - 2 * (x * C[0] + y * C[1] + z * C[2]);
+      return 0.3 - d2 * q.centreInvR2[0];
+    }
+    case 'pangaea': {
+      const e = (2 - 2 * (x * C[0] + y * C[1] + z * C[2])) * q.centreInvR2[0];
+      return 0.16 - 0.6 * e * e;
+    }
+    case 'continent': {
+      let best = -0.3;
+      for (let i = 0, n = q.centreInvR2.length; i < n; i++) {
+        const k = i * 3;
+        const m = 0.3 - 0.8 * (2 - 2 * (x * C[k] + y * C[k + 1] + z * C[k + 2])) * q.centreInvR2[i];
+        if (m > best) best = m;
+      }
+      return best;
+    }
+  }
+}
+
 // ------------------------------------------------------------------------------ regions
+
+/** Sphere (equirect) height field over the same margin-extended region as `heights`. Every
+ * column is wrapped to [0, gridW) first, so x and x + gridW give the same bytes. The warp lattice
+ * is indexed by WRAPPED column / whole-grid row, so tile splits stay exact. */
+function heightsSphere(q: Prepared, x0: number, y0: number, w: number, h: number): Float64Array {
+  const pw = w + 2;
+  const ph = h + 2;
+  const H = new Float64Array(pw * ph);
+  const { gridW, gridH, f0, octaves, gain, norm, octaveSeeds, warpStep: G, warpFreq, warpAmt, noiseAmp } = q;
+  const kN = f0 * INV_2PI;
+  const kW = warpFreq * INV_2PI;
+  const invG = 1 / G;
+
+  // Columns: longitude (turns) from the wrapped column, its warp-lattice node and weight.
+  const colC = new Float64Array(pw);
+  const colS = new Float64Array(pw);
+  const colN = new Int32Array(pw);
+  const colT = new Float64Array(pw);
+  const nodesX = Math.floor((gridW - 1) / G) + 2;
+  const slot = new Int32Array(nodesX).fill(-1);
+  const nodeCols: number[] = [];
+  for (let xx = 0; xx < pw; xx++) {
+    const g = x0 - 1 + xx;
+    const gw = ((g % gridW) + gridW) % gridW;
+    const lon = (gw + 0.5) / gridW;
+    colC[xx] = cosT(lon);
+    colS[xx] = sinT(lon);
+    const ln = Math.floor(gw * invG);
+    colT[xx] = (gw - ln * G) * invG;
+    for (let k = ln; k <= ln + 1; k++) {
+      if (slot[k] < 0) {
+        slot[k] = nodeCols.length;
+        nodeCols.push(k);
+      }
+    }
+    colN[xx] = ln;
+  }
+  const nn = nodeCols.length;
+
+  // Warp lattice rows covering the margin-extended region (rows don't wrap), aligned to the grid.
+  const ly0 = Math.floor((y0 - 1) / G);
+  const lh = Math.floor((y0 + h) / G) + 2 - ly0;
+  const WX = new Float64Array(lh * nn);
+  const WY = new Float64Array(lh * nn);
+  const WZ = new Float64Array(lh * nn);
+  for (let j = 0; j < lh; j++) {
+    const lat = (0.5 - ((ly0 + j) * G + 0.5) / gridH) * 0.5;
+    const cl = cosT(lat);
+    const pz = sinT(lat) * kW;
+    for (let i = 0; i < nn; i++) {
+      const lon = (nodeCols[i] * G + 0.5) / gridW;
+      const px = cl * cosT(lon) * kW;
+      const py = cl * sinT(lon) * kW;
+      const o = j * nn + i;
+      WX[o] = warpNoise3(px, py, pz, q.warpSeedX) * warpAmt;
+      WY[o] = warpNoise3(px + 31.7, py + 17.3, pz - 11.1, q.warpSeedY) * warpAmt;
+      WZ[o] = warpNoise3(px - 23.9, py + 7.7, pz + 41.3, q.warpSeedZ) * warpAmt;
+    }
+  }
+
+  for (let yy = 0; yy < ph; yy++) {
+    const gy = y0 - 1 + yy;
+    const lat = (0.5 - (gy + 0.5) / gridH) * 0.5;
+    const cl = cosT(lat);
+    const sz = sinT(lat);
+    const ly = Math.floor(gy * invG);
+    const ty = (gy - ly * G) * invG;
+    const row0 = (ly - ly0) * nn;
+    const row1 = row0 + nn;
+    for (let xx = 0; xx < pw; xx++) {
+      const s0 = slot[colN[xx]];
+      const s1 = slot[colN[xx] + 1];
+      const tx = colT[xx];
+      const a0 = row0 + s0;
+      const a1 = row0 + s1;
+      const b0 = row1 + s0;
+      const b1 = row1 + s1;
+      const wxa = WX[a0] + tx * (WX[a1] - WX[a0]);
+      const wxb = WX[b0] + tx * (WX[b1] - WX[b0]);
+      const wya = WY[a0] + tx * (WY[a1] - WY[a0]);
+      const wyb = WY[b0] + tx * (WY[b1] - WY[b0]);
+      const wza = WZ[a0] + tx * (WZ[a1] - WZ[a0]);
+      const wzb = WZ[b0] + tx * (WZ[b1] - WZ[b0]);
+      const ux = cl * colC[xx];
+      const uy = cl * colS[xx];
+      let fx = ux * kN + wxa + ty * (wxb - wxa);
+      let fy = uy * kN + wya + ty * (wyb - wya);
+      let fz = sz * kN + wza + ty * (wzb - wza);
+      let sum = 0;
+      let amp = 1;
+      for (let o = 0; o < octaves; o++) {
+        sum += amp * gnoise3(fx, fy, fz, octaveSeeds[o]);
+        amp *= gain;
+        fx *= 2;
+        fy *= 2;
+        fz *= 2;
+      }
+      H[yy * pw + xx] = noiseAmp * sum * norm + shapeSphere(q, ux, uy, sz);
+    }
+  }
+  return H;
+}
 
 /** Height field over [x0-1, x0+w+1) x [y0-1, y0+h+1) of the grid (one-px margin for gradients). */
 function heights(q: Prepared, x0: number, y0: number, w: number, h: number): Float64Array {
+  if (q.sphere) return heightsSphere(q, x0, y0, w, h);
   const pw = w + 2;
   const ph = h + 2;
   const H = new Float64Array(pw * ph);
@@ -328,8 +522,8 @@ export function renderRegion(q: Prepared, x0: number, y0: number, w: number, h: 
 }
 
 /** The whole grid as one image (previews, tests). */
-export function renderGrid(params: LandmassParams, gridW: number, gridH: number): { data: Uint8Array; sum: number } {
-  const q = prepare(params, gridW, gridH);
+export function renderGrid(params: LandmassParams, gridW: number, gridH: number, projection: LandmassProjection = 'flat'): { data: Uint8Array; sum: number } {
+  const q = prepare(params, gridW, gridH, projection);
   const data = new Uint8Array(gridW * gridH);
   const sum = renderRegion(q, 0, 0, gridW, gridH, data);
   return { data, sum };
@@ -344,14 +538,22 @@ export interface LandmassGrid {
   tileSize: number;
   tilesX: number;
   tilesY: number;
+  /** 'equirect' = a globe map (sphere sampling); omitted = flat. Rides with the grid so the
+   * runner / workers need no extra argument. */
+  projection?: 'equirect';
 }
 
 /** The mask grid of a world (matches SparseMaskTiles: ceil(world * scale), tiles by ceil). */
-export function maskGrid(worldW: number, worldH: number, scale: number, tileSize: number): LandmassGrid {
+export function maskGrid(worldW: number, worldH: number, scale: number, tileSize: number, projection: LandmassProjection = 'flat'): LandmassGrid {
   const gridW = Math.ceil(worldW * scale);
   const gridH = Math.ceil(worldH * scale);
-  return { gridW, gridH, tileSize, tilesX: Math.ceil(gridW / tileSize), tilesY: Math.ceil(gridH / tileSize) };
+  const grid: LandmassGrid = { gridW, gridH, tileSize, tilesX: Math.ceil(gridW / tileSize), tilesY: Math.ceil(gridH / tileSize) };
+  if (projection === 'equirect') grid.projection = 'equirect';
+  return grid;
 }
+
+/** The projection a grid was made for. */
+export const gridProjection = (grid: LandmassGrid): LandmassProjection => (grid.projection === 'equirect' ? 'equirect' : 'flat');
 
 /** tileKey from engine/maskTiles (duplicated so this file stays free of engine imports). */
 export const landTileKey = (tx: number, ty: number): number => ty * 65536 + tx;
@@ -400,7 +602,7 @@ export function generateTile(q: Prepared, grid: LandmassGrid, tx: number, ty: nu
 /** Every tile of the map, synchronously (tests, node automation). The browser splits the same
  * calls across workers (editor/workers/procgenPool.ts). */
 export function generateLandmassTiles(params: LandmassParams, grid: LandmassGrid, existing?: (key: number) => Uint8Array | null | undefined): GeneratedTile[] {
-  const q = prepare(params, grid.gridW, grid.gridH);
+  const q = prepare(params, grid.gridW, grid.gridH, gridProjection(grid));
   const out: GeneratedTile[] = [];
   for (let ty = 0; ty < grid.tilesY; ty++) for (let tx = 0; tx < grid.tilesX; tx++) out.push(generateTile(q, grid, tx, ty, existing?.(landTileKey(tx, ty)) ?? null));
   return out;

@@ -83,4 +83,10 @@ export interface AtlasView {
    * was published at - null = never - and whether the map was edited since (the viewer's chip). */
   publishedRevision: number | null;
   editedSincePublish: boolean;
+  /** Plan/10 GLB3: 'equirect' = a 2:1 globe map (the server mirrors canvas.projection). */
+  projection: 'flat' | 'equirect';
+  /** Plan/10 GLB2: the Unexplored mask at 1:16 as a PNG (absolute URL; 255 = unexplored), or null
+   * when nothing is hidden. Only the shape - player-safe. The viewer masks territory outlines
+   * and names with it in player mode. */
+  unexploredMaskUrl: string | null;
 }

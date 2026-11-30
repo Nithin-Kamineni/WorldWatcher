@@ -16,7 +16,10 @@ describe('player filter (shared cases with pytest)', () => {
     it(c.name, () => {
       const doc = migrate(c.doc);
       const before = JSON.stringify(doc);
-      const out = playerDocument(doc);
+      // Plan/10 GLB2: the case's inline mask as a sampler (same rule as the pytest harness).
+      const m = (c as { unexplored?: { cell: number; rows: string[] } }).unexplored;
+      const isUnexplored = m ? (x: number, y: number) => m.rows[Math.floor(y / m.cell)]?.[Math.floor(x / m.cell)] === '1' : undefined;
+      const out = playerDocument(doc, { isUnexplored });
       expect(JSON.stringify(doc)).toBe(before); // never mutates
       const e = c.expect;
       expect(out.groups.flatMap((g) => g.layers.map((l) => l.id))).toEqual(e.layers);

@@ -47,6 +47,9 @@ export interface CanvasSpec {
   height: number;
   units: { name: UnitName; perPixel: number };
   grid: GridSpec;
+  /** Plan/10 GLB3: 'equirect' = a 2:1 world map that wraps left-right and gets the Globe view
+   * (core/globe/). Omitted = 'flat'. No schema bump. */
+  projection?: 'flat' | 'equirect';
 }
 
 export type LayerGroupId = 'water' | 'terrain' | 'paths' | 'objects' | 'regions' | 'effects' | 'labels' | 'overlay';
@@ -78,6 +81,9 @@ export type LayerKind =
   /** Phase 8: a pin GROUP (document/pins.ts). `params` = { colour, glyph }; `gmOnly` hides the
    * whole group from players; `visible` is the group's toggle. */
   | 'pins'
+  /** Plan/10 GLB1: the blackout (document/unexplored.ts). One per map, fixed id
+   * UNEXPLORED_LAYER_ID, R8 mask = layer id, 255 = unexplored. Atlas maps only. */
+  | 'unexplored'
   /** Reserved by Plan/05; Phase 6 keeps grid in `canvas.grid` and the rest on `overlays` layers. */
   | 'grid'
   | 'frame'
@@ -114,7 +120,7 @@ export interface LayerGroup {
 }
 
 /** Raster kinds whose content is sparse mask tiles. */
-export const RASTER_KINDS: ReadonlySet<LayerKind> = new Set<LayerKind>(['land', 'freshwater', 'texturePaint', 'colourPaint', 'filter']);
+export const RASTER_KINDS: ReadonlySet<LayerKind> = new Set<LayerKind>(['land', 'freshwater', 'texturePaint', 'colourPaint', 'filter', 'unexplored']);
 // Phase 7: a filter layer's R8 store is its "removed here" mask - created, saved, journaled and
 // undone like any raster store, but never drawn as paint (EditorScene only makes paint views for
 // land / colourPaint / texturePaint; editor/render/FilterRenderer.ts samples it).
@@ -224,6 +230,8 @@ export const KIND_GROUP: Record<LayerKind, LayerGroupId> = {
   lights: 'effects',
   // Editor-only lines, like pins: on top, never in the art.
   walls: 'overlay',
+  // Plan/10 GLB1: drawn in its own overlay slot above labels and overlays (covers them too).
+  unexplored: 'overlay',
   grid: 'overlay',
   frame: 'overlay',
   trace: 'overlay',

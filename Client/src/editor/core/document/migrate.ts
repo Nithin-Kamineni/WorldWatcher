@@ -9,6 +9,7 @@
  * Pure; `migrate.test.ts` runs it against stored fixtures. */
 import { createDocument, defaultGrid } from './createDocument';
 import { FRESHWATER_LAYER_ID } from './freshwater';
+import { UNEXPLORED_LAYER_ID } from './unexplored';
 import { normalizeThemeExtras } from '../theme/themeExtras';
 import { normalizeObjects, type PlacedObject } from './objects';
 import { normalizePaths, normalizeRegions, normalizeShapes } from './vector';
@@ -50,7 +51,7 @@ const bool = (v: unknown, d: boolean) => (typeof v === 'boolean' ? v : d);
 const arr = (v: unknown): unknown[] => (Array.isArray(v) ? v : []);
 const oneOf = <T extends string>(v: unknown, allowed: readonly T[], d: T): T => (allowed.includes(v as T) ? (v as T) : d);
 
-const KINDS: LayerKind[] = ['land', 'freshwater', 'texturePaint', 'colourPaint', 'stamps', 'paths', 'regions', 'labels', 'overlays', 'pins', 'filter', 'lights', 'walls', 'grid', 'frame', 'trace'];
+const KINDS: LayerKind[] = ['land', 'freshwater', 'texturePaint', 'colourPaint', 'stamps', 'paths', 'regions', 'labels', 'overlays', 'pins', 'filter', 'lights', 'walls', 'unexplored', 'grid', 'frame', 'trace'];
 const BLENDS: BlendMode[] = ['normal', 'multiply', 'screen', 'overlay', 'softLight'];
 const UNITS: UnitName[] = ['mi', 'km', 'ft', 'm'];
 
@@ -61,6 +62,7 @@ function migrateLayer(raw: unknown, seen: Set<string>): Layer | null {
   let id = str(raw.id, '');
   if (kind === 'land') id = 'land';
   if (kind === 'freshwater') id = FRESHWATER_LAYER_ID; // one map-wide mask, fixed id
+  if (kind === 'unexplored') id = UNEXPLORED_LAYER_ID; // Plan/10 GLB1: one blackout mask, fixed id
   if (!id || seen.has(id)) return null;
   seen.add(id);
   return {
@@ -179,6 +181,8 @@ export function migrate(raw: unknown): MapProjectDoc {
       height: base.canvas.height,
       units: { name: oneOf(unitsRaw.name, UNITS, base.canvas.units.name), perPixel: num(unitsRaw.perPixel, base.canvas.units.perPixel, 1e-6, 1e6) },
       grid: migrateGrid(canvasRaw.grid, mode),
+      // Plan/10 GLB3: omitted = flat.
+      ...(canvasRaw.projection === 'equirect' ? { projection: 'equirect' as const } : {}),
     },
     themeId: str(src.themeId, base.themeId),
     themeOverrides: isObj(src.themeOverrides) ? src.themeOverrides : {},

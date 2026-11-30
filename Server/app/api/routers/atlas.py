@@ -13,7 +13,9 @@ import uuid
 from typing import Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi.responses import Response
 from sqlalchemy import func, select
+from starlette.concurrency import run_in_threadpool
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.utils import get_or_404
@@ -32,6 +34,7 @@ from app.schemas.atlas import (
     ResolvedLink,
 )
 from app.services.atlas_links import resolve_links
+from app.services import unexplored_mask
 from app.services.atlas_visibility import player_document
 from app.services.map_publish import project_state
 
@@ -165,6 +168,37 @@ async def children(project_id: uuid.UUID, db: AsyncSession = Depends(get_db)):
 VIEW_LAYER_KINDS = ("pins", "regions")
 
 
+async def _player_doc(p: MapProject) -> dict:
+    """THE player filter with the Unexplored sampler built from the tiles on disk (Plan/10 GLB2)."""
+    doc = p.document or {}
+    mask = await run_in_threadpool(unexplored_mask.load_mask, p.id, doc) if unexplored_mask.unexplored_layer(doc) else None
+    return player_document(doc, unexplored_mask.sampler(mask))
+
+
+def _mask_url(p: MapProject) -> Optional[str]:
+    doc = p.document or {}
+    return f"/atlas/projects/{p.id}/unexplored.png?rev={p.revision}" if unexplored_mask.has_hidden(doc) else None
+
+
+@router.get("/projects/{project_id}/unexplored.png")
+async def unexplored_png(project_id: uuid.UUID, db: AsyncSession = Depends(get_db)):
+    """Plan/10 GLB2: the Unexplored mask at 1:16 (grayscale, 255 = unexplored). Only the shape of
+    the blackout - player-safe. A map without one answers a 1x1 black PNG."""
+    p = await get_or_404(db, MapProject, project_id)
+    if p.mode != "atlas":
+        raise HTTPException(status_code=404, detail="not an atlas map")
+    doc = p.document or {}
+    mask = await run_in_threadpool(unexplored_mask.load_mask, p.id, doc)
+    png = await run_in_threadpool(unexplored_mask.mask_png, mask)
+    return Response(content=png, media_type="image/png", headers={"Cache-Control": "private, max-age=60"})
+
+
+def canvas_projection(doc: dict) -> str:
+    """Plan/10 GLB3: "equirect" for a 2:1 globe map (document.canvas.projection), else "flat"."""
+    canvas = doc.get("canvas") if isinstance(doc, dict) else None
+    return "equirect" if isinstance(canvas, dict) and canvas.get("projection") == "equirect" else "flat"
+
+
 @router.get("/projects/{project_id}/view", response_model=AtlasViewRead)
 async def atlas_view(project_id: uuid.UUID, player: bool = False, db: AsyncSession = Depends(get_db)):
     p = await get_or_404(db, MapProject, project_id)
@@ -172,7 +206,7 @@ async def atlas_view(project_id: uuid.UUID, player: bool = False, db: AsyncSessi
         raise HTTPException(status_code=404, detail="not an atlas map")
     doc = p.document or {}
     if player:
-        doc = player_document(doc)
+        doc = await _player_doc(p)
     layers = [
         {k: layer.get(k) for k in ("id", "kind", "name", "visible", "gmOnly", "params")}
         for g in doc.get("groups") or []
@@ -190,6 +224,8 @@ async def atlas_view(project_id: uuid.UUID, player: bool = False, db: AsyncSessi
         canvas=doc.get("canvas") or {"width": p.width, "height": p.height},
         layers=layers, pins=list(doc.get("pins") or []), regions=list(doc.get("regions") or []),
         parent=doc.get("parent") if isinstance(doc.get("parent"), dict) else None,
+        unexplored_mask_url=_mask_url(p),
+        projection=canvas_projection(doc),
     )
 
 
@@ -200,6 +236,6 @@ async def player_project(project_id: uuid.UUID, db: AsyncSession = Depends(get_d
         raise HTTPException(status_code=404, detail="not an atlas map")
     return PlayerProjectRead(
         id=p.id, world_id=p.world_id, name=p.name, slug=p.slug, width=p.width, height=p.height,
-        player_asset_id=p.player_asset_id, revision=p.revision, document=player_document(p.document or {}),
+        player_asset_id=p.player_asset_id, revision=p.revision, document=await _player_doc(p),
     )
 

@@ -64,6 +64,7 @@ import { runEditorAction, type EditorActionContext } from '../components/editor/
 import { EditorUxHost, EmptyCanvasHint, LightingPreviewButton } from '../components/editor/EditorUxHost';
 import { useEditorReloadKey } from '../editor/io/editorReload';
 import { EditorMinimap } from '../components/editor/EditorMinimap';
+import { GlobeControls } from '../components/editor/GlobeChrome';
 import { CanvasSizeHost } from '../components/editor/CanvasSizeDialog';
 import { editorOnlyHost, runPendingRecipe, setDocOpsUrlUpdater } from '../editor/io/docOps';
 import { useEditorCanvasKey, useLeaveBlocker } from '../components/editor/editorPageHooks';
@@ -382,6 +383,7 @@ function EditorWorkspace({ editor, meta }: { editor: Editor; meta: { campaignId:
             onGraphicsEvent={show}
           />
           <AssetBrowser />
+          <GlobeControls />
           <MeasureReadout />
           <LabelTextEditor />
           {/* Phase 8: link resolver, pin picker / hover card / menu, territory faction picker. */}

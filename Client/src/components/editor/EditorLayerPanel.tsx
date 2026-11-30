@@ -157,7 +157,7 @@ function LayerRow({ layer, index, count }: { layer: Layer; index: number; count:
           </IconButton>
         </Tooltip>
         {/* Phase 8: every layer can be GM-only on an atlas map (hidden from players). */}
-        {editor.doc.mode === 'atlas' && layer.kind !== 'land' && layer.kind !== 'freshwater' && <GmOnlyToggle layer={layer} />}
+        {editor.doc.mode === 'atlas' && layer.kind !== 'land' && layer.kind !== 'freshwater' && layer.kind !== 'unexplored' && <GmOnlyToggle layer={layer} />}
         {isPaint && !isRgbaColourLayer(layer) && layer.kind !== 'texturePaint' && (
           <Tooltip title="Layer colour">
             <Box

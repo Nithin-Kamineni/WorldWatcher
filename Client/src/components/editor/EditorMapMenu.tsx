@@ -28,8 +28,10 @@ import AspectRatioIcon from '@mui/icons-material/AspectRatio';
 import CropIcon from '@mui/icons-material/Crop';
 import ContentCopyIcon from '@mui/icons-material/ContentCopy';
 import LibraryAddIcon from '@mui/icons-material/LibraryAdd';
-import { openCanvasSize, startCanvasCrop } from './canvasUi';
+import { globeReadyHint, openCanvasSize, openGlobeReady, startCanvasCrop } from './canvasUi';
+import PublicIcon from '@mui/icons-material/Public';
 import { NameDialog } from './ProjectOpsDialogs';
+import { unexploredMenuItems } from './unexploredMenuItems';
 import { duplicateProject, saveAsTemplate } from '../../editor/io/docOps';
 
 /** Top bar "Map" menu (Plan/06 §2 Overlay group): show / hide the grid (#), measure (M), and the
@@ -161,6 +163,21 @@ export function EditorMapMenu() {
           </ListItemIcon>
           <ListItemText primary="Crop to a rectangle…" secondary="Drag the part to keep" />
         </MenuItem>
+        {!battle && (
+          <MenuItem
+            data-testid="map-menu-globe-ready"
+            disabled={editor.doc.canvas.projection === 'equirect'}
+            onClick={() => {
+              close();
+              openGlobeReady();
+            }}
+          >
+            <ListItemIcon>
+              <PublicIcon fontSize="small" />
+            </ListItemIcon>
+            <ListItemText primary="Make globe-ready…" secondary={globeReadyHint(editor.doc.canvas)} />
+          </MenuItem>
+        )}
         <MenuItem
           data-testid="map-menu-duplicate"
           onClick={() => {
@@ -185,6 +202,8 @@ export function EditorMapMenu() {
           </ListItemIcon>
           <ListItemText primary="Save as template…" secondary="Start new maps from this one" />
         </MenuItem>
+        {/* Plan/10 GLB1: the Unexplored blackout (atlas maps). */}
+        {unexploredMenuItems(editor, close)}
         {battle && <Divider />}
         {battle && (
           <MenuItem

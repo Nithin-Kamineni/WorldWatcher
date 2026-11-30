@@ -46,7 +46,7 @@ and Phase 4 needs stamps.
                                                                          9 Polish, soak tests, snapshots
 ```
 
-## Progress (updated 2026-11-29)
+## Progress (updated 2026-11-30)
 
 ✅ done · 🟡 in progress · ⬜ not started. Overall ≈ **100%**, weighting each phase by its size
 (S=1, M=2.5, L=5, XL=8; 0A counted as 6).
@@ -67,6 +67,7 @@ and Phase 4 needs stamps.
 | 8 · Atlas mode | ✅ done 2026-11-29 — follow-ups in `checklist.txt` ED8a; player view = its own phase (PV) |
 | 9 · Polish, soak and performance | ✅ done 2026-11-29 — follow-ups in `checklist.txt` ED9a; the soak gate ran at 15 min per spec (your call) |
 | ART · Art expansion (Plan/09) | ✅ done 2026-11-29 — Sessions A + B: 22k FA + 12.5k ink stamps, paged catalogue, styles, grid-sized props, 24 procedural props, browser polish, 5-map dress-test; leftovers = `checklist.txt` ART-C (Session C) |
+| GLB · Globe + unexplored blackout (Plan/10) | 🟡 Session 1 of 2 done 2026-11-30 — Unexplored layer + player rules, 2:1 globe maps, sphere landmass, Globe view with pins / labels (GLB1-GLB5 ✅, GLB6 half); Session 2 = brushes / stamps on the globe, seam audit, Atlas page globe |
 
 Size key: **S** ≈ one focused session · **M** ≈ 2–3 · **L** ≈ 4–6 · **XL** ≈ 7+.
 These are relative sizes, not dates. Phase 0A is deliberately open-ended (R6).

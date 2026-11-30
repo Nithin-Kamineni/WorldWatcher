@@ -32,6 +32,7 @@ import ToggleButton from '@mui/material/ToggleButton';
 import ToggleButtonGroup from '@mui/material/ToggleButtonGroup';
 import Typography from '@mui/material/Typography';
 import Alert from '@mui/material/Alert';
+import { DETAIL_LATITUDE_WARN, rectMaxLatitude } from '../../editor/core/canvas/globeReady';
 import ArrowDropDownIcon from '@mui/icons-material/ArrowDropDown';
 import CropFreeIcon from '@mui/icons-material/CropFree';
 import NavigateNextIcon from '@mui/icons-material/NavigateNext';
@@ -467,6 +468,7 @@ export function EditorDetailHost({
       {state.dialog && rect && (
         <NewDetailDialog
           rect={rect}
+          maxLatitude={editor.doc.canvas.projection === 'equirect' ? rectMaxLatitude(editor.doc.canvas, rect) : null}
           parentName={editor.name}
           onCancel={() => update(editor, { dialog: false, rect: null })}
           onRecrop={() => update(editor, { dialog: false, rect: null, cropping: true })}
@@ -488,6 +490,7 @@ export function EditorDetailHost({
 
 function NewDetailDialog({
   rect,
+  maxLatitude,
   parentName,
   onCancel,
   onRecrop,
@@ -495,6 +498,8 @@ function NewDetailDialog({
   onOpen,
 }: {
   rect: Rect;
+  /** Plan/10 GLB3: on a globe map, the crop's highest |latitude| (degrees); null on flat maps. */
+  maxLatitude: number | null;
   parentName: string;
   onCancel: () => void;
   onRecrop: () => void;
@@ -531,6 +536,11 @@ function NewDetailDialog({
           A new map of the selected {fmtPx(rect.width)} × {fmtPx(rect.height)} px area of <b>{parentName}</b>. Land, water, paint, paths and territories come along; stamps and labels show as a
           trace of the parent to draw over.
         </Typography>
+        {maxLatitude !== null && maxLatitude > DETAIL_LATITUDE_WARN && (
+          <Alert severity="warning" data-testid="detail-polar-warning">
+            This crop reaches latitude {Math.round(maxLatitude)}°. Detail maps are flat, and near the poles a globe map is stretched sideways, so it will look wider than it is.
+          </Alert>
+        )}
         <TextField label="Name" size="small" value={name} onChange={(e) => setName(e.target.value)} autoFocus disabled={busy || !!created} slotProps={{ htmlInput: { 'data-testid': 'detail-name' } }} />
         <Box>
           <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mb: 0.5 }}>

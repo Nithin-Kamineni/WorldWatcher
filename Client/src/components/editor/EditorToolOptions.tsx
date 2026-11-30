@@ -34,6 +34,8 @@ import { TraceOptions } from './TraceOptions';
 import { PinToolOptions } from './PinToolOptions';
 import { FilterMaskOptions, LightToolOptions } from './LightToolOptions';
 import { WallToolOptions } from './WallToolOptions';
+import { UnexploredToolOptions } from './UnexploredControls';
+import { isUnexploredTool } from '../../editor/core/tools/unexploredTools';
 
 /** Right panel, top: the active tool's options (Plan/06 §1). Values are per tool and remembered
  * across reloads - the page mirrors them into useEditorUiStore. Slider drags update the editor
@@ -118,6 +120,7 @@ export function EditorToolOptions() {
       {tool.id === 'measure' && <MeasureToolOptions />}
       {tool.id === 'trace' && <TraceOptions />}
       {tool.id === 'pin' && <PinToolOptions />}
+      {isUnexploredTool(tool.id) && <UnexploredToolOptions />}
       {tool.id === 'light' && <LightToolOptions />}
       {tool.id === 'filterMask' && <FilterMaskOptions />}
       {(tool.id === 'wall' || tool.id === 'wallEdit' || tool.id === 'door') && <WallToolOptions toolId={tool.id} />}

@@ -61,6 +61,9 @@ export interface Tool {
   options?: ToolOptionsSpec;
   /** Which modes show it. Default: both. */
   modes?: Array<'atlas' | 'battlemap'>;
+  /** Plan/10 §4.6: the tool works on the globe view (it gets image px through the globe's input
+   * projector). Others are "Flat view only": greyed on the rail, and picking one switches to Flat. */
+  globe?: boolean;
   onDown?(editor: Editor, s: PointerSample): void;
   onMove?(editor: Editor, s: PointerSample): void;
   onUp?(editor: Editor, s: PointerSample): void;

@@ -4,8 +4,9 @@
  *   ├─ worldRoot   (camera: scale + position) - the export's pyramid (map/render/background.ts,
  *   │              the play map's own streamer, reused as is)
  *   └─ screenRoot  (camera position only, NO scale) - everything that keeps its screen size:
- *      ├─ outlines   dashed detail-map outlines + their name plates
- *      ├─ hoverShape the hovered territory's highlight
+ *      ├─ maskedRoot (Plan/10 GLB2: masked by the inverse Unexplored mask in player view)
+ *      │  ├─ outlines   dashed detail-map outlines + their name plates
+ *      │  └─ hoverShape the hovered territory's highlight
  *      ├─ labels     pin labels (decluttered)
  *      ├─ pins       marker sprites, one shared bitmap per look (render/pinTextures.ts)
  *      └─ hover      the hovered pin, enlarged, and its label
@@ -47,6 +48,10 @@ export interface AtlasSceneData {
   pins: readonly ScenePin[];
   territories: readonly SceneTerritory[];
   outlines: readonly DetailOutline[];
+  /** Plan/10 GLB2 (player view): the Unexplored mask (1:16 PNG, 255 = unexplored). Territory
+   * outlines, detail-map outlines and their names are masked out under it; the blackout itself is
+   * baked into the player render. Null / absent = nothing hidden. */
+  unexplored?: CanvasImageSource & { width: number; height: number } | null;
 }
 
 export interface SceneHover {
@@ -105,6 +110,9 @@ export class AtlasScene {
   private outlineG = new Graphics();
   private outlineLabels = new Container();
   private hoverShape = new Graphics();
+  /** Outlines, their names and the territory highlight: what the Unexplored mask hides. */
+  private maskedRoot = new Container();
+  private unexploredSprite: Sprite | null = null;
   private labelLayer = new Container();
   private pinLayer = new Container();
   private hoverLayer = new Container();
@@ -157,6 +165,8 @@ export class AtlasScene {
     this.outlineG = new Graphics();
     this.outlineLabels = new Container();
     this.hoverShape = new Graphics();
+    this.maskedRoot = new Container();
+    this.unexploredSprite = null;
     this.labelLayer = new Container();
     this.pinLayer = new Container();
     this.hoverLayer = new Container();
@@ -167,7 +177,8 @@ export class AtlasScene {
     this.outlineTexts = [];
     app.stage.eventMode = 'none';
     this.worldRoot.addChild(this.background.root);
-    this.screenRoot.addChild(this.outlineG, this.outlineLabels, this.hoverShape, this.labelLayer, this.pinLayer, this.hoverLayer);
+    this.maskedRoot.addChild(this.outlineG, this.outlineLabels, this.hoverShape);
+    this.screenRoot.addChild(this.maskedRoot, this.labelLayer, this.pinLayer, this.hoverLayer);
     this.shadow = new NineSliceSprite({
       texture: new Texture({ source: new CanvasSource({ resource: plateShadowCanvas() }) }),
       leftWidth: SHADOW_SLICE,
@@ -255,6 +266,7 @@ export class AtlasScene {
     if (next.pins !== prev?.pins || this.nodes.length !== next.pins.length) this.rebuildPins(next.pins);
     if (next.outlines !== prev?.outlines) this.zoomDirty = true;
     if (next.territories !== prev?.territories) this.drawHoverShape();
+    if (next.unexplored !== prev?.unexplored || (!!next.unexplored && !this.unexploredSprite)) this.applyUnexplored(next.unexplored ?? null);
   }
 
   private rebuildPins(pins: readonly ScenePin[]): void {
@@ -293,6 +305,39 @@ export class AtlasScene {
     this.nodes = nodes;
     this.zoomDirty = true;
     this.syncHoverPin();
+  }
+
+  /** Plan/10 GLB2: hide outlines, names and the territory highlight under the Unexplored mask -
+   * a sprite mask made from its inverse (alpha = explored), in screen space like what it masks. */
+  private applyUnexplored(img: (CanvasImageSource & { width: number; height: number }) | null): void {
+    if (this.unexploredSprite) {
+      this.maskedRoot.mask = null;
+      this.unexploredSprite.destroy(true);
+      this.unexploredSprite = null;
+    }
+    if (!img || !img.width || !img.height || typeof document === 'undefined') return;
+    const c = document.createElement('canvas');
+    c.width = img.width;
+    c.height = img.height;
+    const ctx = c.getContext('2d');
+    if (!ctx) return;
+    ctx.drawImage(img, 0, 0);
+    const d = ctx.getImageData(0, 0, c.width, c.height);
+    const px = d.data;
+    for (let i = 0; i < px.length; i += 4) {
+      const keep = 255 - px[i];
+      px[i] = px[i + 1] = px[i + 2] = 255;
+      px[i + 3] = keep;
+    }
+    ctx.putImageData(d, 0, 0);
+    const sprite = new Sprite(new Texture({ source: new CanvasSource({ resource: c, scaleMode: 'linear' }) }));
+    sprite.eventMode = 'none';
+    // In the display list (so its transform updates); as a mask it is not drawn itself.
+    this.screenRoot.addChildAt(sprite, 0);
+    this.maskedRoot.mask = sprite;
+    this.unexploredSprite = sprite;
+    this.zoomDirty = true;
+    this.viewDirty = true;
   }
 
   // ------------------------------------------------------------------------------ frames
@@ -347,6 +392,14 @@ export class AtlasScene {
     const s = this.view.scale;
     const r = this.res;
     for (const n of this.nodes) n.sprite.position.set(Math.round(n.pin.x * s * r) / r, Math.round(n.pin.y * s * r) / r);
+    const m = this.unexploredSprite;
+    if (m && this.data) {
+      // World px per mask px (16 at the default 1:2 raster), so the mask lines up with the render.
+      const per = Math.max(1, Math.round(this.data.world.width / m.texture.width));
+      m.position.set(0, 0);
+      m.width = m.texture.width * per * s;
+      m.height = m.texture.height * per * s;
+    }
     this.layoutLabels();
     this.placeHover();
     this.drawHoverShape();

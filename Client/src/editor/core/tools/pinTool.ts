@@ -95,6 +95,7 @@ export function pinTool(): Tool {
     cursor: 'crosshair',
     layerKinds: ['pins'],
     modes: ['atlas'],
+    globe: true, // Plan/10 §4.6: pins are placed on the globe through its input projector
     onDown(editor, s) {
       if (s.button !== 0) return;
       const state = st(editor);

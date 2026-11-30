@@ -44,6 +44,8 @@ export interface CreateProjectInput {
   units?: { name: 'mi' | 'km' | 'ft' | 'm'; perPixel: number };
   pxPerSquare?: number;
   feetPerSquare?: number;
+  /** Plan/10 GLB3: 'equirect' = a 2:1 globe map (atlas only). */
+  projection?: 'flat' | 'equirect';
 }
 
 export type NavigateTarget =

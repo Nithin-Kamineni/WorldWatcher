@@ -20,6 +20,8 @@ import { EditorViewMenu } from './EditorViewMenu';
 import { SnapshotsButton } from './SnapshotsButton';
 import { useEditorKeymap, withKey } from './editorKeymap';
 import { EditorHelpButton } from './EditorUxHost';
+import { GlobeViewSwitch } from './GlobeChrome';
+import { UnexploredPreviewButton } from './UnexploredControls';
 
 // The top bar re-renders on every editor emit (a stroke's end included). These children read their
 // own stores, so memo keeps them out of that render: before it, the Phase 9 chrome made the
@@ -110,6 +112,8 @@ export function EditorTopBar({
       <EditorMapMenu />
       <ViewMenuMemo />
       <Box sx={{ flex: 1 }} />
+      <GlobeViewSwitch />
+      <UnexploredPreviewButton />
       <Tooltip title={h.cursor > 0 ? withKey(`Undo ${h.labels[h.cursor - 1]}`, keys.keyFor('edit.undo')) : 'Nothing to undo yet - every change you make can be undone here'}>
         <span data-tour="editor-undo">
           <IconButton size="small" aria-label="Undo" disabled={h.cursor === 0} onClick={() => void editor.undo()}>

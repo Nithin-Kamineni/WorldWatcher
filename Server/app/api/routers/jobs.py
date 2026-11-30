@@ -19,7 +19,7 @@ from app.core.database import get_db
 from app.models import Asset
 from app.models.map_projects import MapProject
 from app.schemas.map_projects import MAX_SIDE, ExportEstimate, ExportJobCreate, JobCreated, JobRead, PrintJobCreate, PrintJobRead
-from app.services import export_jobs, print_tiles
+from app.services import export_jobs, map_publish, print_tiles
 from app.services.export_jobs import JobError
 
 router = APIRouter(prefix="/jobs", tags=["jobs"])
@@ -38,7 +38,11 @@ def _error(exc: JobError) -> JSONResponse:
 
 @router.post("/export", response_model=JobCreated, status_code=201)
 async def create_export_job(payload: ExportJobCreate, db: AsyncSession = Depends(get_db)):
-    await get_or_404(db, MapProject, payload.project_id)
+    project = await get_or_404(db, MapProject, payload.project_id)
+    if payload.variant == "both" and map_publish.requires_split(project.document):
+        # Plan/10 GLB2: a `both` render is the GM picture - never the player column on a map with
+        # unexplored areas.
+        raise HTTPException(status_code=409, detail=map_publish.SPLIT_REQUIRED)
     try:
         job = await run_in_threadpool(
             functools.partial(

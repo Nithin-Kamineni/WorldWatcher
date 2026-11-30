@@ -129,6 +129,13 @@ describe('detail-map document', () => {
     expect(parent.pins).toHaveLength(1);
   });
 
+  it('a detail map of a globe (equirect) map is flat (Plan/10 GLB3)', () => {
+    const globe = migrate(createDocument({ mode: 'atlas', width: 8192, height: 4096, projection: 'equirect' }));
+    expect(globe.canvas.projection).toBe('equirect');
+    const child = buildDetailDocument(globe, P, { x: 1000, y: 1000, width: 1024, height: 512 }, '2x').doc;
+    expect(child.canvas.projection).toBeUndefined();
+  });
+
   it('resampled raster ids and jobs follow each layer\'s store format', () => {
     const parent = parentDoc();
     const colour = parent.groups.find((g) => g.id === 'terrain')!.layers.find((l) => l.kind === 'colourPaint')!;

@@ -25,7 +25,8 @@ import { useEditorUiStore } from '../../store/useEditorUiStore';
 import type { Editor } from '../core/Editor';
 import type { AutomationHost } from '../core/automation/registry';
 import type { SnapshotRow, TemplateRow } from '../core/automation/docopsCommands';
-import { applyResize, type ResizeOutcome } from '../core/canvas/resizeCommand';
+import { applyResize, type ResizeExtras, type ResizeOutcome } from '../core/canvas/resizeCommand';
+import { applyGlobeReady, type GlobeReadyOptions, type GlobeReadyOutcome } from '../core/canvas/globeReadyCommand';
 import type { ResizePlan } from '../core/canvas/resize';
 import { builtinTemplate, type BuiltinTemplateId } from '../core/templates/builtins';
 import { requestEditorReload } from './editorReload';
@@ -211,14 +212,22 @@ function autoName(label: string): string {
 
 /** Save, keep an automatic snapshot, resize as one undo step, then save the new size (the server's
  * width / height columns follow the document). */
-export async function resizeCanvas(editor: Editor, plan: ResizePlan, label: string): Promise<ResizeOutcome> {
+export async function resizeCanvas(editor: Editor, plan: ResizePlan, label: string, extras?: ResizeExtras): Promise<ResizeOutcome> {
   await saveFirst(editor);
   await createMapProjectSnapshot(editor.projectId, autoName(label), true);
   snapshotsChanged(editor.projectId);
-  const out = await applyResize(editor, plan, label);
+  const out = await applyResize(editor, plan, label, extras);
   await editor.save();
   const row = useMapProjectStore.getState().projects.find((p) => p.id === editor.projectId);
   if (row) useMapProjectStore.getState().upsert({ ...row, width: editor.doc.canvas.width, height: editor.doc.canvas.height, revision: editor.revision });
+  return out;
+}
+
+/** Plan/10 GLB3 "Make globe-ready": pad to 2:1 through `resizeCanvas` (save + automatic snapshot
+ * first, one undo step), or just flip the projection on a map that is already 2:1; saves after. */
+export async function makeGlobeReady(editor: Editor, opts: GlobeReadyOptions): Promise<GlobeReadyOutcome> {
+  const out = await applyGlobeReady(editor, opts, resizeCanvas);
+  if (out.action === 'flipped') await editor.save();
   return out;
 }
 

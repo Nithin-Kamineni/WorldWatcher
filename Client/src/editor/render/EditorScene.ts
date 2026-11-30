@@ -50,12 +50,15 @@ import { PinRenderer } from './PinRenderer';
 import { WallRenderer } from './WallRenderer';
 import { LightRenderer } from './LightRenderer';
 import { FilterRenderer } from './FilterRenderer';
+import { UnexploredRenderer, type UnexploredExportMode } from './UnexploredRenderer';
 import { installWallDetect } from '../io/wallDetect';
 import { setCoastFieldProvider } from '../core/vector/coastProvider';
 import { suspendVectorDrafts } from '../core/vector/drafts';
 import { setScenePicker } from '../core/paint/colourActions';
 import { pixiBlendMode, syncBackBuffer } from './blendModes';
 import { FloorHider } from './floorHider';
+import { GlobeView } from './GlobeView';
+import type { Texture as GlobeTexture } from 'pixi.js';
 
 const FIELD_THROTTLE_MS = 300;
 /** Land mask px per field texel; the mask is 1:2, so 2 = a 1:4 field (Plan/04 §4.1). Both the
@@ -121,6 +124,15 @@ export class EditorScene {
   readonly lights: LightRenderer;
   /** Phase 7: filter layers (night, mist, underwater, vignette, grade) in the look root's effects slot. */
   readonly filters: FilterRenderer;
+  /** Plan/10 GLB1: the Unexplored blackout (atlas) in overlaySlots.unexplored - GM veil on screen,
+   * opaque when previewing as players; exports pick the mode through `exportUnexplored`. */
+  readonly unexplored: UnexploredRenderer;
+  /** Plan/10 GLB2: how a region render draws the Unexplored layer - 'hidden' (default: the GM
+   * render and every plain export) or 'player' (the player render, opaque). Set only for the
+   * length of a pass, like `exportHiddenLayers` (editor/io/exporter.ts). */
+  exportUnexplored: UnexploredExportMode = 'hidden';
+  /** Plan/10 GLB5: the Globe view (equirect atlas maps) - its own stage, swapped in while it shows. */
+  readonly globe: GlobeView;
   private uninstallWallDetect: (() => void) | null = null;
   private cursor: Graphics | null = null;
   private selectionOverlay: SelectionOverlay | null = null;
@@ -176,6 +188,9 @@ export class EditorScene {
     measure: new Container(),
     /** Phase 8: atlas pins (interactive UI, above the labels and overlays; never exported). */
     pins: new Container(),
+    /** Plan/10 GLB1: the Unexplored blackout - above labels and overlays (it covers names,
+     * compass and frame too), under traceOver / measure / pins. Exported only in 'player' mode. */
+    unexplored: new Container(),
   };
   /** Phase 8 publish: layer ids a region render draws as hidden (the player render hides the
    * GM-only layers, editor/io/publisher.ts); null = none. Set only for the length of a pass. */
@@ -280,9 +295,15 @@ export class EditorScene {
     this.regionRenderHooks.push(() => this.walls.beginRegionRender()); // walls never export
     this.lights = new LightRenderer(editor);
     this.filters = new FilterRenderer(editor);
+    this.globe = new GlobeView(editor, this);
     this.regionRenderHooks.push(() => this.lights.beginRegionRender()); // lights never export
     this.regionRenderHooks.push(() => this.filters.beginRegionRender()); // no lights in night, frozen mist
     this.layerContainerSources.push((id) => this.filters.containersFor(id));
+    // Plan/10 GLB1/GLB2: the blackout - left out of a region render unless the pass asks for the
+    // player look (the publish's player render).
+    this.unexplored = new UnexploredRenderer(editor);
+    this.regionRenderHooks.push(() => this.unexplored.beginRegionRender(this.exportUnexplored));
+    this.layerContainerSources.push((id) => this.unexplored.containersFor(id));
     this.uninstallWallDetect = installWallDetect(editor, this); // "Detect walls from render"
     // Territory coast snapping reads the live field back on demand (never per frame).
     setCoastFieldProvider(editor, {
@@ -380,6 +401,11 @@ export class EditorScene {
     this.world.addChildAt(os.labels, this.world.getChildIndex(os.boxes) + 1);
     this.world.addChildAt(os.overlays, this.world.getChildIndex(os.labels) + 1);
     this.world.addChildAt(os.traceOver, this.world.getChildIndex(os.overlays) + 1);
+    // Plan/10 GLB1: the Unexplored blackout between the overlays and traceOver.
+    os.unexplored = new Container({ label: 'unexplored' });
+    this.world.addChildAt(os.unexplored, this.world.getChildIndex(os.traceOver));
+    this.unexplored.build();
+    os.unexplored.addChild(this.unexplored.container);
     app.stage.addChildAt(this.fresh.preview, app.stage.getChildIndex(this.cursor));
     // Objects (Phase 4, render order 10): above freshwater, inside the look root; the ghost
     // (order 14) in world space above the grid.
@@ -417,6 +443,7 @@ export class EditorScene {
     // After a loss the GPU has nothing: every tile goes up again.
     for (const store of this.editor.raster.values()) store.markAllDirty();
     this.syncStructure();
+    this.globe.build(app); // Plan/10 GLB5: after the flat stage is complete (it keeps a handle on it)
     app.ticker.add(this.onFrameStart, this, UPDATE_PRIORITY.HIGH);
     app.ticker.add(this.onFrameEnd, this, UPDATE_PRIORITY.UTILITY);
   }
@@ -424,6 +451,7 @@ export class EditorScene {
   teardown(app: Application): void {
     app.ticker.remove(this.onFrameStart, this);
     app.ticker.remove(this.onFrameEnd, this);
+    this.globe.teardown(app); // first: puts the flat stage back so the app destroys it
     this.dropGpuField();
     this.look?.teardown();
     this.fresh?.teardown();
@@ -443,6 +471,7 @@ export class EditorScene {
     this.walls.teardown();
     this.lights.teardown();
     this.filters.teardown();
+    this.unexplored.teardown();
     this.lookRoot = null;
     this.app = null;
     this.world = null;
@@ -458,6 +487,7 @@ export class EditorScene {
   dispose(): void {
     setScenePicker(this.editor, null);
     setCoastFieldProvider(this.editor, null);
+    this.globe.dispose();
     this.regions.dispose();
     this.labels.dispose();
     this.trace.dispose();
@@ -634,12 +664,14 @@ export class EditorScene {
     this.walls.update();
     this.lights.update(this.frameStart); // before the filters: night binds the light map
     this.filters.update(this.frameStart);
+    this.unexplored.update(); // Plan/10 GLB1
     this.applyFloor(null); // Phase 7: after every renderer's own visibility sync
     this.selectionOverlay?.update(this.frameStart);
     this.riverOverlay?.update();
     this.objectSelectionOverlay?.update();
     this.pathEditOverlay?.update();
     this.labelToolOverlay?.update(this.frameStart);
+    this.globe.frame(this.frameStart); // Plan/10 GLB5: last - draws the up-to-date world into its texture
   }
 
   /** Theme look: re-resolved only when the doc or the Look panel's live preview changed; the
@@ -762,10 +794,11 @@ export class EditorScene {
     const texels = this.fieldWidth * this.fieldHeight;
     // GPU field: r16float target + R8 coverage + two u32 seed buffers (+ the half-float staging on WebGPU).
     const field = this.gpuField ? texels * (2 + 1 + 8 + (this.gpuField.backend === 'webgpu' ? 2 : 0)) : (this.fieldCpu?.length ?? 0);
-    return this.gpuTileBytes + field + (this.look?.gpuBytes ?? 0) + (this.fresh?.gpuBytes ?? 0) + this.colourPaint.gpuBytes + this.texturePaint.gpuBytes() + this.objects.gpuBytes + this.paths.gpuBytes + this.labels.gpuBytes + this.lights.gpuBytes;
+    return this.gpuTileBytes + field + (this.look?.gpuBytes ?? 0) + (this.fresh?.gpuBytes ?? 0) + this.colourPaint.gpuBytes + this.texturePaint.gpuBytes() + this.objects.gpuBytes + this.paths.gpuBytes + this.labels.gpuBytes + this.lights.gpuBytes + this.globe.gpuBytes + this.unexplored.gpuBytes;
   }
 
   onGovernorChange(change: GovernorChange): void {
+    this.globe.setGovernorStep(change.step); // Plan/10: the globe texture steps down to 4096 / 2048 wide
     const quality = change.step === 2 || change.step === 3 ? 0 : 1;
     this.texturePaint.setQuality(quality, change.step);
     this.objects.setQuality(change.step);
@@ -1200,6 +1233,30 @@ export class EditorScene {
       this.objects.setHidden(null);
       rt.destroy(true);
     }
+  }
+
+  /** Plan/10 GLB5 (render/GlobeView.ts): draw the world straight into GPU textures - no readback,
+   * unlike renderRegion. `transform` maps image px to each target's own px (a texture with a
+   * frame renders into that sub-rect only). The canvas-space grade (vignette, grading, paper) is
+   * left out: it is flat-map framing, not the map. The caller hides what else must not show (its
+   * own pass setup) around the call. False when the scene can't draw right now. */
+  renderWorldPasses(passes: ReadonlyArray<{ target: GlobeTexture; transform: Matrix; clear: boolean }>): boolean {
+    const app = this.app;
+    const world = this.world;
+    const lookRoot = this.lookRoot;
+    if (!app || !world || !lookRoot || this.stale) return false;
+    // Disabled, not removed: swapping the filters array would rebuild the world's render
+    // instructions twice a pass (50k stamps); a disabled filter is skipped by the FilterSystem.
+    const filters = lookRoot.filters ?? [];
+    const was = filters.map((f) => f.enabled);
+    for (const f of filters) f.enabled = false;
+    try {
+      for (const p of passes) app.renderer.render({ container: world, target: p.target, clear: p.clear, transform: p.transform });
+    } finally {
+      filters.forEach((f, i) => (f.enabled = was[i]));
+      this.lastCameraVersion = -1;
+    }
+    return true;
   }
 
   /** Every container drawing layer `id` (each renderer's `containersFor` + registered sources). */

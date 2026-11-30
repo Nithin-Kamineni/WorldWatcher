@@ -24,6 +24,8 @@ import {
 import { useEditor } from './EditorContext';
 import { openFactionPicker } from './atlasUi';
 import { linkTerritoryFaction } from '../../editor/core/atlas/territoryFaction';
+import { findUnexploredLayer } from '../../editor/core/document/unexplored';
+import { hideArea, revealArea } from '../../editor/core/unexplored/unexploredActions';
 
 /** Screen px a right-button press may travel and still be a click (right-drag pans). */
 const CLICK_PX = 4;
@@ -106,6 +108,10 @@ export function TerritoryContextMenu() {
                 item(t.factionId ? 'Change faction…' : 'Link faction…', '', () => menu && openFactionPicker(editor, t.id, { x: menu.x, y: menu.y }), 'link-faction'),
                 item(t.gmOnly ? 'GM-only (secret faction) ✓' : 'GM-only (secret faction)', '', () => linkTerritoryFaction(editor, t.id, undefined, !t.gmOnly), 'gm-only'),
                 item('Clear faction', '', () => linkTerritoryFaction(editor, t.id, null), 'clear-faction', !t.factionId),
+                // Plan/10 GLB1: the Unexplored blackout, along this territory's outline.
+                <Divider key="du" />,
+                item('Reveal territory (unexplored)', '', () => revealArea(editor, { kind: 'territory', id: t.id }), 'reveal-unexplored', !findUnexploredLayer(editor.doc)),
+                item('Hide territory (unexplored)', '', () => hideArea(editor, { kind: 'territory', id: t.id }), 'hide-unexplored'),
               ]
             : []),
           <Divider key="d1" />,

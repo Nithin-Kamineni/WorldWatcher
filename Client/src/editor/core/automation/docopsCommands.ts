@@ -6,8 +6,9 @@
  * (Client/src/automation/rendererHost.ts implements it), so this file stays free of fetch and
  * React and is unit-tested in node with a fake host. */
 import type { Editor } from '../Editor';
-import { applyResize, type ResizeOutcome } from '../canvas/resizeCommand';
-import { ANCHORS, planCrop, planResize, type Anchor, type ResizePlan } from '../canvas/resize';
+import { applyResize, type ResizeExtras, type ResizeOutcome } from '../canvas/resizeCommand';
+import { applyGlobeReady } from '../canvas/globeReadyCommand';
+import { ANCHORS, anchorFractions, planCrop, planResize, type Anchor, type ResizePlan } from '../canvas/resize';
 import { MAX_CANVAS, MIN_CANVAS } from '../document/createDocument';
 import { BUILTIN_TEMPLATES, builtinTemplate } from '../templates/builtins';
 import { AutomationError, type AutomationContext, type AutomationHost, type CommandRegistry } from './registry';
@@ -48,7 +49,7 @@ export interface DocOpsHost {
   /** A saved template -> a new project (not opened). */
   instantiateTemplate?(templateId: string, input: { worldId: string; campaignId: string | null; name: string }): Promise<{ projectId: string; worldId: string }>;
   /** Saves, takes the automatic snapshot, then applies the plan as one undo step. */
-  resizeCanvas?(editor: Editor, plan: ResizePlan, label: string): Promise<ResizeOutcome>;
+  resizeCanvas?(editor: Editor, plan: ResizePlan, label: string, extras?: ResizeExtras): Promise<ResizeOutcome>;
   setMinimap?(visible: boolean): void;
   /** The open editor's world / campaign (template.start defaults). */
   editorScope?(): { worldId: string; campaignId: string | null } | null;
@@ -221,6 +222,27 @@ export function registerDocopsCommands(r: CommandRegistry): void {
     },
   });
 
+  r.register<{ position?: Anchor; x?: number; y?: number; markUnexplored?: boolean }>({
+    name: 'canvas.makeGlobeReady',
+    description:
+      "Make an atlas map a 2:1 globe map (Plan/10): pads the canvas to 2:1 (nothing is scaled or moved relative to itself; the padding is ocean), sets canvas.projection 'equirect', and by default marks the padding Unexplored. `position` (nw n ne w c e sw s se, default c) or the fractions `x` / `y` (0 = flush left / top, 1 = flush right / bottom) place the old map in the new space. A map that is already 2:1 just becomes a globe map. Saves and takes an automatic snapshot first, then ONE undo step. Returns { action: 'padded' | 'flipped' | 'unchanged', width, height, padding, markedPx }.",
+    args: S.obj({
+      position: S.oneOf([...ANCHORS], 'Where the old map sits in the new canvas. Default c.'),
+      x: S.num('0..1: fraction of the added width left of the old map (overrides position).', { minimum: 0, maximum: 1 }),
+      y: S.num('0..1: fraction of the added height above the old map (overrides position).', { minimum: 0, maximum: 1 }),
+      markUnexplored: S.bool('Mark the padding Unexplored (the blackout). Default true.'),
+    }),
+    barrier: true,
+    run: async (ctx, a) => {
+      const ed = ctx.editor();
+      const base = a.position ? { x: anchorFractions(a.position).fx, y: anchorFractions(a.position).fy } : { x: 0.5, y: 0.5 };
+      const position = { x: a.x ?? base.x, y: a.y ?? base.y };
+      const out = await applyGlobeReady(ed, { position, markUnexplored: a.markUnexplored !== false }, (e, plan, label, extras) => runResize(ctx, e, plan, label, extras));
+      if (out.action === 'flipped' && host(ctx).resizeCanvas) await ed.save();
+      return { action: out.action, width: out.width, height: out.height, padding: out.padding, markedPx: out.markedPx };
+    },
+  });
+
   r.register<{ visible: boolean }>({
     name: 'minimap.set',
     description: 'Show or hide the editor minimap (bottom-right; remembered on this PC).',
@@ -233,8 +255,8 @@ export function registerDocopsCommands(r: CommandRegistry): void {
   });
 }
 
-async function runResize(ctx: AutomationContext, ed: Editor, plan: ResizePlan, label: string): Promise<ResizeOutcome> {
+async function runResize(ctx: AutomationContext, ed: Editor, plan: ResizePlan, label: string, extras?: ResizeExtras): Promise<ResizeOutcome> {
   const fn = host(ctx).resizeCanvas;
   // Without a host (node tests) the resize still runs, just with no save / snapshot around it.
-  return fn ? fn.call(ctx.host, ed, plan, label) : applyResize(ed, plan, label);
+  return fn ? fn.call(ctx.host, ed, plan, label, extras) : applyResize(ed, plan, label, extras);
 }

@@ -32,12 +32,26 @@ def _layers(doc):
     return [layer["id"] for g in doc["groups"] for layer in g["layers"]]
 
 
+def _case_sampler(case):
+    """Plan/10 GLB2: a case's inline mask as a sampler (same rule as the vitest harness)."""
+    m = case.get("unexplored")
+    if not m:
+        return None
+    cell, rows = m["cell"], m["rows"]
+
+    def sample(x, y):
+        r, c = int(y // cell), int(x // cell)
+        return 0 <= r < len(rows) and 0 <= c < len(rows[r]) and rows[r][c] == "1"
+
+    return sample
+
+
 def test_player_filter_shared_cases():
     cases = json.loads(CASES.read_text(encoding="utf-8"))["cases"]
     assert cases
     for c in cases:
         before = json.dumps(c["doc"], sort_keys=True)
-        out = player_document(c["doc"])
+        out = player_document(c["doc"], _case_sampler(c))
         assert json.dumps(c["doc"], sort_keys=True) == before, "never mutates"
         e = c["expect"]
         assert _layers(out) == e["layers"], c["name"]
@@ -152,6 +166,22 @@ async def test_player_endpoint_never_returns_gm_content(client, ok, world):
     # The GM read still has everything.
     full = await ok(await client.get(f"/map-projects/{p['id']}"))
     assert len(full["document"]["pins"]) == 6
+
+
+async def test_view_mirrors_globe_projection(client, ok, world):
+    """Plan/10 GLB3: the light view says whether a map is a 2:1 globe, for GMs and players."""
+    base = {"schemaVersion": 1, "mode": "atlas", "raster": {"tileSize": 512, "scale": 0.5, "tiles": []}}
+    flat = await _project(client, ok, world, {**base, "canvas": {"width": 4096, "height": 2048}}, name="Flat")
+    globe = await _project(client, ok, world, {**base, "canvas": {"width": 4096, "height": 2048, "projection": "equirect"}}, name="Globe")
+    for player in ("false", "true"):
+        v = await ok(await client.get(f"/atlas/projects/{flat['id']}/view", params={"player": player}))
+        assert v["projection"] == "flat"
+        g = await ok(await client.get(f"/atlas/projects/{globe['id']}/view", params={"player": player}))
+        assert g["projection"] == "equirect"
+        assert g["canvas"]["projection"] == "equirect"
+    # The document round-trips the field untouched.
+    full = await ok(await client.get(f"/map-projects/{globe['id']}"))
+    assert full["document"]["canvas"]["projection"] == "equirect"
 
 
 async def test_overview_hero_breadcrumb_children(client, ok, world):

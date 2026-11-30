@@ -1370,6 +1370,10 @@ export interface ApiAtlasView {
    * (null = never) and whether the map was edited since. */
   published_revision?: number | null;
   edited_since_publish?: boolean;
+  /** Plan/10 GLB3: 'equirect' = a 2:1 globe map. */
+  projection?: 'flat' | 'equirect';
+  /** Plan/10 GLB2: API-relative path of the 1:16 Unexplored mask PNG, or null. */
+  unexplored_mask_url?: string | null;
 }
 
 export interface ApiPlayerProject {

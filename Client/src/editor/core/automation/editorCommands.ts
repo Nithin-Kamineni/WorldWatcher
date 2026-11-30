@@ -56,6 +56,7 @@ export function registerEditorCommands(r: CommandRegistry): void {
     pxPerSquare?: number;
     units?: UnitName;
     perPixel?: number;
+    projection?: 'flat' | 'equirect';
     open?: boolean;
   }>({
     name: 'project.create',
@@ -74,6 +75,7 @@ export function registerEditorCommands(r: CommandRegistry): void {
         pxPerSquare: S.int('Battlemap px per 5 ft square (VTT norm 140).', { minimum: 8, maximum: 1024 }),
         units: S.oneOf(UNITS, 'Atlas distance unit.'),
         perPixel: S.num('Atlas units per px.', { minimum: 0.0001 }),
+        projection: S.oneOf(['flat', 'equirect'], "Atlas shape: 'equirect' = a 2:1 world (globe) map that wraps left-right (Plan/10). Default flat."),
         open: S.bool('Open it in the editor (default true).'),
       },
       ['worldId', 'name'],
@@ -95,6 +97,7 @@ export function registerEditorCommands(r: CommandRegistry): void {
         width,
         height,
         ...(mode === 'atlas' ? { units: { name: a.units ?? 'mi', perPixel: a.perPixel ?? 0.5 } } : { pxPerSquare: px, feetPerSquare: 5 }),
+        ...(mode === 'atlas' && a.projection === 'equirect' ? { projection: 'equirect' as const } : {}),
       });
       if (a.open !== false) await ctx.host.openProject(row.id, row.worldId);
       return { projectId: row.id, slug: row.slug, worldId: row.worldId, width: row.width, height: row.height, opened: a.open !== false };

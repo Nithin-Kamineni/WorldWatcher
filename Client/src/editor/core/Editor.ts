@@ -898,6 +898,7 @@ export class Editor implements EditorWrites {
   addLayer(kind: LayerKind, name?: string, params: Record<string, unknown> = {}): Promise<string> {
     if (kind === 'land') return Promise.reject(new Error('A map has exactly one land layer'));
     if (kind === 'freshwater') return Promise.reject(new Error('A map has exactly one freshwater layer (ensureFreshwaterLayer)'));
+    if (kind === 'unexplored') return Promise.reject(new Error('A map has at most one Unexplored layer (ensureUnexploredLayer)'));
     const gi = this.doc.groups.findIndex((g) => g.id === KIND_GROUP[kind]);
     // Stamps layers Y-sort (WD default); drop shadows ON for battlemaps, OFF for atlas (2026-11-28).
     if (kind === 'stamps') params = { ySort: true, shadow: this.doc.mode === 'battlemap' ? { ...DEFAULT_SHADOW } : null, ...params };
@@ -1257,7 +1258,8 @@ export class Editor implements EditorWrites {
  * (its group sorts first, but the freshwater tools pick it themselves). */
 function defaultActiveLayer(doc: MapProjectDoc): string | null {
   const raster = allLayers(doc).filter((l) => RASTER_KINDS.has(l.kind));
-  return (raster.find((l) => l.kind !== 'freshwater' && l.kind !== 'filter') ?? raster.find((l) => l.kind !== 'filter') ?? raster[0])?.id ?? null;
+  // Plan/10: nor the Unexplored mask (its brushes pick it themselves).
+  return (raster.find((l) => l.kind !== 'freshwater' && l.kind !== 'filter' && l.kind !== 'unexplored') ?? raster.find((l) => l.kind !== 'filter' && l.kind !== 'unexplored') ?? raster[0])?.id ?? null;
 }
 
 function defaultLayerName(kind: LayerKind, doc: MapProjectDoc): string {

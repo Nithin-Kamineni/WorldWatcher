@@ -74,6 +74,7 @@ function WizardBody() {
   const msRef = useRef<HTMLSpanElement | null>(null);
   const { width: pw, height: ph } = previewSize(editor.doc.canvas.width, editor.doc.canvas.height, 256);
   const layerId = landLayerId(editor);
+  const projection = editor.doc.canvas.projection === 'equirect' ? 'equirect' : 'flat';
 
   // Existing land sampled at preview resolution, once (add mode draws the union).
   const existing = useRef<Uint8Array | null>(null);
@@ -115,7 +116,7 @@ function WizardBody() {
     (): LandmassParams => normalizeLandmassParams({ pattern, seed, invert, ...sliders.current }),
     [pattern, seed, invert],
   );
-  const requestPreview = useCallback(() => previewer.current?.request(params(), pw, ph), [params, pw, ph]);
+  const requestPreview = useCallback(() => previewer.current?.request(params(), pw, ph, projection), [params, pw, ph, projection]);
 
   useEffect(() => {
     const p = createLandmassPreviewer(draw);
@@ -233,6 +234,7 @@ function WizardBody() {
               </Stack>
               <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 0.5 }}>
                 {PATTERN_HINT[pattern]}. The preview is low resolution; the map gets full coastline detail.
+                {projection === 'equirect' && ' Generated on the sphere, so coasts meet at the seam and the poles aren’t pinched.'}
               </Typography>
             </Box>
             <Stack spacing={1.25} sx={{ flex: '1 1 40%', minWidth: su(240) }}>

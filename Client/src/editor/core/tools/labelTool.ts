@@ -388,6 +388,7 @@ export function labelTool(): Tool {
     hint: 'Click to place a label and type; double-click a label to edit it in place. Drag to move, Alt: no snapping',
     cursor: 'crosshair',
     layerKinds: ['labels'],
+    globe: true, // Plan/10 §4.6: labels are placed on the globe through its input projector
     // Every value is set by LabelToolOptions (UI state); an empty spec keeps the panel custom.
     options: {},
     onDown,

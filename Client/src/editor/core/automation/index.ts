@@ -36,6 +36,8 @@ import { registerUxCommands } from './uxCommands';
 import { registerSoakCommands } from './soakCommands';
 import { registerDocopsCommands } from './docopsCommands';
 import { registerOutputCommands } from './outputCommands';
+import { registerUnexploredCommands } from './unexploredCommands';
+import { registerGlobeCommands } from './globeCommands';
 
 export { CommandRegistry, AutomationError, NO_EDITOR } from './registry';
 export type { AutomationCommand, AutomationContext, AutomationHost, BatchResult, CommandCall, CommandResult, CreateProjectInput, ExportOutcome, ExportProgressInfo, NavigateTarget, ProjectRow, PublishOutcomeInfo, VttExportInfo, VttImportInfo } from './registry';
@@ -81,5 +83,7 @@ export function createAutomationRegistry(): CommandRegistry {
   registerSoakCommands(registry); // Phase 9: soak.sample / debug.loseContext
   registerDocopsCommands(registry); // Phase 9: snapshot.* / project.rename|duplicate|saveAsTemplate / template.* / canvas.* / minimap.set
   registerOutputCommands(registry); // Phase 9: print.tiles / theme.* / stamp.fromSelection / brush.*
+  registerUnexploredCommands(registry); // Plan/10 GLB1: unexplored.reveal / hide / setStyle / preview / get
+  registerGlobeCommands(registry); // Plan/10 GLB5: globe.show / hide / lookAt / pointer / screenshot / options / state
   return registry;
 }

@@ -8,7 +8,7 @@
  * Pure: no React, no Pixi, no DOM. */
 import type { Editor } from '../Editor';
 import { allLayers } from '../document/createDocument';
-import { generateTile, landFraction, maskGrid, normalizeLandmassParams, prepare, type GeneratedTile, type LandmassGrid, type LandmassParams } from './landmass';
+import { generateTile, gridProjection, landFraction, maskGrid, normalizeLandmassParams, prepare, type GeneratedTile, type LandmassGrid, type LandmassParams } from './landmass';
 
 export type LandmassMode = 'replace' | 'add';
 
@@ -25,7 +25,7 @@ export interface LandmassRunner {
 /** Main-thread fallback (node). Yields between tiles so progress and abort still work. */
 export const syncLandmassRunner: LandmassRunner = {
   async generate(params, grid, existing, opts = {}) {
-    const q = prepare(params, grid.gridW, grid.gridH);
+    const q = prepare(params, grid.gridW, grid.gridH, gridProjection(grid));
     const out: GeneratedTile[] = [];
     const total = grid.tilesX * grid.tilesY;
     for (let ty = 0; ty < grid.tilesY; ty++) {
@@ -88,7 +88,8 @@ export async function applyLandmass(editor: Editor, input: Partial<LandmassParam
   let sum = 0;
   outcome.applied = await editor.editRasterAsync(layerId, LANDMASS_LABEL, async (store) => {
     // Read synchronously, before the first await: the layer is busy from here on.
-    const grid = maskGrid(store.width, store.height, store.scale, store.tileSize);
+    // A globe map (canvas.projection 'equirect') generates on the sphere (Plan/10 GLB4).
+    const grid = maskGrid(store.width, store.height, store.scale, store.tileSize, editor.doc.canvas.projection === 'equirect' ? 'equirect' : 'flat');
     let existing: Map<number, Uint8Array> | null = null;
     if (mode === 'add') {
       existing = new Map();

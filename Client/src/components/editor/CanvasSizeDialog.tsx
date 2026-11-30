@@ -22,6 +22,7 @@ import { resizeCanvas } from '../../editor/io/docOps';
 import { su } from '../../theme/uiScale';
 import { useEditor } from './EditorContext';
 import { setCanvasUi as set, useCanvasUi, type CanvasUi } from './canvasUi';
+import { GlobeReadyHost } from './GlobeReadyDialog';
 
 const fmt = (n: number) => n.toLocaleString('en-US');
 const ARROWS: Record<Anchor, string> = { nw: '↖', n: '↑', ne: '↗', w: '←', c: '•', e: '→', sw: '↙', s: '↓', se: '↘' };
@@ -60,6 +61,7 @@ export function CanvasSizeHost({ onNotice }: { onNotice: (message: string, sever
   return (
     <>
       <CropOverlay />
+      <GlobeReadyHost onNotice={onNotice} />
       {ui.dialog && <CanvasSizeDialog key={JSON.stringify(ui.dialog)} dialog={ui.dialog} onClose={() => set({ dialog: null, dragRect: null })} onNotice={onNotice} canvas={editor.doc.canvas} />}
     </>
   );

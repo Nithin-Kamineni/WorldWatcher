@@ -40,6 +40,9 @@ export interface ExportOptions {
   publish?: { revision: number; renderKey: string; playerRenderKey?: string };
   /** Layers drawn as hidden (the player render's GM-only layers, EditorScene.exportHiddenLayers). */
   hiddenLayers?: ReadonlySet<string>;
+  /** Plan/10 GLB2: how the Unexplored layer renders - 'player' = opaque in its style (the player
+   * render), 'hidden' / omitted = left out (the GM render and every plain export). */
+  unexplored?: 'hidden' | 'player';
   /** false: resolve once every chunk is uploaded and the job finishing - the backend encodes and
    * builds the pyramid on its own (leaving the editor must not wait for that). Default true. */
   waitForServer?: boolean;
@@ -138,6 +141,7 @@ export async function exportMap(
         // putExportChunk). No compression - it cost ~14 s of an 8K export to save upload time a
         // local backend never needed.
         scene.exportHiddenLayers = opts.hiddenLayers ?? null;
+        scene.exportUnexplored = opts.unexplored ?? 'hidden';
         if (opts.floorId) scene.exportFloorId = opts.floorId;
         const savedGrid = scene.exportGrid;
         if (opts.includeGrid != null) scene.exportGrid = opts.includeGrid;
@@ -146,6 +150,7 @@ export async function exportMap(
           rendered = scene.renderRegion((opts.origin?.x ?? 0) + x, (opts.origin?.y ?? 0) + y, w, h, opts.scale ?? 1);
         } finally {
           scene.exportHiddenLayers = null;
+          scene.exportUnexplored = 'hidden';
           if (opts.floorId) scene.exportFloorId = null;
           scene.exportGrid = savedGrid;
         }

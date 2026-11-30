@@ -57,7 +57,7 @@ export function registerLandmassCommands(r: CommandRegistry): void {
       const params = paramsOf(a);
       const { width, height } = previewSize(ed.doc.canvas.width, ed.doc.canvas.height, a.size ?? 256);
       const t0 = performance.now();
-      const r = renderGrid(params, width, height);
+      const r = renderGrid(params, width, height, ed.doc.canvas.projection === 'equirect' ? 'equirect' : 'flat');
       return { params, landPercent: pct(landFraction(r.sum, width, height)), width, height, ms: Math.round(performance.now() - t0) };
     },
   });

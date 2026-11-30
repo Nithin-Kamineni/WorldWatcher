@@ -115,6 +115,13 @@ class AtlasViewRead(BaseModel):
     #: was edited since. The viewer's "edited since last publish" chip.
     published_revision: Optional[int] = None
     edited_since_publish: bool = False
+    #: Plan/10 GLB2: the Unexplored mask at 1:16 as a PNG (API-relative path, revision-busted), or
+    #: None when the map hides nothing. Only the shape - player-safe. The viewer masks territory
+    #: outlines and names with it in player mode.
+    unexplored_mask_url: Optional[str] = None
+    #: Plan/10 GLB3: "equirect" = a 2:1 globe map (wraps left-right; the Atlas page can show it
+    #: on the globe), "flat" otherwise. Mirrors document.canvas.projection (omitted = flat).
+    projection: Literal["flat", "equirect"] = "flat"
 
 
 class PlayerProjectRead(BaseModel):

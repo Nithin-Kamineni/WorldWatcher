@@ -1,4 +1,4 @@
-/** Detail-map terrain resampling (Phase 8, 10R): the parent's land / freshwater / paint mask tiles,
+/** Detail-map terrain resampling (Phase 8, 10R): the parent's land / freshwater / paint / Unexplored (Plan/10) mask tiles,
  * cropped and upsampled into the child's tiles.
  *
  * Bilinear, in INTEGER maths for the blend (8-bit fractional weights, one rounding at the end), so

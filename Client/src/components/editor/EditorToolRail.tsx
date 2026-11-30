@@ -38,10 +38,13 @@ import TextFieldsIcon from '@mui/icons-material/TextFields';
 import StraightenIcon from '@mui/icons-material/Straighten';
 import WallpaperIcon from '@mui/icons-material/Wallpaper';
 import PlaceIcon from '@mui/icons-material/Place';
+import TravelExploreIcon from '@mui/icons-material/TravelExplore';
+import VisibilityOffIcon from '@mui/icons-material/VisibilityOff';
 import BorderOuterIcon from '@mui/icons-material/BorderOuter';
 import FenceIcon from '@mui/icons-material/Fence';
 import DoorFrontIcon from '@mui/icons-material/DoorFront';
 import { TOOL_GROUPS } from '../../editor/core/tools/builtinTools';
+import { globeShown, leaveGlobeFor, toolOnGlobe } from '../../editor/core/globe/globeState';
 import { useEditorKeymap, withKey } from './editorKeymap';
 import { EDITOR_RAIL_WIDTH } from '../../theme/layout';
 import { su } from '../../theme/uiScale';
@@ -80,6 +83,9 @@ const ICONS: Record<string, ReactElement> = {
   measure: <StraightenIcon fontSize="small" />,
   trace: <WallpaperIcon fontSize="small" />,
   pin: <PlaceIcon fontSize="small" />,
+  // Plan/10 GLB1: the Unexplored brushes (reveal = an explorer's map, hide = the blackout).
+  unexploredReveal: <TravelExploreIcon fontSize="small" />,
+  unexploredHide: <VisibilityOffIcon fontSize="small" />,
   wall: <BorderOuterIcon fontSize="small" />,
   wallEdit: <FenceIcon fontSize="small" />,
   door: <DoorFrontIcon fontSize="small" />,
@@ -98,6 +104,7 @@ export function EditorToolRail() {
     return !!t && (!t.modes || t.modes.includes(mode));
   };
   const groups = TOOL_GROUPS.map((ids) => ids.filter(shown)).filter((ids) => ids.length);
+  const onGlobe = globeShown(editor);
   return (
     <Box
       component="nav"
@@ -114,6 +121,8 @@ export function EditorToolRail() {
             const tool = editor.tools.get(id);
             if (!tool) return null;
             const active = editor.activeToolId === id;
+            // Plan/10 §4.6: on the globe, tools that don't work there are greyed; picking one goes Flat.
+            const flatOnly = onGlobe && !toolOnGlobe(tool);
             // The live key (Phase 9 keymap): a remap in the `?` sheet shows here at once.
             const hotkey = keys.toolKey(id);
             return (
@@ -126,6 +135,11 @@ export function EditorToolRail() {
                       {tool.label} {hotkey && <span style={{ opacity: 0.7 }}>({hotkey})</span>}
                     </Typography>
                     <Typography variant="caption">{tool.hint}</Typography>
+                    {flatOnly && (
+                      <Typography variant="caption" component="div" sx={{ mt: 0.5, fontStyle: 'italic', opacity: 0.85 }}>
+                        Flat view only - picking it switches to the flat view
+                      </Typography>
+                    )}
                   </Box>
                 }
               >
@@ -133,8 +147,13 @@ export function EditorToolRail() {
                   aria-label={hotkey ? `${tool.label} (${hotkey})` : tool.label}
                   aria-pressed={active}
                   data-testid={`tool-${id}`}
-                  onClick={() => editor.setTool(id)}
+                  data-flat-only={flatOnly || undefined}
+                  onClick={() => {
+                    leaveGlobeFor(editor, tool);
+                    editor.setTool(id);
+                  }}
                   sx={{
+                    opacity: flatOnly ? 0.38 : 1,
                     width: su(40),
                     height: su(40),
                     borderRadius: 1.5,

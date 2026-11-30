@@ -179,6 +179,26 @@ export default function AtlasViewer({ worldId, projectId, player = false, resolv
     };
   }, [hasView, assetId]);
 
+  // ---- Plan/10 GLB2: the Unexplored mask (player view only): outlines and names under the
+  // blackout are masked out by the scene. The blackout itself is in the player render.
+  const maskUrl = player ? (view?.unexploredMaskUrl ?? null) : null;
+  const [unexploredMask, setUnexploredMask] = useState<ImageBitmap | null>(null);
+  useEffect(() => {
+    if (!maskUrl) {
+      setUnexploredMask(null);
+      return;
+    }
+    let cancelled = false;
+    fetch(maskUrl)
+      .then((r) => (r.ok ? r.blob() : null))
+      .then((b) => (b ? createImageBitmap(b, { premultiplyAlpha: 'none', colorSpaceConversion: 'none' }) : null))
+      .then((bmp) => !cancelled && setUnexploredMask(bmp))
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, [maskUrl]);
+
   // ---- links: one shared resolver, renderers key on its version
   useEffect(() => resolver.subscribe(() => setResolverVersion(resolver.version)), [resolver]);
   useEffect(() => {
@@ -268,9 +288,10 @@ export default function AtlasViewer({ worldId, projectId, player = false, resolv
             pins: bgState === 'ready' ? scenePins : [],
             territories: bgState === 'ready' ? territories : [],
             outlines: bgState === 'ready' ? outlines : [],
+            unexplored: unexploredMask,
           }
         : null,
-    [world, background, bgState, scenePins, territories, outlines],
+    [world, background, bgState, scenePins, territories, outlines, unexploredMask],
   );
 
   // ---- camera

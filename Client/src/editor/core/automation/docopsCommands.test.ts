@@ -163,4 +163,38 @@ describe('docops automation', () => {
     expect(ed.doc.canvas).toMatchObject({ width: 512, height: 512 });
     expect(ed.history.snapshot().labels).toEqual(['Canvas size', 'Crop canvas']);
   });
+
+  it('canvas.makeGlobeReady pads to 2:1 as ONE step (projection + unexplored padding); host resize gets the extras', async () => {
+    const ed = await open(createDocument({ mode: 'atlas', width: 1536, height: 1024 }));
+    const { h } = makeHost(ed);
+    const reg = createAutomationRegistry();
+    expect(reg.schema().find((c) => c.name === 'canvas.makeGlobeReady')).toBeTruthy();
+    expect(reg.check([{ name: 'canvas.makeGlobeReady', args: { position: 'middle' } }]).join('\n')).toMatch(/position/);
+    const res = await reg.runBatch(h, [{ name: 'canvas.makeGlobeReady', args: { position: 'e' } }]);
+    expect(res.ok, res.error).toBe(true);
+    expect(res.results[0].result).toMatchObject({ action: 'padded', width: 2048, height: 1024, padding: [{ x: 0, y: 0, width: 512, height: 1024 }], markedPx: 128 * 256 });
+    expect(ed.doc.canvas).toMatchObject({ width: 2048, height: 1024, projection: 'equirect' });
+    expect(ed.raster.get('unexplored')!.sample(100, 500)).toBe(255);
+    expect(ed.raster.get('unexplored')!.sample(1000, 500)).toBe(0);
+    expect(ed.history.snapshot().labels).toEqual(['Make globe-ready']);
+
+    // Through a host resizeCanvas (the browser's save + snapshot path): extras are passed on.
+    const ed2 = await open(createDocument({ mode: 'atlas', width: 1024, height: 1024 }), 'p2');
+    const { h: h2 } = makeHost(ed2);
+    const seen: unknown[] = [];
+    const { applyResize } = await import('../canvas/resizeCommand');
+    h2.resizeCanvas = async (e, plan, label, extras) => {
+      seen.push([label, extras?.canvas]);
+      return applyResize(e, plan, label, extras);
+    };
+    const r2 = await reg.runBatch(h2, [{ name: 'canvas.makeGlobeReady', args: { x: 0, markUnexplored: false } }]);
+    expect(r2.ok, r2.error).toBe(true);
+    expect(seen).toEqual([['Make globe-ready', { projection: 'equirect' }]]);
+    expect(ed2.doc.canvas).toMatchObject({ width: 2048, height: 1024, projection: 'equirect' });
+    expect(ed2.raster.get('unexplored')?.tileCount ?? 0).toBe(0);
+
+    // Already 2:1: flips only.
+    const r3 = await reg.runBatch(h2, [{ name: 'canvas.makeGlobeReady', args: {} }]);
+    expect(r3.results[0].result).toMatchObject({ action: 'unchanged' });
+  });
 });

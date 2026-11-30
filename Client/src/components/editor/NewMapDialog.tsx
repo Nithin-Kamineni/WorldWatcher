@@ -27,6 +27,11 @@ import { useVttImport } from './useVttImport';
 import { TemplatePicker, type TemplatePick } from './TemplatePicker';
 import { createFromBuiltin, instantiateTemplate } from '../../editor/io/docOps';
 import type { BuiltinTemplateId } from '../../editor/core/templates/builtins';
+import { DEFAULT_EQUATOR, perPixelForEquator } from '../../editor/core/canvas/globeReady';
+import { GlobeSizeOptions, MapShapePicker, type GlobeUnit, type MapShape } from './GlobeMapOptions';
+import Checkbox from '@mui/material/Checkbox';
+import FormControlLabel from '@mui/material/FormControlLabel';
+import { requestStartUnexplored } from '../../editor/core/document/unexplored';
 
 const ATLAS_PRESETS = [
   { label: '8K (8192 × 4096)', width: 8192, height: 4096 },
@@ -64,6 +69,13 @@ export function NewMapDialog({
   const [squaresX, setSquaresX] = useState(low ? 29 : DEFAULT_BATTLEMAP_SQUARES);
   const [squaresY, setSquaresY] = useState(low ? 29 : DEFAULT_BATTLEMAP_SQUARES);
   const [pxPerSquare, setPxPerSquare] = useState(DEFAULT_PX_PER_SQUARE);
+  // Plan/10 GLB3: atlas maps are Flat (any size) or a 2:1 World (globe).
+  const [shape, setShape] = useState<MapShape>('flat');
+  const [globeW, setGlobeW] = useState(low ? 4096 : 8192);
+  const [globeUnit, setGlobeUnit] = useState<GlobeUnit>('km');
+  const [equator, setEquator] = useState<number>(DEFAULT_EQUATOR.km);
+  const globe = mode === 'atlas' && shape === 'globe';
+  const [startUnexplored, setStartUnexplored] = useState(false);
   const [busy, setBusy] = useState(false);
   // Phase 9: start blank, or from a template (the 4 built-ins + your saved ones).
   const [source, setSource] = useState<'blank' | 'template'>('blank');
@@ -74,8 +86,8 @@ export function NewMapDialog({
 
   const bw = squaresX * pxPerSquare;
   const bh = squaresY * pxPerSquare;
-  const finalW = mode === 'atlas' ? width : bw;
-  const finalH = mode === 'atlas' ? height : bh;
+  const finalW = globe ? globeW : mode === 'atlas' ? width : bw;
+  const finalH = globe ? globeW / 2 : mode === 'atlas' ? height : bh;
   const tooBig = finalW > MAX_CANVAS || finalH > MAX_CANVAS;
   const tooSmall = finalW < MIN_CANVAS || finalH < MIN_CANVAS;
   const experimental = !tooBig && Math.max(finalW, finalH) > 8192;
@@ -99,8 +111,10 @@ export function NewMapDialog({
         mode,
         width: finalW,
         height: finalH,
-        ...(mode === 'atlas' ? { units: { name: unitName, perPixel } } : { pxPerSquare, feetPerSquare: 5 }),
+        ...(mode === 'atlas' ? { units: globe ? { name: globeUnit, perPixel: perPixelForEquator(globeW, equator) } : { name: unitName, perPixel } } : { pxPerSquare, feetPerSquare: 5 }),
+        ...(globe ? { projection: 'equirect' as const } : {}),
       });
+      if (mode === 'atlas' && startUnexplored) requestStartUnexplored(row.id); // applied once the editor opens
       onClose();
       navigate(editorPath(worldId, row.id));
     } catch (e) {
@@ -112,7 +126,7 @@ export function NewMapDialog({
 
   const num = (v: string) => Math.max(0, Math.round(Number(v) || 0));
   return (
-    <Dialog open={open} onClose={busy ? undefined : onClose} maxWidth={source === 'template' ? 'md' : 'sm'} fullWidth data-testid="new-map-dialog">
+    <Dialog open={open} onClose={busy ? undefined : onClose} maxWidth={source === 'template' || mode === 'atlas' ? 'md' : 'sm'} fullWidth data-testid="new-map-dialog">
       <DialogTitle>New map</DialogTitle>
       <DialogContent>
         <Stack spacing={2} sx={{ pt: 1 }}>
@@ -142,6 +156,11 @@ export function NewMapDialog({
           {source === 'template' ? (
             <TemplatePicker mode={mode} value={pick} onChange={setPick} />
           ) : mode === 'atlas' ? (
+            <>
+              <MapShapePicker value={shape} onChange={setShape} />
+              {globe ? (
+                <GlobeSizeOptions width={globeW} onWidth={setGlobeW} unit={globeUnit} onUnit={setGlobeUnit} equator={equator} onEquator={setEquator} />
+              ) : (
             <>
               <TextField
                 select
@@ -181,6 +200,8 @@ export function NewMapDialog({
                 </Typography>
               </Stack>
             </>
+              )}
+            </>
           ) : (
             <>
               <Stack direction="row" spacing={1}>
@@ -192,6 +213,13 @@ export function NewMapDialog({
                 {bw} × {bh} px · 5 ft per square
               </Typography>
             </>
+          )}
+          {source === 'blank' && mode === 'atlas' && (
+            // Plan/10 GLB1: the whole map starts under the Unexplored blackout; reveal it as the party explores.
+            <FormControlLabel
+              control={<Checkbox size="small" checked={startUnexplored} onChange={(_, v) => setStartUnexplored(v)} slotProps={{ input: { 'data-testid': 'new-map-start-unexplored' } as Record<string, unknown> }} />}
+              label={<Typography variant="body2">Start with everything unexplored <Typography component="span" variant="caption" color="text.secondary">- players see only what you reveal (F)</Typography></Typography>}
+            />
           )}
           {source === 'blank' && tooBig && <Alert severity="error">The largest map is {MAX_CANVAS.toLocaleString()} px on a side.</Alert>}
           {source === 'blank' && tooSmall && <Alert severity="error">The smallest map is {MIN_CANVAS} px on a side.</Alert>}

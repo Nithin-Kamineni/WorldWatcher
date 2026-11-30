@@ -125,8 +125,9 @@ export interface RenderKeys {
   gm: string;
   /** What the player render shows (GM-only layers and everything on them left out). */
   player: string;
-  /** Any GM-only layer that can draw something (a GM-only pin group draws nothing in a render):
-   * true = the player render differs from the GM render and needs a pass of its own. */
+  /** Any GM-only layer that can draw something (a GM-only pin group draws nothing in a render),
+   * or an Unexplored layer hiding anything (Plan/10): true = the player render differs from the
+   * GM render and needs a pass of its own. */
   split: boolean;
 }
 
@@ -134,8 +135,15 @@ export interface RenderKeys {
  * never rendered at all). */
 export function gmOnlyRenderedLayerIds(doc: Pick<MapProjectDoc, 'groups'>): Set<string> {
   const out = new Set<string>();
-  for (const g of doc.groups) for (const l of g.layers) if (l.gmOnly && l.kind !== 'pins') out.add(l.id);
+  for (const g of doc.groups) for (const l of g.layers) if (l.gmOnly && l.kind !== 'pins' && l.kind !== 'unexplored') out.add(l.id);
   return out;
+}
+
+/** Plan/10 GLB2: what of the Unexplored layer changes the PLAYER picture (the GM render leaves it
+ * out entirely): its look - not the GM's veil, name or eye toggle - and its mask tiles. */
+function unexploredPart(l: Layer, tiles: string): string {
+  const { gmOpacity: _g, ...look } = l.params as Record<string, unknown>;
+  return `unexplored=${canonicalJson(look)}:${tiles}`;
 }
 
 export function renderKeys(doc: MapProjectDoc): RenderKeys {
@@ -158,11 +166,21 @@ export function renderKeys(doc: MapProjectDoc): RenderKeys {
   const gmParts: string[] = [base];
   const plParts: string[] = [base];
   const hidden = gmOnlyRenderedLayerIds(doc);
+  let hasHidden = false;
   for (const g of doc.groups) {
     gmParts.push(`#${g.id}`);
     plParts.push(`#${g.id}`);
     for (const l of g.layers) {
       if (l.kind === 'pins') continue;
+      if (l.kind === 'unexplored') {
+        // Plan/10 GLB2: only in the player render (drawn opaque there), never in the GM one.
+        const t = tiles.get(l.id) ?? '';
+        if (t) {
+          hasHidden = true;
+          plParts.push(unexploredPart(l, t));
+        }
+        continue;
+      }
       const content = [setHashOf(doc.objects?.[l.id]), tiles.get(l.id) ?? '', ...colls.map((c) => c.get(l.id) ?? '')].join(':');
       gmParts.push(`${layerMeta(l, false)}=${content}`);
       if (!hidden.has(l.id)) plParts.push(`${layerMeta(l, false)}=${content}`);
@@ -172,5 +190,7 @@ export function renderKeys(doc: MapProjectDoc): RenderKeys {
     const [a, b] = hashString(parts.join('\n'));
     return `rk1-${hex(a)}${hex(b)}`;
   };
-  return { gm: key(gmParts), player: key(plParts), split: hidden.size > 0 };
+  // An Unexplored layer with any hidden pixel forces the split (Plan/10 GLB2; the server refuses
+  // a `both` render or stamp then - services/map_publish.py requires_split).
+  return { gm: key(gmParts), player: key(plParts), split: hidden.size > 0 || hasHidden };
 }

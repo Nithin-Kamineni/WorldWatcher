@@ -248,6 +248,7 @@ export function selectTool(): Tool {
     hint: 'Click a stamp to select it (Shift adds, Ctrl toggles) - on battlemaps walls, doors and lights too · drag a box, or Alt+drag a lasso · drag to move (Esc cancels), corners scale, top handle rotates · right-click for more',
     cursor: 'default',
     layerKinds: ['stamps'],
+    globe: true, // Plan/10 §4.6: select works on the globe (image px via the input projector)
     onDown(editor, s) {
       if (s.button !== 0 || drag || delegate) return;
       const sel = objectSelection(editor);

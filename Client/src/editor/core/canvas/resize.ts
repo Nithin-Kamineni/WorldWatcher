@@ -257,7 +257,10 @@ export function mapCanvasSpec(p: ResizePlan, c: CanvasSpec): CanvasSpec {
     grid.offsetX = fold(c.grid.offsetX + p.ox);
     grid.offsetY = fold(c.grid.offsetY + p.oy);
   }
-  return { ...c, width: p.to.width, height: p.to.height, units: { ...c.units, perPixel: p.scaleContent ? c.units.perPixel / p.s : c.units.perPixel }, grid };
+  const out: CanvasSpec = { ...c, width: p.to.width, height: p.to.height, units: { ...c.units, perPixel: p.scaleContent ? c.units.perPixel / p.s : c.units.perPixel }, grid };
+  // Plan/10: a globe map is 2:1 by definition - a resize to any other shape makes it flat again.
+  if (out.projection === 'equirect' && out.width !== 2 * out.height) delete out.projection;
+  return out;
 }
 
 /** A detail map's crop in its PARENT's px: the new canvas covers a different part of the parent

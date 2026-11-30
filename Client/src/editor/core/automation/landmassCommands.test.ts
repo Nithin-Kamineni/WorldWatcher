@@ -82,6 +82,19 @@ describe('landmass automation commands', () => {
     for (const t of want) expect(store.getTileByKey(t.key) ?? null).toEqual(t.data);
   });
 
+  it('on a globe map (canvas.projection equirect) generates on the sphere - no new args', async () => {
+    editor = await open(createDocument({ mode: 'atlas', width: 2048, height: 1024, projection: 'equirect' }));
+    expect(editor.doc.canvas.projection).toBe('equirect');
+    await run('landmass.generate', { pattern: 'continent', seed: 9 });
+    const store = editor.raster.get('land')!;
+    const sphere = generateLandmassTiles(normalizeLandmassParams({ pattern: 'continent', seed: 9 }), maskGrid(2048, 1024, 0.5, 512, 'equirect'));
+    for (const t of sphere) expect(store.getTileByKey(t.key) ?? null).toEqual(t.data);
+    const flat = generateLandmassTiles(normalizeLandmassParams({ pattern: 'continent', seed: 9 }), maskGrid(2048, 1024, 0.5, 512));
+    expect(flat.some((t) => !!t.data && !(store.getTileByKey(t.key) ?? new Uint8Array(0)).every((v, i) => v === t.data![i]))).toBe(true);
+    const prev = await run('landmass.preview', { pattern: 'continent', seed: 9 });
+    expect(prev.landPercent).toBeGreaterThan(0);
+  });
+
   it('is journaled: replaying the crash journal onto a fresh editor gives the same land', async () => {
     await run('landmass.generate', { pattern: 'archipelago', seed: 7 });
     await editor.idle();

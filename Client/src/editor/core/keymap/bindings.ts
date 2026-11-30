@@ -47,6 +47,7 @@ export const ACTION_BINDINGS: readonly BindingDef[] = [
   { id: 'view.zoomOut', label: 'Zoom out', group: 'View', defaults: both('Ctrl+-'), modes: BOTH },
   { id: 'view.panels', label: 'Hide / show panels', group: 'View', defaults: both('Tab'), modes: BOTH },
   { id: 'grid.toggle', label: 'Grid on / off', group: 'View', defaults: both('#'), modes: BOTH },
+  { id: 'view.globe', label: 'Flat / Globe view', hint: 'Globe maps (2:1): the map wrapped on a sphere - drag rotates, wheel zooms, Home resets.', group: 'View', defaults: { atlas: 'Alt+G' }, modes: ['atlas'] },
   { id: 'view.lighting', label: 'Preview lighting', hint: 'Lights and night filters drawn live (view only).', group: 'View', defaults: {}, modes: ['battlemap'] },
   { id: 'assets.toggle', label: 'Asset browser', hint: 'Search stamps, packs and favourites.', group: 'Objects', defaults: both('A'), modes: BOTH },
   { id: 'help.shortcuts', label: 'Keyboard shortcuts', hint: 'This sheet - change any key here.', group: 'Help', defaults: both('?'), modes: BOTH },

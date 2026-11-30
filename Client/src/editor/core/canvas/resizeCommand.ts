@@ -20,6 +20,7 @@ import { ObjectCommand, VectorCommand } from '../commands/commands';
 import type { Editor } from '../Editor';
 import { allLayers } from '../document/createDocument';
 import { rasterOwner } from '../document/rasterIds';
+import type { CanvasSpec } from '../document/types';
 import { VECTOR_COLLECTIONS, type VectorCollection, type VectorItem } from '../document/vector';
 import { isIdentity, mapCanvasSpec, mapObject, mapParentRect, mapVectorItem, shiftTiles, type ResizePlan } from './resize';
 
@@ -57,8 +58,17 @@ async function remapStores(editor: Editor, plan: ResizePlan): Promise<Map<string
   return out;
 }
 
+/** Extra work that belongs to the SAME undo step as a resize ("Make globe-ready", Plan/10 GLB3). */
+export interface ResizeExtras {
+  /** Merged into the new canvas spec in step 2 (e.g. `{ projection: 'equirect' }`). */
+  canvas?: Partial<CanvasSpec>;
+  /** Runs inside the history group after step 5, on the new-size stores (e.g. mark the padding
+   * Unexplored). Write through the editor's funnels (editRasterUnchecked, patch, run). */
+  inGroup?: (editor: Editor) => Promise<void>;
+}
+
 /** Apply `plan` to the open editor as one undo step labelled `label`. */
-export async function applyResize(editor: Editor, plan: ResizePlan, label: string): Promise<ResizeOutcome> {
+export async function applyResize(editor: Editor, plan: ResizePlan, label: string, extras: ResizeExtras = {}): Promise<ResizeOutcome> {
   const res: ResizeOutcome = { width: plan.to.width, height: plan.to.height, stores: 0, moved: 0, removed: 0 };
   if (isIdentity(plan)) return res;
   if (editor.history.grouping) throw new Error('Finish the current batch before resizing the canvas.');
@@ -82,7 +92,7 @@ export async function applyResize(editor: Editor, plan: ResizePlan, label: strin
     }
     // 2. The new canvas: writeDoc swaps in fresh stores of the new size.
     const changes: Array<{ path: Array<string | number>; value: unknown }> = [
-      { path: ['canvas'], value: mapCanvasSpec(plan, editor.doc.canvas) },
+      { path: ['canvas'], value: { ...mapCanvasSpec(plan, editor.doc.canvas), ...extras.canvas } },
       { path: ['raster', 'tiles'], value: [] },
     ];
     if (editor.doc.parent) changes.push({ path: ['parent'], value: mapParentRect(plan, editor.doc.parent) });
@@ -124,6 +134,8 @@ export async function applyResize(editor: Editor, plan: ResizePlan, label: strin
       res.removed += remove.length;
       await editor.run(VectorCommand.fromState(label, coll, items, { put, remove }));
     }
+    // 6. The caller's extras (same step).
+    if (extras.inGroup) await extras.inGroup(editor);
   } finally {
     await editor.history.endGroup();
   }

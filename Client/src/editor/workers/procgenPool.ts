@@ -12,7 +12,7 @@
  * Importing this module installs the pool as the editor's landmass runner. */
 import { transfer, wrap, type Remote } from 'comlink';
 import { abortError, setLandmassRunner, type LandmassRunner } from '../core/procgen/applyLandmass';
-import type { GeneratedTile, LandmassParams } from '../core/procgen/landmass';
+import type { GeneratedTile, LandmassParams, LandmassProjection } from '../core/procgen/landmass';
 import type { ProcgenWorkerApi } from './procgen.worker';
 
 const spawn = (): Remote<ProcgenWorkerApi> => wrap<ProcgenWorkerApi>(new Worker(new URL('./procgen.worker.ts', import.meta.url), { type: 'module' }));
@@ -82,16 +82,16 @@ export interface PreviewResult {
 }
 
 /** A coalescing previewer. `request` returns nothing; `onResult` hears each finished preview. */
-export function createLandmassPreviewer(onResult: (r: PreviewResult) => void): { request(params: LandmassParams, width: number, height: number): void; dispose(): void } {
+export function createLandmassPreviewer(onResult: (r: PreviewResult) => void): { request(params: LandmassParams, width: number, height: number, projection?: LandmassProjection): void; dispose(): void } {
   const worker = new Worker(new URL('./procgen.worker.ts', import.meta.url), { type: 'module' });
   const remote = wrap<ProcgenWorkerApi>(worker);
   let busy = false;
-  let pending: { params: LandmassParams; width: number; height: number } | null = null;
+  let pending: { params: LandmassParams; width: number; height: number; projection: LandmassProjection } | null = null;
   let disposed = false;
-  const run = (job: { params: LandmassParams; width: number; height: number }) => {
+  const run = (job: { params: LandmassParams; width: number; height: number; projection: LandmassProjection }) => {
     busy = true;
     remote
-      .preview(job.params, job.width, job.height)
+      .preview(job.params, job.width, job.height, job.projection)
       .then((r) => {
         if (!disposed) onResult({ ...r, width: job.width, height: job.height, params: job.params });
       })
@@ -105,8 +105,8 @@ export function createLandmassPreviewer(onResult: (r: PreviewResult) => void): {
       });
   };
   return {
-    request(params, width, height) {
-      const job = { params, width, height };
+    request(params, width, height, projection = 'flat') {
+      const job = { params, width, height, projection };
       if (busy) pending = job;
       else run(job);
     },

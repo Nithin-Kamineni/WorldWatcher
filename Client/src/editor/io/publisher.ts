@@ -7,7 +7,8 @@
  *    (core/atlas/publishPlan.ts): render what changed, stamp what didn't. A pin-only session
  *    costs one request.
  * 3. Each render is one export job with a `variant`. The player pass hides every GM-only layer
- *    (EditorScene.exportHiddenLayers); pins and trace images are never in any render (the scene
+ *    (EditorScene.exportHiddenLayers) and draws the Unexplored blackout opaque (Plan/10 GLB2,
+ *    EditorScene.exportUnexplored); pins and trace images are never in any render (the scene
  *    hides them for every region render).
  *
  * `wait: false` (leaving the editor) resolves once every chunk is uploaded: the backend encodes,
@@ -112,6 +113,9 @@ export async function publishMap(
       {
         variant,
         hiddenLayers: variant === 'player' ? hidden : undefined,
+        // Plan/10 GLB2: the player render draws the blackout opaque; the GM render leaves it out
+        // (`both` only happens when nothing is unexplored).
+        unexplored: variant === 'player' ? 'player' : 'hidden',
         publish: {
           revision,
           renderKey: variant === 'player' ? keys.player : keys.gm,

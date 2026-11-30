@@ -5,7 +5,36 @@ import type { Editor } from '../core/Editor';
 import type { PointerSample } from '../core/tools/types';
 import type { EditorScene } from './EditorScene';
 
+/** Where a screen point lands and how navigation moves the view (Plan/10 §4.6). Flat = the editor
+ * camera (unchanged behaviour); the globe view supplies its own (render/GlobeView.ts `projector`):
+ * image px from the ray-sphere hit, null off the sphere, drags rotate. Tools always get image px,
+ * so the writeDoc / writeRaster funnel never knows which view it was. */
+export interface InputProjector {
+  /** Canvas px -> image px; null = nothing there (off the globe). */
+  toWorld(p: { x: number; y: number }): { x: number; y: number } | null;
+  zoomAt(p: { x: number; y: number }, factor: number): void;
+  /** A pan / rotate drag moved by (dx, dy) screen px. */
+  dragBy(dx: number, dy: number, time: number): void;
+  dragEnd?(time: number): void;
+  /** A plain left drag navigates here (no tool can use it). */
+  leftNavigates?(): boolean;
+  /** Double-click; true when handled (the globe centres the point). */
+  doubleClick?(p: { x: number; y: number }): boolean;
+  /** The Home key (the globe resets). */
+  home?(): void;
+  /** Whether the flat brush cursor is drawn. */
+  brushCursor: boolean;
+}
+
 export function attachCanvasInput(canvas: HTMLCanvasElement, editor: Editor, scene: EditorScene): () => void {
+  const flat: InputProjector = {
+    toWorld: (p) => editor.camera.screenToWorld(p),
+    zoomAt: (p, factor) => editor.camera.zoomAt(p, factor),
+    dragBy: (dx, dy) => editor.camera.panBy(dx, dy),
+    brushCursor: true,
+  };
+  /** The globe's projector while it shows, else the flat camera's. */
+  const proj = (): InputProjector => (scene.globe.active ? scene.globe.projector : flat);
   let panning: { x: number; y: number } | null = null;
   let toolDown = false;
   let space = false;
@@ -18,16 +47,20 @@ export function attachCanvasInput(canvas: HTMLCanvasElement, editor: Editor, sce
     const r = canvas.getBoundingClientRect();
     return { x: e.clientX - r.left, y: e.clientY - r.top };
   };
-  const toSample = (e: PointerEvent): PointerSample => {
+  /** null = the point is off the globe (no tool sample there). */
+  const toSample = (e: PointerEvent): PointerSample | null => {
     const p = local(e);
-    const w = editor.camera.screenToWorld(p);
+    const w = proj().toWorld(p);
+    if (!w) return null;
     return { x: w.x, y: w.y, sx: p.x, sy: p.y, pressure: e.pressure, pointerType: e.pointerType, time: e.timeStamp, button: e.button, shift: e.shiftKey, alt: e.altKey, ctrl: e.ctrlKey || e.metaKey };
   };
+  let hoverOff = false;
   const cursor = () => {
     const tool = editor.activeTool;
+    const pr = proj();
     canvas.style.cursor = panning
       ? 'grabbing'
-      : space || tool?.cursor === 'grab'
+      : space || tool?.cursor === 'grab' || pr.leftNavigates?.()
         ? 'grab'
         : tool?.cursor === 'zoom'
           ? 'zoom-in'
@@ -36,7 +69,7 @@ export function attachCanvasInput(canvas: HTMLCanvasElement, editor: Editor, sce
             : tool?.cursor === 'crosshair'
               ? 'crosshair'
               : 'default';
-    if (tool?.cursor === 'brush' && hover && !panning && !space) scene.drawCursor(hover, editor.toolOptions().size / 2);
+    if (tool?.cursor === 'brush' && hover && !panning && !space && pr.brushCursor) scene.drawCursor(hover, editor.toolOptions().size / 2);
     else scene.drawCursor(null, 0);
   };
 
@@ -45,20 +78,25 @@ export function attachCanvasInput(canvas: HTMLCanvasElement, editor: Editor, sce
     lastWheel = performance.now();
     const p = local(e);
     // Trackpads send small fractional deltas; mice send ±100-ish per notch.
-    editor.camera.zoomAt(p, Math.exp(-e.deltaY * (e.ctrlKey ? 0.01 : 0.0015)));
+    proj().zoomAt(p, Math.exp(-e.deltaY * (e.ctrlKey ? 0.01 : 0.0015)));
     hover = p;
     cursor();
   };
 
+  let lastSample: PointerSample | null = null;
   const onDown = (e: PointerEvent) => {
     canvas.focus({ preventScroll: true });
     canvas.setPointerCapture(e.pointerId);
-    if (e.button === 1 || e.button === 2 || space) {
+    const pr = proj();
+    const s = e.button === 0 && !space && !pr.leftNavigates?.() ? toSample(e) : null;
+    if (e.button === 1 || e.button === 2 || space || (e.button === 0 && !s)) {
+      // Off the globe, or a tool that can't work on it: a left drag rotates it, like panning.
       e.preventDefault();
       panning = local(e);
-    } else if (e.button === 0) {
+    } else if (e.button === 0 && s) {
       toolDown = true;
-      editor.pointerDown(toSample(e));
+      lastSample = s;
+      editor.pointerDown(s);
     }
     cursor();
   };
@@ -66,13 +104,25 @@ export function attachCanvasInput(canvas: HTMLCanvasElement, editor: Editor, sce
   const onMove = (e: PointerEvent) => {
     hover = local(e);
     if (panning) {
-      editor.camera.panBy(hover.x - panning.x, hover.y - panning.y);
+      proj().dragBy(hover.x - panning.x, hover.y - panning.y, e.timeStamp);
       panning = hover;
     } else if (toolDown) {
       const events = typeof e.getCoalescedEvents === 'function' ? e.getCoalescedEvents() : [];
-      for (const ev of events.length ? events : [e]) editor.pointerMove(toSample(ev));
+      for (const ev of events.length ? events : [e]) {
+        const s = toSample(ev);
+        if (!s) continue; // dragged off the globe's edge: hold the last point
+        lastSample = s;
+        editor.pointerMove(s);
+      }
     } else if (!space && editor.activeTool?.onHover) {
-      editor.pointerHover(toSample(e)); // lasso rubber band / paste ghost
+      const s = toSample(e);
+      if (s) {
+        hoverOff = false;
+        editor.pointerHover(s); // lasso rubber band / paste ghost
+      } else if (!hoverOff) {
+        hoverOff = true;
+        editor.pointerLeave(); // off the globe: hover previews go, like leaving the canvas
+      }
     }
     cursor();
   };
@@ -81,10 +131,17 @@ export function attachCanvasInput(canvas: HTMLCanvasElement, editor: Editor, sce
     if (canvas.hasPointerCapture(e.pointerId)) canvas.releasePointerCapture(e.pointerId);
     if (toolDown) {
       toolDown = false;
-      editor.pointerUp(toSample(e));
+      const s = toSample(e) ?? (lastSample ? { ...lastSample, time: e.timeStamp } : null);
+      if (s) editor.pointerUp(s);
     }
+    if (panning) proj().dragEnd?.(e.timeStamp);
     panning = null;
+    lastSample = null;
     cursor();
+  };
+
+  const onDblClick = (e: MouseEvent) => {
+    if (proj().doubleClick?.(local(e))) e.preventDefault();
   };
 
   const onLeave = () => {
@@ -95,9 +152,18 @@ export function attachCanvasInput(canvas: HTMLCanvasElement, editor: Editor, sce
   };
 
   const onKey = (e: KeyboardEvent) => {
-    if (e.code !== 'Space') return;
+    if (e.code !== 'Space' && e.code !== 'Home') return;
     const target = e.target as HTMLElement | null;
     if (target && (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName))) return;
+    if (e.code === 'Home') {
+      // The globe's Home: back to the default view (the flat view has no Home).
+      const home = proj().home;
+      if (home && e.type === 'keydown' && !e.ctrlKey && !e.altKey && !e.metaKey) {
+        e.preventDefault();
+        home();
+      }
+      return;
+    }
     if (e.type === 'keydown') e.preventDefault();
     space = e.type === 'keydown';
     cursor();
@@ -113,6 +179,7 @@ export function attachCanvasInput(canvas: HTMLCanvasElement, editor: Editor, sce
   canvas.addEventListener('pointercancel', onUp);
   canvas.addEventListener('pointerleave', onLeave);
   canvas.addEventListener('contextmenu', onContext);
+  canvas.addEventListener('dblclick', onDblClick);
   window.addEventListener('keydown', onKey);
   window.addEventListener('keyup', onKey);
   return () => {
@@ -124,6 +191,7 @@ export function attachCanvasInput(canvas: HTMLCanvasElement, editor: Editor, sce
     canvas.removeEventListener('pointercancel', onUp);
     canvas.removeEventListener('pointerleave', onLeave);
     canvas.removeEventListener('contextmenu', onContext);
+    canvas.removeEventListener('dblclick', onDblClick);
     window.removeEventListener('keydown', onKey);
     window.removeEventListener('keyup', onKey);
   };

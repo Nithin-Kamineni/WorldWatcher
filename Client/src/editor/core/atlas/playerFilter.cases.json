@@ -115,6 +115,97 @@
         "raw": false,
         "anyGmOnlyFlag": false
       }
+    },
+    {
+      "name": "unexplored: pins and labels under it, territories fully / partly covered, detail link covered, a revealed hole",
+      "_mask": "Plan/10 GLB2. `unexplored` is the sampler both test harnesses build: cell = image px per character, rows top to bottom, '1' = unexplored (out of range = explored). Right half hidden, with one revealed cell at (6, 6) = x 768-896, y 768-896.",
+      "unexplored": { "cell": 128, "rows": ["00001111", "00001111", "00001111", "00001111", "00001111", "00001111", "00001101", "00001111"] },
+      "doc": {
+        "schemaVersion": 1,
+        "mode": "atlas",
+        "canvas": { "width": 1024, "height": 1024 },
+        "groups": [
+          { "id": "terrain", "layers": [{ "id": "land", "kind": "land", "name": "Land" }] },
+          { "id": "regions", "layers": [{ "id": "regions_a", "kind": "regions", "name": "Kingdoms" }] },
+          { "id": "labels", "layers": [{ "id": "labels_a", "kind": "labels", "name": "Names" }] },
+          { "id": "overlay", "layers": [
+            { "id": "unexplored", "kind": "unexplored", "name": "Unexplored", "gmOnly": true, "params": { "style": "parchment", "edge": 0.5, "gmOpacity": 0.55 } },
+            { "id": "pins_a", "kind": "pins", "name": "Pins" }
+          ] }
+        ],
+        "objects": {},
+        "paths": [], "shapes": [], "overlays": [],
+        "regions": [
+          { "id": "r1", "layer": "regions_a", "points": [600, 100, 900, 100, 900, 400, 600, 400], "name": "Ost Wastes", "colour": "#b03a2e", "borderWidth": 4, "borderStyle": "solid", "innerOpacity": 0.25 },
+          { "id": "r2", "layer": "regions_a", "points": [300, 100, 700, 100, 700, 300, 300, 300], "name": "Aureland", "colour": "#2e6ab0", "borderWidth": 4, "borderStyle": "solid", "innerOpacity": 0.25 },
+          { "id": "r3", "layer": "regions_a", "points": [550, 500, 700, 500, 700, 700, 550, 700], "colour": "#888888", "borderWidth": 2, "borderStyle": "solid", "innerOpacity": 0, "detailProjectId": "88888888-8888-4888-8888-888888888888" },
+          { "id": "r4", "layer": "regions_a", "points": [780, 780, 880, 780, 880, 880, 780, 880], "name": "Kel Varos", "colour": "#2eb06a", "borderWidth": 4, "borderStyle": "solid", "innerOpacity": 0.25 },
+          { "id": "r5", "layer": "regions_a", "points": [530, 530, 1000, 530, 1000, 1000, 530, 1000], "name": "The Far Coast", "colour": "#b0a02e", "borderWidth": 4, "borderStyle": "solid", "innerOpacity": 0.25 }
+        ],
+        "labels": [
+          { "id": "l1", "layer": "labels_a", "text": "Ruins of Ost", "x": 700, "y": 200 },
+          { "id": "l2", "layer": "labels_a", "text": "Valdren", "x": 200, "y": 200 }
+        ],
+        "pins": [
+          { "id": "n1", "layer": "pins_a", "x": 100, "y": 100 },
+          { "id": "n2", "layer": "pins_a", "x": 700, "y": 300 },
+          { "id": "n3", "layer": "pins_a", "x": 830, "y": 830 },
+          { "id": "n4", "layer": "pins_a", "x": 500, "y": 300 }
+        ],
+        "raster": { "tileSize": 512, "scale": 0.5, "tiles": [
+          { "layer": "land", "key": 0, "hash": "0000000000000000000000000000000000000000000000000000000000000001" },
+          { "layer": "unexplored", "key": 0, "hash": "0000000000000000000000000000000000000000000000000000000000000003" }
+        ] }
+      },
+      "expect": {
+        "layers": ["land", "regions_a", "labels_a", "unexplored", "pins_a"],
+        "objects": [],
+        "paths": [], "shapes": [], "overlays": [],
+        "labels": ["l2"],
+        "pins": ["n1", "n3", "n4"],
+        "regions": [
+          { "id": "r2", "name": "Aureland", "factionId": null },
+          { "id": "r4", "name": "Kel Varos", "factionId": null },
+          { "id": "r5", "name": "The Far Coast", "factionId": null }
+        ],
+        "tiles": ["land:0", "unexplored:0"],
+        "raw": false,
+        "anyGmOnlyFlag": false
+      }
+    },
+    {
+      "name": "no unexplored layer: the same mask changes nothing",
+      "unexplored": { "cell": 128, "rows": ["00001111", "00001111", "00001111", "00001111", "00001111", "00001111", "00001111", "00001111"] },
+      "doc": {
+        "schemaVersion": 1,
+        "mode": "atlas",
+        "canvas": { "width": 1024, "height": 1024 },
+        "groups": [
+          { "id": "terrain", "layers": [{ "id": "land", "kind": "land", "name": "Land" }] },
+          { "id": "regions", "layers": [{ "id": "regions_a", "kind": "regions", "name": "Kingdoms" }] },
+          { "id": "labels", "layers": [{ "id": "labels_a", "kind": "labels", "name": "Names" }] },
+          { "id": "overlay", "layers": [{ "id": "pins_a", "kind": "pins", "name": "Pins" }] }
+        ],
+        "objects": {},
+        "paths": [], "shapes": [], "overlays": [],
+        "regions": [
+          { "id": "r1", "layer": "regions_a", "points": [600, 100, 900, 100, 900, 400, 600, 400], "name": "Ost Wastes", "colour": "#b03a2e", "borderWidth": 4, "borderStyle": "solid", "innerOpacity": 0.25 }
+        ],
+        "labels": [{ "id": "l1", "layer": "labels_a", "text": "Ruins of Ost", "x": 700, "y": 200 }],
+        "pins": [{ "id": "n2", "layer": "pins_a", "x": 700, "y": 300 }],
+        "raster": { "tileSize": 512, "scale": 0.5, "tiles": [] }
+      },
+      "expect": {
+        "layers": ["land", "regions_a", "labels_a", "pins_a"],
+        "objects": [],
+        "paths": [], "shapes": [], "overlays": [],
+        "labels": ["l1"],
+        "pins": ["n2"],
+        "regions": [{ "id": "r1", "name": "Ost Wastes", "factionId": null }],
+        "tiles": [],
+        "raw": false,
+        "anyGmOnlyFlag": false
+      }
     }
   ]
 }

@@ -64,10 +64,11 @@ export type RegionOp = 'set' | 'max' | 'min';
 export const tileKey = (tx: number, ty: number): number => ty * 65536 + tx;
 export const tileCoords = (key: number): [number, number] => [key % 65536, Math.floor(key / 65536)];
 
-/** Built-in dirty channels: the renderer, the distance-field worker, and autosave. Each drains
+/** Built-in dirty channels: the renderer, the distance-field worker, autosave, and the globe
+ * view's texture (Plan/10 GLB5: which parts of the whole-map globe texture to redraw). Each drains
  * at its own pace, so one consumer never steals another's notifications. */
-export type DirtyChannel = 'render' | 'field' | 'save';
-const CHANNELS: DirtyChannel[] = ['render', 'field', 'save'];
+export type DirtyChannel = 'render' | 'field' | 'save' | 'globe';
+const CHANNELS: DirtyChannel[] = ['render', 'field', 'save', 'globe'];
 
 export class SparseMaskTiles {
   /** The longer side, in world px. */
@@ -88,7 +89,7 @@ export class SparseMaskTiles {
   /** World px covered by one tile. */
   readonly tileWorldSize: number;
   private readonly tiles = new Map<number, Uint8Array>();
-  private readonly dirty: Record<DirtyChannel, Set<number>> = { render: new Set(), field: new Set(), save: new Set() };
+  private readonly dirty: Record<DirtyChannel, Set<number>> = { render: new Set(), field: new Set(), save: new Set(), globe: new Set() };
   /** Bumped on every change. */
   version = 0;
   /** Called once per dab per tile, BEFORE the dab writes to it, with the tile as it is (or

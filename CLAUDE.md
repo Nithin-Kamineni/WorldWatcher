@@ -790,6 +790,33 @@ definition of done, measured by `cd e2e; npm run perf` (discrete GPU) / `npm run
   `app.answerConsent`, `soak.sample`, `debug.loseContext`. The bridge re-sends a request lost to a page
   reload once the renderer reports `bridge.ready`.
 
+### Globe and unexplored blackout (GLB, Plan/10)
+
+Session 1 built 2026-11-30; Session 2 (brushes / stamps on the globe, seam audit, Atlas page
+globe) and the full write-up are still to come.
+
+- **Unexplored = one R8 mask layer** (`document/unexplored.ts`, kind `unexplored`, fixed id,
+  atlas only, 255 = hidden, 1:4). Added by `ensureUnexploredLayer` (journaled, not an undo step);
+  `installUnexploredGuard` re-adds it if undoing an older overlay-group patch drops it while the
+  mask still has tiles. Drawn by `UnexploredRenderer` in `overlaySlots.unexplored` (above labels
+  and overlays). **`renderRegion` leaves it out by default**; only the publish's player pass sets
+  `exportUnexplored = 'player'`. Players always get it, whatever the GM's eye toggle says.
+- **Player rule 8** (`playerDocument` == `player_document`, shared cases): an `isUnexplored(x, y)`
+  sampler drops pins and labels under the mask and territories / detail links entirely under it.
+  The server builds it from the tiles on disk (`services/unexplored_mask.py`, a missing tile =
+  hidden). Any hidden pixel forces the GM / player publish split (a `both` stamp is a 409).
+- **Globe maps** are `canvas.projection = 'equirect'` at 2:1. `landmass.ts` samples 3D noise
+  (`procgen/noise3.ts`) on the sphere for them; the flat path and its goldens are untouched.
+  Make globe-ready = the canvas resize command + `ResizeExtras` (one undo step).
+- **Globe view** (`render/GlobeView.ts`, maths `core/globe/globeMath.ts`, shader
+  `engine/shaders/globe.ts` - the last two import nothing editor-side so the Atlas viewer can use
+  them): its own Pixi stage swapped in, a mipmapped render texture of the whole map (8192 on the
+  High profile, else 4096; Governor steps it down) redrawn in 1024² dirty tiles nearest the view
+  first, <= 4 ms a frame, via a `'globe'` dirty channel on `SparseMaskTiles` plus object / vector
+  bounds. Tools opt in with `Tool.globe`; `CanvasInput` maps points through an `InputProjector`.
+  **Perf runs need the profile set**: `globe.perf.spec.ts` forces High on `perf` (else e2e gets
+  Balanced and measures the 4096 texture).
+
 ### Art and the asset catalogue (ART, Plan/09)
 
 Built 2026-11-29 (Sessions A + B). The stamp catalogue is ~40k `editor_assets` rows plus ~200

@@ -360,6 +360,19 @@ export class PinRenderer {
     tag.visible = true;
   }
 
+  /** Plan/10 globe view (render/GlobeView.ts): every marker as drawn - pins of visible groups and
+   * the pin tool's ghost - with its image-px tip, texture, hover / selection scale factor and
+   * alpha. The globe projects them itself (constant screen size, hidden on the far side). */
+  forEachMarker(fn: (x: number, y: number, sprite: Sprite, k: number, alpha: number) => void): void {
+    for (const n of this.nodes.values()) {
+      const group = n.sprite.parent;
+      if (!group || !group.visible || n.sprite.destroyed) continue;
+      fn(n.pin.x, n.pin.y, n.sprite, n.k, group.alpha);
+    }
+    const g = this.ghost;
+    if (g && g.visible && !g.destroyed) fn(g.position.x, g.position.y, g, 1, g.alpha);
+  }
+
   /** Export / pixel tests: nothing of the pin UI in a region render (the slot is hidden anyway). */
   beginRegionRender(): () => void {
     const v = this.container.visible;

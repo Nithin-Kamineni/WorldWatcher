@@ -5,6 +5,7 @@ import type { Editor } from '../../editor/core/Editor';
 import { SMART_BRUSH_ID, SMART_ERASER_ID } from '../../editor/core/keymap/bindings';
 import { brushForKey } from '../../editor/core/tools/terrainTools';
 import { toggleGrid } from '../../editor/core/overlay/gridActions';
+import { globeAvailable, globeShown, globeUi, leaveGlobeFor, toggleGlobe } from '../../editor/core/globe/globeState';
 import { lightUi, setLightPreview } from '../../editor/core/battle/lightActions';
 import { openLandmassWizard } from '../../store/useLandmassWizardStore';
 import { toggleAssetBrowser } from '../../store/useAssetBrowserStore';
@@ -25,6 +26,7 @@ export function pickTool(editor: Editor, id: string): boolean {
   const tool = editor.tools.get(id);
   if (!tool) return false;
   if (tool.modes && !tool.modes.includes(editor.doc.mode)) return false;
+  leaveGlobeFor(editor, tool); // Plan/10 §4.6: a flat-only tool picked on the globe switches to Flat
   editor.setTool(id);
   return true;
 }
@@ -63,6 +65,10 @@ export function runEditorAction(id: string, ctx: EditorActionContext): boolean {
     case 'view.fit': {
       const v = view();
       if (!v) return false;
+      if (globeShown(editor)) {
+        globeUi(editor).camera.home(); // the globe's "fit" is its Home view
+        return true;
+      }
       editor.camera.fit({ x: 0, y: 0, width: editor.doc.canvas.width, height: editor.doc.canvas.height }, v.width, v.height, 32);
       return true;
     }
@@ -71,6 +77,11 @@ export function runEditorAction(id: string, ctx: EditorActionContext): boolean {
     case 'view.zoomOut': {
       const v = view();
       if (!v) return false;
+      if (globeShown(editor)) {
+        const cam = globeUi(editor).camera;
+        cam.zoomAt(v.width / 2, v.height / 2, id === 'view.zoomIn' ? 1.25 : id === 'view.zoomOut' ? 0.8 : 1 / cam.zoom);
+        return true;
+      }
       const k = id === 'view.actual' ? 1 / editor.camera.zoom : id === 'view.zoomIn' ? 1.25 : 0.8;
       editor.camera.zoomAt({ x: v.width / 2, y: v.height / 2 }, k);
       return true;
@@ -82,6 +93,14 @@ export function runEditorAction(id: string, ctx: EditorActionContext): boolean {
     }
     case 'grid.toggle':
       void toggleGrid(editor);
+      return true;
+    case 'view.globe':
+      if (editor.doc.mode !== 'atlas') return false;
+      if (!globeAvailable(editor)) {
+        ctx.notify('Only 2:1 world maps have a globe - Map menu > Make globe-ready pads this one', 'info');
+        return true;
+      }
+      toggleGlobe(editor, view());
       return true;
     case 'view.lighting':
       if (editor.doc.mode !== 'battlemap') return false;

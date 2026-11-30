@@ -401,7 +401,7 @@ class BrowserAutomationHost implements AutomationHost {
   saveAsTemplate: DocOpsHost['saveAsTemplate'] = (ed, name, description) => docOps.saveAsTemplate(ed, name, description);
   listTemplates: DocOpsHost['listTemplates'] = (mode) => docOps.listTemplates(mode);
   instantiateTemplate: DocOpsHost['instantiateTemplate'] = (id, input) => docOps.instantiateTemplate(id, input);
-  resizeCanvas: DocOpsHost['resizeCanvas'] = (ed, plan, label) => docOps.resizeCanvas(ed, plan, label);
+  resizeCanvas: DocOpsHost['resizeCanvas'] = (ed, plan, label, extras) => docOps.resizeCanvas(ed, plan, label, extras);
   setMinimap: DocOpsHost['setMinimap'] = (visible) => docOps.setMinimapVisible(visible);
   editorScope: DocOpsHost['editorScope'] = () => {
     const a = getActiveEditor();

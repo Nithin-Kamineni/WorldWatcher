@@ -19,6 +19,7 @@
  * Pure: no React, no Pixi. */
 import type { MaskTilesOptions } from '../../../engine/maskTiles';
 import type { Layer, MapProjectDoc, RasterSpec } from '../document/types';
+import { UNEXPLORED_SCALE_FACTOR } from '../document/unexplored';
 
 /** Colour mask px per document mask px: 0.5 -> 1:4 on the default 1:2 raster (Plan/04 §4.1). */
 export const COLOUR_SCALE_FACTOR = 0.5;
@@ -34,6 +35,8 @@ export function isRgbaColourLayer(layer: Pick<Layer, 'kind' | 'params'> | undefi
  * for an RGBA colour layer. `Editor.rasterFor` spreads this into the SparseMaskTiles options. */
 export function rasterStoreFormat(layer: Pick<Layer, 'kind' | 'params'> | undefined | null, raster: Pick<RasterSpec, 'scale' | 'tileSize'>): Pick<MaskTilesOptions, 'scale' | 'tileSize' | 'channels'> {
   if (isRgbaColourLayer(layer)) return { scale: raster.scale * COLOUR_SCALE_FACTOR, tileSize: raster.tileSize, channels: 4 };
+  // Plan/10 GLB1: the Unexplored mask is R8 at half scale (1:4) - document/unexplored.ts.
+  if (layer?.kind === 'unexplored') return { scale: raster.scale * UNEXPLORED_SCALE_FACTOR, tileSize: raster.tileSize, channels: 1 };
   return { scale: raster.scale, tileSize: raster.tileSize, channels: 1 };
 }
 

@@ -23,6 +23,8 @@ export interface NewMapOptions {
   /** Battlemap: image px per 5 ft square (VTT convention 140). */
   pxPerSquare?: number;
   feetPerSquare?: number;
+  /** Plan/10 GLB3: 'equirect' = a 2:1 world (globe) map. Atlas only; omitted = flat. */
+  projection?: 'flat' | 'equirect';
 }
 
 export const DEFAULT_ATLAS_SIZE = { width: 8192, height: 4096 };
@@ -80,6 +82,7 @@ export function createDocument(opts: NewMapOptions): MapProjectDoc {
       height: clampCanvas(opts.height),
       units: opts.units ?? (mode === 'atlas' ? { name: 'mi', perPixel: 0.5 } : { name: 'ft', perPixel: (opts.feetPerSquare ?? 5) / (opts.pxPerSquare ?? DEFAULT_PX_PER_SQUARE) }),
       grid: defaultGrid(mode, opts.pxPerSquare, opts.feetPerSquare),
+      ...(mode === 'atlas' && opts.projection === 'equirect' ? { projection: 'equirect' as const } : {}),
     },
     // Atlas maps start as Adventure (editor/core/theme); battle themes are Phase 7.
     themeId: mode === 'atlas' ? 'adventure' : 'default',

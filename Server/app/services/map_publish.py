@@ -39,6 +39,20 @@ from app.ws.manager import manager
 
 Variant = Literal["gm", "player", "both"]
 
+SPLIT_REQUIRED = (
+    "this map has unexplored areas (the Unexplored layer): publish the GM and player renders separately - "
+    "the player render draws the blackout, the GM render leaves it out"
+)
+
+
+def requires_split(document: Any) -> bool:
+    """Plan/10 GLB2: an Unexplored layer with any hidden pixel forces the GM / player split - a
+    `both` render (the GM picture) would show players what the blackout hides. The editor's
+    planner (core/atlas/renderKey.ts `split`) already does this; this is the server's guard."""
+    from app.services.unexplored_mask import has_hidden
+
+    return isinstance(document, dict) and has_hidden(document)
+
 
 def room(project_id: uuid.UUID | str) -> str:
     return f"map-project-{project_id}"

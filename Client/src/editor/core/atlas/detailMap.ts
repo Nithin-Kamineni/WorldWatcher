@@ -3,7 +3,7 @@
  *
  *   - the layer structure is copied WITH THE SAME LAYER IDS (so "Re-pull terrain from parent" can
  *     match raster ids one to one); every item collection starts empty except:
- *   - land, freshwater and colour / texture paint masks: resampled from the parent's tiles
+ *   - land, freshwater, colour / texture paint and Unexplored masks: resampled from the parent's tiles
  *     (detailResample.ts) - the caller runs the jobs `rasterJobs` returns;
  *   - paths and territories whose bounds touch the crop: copied whole, points mapped into child px
  *     and widths scaled (clipped at draw time by the canvas edge; clipper2-js Difference is not
@@ -25,7 +25,9 @@ import { childCanvasSize, childScale, mapPoints, maskResampleSpec, pointsTouchRe
 import type { ResampleJob, ResampleSource } from './detailResample';
 
 /** Raster layer kinds whose masks are resampled into a child. */
-export const RESAMPLED_KINDS = new Set<Layer['kind']>(['land', 'freshwater', 'colourPaint', 'texturePaint']);
+// Plan/10 GLB2: the Unexplored mask too - a detail map of an unexplored corner starts unexplored,
+// and "Re-pull terrain from parent" re-pulls it.
+export const RESAMPLED_KINDS = new Set<Layer['kind']>(['land', 'freshwater', 'colourPaint', 'texturePaint', 'unexplored']);
 
 /** Name of the overlays layer holding the parent's render. */
 export const PARENT_TRACE_LAYER_NAME = 'Parent map (trace)';

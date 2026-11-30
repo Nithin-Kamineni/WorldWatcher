@@ -51,6 +51,8 @@ async def stamp_publish(project_id: uuid.UUID, payload: PublishStamp, db: AsyncS
     if payload.variant == "both":
         if not payload.player_render_key:
             raise HTTPException(status_code=422, detail="variant 'both' needs player_render_key")
+        if map_publish.requires_split(project.document):
+            raise HTTPException(status_code=409, detail=map_publish.SPLIT_REQUIRED)
         # No GM-only layer: the GM render IS the player render.
         project.player_asset_id = project.rendered_asset_id
         sides.append(("player", gm_asset, payload.player_render_key))

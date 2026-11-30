@@ -731,9 +731,32 @@ GLB  ❌ Globe view + unexplored blackout, plan Plan/10-globe-and-blackout.md
         goldens, flat goldens unchanged); GLB5 globe view (sphere shader, live
         render texture, Alt+G); GLB6 editing on the globe (input projector,
         elliptical dabs by latitude, seam split); GLB7 seam audit; GLB8 Atlas
-        page globe (light viewer, no editor bundle); GLB9 docs. NEXT: Session 1
-        (GLB1-GLB5 + pins/labels on the globe), Session 2 (GLB6-GLB9), 3 only
+        page globe (light viewer, no editor bundle); GLB9 docs. NEXT: Session 2
+        (GLB6 second half - brushes / stamps on the globe -, GLB7-GLB9), 3 only
         if Session 2 leaves seam / speed items.
+GLB1 ✅ DONE 2026-11-30: Unexplored layer (document/unexplored.ts, UnexploredRenderer +
+        shaders/unexplored.ts, parchment / black / mist, GM veil + "Preview as players",
+        F / Shift+F, reveal territory / selection / all, unexplored.* automation).
+GLB2 ✅ DONE 2026-11-30: player rules - playerDocument / player_document take an
+        isUnexplored sampler (pins, labels, fully covered territories / detail links
+        dropped; shared cases), publish split, /atlas/projects/{id}/unexplored.png mask
+        in AtlasScene, detail maps resample the mask.
+GLB3 ✅ DONE 2026-11-30: canvas.projection 'equirect', New Map "World (globe)" shape,
+        Make globe-ready (core/canvas/globeReady*.ts, one undo step), polar detail warning.
+GLB4 ✅ DONE 2026-11-30: procgen/noise3.ts + landmass on the sphere, equirect goldens;
+        flat goldens unchanged.
+GLB5 ✅ DONE 2026-11-30: Globe view (core/globe/, shaders/globe.ts, render/GlobeView.ts,
+        GlobeChrome.tsx, Alt+G, globe.* automation); perf RTX 8192 tex 240 fps rotate,
+        switch 113 ms, iGPU 4096 tex 240 fps. GLB6 first half (input projector, pin /
+        label / select on the globe) done too.
+GLB-S1 ⚠️ Session 1 leftovers for Session 2: pin hover name + cursor lat/lon on the
+        globe; pin picker / label editor placed right only near the globe centre; label
+        typing shows the old text on the globe until commit; each globe tile draw rebuilds
+        the world container's instructions (fine at 8K in perf, watch it); unexplored
+        pins drawn faded for the GM (mock-up) not built; /children detail outlines not
+        filtered server-side by the blackout (viewer masks them visually); New Map
+        "Generate land now" checkbox from the mock-up not built; a river crossing the
+        globe seam is not handled.
 ED2-JFA ✅ DONE 2026-11-28: GPU distance field (jump flooding). engine/jfa.ts
         (TS reference + incremental regions), shaders/jfa.ts (WGSL compute,
         GLSL ping-pong), GpuDistanceField.ts, wired in EditorScene with a

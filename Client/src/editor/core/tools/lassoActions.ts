@@ -66,7 +66,8 @@ function computeJob(editor: Editor, store: SparseMaskTiles, job: RegionJob): { w
   return { worker, out: worker ? editor.regionOps.run(input) : Promise.resolve(runRegionJob(input)) };
 }
 
-async function runJob(editor: Editor, layerId: string, label: string, job: RegionJob): Promise<LassoResult & { out: RegionJobOutput | null }> {
+/** Exported for Plan/10's Unexplored actions (reveal / hide a polygon = an erase / fill job). */
+export async function runJob(editor: Editor, layerId: string, label: string, job: RegionJob): Promise<LassoResult & { out: RegionJobOutput | null }> {
   let out: RegionJobOutput | null = null;
   let worker = false;
   const changed = await editor.editRasterAsync(layerId, label, async (store) => {

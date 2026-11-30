@@ -2,7 +2,7 @@
  *
  * LIGHT on purpose: the Atlas viewer imports this, and it must not pull in the editor bundle - so
  * no imports from editor/core beyond the pure atlas/links + document/pins types. */
-import { apiGet, apiPost, apiPut } from '../client';
+import { apiGet, apiPost, apiPut, apiUrl } from '../client';
 import type { ApiAtlasView, ApiAtlasOverview, ApiBreadcrumbItem, ApiAtlasProjectCard, ApiEntitySearchHit, ApiPlayerProject, ApiResolvedLink } from '../types';
 import { adaptAtlasOverview, adaptAtlasProjectCard, adaptEntitySearchHit, adaptPlayerProject, adaptResolvedLink } from '../adapters';
 import { normalizePins, type PinEntityType, type PinLink } from '../../editor/core/document/pins';
@@ -64,5 +64,7 @@ export async function getAtlasView(projectId: string, opts: { player?: boolean }
     parent: (r.parent as AtlasView['parent']) ?? null,
     publishedRevision: r.published_revision ?? null,
     editedSincePublish: !!r.edited_since_publish,
+    projection: r.projection === 'equirect' ? 'equirect' : 'flat',
+    unexploredMaskUrl: r.unexplored_mask_url ? apiUrl(r.unexplored_mask_url) : null,
   };
 }
