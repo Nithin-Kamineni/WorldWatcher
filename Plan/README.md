@@ -29,6 +29,8 @@ stamps and scatter brushes, paths, regions, labels, lights and filters, grids, f
 | 6 | [06-editor-ux.md](06-editor-ux.md) | Layout mock-ups, hotkeys, the hardware consent and performance UI, usability standards |
 | 7 | [07-roadmap.md](07-roadmap.md) | Build order 0 → 1 → P → 1b → atlas (2–6, 8) → battlemap (7) → 9, with 0A in parallel; milestones M1–M7 |
 | 8 | [08-risks-and-open-questions.md](08-risks-and-open-questions.md) | Your decisions on R1–R9, remaining risks, open questions |
+| 9 | [09-art-expansion.md](09-art-expansion.md) | Draft: expanding the placeable stamps / icons (style, sources, gap audit, procedural props) |
+| 10 | [10-globe-and-blackout.md](10-globe-and-blackout.md) | After 09: the unexplored blackout on atlas maps, 2:1 globe maps, the 3D globe view with editing, the Atlas page globe. Mock-ups in `screenshots/globe/` |
 
 ---
 

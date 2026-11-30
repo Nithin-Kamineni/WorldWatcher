@@ -1,0 +1,51 @@
+{
+  "version": 1,
+  "note": "Personal-use art packs imported by scripts/import_art_packs.py (Plan/09 ART2). The files themselves are NEVER committed, bundled into Docker images or put in the DB backup: they live git-ignored under Database/Maintainance/assets/editor/art-packs/<folder>/. This manifest records where each came from and under which terms.",
+  "packs": [
+    {
+      "key": "forgotten-adventures",
+      "name": "Forgotten Adventures - !Core Mapmaking Pack",
+      "folder": "forgotten-adventures",
+      "source": "art-pack:forgotten-adventures",
+      "style": "fa-painted",
+      "naming": "fa",
+      "pxPerSquare": 200,
+      "mode": "battlemap",
+      "credit": "Forgotten Adventures - forgotten-adventures.net",
+      "source_url": "https://www.forgotten-adventures.net/product/map-making/assets/core-mapmaking-pack/",
+      "licence": "FA-License-Agreement",
+      "licence_url": "https://docs.google.com/document/d/1YVEXSHlePMtlD-CPAigBF_b_dX9AoLEDJt4mv0oVyvQ/edit",
+      "licence_summary_url": "https://forgotten-adventures.net/info/",
+      "licence_checked": "2026-11-29",
+      "personal_use_only": true,
+      "licence_quotes": [
+        "By accessing, downloading, modifying, distributing, or otherwise using any of our image files, maps, tokens, or other artwork, you are signifying that you understand, accept, and agree to all of the provisions of this Agreement.",
+        "Some examples of forbidden activities include embedding Assets, Tokens, or Derivative Works into: 1. Mapmaking software; 2. Virtual table top programs (except that it is acceptable to create a map or Pre-Packaged Adventure that is formatted for use on a virtual table top program); 3. Video games; 4. Any other software programs. If you want to include Assets, Tokens, or Derivative Works in these or any other forbidden activities, then reach out to us at Contact@forgotten-adventures.net to discuss a separate, special license to make it not forbidden anymore.",
+        "11. Credit. When displaying or distributing a Product, regardless of what sections of this Agreement you are operating under, you must give proper credit to us. At minimum, you must include a link to www.forgotten-adventures.net and a statement like \"maps were created using assets from Forgotten Adventures,\" [...] or something similar."
+      ],
+      "decision": "2026-11-29, the user: personal use only; the free !Core pack is approved as a user-side import on their own machine (downloaded files, never bundled or redistributed); no email to FA for now. Exports that use FA art carry the credit line above.",
+      "downloads": [
+        {
+          "file": "_downloads/Core_Mapmaking_Pack_Webp_v1.04.zip",
+          "label": "!Core Assets Webp v1.04 (FA updated it October 01 2026)",
+          "url": "https://www.patreon.com/file?h=17715913&m=755645072",
+          "page": "https://www.forgotten-adventures.net/product/map-making/assets/core-mapmaking-pack/",
+          "login_required": false,
+          "downloaded": "2026-11-29",
+          "size": 2673830956,
+          "sha256": "6cbc639eea330d9d26e5cca08d526f970905fbff0e02cb2945c4781a56d4c74e",
+          "extracted_to": "forgotten-adventures/FA_Assets_Webp/",
+          "extracted": "only .webp / .jpg / .png (the .url shortcuts and 27 .webm animations were left in the zip)"
+        }
+      ],
+      "png_alternative": "The same page offers '!Core Assets Part1/2/3' PNG zips (v1.13 / v1.07 / v1.11). Not downloaded: WebP is the same art at a fraction of the size. Dropping the PNG tree into the same folder is harmless - rows are keyed without the extension and WebP wins a tie."
+    }
+  ],
+  "skipped_sources": [
+    {
+      "name": "2-Minute Tabletop",
+      "reason": "Approved by the user but clashes in style with FA (Plan/09 §3: use it instead of FA, not alongside). Not imported.",
+      "account_note": "Checked 2026-11-29 (store pages only, nothing downloaded): 2MT's map ASSET packs (e.g. Orc Warcamp Assets Pack) are $5 each or a $5 Patreon reward; its 'Free Collection' is mostly maps. Everything, free or paid, goes through the WooCommerce cart/checkout with an 'Account Dashboard / My Downloads' area, so even free items need a store checkout (an email at least). No anonymous direct link like FA's."
+    }
+  ]
+}

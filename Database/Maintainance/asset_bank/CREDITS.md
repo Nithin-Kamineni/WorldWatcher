@@ -121,8 +121,69 @@ Credit line for maps that use them: "Icons made by {author}, https://game-icons.
 | Lake ice | ambientcg | Ice 002 by ambientCG (https://ambientcg.com/a/Ice002) - CC0, credit not required |
 | Lava flow | ambientcg | Lava 004 by ambientCG (https://ambientcg.com/a/Lava004) - CC0, credit not required |
 
+## Map symbols (atlas Ink style: CC0 / public domain)
+
+Seeded as stamps by `seed_symbol_bank.py`. CC0 and public-domain sets need no credit; it is given anyway.
+
+| Set | Source | Style | Files | Licence | Credit | Link |
+|---|---|---|---|---|---|---|
+| Kenney Cartography Pack | kenney | kenney-ink | 83 | CC0-1.0 | Kenney (www.kenney.nl) - CC0, credit not required | https://kenney.nl/assets/cartography-pack |
+| Kenney Scribble Dungeons | kenney | kenney-ink | 112 | CC0-1.0 | Kenney (www.kenney.nl) - CC0, credit not required | https://kenney.nl/assets/scribble-dungeons |
+| Aubers | kma | kma-ink | 440 | CC0-1.0 | K. M. Alexander, #NoBadMaps (kmalexander.com) - CC0, credit not required | https://kmalexander.com/2019/03/19/aubers-a-free-18th-century-cartography-brush-set-for-fantasy-maps/ |
+| Bellin's Navy | kma | kma-ink | 46 | CC0-1.0 | K. M. Alexander, #NoBadMaps (kmalexander.com) - CC0, credit not required | https://kmalexander.com/free-stuff/fantasy-map-brushes/decorative-assets/ |
+| Blaeu | kma | kma-ink | 513 | CC0-1.0 | K. M. Alexander, #NoBadMaps (kmalexander.com) - CC0, credit not required | https://kmalexander.com/2019/04/18/blaeu-a-free-17th-century-cartography-brush-set-for-fantasy-maps/ |
+| Braun | kma | kma-ink | 330 | CC0-1.0 | K. M. Alexander, #NoBadMaps (kmalexander.com) - CC0, credit not required | https://kmalexander.com/2019/11/19/braun-a-free-16th-century-urban-cartography-brush-set-for-fantasy-city-maps/ |
+| Coronelli compass roses | kma | kma-ink | 6 | CC0-1.0 | K. M. Alexander, #NoBadMaps (kmalexander.com) - CC0, credit not required | https://kmalexander.com/free-stuff/fantasy-map-brushes/decorative-assets/ |
+| De Fer Battlefield | kma | kma-ink | 236 | CC0-1.0 | K. M. Alexander, #NoBadMaps (kmalexander.com) - CC0, credit not required | https://kmalexander.com/2022/03/09/de-fer-battlefield-a-free-18th-century-brush-set-for-fantasy-maps/ |
+| De Fer Cartography bonus | kma | kma-ink | 60 | CC0-1.0 | K. M. Alexander, #NoBadMaps (kmalexander.com) - CC0, credit not required | https://kmalexander.com/2022/06/28/de-fer-cartography-a-free-17th-century-brush-set-for-fantasy-maps/ |
+| De Fer Cartography | kma | kma-ink | 297 | CC0-1.0 | K. M. Alexander, #NoBadMaps (kmalexander.com) - CC0, credit not required | https://kmalexander.com/2022/06/28/de-fer-cartography-a-free-17th-century-brush-set-for-fantasy-maps/ |
+| De Fer Settlement | kma | kma-ink | 303 | CC0-1.0 | K. M. Alexander, #NoBadMaps (kmalexander.com) - CC0, credit not required | https://kmalexander.com/2021/09/22/de-fer-settlement-a-free-18th-century-brush-set-for-fantasy-maps/ |
+| Donia | kma | kma-ink | 122 | CC0-1.0 | K. M. Alexander, #NoBadMaps (kmalexander.com) - CC0, credit not required | https://kmalexander.com/2019/05/15/donia-a-free-17th-century-cartography-brush-set-for-fantasy-maps/ |
+| Fancy Frames | kma | kma-ink | 50 | CC0-1.0 | K. M. Alexander, #NoBadMaps (kmalexander.com) - CC0, credit not required | https://kmalexander.com/free-stuff/fantasy-map-brushes/decorative-assets/ |
+| Gomboust | kma | kma-ink | 607 | CC0-1.0 | K. M. Alexander, #NoBadMaps (kmalexander.com) - CC0, credit not required | https://kmalexander.com/2019/08/20/gomboust-a-free-17th-century-urban-cartography-brush-set-for-fantasy-city-maps/ |
+| Gruninger compass winds | kma | kma-ink | 13 | CC0-1.0 | K. M. Alexander, #NoBadMaps (kmalexander.com) - CC0, credit not required | https://kmalexander.com/free-stuff/fantasy-map-brushes/decorative-assets/ |
+| Harrewyn | kma | kma-ink | 519 | CC0-1.0 | K. M. Alexander, #NoBadMaps (kmalexander.com) - CC0, credit not required | https://kmalexander.com/2019/07/29/harrewyn-a-free-18th-century-cartography-brush-set-for-fantasy-maps/ |
+| Here There Be Monsters | kma | kma-ink | 101 | CC0-1.0 | K. M. Alexander, #NoBadMaps (kmalexander.com) - CC0, credit not required | https://kmalexander.com/free-stuff/fantasy-map-brushes/decorative-assets/ |
+| Hogenburg | kma | kma-ink | 718 | CC0-1.0 | K. M. Alexander, #NoBadMaps (kmalexander.com) - CC0, credit not required | https://kmalexander.com/2024/08/27/hogenburg-a-free-16th-century-urban-cartography-brush-set-for-fantasy-city-maps/ |
+| Homann | kma | kma-ink | 429 | CC0-1.0 | K. M. Alexander, #NoBadMaps (kmalexander.com) - CC0, credit not required | https://kmalexander.com/2020/10/21/homann-a-free-18th-century-cartography-brush-set-for-fantasy-maps/ |
+| Hyacinth | kma | kma-ink | 196 | CC0-1.0 | K. M. Alexander, #NoBadMaps (kmalexander.com) - CC0, credit not required | https://kmalexander.com/2021/01/28/hyacinth-a-19th-century-mountain-brush-set-for-fantasy-maps/ |
+| Ishikawa | kma | kma-ink | 754 | CC0-1.0 | K. M. Alexander, #NoBadMaps (kmalexander.com) - CC0, credit not required | https://kmalexander.com/2022/11/10/ishikawa-a-free-17th-century-brush-set-for-fantasy-maps/ |
+| Janssonius | kma | kma-ink | 274 | CC0-1.0 | K. M. Alexander, #NoBadMaps (kmalexander.com) - CC0, credit not required | https://kmalexander.com/2020/04/27/janssonius-a-free-17th-century-cartography-brush-set-for-fantasy-maps/ |
+| Kensett | kma | kma-ink | 387 | CC0-1.0 | K. M. Alexander, #NoBadMaps (kmalexander.com) - CC0, credit not required | https://kmalexander.com/2023/07/13/kensett-a-free-19th-century-urban-cartography-brush-set-for-fantasy-maps/ |
+| Lisle | kma | kma-ink | 518 | CC0-1.0 | K. M. Alexander, #NoBadMaps (kmalexander.com) - CC0, credit not required | https://kmalexander.com/2019/02/25/lisle-a-free-18th-century-battlefield-brush-set-for-fantasy-maps/ |
+| Lumbia | kma | kma-ink | 308 | CC0-1.0 | K. M. Alexander, #NoBadMaps (kmalexander.com) - CC0, credit not required | https://kmalexander.com/2018/12/13/lumbia-a-free-sketchy-cartography-brush-set-for-fantasy-maps/ |
+| Mercator Settlement | kma | kma-ink | 238 | CC0-1.0 | K. M. Alexander, #NoBadMaps (kmalexander.com) - CC0, credit not required | https://kmalexander.com/2026/06/30/mercator-settlement-a-free-16th-century-settlement-brush-set-for-fantasy-maps/ |
+| Moronobu Gansai | kma | kma-ink | 1155 | CC0-1.0 | K. M. Alexander, #NoBadMaps (kmalexander.com) - CC0, credit not required | https://kmalexander.com/2023/09/19/moronobu-gansai-a-free-17th-century-cartography-brush-set-for-fantasy-maps/ |
+| Moronobu Mokuhanga | kma | kma-ink | 2052 | CC0-1.0 | K. M. Alexander, #NoBadMaps (kmalexander.com) - CC0, credit not required | https://kmalexander.com/2023/12/13/moronobu-mokuhanga-a-free-17th-century-cartography-brush-set-for-fantasy-maps/ |
+| Muller | kma | kma-ink | 1631 | CC0-1.0 | K. M. Alexander, #NoBadMaps (kmalexander.com) - CC0, credit not required | https://kmalexander.com/2025/04/16/muller-a-free-18th-century-cartography-brush-set-for-fantasy-maps/ |
+| Myer Settlement | kma | kma-ink | 148 | CC0-1.0 | K. M. Alexander, #NoBadMaps (kmalexander.com) - CC0, credit not required | https://kmalexander.com/2025/02/05/myer-a-free-18th-century-settlement-brush-set-for-fantasy-maps/ |
+| Ogilby | kma | kma-ink | 907 | CC0-1.0 | K. M. Alexander, #NoBadMaps (kmalexander.com) - CC0, credit not required | https://kmalexander.com/2019/10/15/ogilby-a-free-17th-century-road-atlas-brush-set-for-fantasy-maps/ |
+| Popple | kma | kma-ink | 438 | CC0-1.0 | K. M. Alexander, #NoBadMaps (kmalexander.com) - CC0, credit not required | https://kmalexander.com/2019/06/17/popple-a-free-18th-century-cartography-brush-set-for-fantasy-maps/ |
+| Qianlong | kma | kma-ink | 159 | CC0-1.0 | K. M. Alexander, #NoBadMaps (kmalexander.com) - CC0, credit not required | https://kmalexander.com/2026/02/02/qianlong-a-free-18th-century-cartography-brush-set-for-fantasy-maps/ |
+| Van der Aa | kma | kma-ink | 192 | CC0-1.0 | K. M. Alexander, #NoBadMaps (kmalexander.com) - CC0, credit not required | https://kmalexander.com/2019/09/17/van-der-aa-a-free-18th-century-cartography-brush-set-for-fantasy-maps/ |
+| Vischer | kma | kma-ink | 959 | CC0-1.0 | K. M. Alexander, #NoBadMaps (kmalexander.com) - CC0, credit not required | https://kmalexander.com/2019/12/16/vischer-a-free-17th-century-cartography-brush-set-for-fantasy-maps/ |
+| Walser | kma | kma-ink | 255 | CC0-1.0 | K. M. Alexander, #NoBadMaps (kmalexander.com) - CC0, credit not required | https://kmalexander.com/2019/01/07/walser-a-free-18th-century-cartography-brush-set-for-fantasy-maps/ |
+| Widman | kma | kma-ink | 502 | CC0-1.0 | K. M. Alexander, #NoBadMaps (kmalexander.com) - CC0, credit not required | https://kmalexander.com/2019/02/07/widman-a-free-17th-century-cartography-brush-set-for-fantasy-maps/ |
+| Zannoni's Navy | kma | kma-ink | 49 | CC0-1.0 | K. M. Alexander, #NoBadMaps (kmalexander.com) - CC0, credit not required | https://kmalexander.com/free-stuff/fantasy-map-brushes/decorative-assets/ |
+| Zatta | kma | kma-ink | 507 | CC0-1.0 | K. M. Alexander, #NoBadMaps (kmalexander.com) - CC0, credit not required | https://kmalexander.com/2020/05/26/zatta-a-free-18th-century-cartography-brush-set-for-fantasy-maps/ |
+| Zuodong | kma | kma-ink | 347 | CC0-1.0 | K. M. Alexander, #NoBadMaps (kmalexander.com) - CC0, credit not required | https://kmalexander.com/2023/01/19/zuodong-a-free-17th-century-brush-set-for-fantasy-maps/ |
+| Zuodong seals and markers | kma | kma-ink | 46 | CC0-1.0 | K. M. Alexander, #NoBadMaps (kmalexander.com) - CC0, credit not required | https://kmalexander.com/2023/01/19/zuodong-a-free-17th-century-brush-set-for-fantasy-maps/ |
+| Extracted 1688 Map Images (Sanson) | sanson-1688 | pd-engraving | 417 | PDM-1.0 | Extracted by Zarkonnen from Nicolas Sanson's 1688 map of Germany - public domain, credit not required | https://zarkonnen.itch.io/extracted-1688-map-images |
+
+Licence statements as read while fetching:
+
+- **kenney** (2026-11-29, License.txt in the zip + https://kenney.nl/assets/cartography-pack): "License: (Creative Commons Zero, CC0) http://creativecommons.org/publicdomain/zero/1.0/ This content is free to use in personal, educational and commercial projects."
+- **kma** (2026-11-29, https://kmalexander.com/2019/03/19/aubers-a-free-18th-century-cartography-brush-set-for-fantasy-maps/ + the ReadMe in the zip): "Aubers 2.1 is free for any use for any project and is distributed with a Creative Commons CC0 "No Rights Reserved," which means you can freely use it in commercial work and distribute adaptations, and no attribution is required."
+- **sanson-1688** (2026-11-29, https://zarkonnen.itch.io/extracted-1688-map-images): "The digitized source image is in the public domain, and so are these assets."
+
 ## Skipped
 
 | Item | Kind | Reason |
 |---|---|---|
 | water / ocean surface | texture | neither Poly Haven nor ambientCG has a CC0 top-down water surface (ambientCG's 'water' hits are stains / surface imperfections); the themes' own water textures and the generated 'Ice' cover it |
+| KMA Ende littoral edger | symbols | no stamps in the download: not a stamp (preview/guide): EndeBrushGuide.png; Ende Littoral Edger by KMAlexander.abr: section patt: not read; Ende Littoral Edger by KMAlexander.abr: samp section is empty (a pattern-only brush file) |
+| KMA Myer Scratch / Kauffer Hand | symbols | typefaces (.otf), not stamps - candidates for the font bank |
+| KMA Ogilby Illustrator road brushes / scrolls background | symbols | Illustrator brushes and a background image, not stamps |
+| KMA Hogenburg water texture | symbols | a texture brush (water ripples), not stamps |
+| Wuggy's Classic fantasy map assets | symbols | paid - buy it at https://wuggy.itch.io/ and drop the zip into Database/Maintainance/assets/editor/bank/symbols/_drop/ (name containing 'wuggy'), then re-run |
+| CartographyAssets.com (Steadfast and others) | symbols | the site answers scripts with HTTP 403; download by hand into bank/symbols/_drop/ if wanted (check each pack's licence) |

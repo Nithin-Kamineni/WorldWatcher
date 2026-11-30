@@ -650,6 +650,49 @@ ED9a ❌ Phase 9 follow-ups: (1) hillshade (P2) deferred by decision. (2)
         Tab, editor-river theme textures, editor-ux palette undo label. (15)
         the 60-minute soak (`npm run desktop:soak`) not yet run on the fixed
         build; soak:igpu not run.
+ART  ❌ Art expansion (placeable stamps), plan Plan/09-art-expansion.md,
+        after Phase 9 lands. Gap audit 2026-11-29: battlemap has ZERO
+        top-down props (every packUpload category empty); atlas has no
+        single style covering terrain + settlements + landmarks; 2,115
+        game-icons sit in the catch-all "icons" category. Steps: ART0 ✅
+        audit (scripts/audit_editor_assets.py, --mode / --style); ART1 style as data
+        (raw_data.style + style:<id> tag, doc.artStyle, style-first ranking,
+        style chips); ART2 battlemap "Painted" = Forgotten Adventures core
+        pack, imported from your own download (.dungeondraft_pack via pck.py
+        + PNG folders, footprint -> scale); ART3 atlas "Ink" = WD inked +
+        K.M. Alexander (CC0, ABR reader) + Sanson 1688 / PD engravings;
+        ART4 open-licence sources into fetch_asset_bank.py; ART5 procedural
+        props (integer hash, goldens); ART6 optional local image model;
+        ART7 browser polish (re-categorise icons, sub: tags, "suggested for
+        this map", favourite sets, credits for any raw_data.credit); ART8
+        re-audit vs Plan/09 §4 targets + dress-test + perf with the bigger
+        catalogue (see ED8a 6). User's calls 2026-11-29 (Plan/09 §8): personal
+        use only, all sources OK, no FA email, ART6 wanted; Inkarnate not
+        built (its terms forbid extraction). Bulk seeds wait for Phase 9.
+        2026-11-29 progress (dry runs, nothing seeded): ART2 importer
+        (importer/art_packs, scripts/import_art_packs.py) - FA Core pack
+        downloaded, 41,661 rows base variants; ART3/4 fetch_asset_bank
+        --only symbols + importer/abr.py + scripts/seed_symbol_bank.py -
+        17,329 rows; ART5 editor/core/props (20 generators, not wired).
+        NEXT: two sessions, see the table at the top of Plan/09 - Session A
+        (after Phase 9 commits: paging, style filter, size, seed, curate),
+        Session B (props, browser polish, dress-test, docs); C only if gaps.
+GLB  ❌ Globe view + unexplored blackout, plan Plan/10-globe-and-blackout.md
+        (mock-ups Plan/screenshots/globe/), after Plan/09 Session B. User's
+        calls 2026-11-29: globe maps are 2:1 equirectangular and wrap; globe
+        editing = pins, labels, stamps, terrain + paint brushes (territories,
+        paths, lasso, shapes stay flat-only); blackout is atlas-only. Steps:
+        GLB0 ✅ plan; GLB1 Unexplored layer (parchment / black / mist, F /
+        Shift+F reveal-hide brush, reveal territory / selection); GLB2 player
+        rules (shared filter cases, publish split, viewer mask, detail maps
+        inherit); GLB3 globe maps (canvas.projection, New Map preset, Make
+        globe-ready); GLB4 landmass on the sphere (3D integer-hash noise, new
+        goldens, flat goldens unchanged); GLB5 globe view (sphere shader, live
+        render texture, Alt+G); GLB6 editing on the globe (input projector,
+        elliptical dabs by latitude, seam split); GLB7 seam audit; GLB8 Atlas
+        page globe (light viewer, no editor bundle); GLB9 docs. NEXT: Session 1
+        (GLB1-GLB5 + pins/labels on the globe), Session 2 (GLB6-GLB9), 3 only
+        if Session 2 leaves seam / speed items.
 ED2-JFA ✅ DONE 2026-11-28: GPU distance field (jump flooding). engine/jfa.ts
         (TS reference + incremental regions), shaders/jfa.ts (WGSL compute,
         GLSL ping-pong), GpuDistanceField.ts, wired in EditorScene with a
