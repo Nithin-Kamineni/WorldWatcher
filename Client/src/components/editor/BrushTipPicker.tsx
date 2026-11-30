@@ -127,7 +127,7 @@ function UploadTipDialog({ open, onClose }: { open: boolean; onClose: (newId: st
     }
   };
   const row = (label: string, value: number, set: (v: number) => void, min: number, max: number, step: number, fmt: (v: number) => string) => (
-    <Stack direction="row" spacing={2} sx={{ alignItems: 'center' }}>
+    <Stack direction="row" spacing={2} sx={{ alignItems: 'center' }}>
       <Typography variant="body2" sx={{ width: su(120) }}>
         {label}
       </Typography>
@@ -142,7 +142,7 @@ function UploadTipDialog({ open, onClose }: { open: boolean; onClose: (newId: st
       <DialogTitle>New brush tip</DialogTitle>
       <DialogContent>
         <Stack spacing={1.5} sx={{ pt: 1 }}>
-          <Stack direction="row" spacing={2} sx={{ alignItems: 'center' }}>
+          <Stack direction="row" spacing={2} sx={{ alignItems: 'center' }}>
             <ButtonBase onClick={() => input.current?.click()} sx={{ width: su(88), height: su(88), border: 2, borderStyle: 'dashed', borderColor: 'divider', borderRadius: 1, overflow: 'hidden' }}>
               {preview ? <Box component="img" src={preview} alt="" sx={{ width: '100%', height: '100%', objectFit: 'contain' }} /> : <Typography variant="caption">Pick PNG</Typography>}
             </ButtonBase>

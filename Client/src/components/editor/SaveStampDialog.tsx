@@ -80,7 +80,7 @@ export function SaveStampDialog() {
       <DialogTitle>Save as stamp</DialogTitle>
       <DialogContent>
         {made ? (
-          <Stack direction="row" spacing={2} sx={{ alignItems: 'center' }}>
+          <Stack direction="row" spacing={2} sx={{ alignItems: 'center' }}>
             <Box component="img" src={made.thumbUrl} alt="" sx={{ width: su(72), height: su(72), objectFit: 'contain', bgcolor: 'action.hover', borderRadius: 1 }} />
             <Alert severity="success" sx={{ flex: 1 }} data-testid="save-stamp-done" data-asset-id={made.id}>
               “{made.name}” is in your stamps under <b>{made.category}</b>. Find it in the asset browser (A) and place it with the stamp tool (S).

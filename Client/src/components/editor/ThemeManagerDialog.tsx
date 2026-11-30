@@ -204,7 +204,7 @@ export function ThemeManagerDialog({ open, onClose, onNotice }: { open: boolean;
             <Stack>
               <FormControlLabel
                 control={<Checkbox size="small" checked={groups.size === THEME_GROUPS.length} indeterminate={groups.size > 0 && groups.size < THEME_GROUPS.length} onChange={(e) => setGroups(new Set(e.target.checked ? THEME_GROUPS : []))} />}
-                label={<Typography variant="body2" sx={{ fontWeight: 600 }}>Everything</Typography>}
+                label={<Typography variant="body2" sx={{ fontWeight: 600 }}>Everything</Typography>}
               />
               {THEME_GROUPS.map((g) => (
                 <FormControlLabel
@@ -235,7 +235,7 @@ export function ThemeManagerDialog({ open, onClose, onNotice }: { open: boolean;
           </Box>
         </Stack>
         <Divider sx={{ my: 2 }} />
-        <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1} sx={{ alignItems: { sm: 'center' } }}>
+        <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1} sx={{ alignItems: { sm: 'center' } }}>
           <TextField size="small" label="Save this map’s look as" value={saveName} onChange={(e) => setSaveName(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && void saveCurrent()} sx={{ flex: 1 }} slotProps={{ htmlInput: { 'data-testid': 'theme-save-name', maxLength: 200 } }} />
           <Button startIcon={<SaveIcon />} disabled={!saveName.trim() || busy} onClick={() => void saveCurrent()} data-testid="theme-save">
             Save theme

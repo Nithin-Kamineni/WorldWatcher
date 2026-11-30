@@ -304,7 +304,7 @@ export function ExportOptionsDialog({
               </Section>
 
               <Section label="Area">
-                <Stack direction="row" spacing={1} sx={{ alignItems: 'center', flexWrap: 'wrap' }}>
+                <Stack direction="row" spacing={1} sx={{ alignItems: 'center', flexWrap: 'wrap' }}>
                   <ToggleButtonGroup size="small" exclusive value={region ? 'region' : 'whole'} onChange={(_e, v: string | null) => v && setRegion(v === 'whole' ? null : region ?? defaultRegion(doc.canvas))}>
                     <ToggleButton value="whole" data-testid="export-area-whole">
                       Whole map
@@ -368,7 +368,7 @@ export function ExportOptionsDialog({
                                 }
                               />
                             }
-                            label={<Typography variant="body2" sx={{ fontWeight: 600 }}>{g.label}</Typography>}
+                            label={<Typography variant="body2" sx={{ fontWeight: 600 }}>{g.label}</Typography>}
                           />
                           {g.layers.map((l) => (
                             <FormControlLabel
@@ -459,7 +459,7 @@ export function ExportOptionsDialog({
                 {battle ? (
                   <Typography variant="body2">1 inch per 5 ft square (the battle grid at miniature scale), 300 dpi.</Typography>
                 ) : (
-                  <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
+                  <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
                     <Typography variant="body2">Fit to</Typography>
                     <TextField size="small" type="number" value={pagesX} onChange={(e) => setPagesX(Math.max(1, Math.min(20, Math.round(Number(e.target.value) || 1))))} sx={{ width: su(80) }} slotProps={{ htmlInput: { min: 1, max: 20, 'data-testid': 'print-pages-x' } }} />
                     <Typography variant="body2">×</Typography>
@@ -471,7 +471,7 @@ export function ExportOptionsDialog({
               <Section label="Overlap" aside={`${overlapMm} mm`}>
                 <Slider size="small" min={0} max={20} step={1} value={overlapMm} onChange={(_e, v) => setOverlapMm(v as number)} sx={{ maxWidth: su(320) }} />
               </Section>
-              <Stack direction="row" sx={{ flexWrap: 'wrap' }}>
+              <Stack direction="row" sx={{ flexWrap: 'wrap' }}>
                 <FormControlLabel control={<Checkbox size="small" checked={cropMarks} onChange={(e) => setCropMarks(e.target.checked)} />} label="Crop marks" />
                 <FormControlLabel control={<Checkbox size="small" checked={labels} onChange={(e) => setLabels(e.target.checked)} />} label='Page labels ("B3")' />
                 <FormControlLabel control={<Checkbox size="small" checked={overview} onChange={(e) => setOverview(e.target.checked)} />} label="Overview sheet" />
