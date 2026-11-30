@@ -23,6 +23,8 @@
   ./scripts/run-plan.ps1              # run every unfinished session, from the first one
   ./scripts/run-plan.ps1 -DryRun      # show what would run, run nothing
   ./scripts/run-plan.ps1 -From 3      # start at session 3 (earlier unfinished rows are ignored)
+  ./scripts/run-plan.ps1 -Unblock 4   # after fixing a "needs you": reset row 4 to not-started, commit, run on
+  ./scripts/run-plan.ps1 -Skip 9      # mark row 9 skipped, commit, run on
 #>
 [CmdletBinding()]
 param(
@@ -32,6 +34,8 @@ param(
   [int]$MaxAttempts = 2,
   [int]$LimitWaitMinutes = 30,
   [int]$MaxLimitWaitHours = 12,
+  [int]$Unblock = 0,
+  [int]$Skip = 0,
   [switch]$NoBackup,
   [switch]$DryRun
 )
@@ -44,7 +48,8 @@ Set-Location $Root
 # Status markers (built from code points so this file can stay plain ASCII for Windows PowerShell 5.1).
 $DONE = [char]::ConvertFromUtf32(0x2705)   # check mark
 $WIP = [char]::ConvertFromUtf32(0x1F7E1)   # yellow circle
-$SKIP = [char]::ConvertFromUtf32(0x23ED)   # skip
+$SkipMark = [char]::ConvertFromUtf32(0x23ED)   # skip
+$TODO = [char]::ConvertFromUtf32(0x2B1C)   # white square (not started)
 
 $LogDir = Join-Path $Root 'logs\plan-runner'
 New-Item -ItemType Directory -Force -Path $LogDir | Out-Null
@@ -73,7 +78,7 @@ function Get-Sessions {
       $rows += [pscustomobject]@{
         N         = [int]$Matches[1]
         Status    = $status
-        Done      = ($status.StartsWith($DONE) -or $status.StartsWith($SKIP))
+        Done      = ($status.StartsWith($DONE) -or $status.StartsWith($SkipMark))
         NeedsYou  = ($status -match 'needs you')
         Leftovers = ($status -match 'leftovers:')
       }
@@ -81,6 +86,20 @@ function Get-Sessions {
   }
   if (-not $rows) { throw "No Sessions table rows (| **N** | ...) found in $Plan." }
   return $rows
+}
+
+function Set-RowStatus([int]$n, [string]$status, [string]$why) {
+  $path = Join-Path $Root $Plan
+  $text = [IO.File]::ReadAllText($path, [Text.Encoding]::UTF8)
+  $rx = [regex]('(?m)^(\|\s*\*\*' + $n + '\*\*\s*\|)[^|]*(\|)')
+  if (-not $rx.IsMatch($text)) { throw "Session $n has no row in $Plan." }
+  $new = $rx.Replace($text, [System.Text.RegularExpressions.MatchEvaluator] { param($m) $m.Groups[1].Value + ' ' + $status + ' ' + $m.Groups[2].Value }, 1)
+  [IO.File]::WriteAllText($path, $new, (New-Object System.Text.UTF8Encoding($false)))
+  $null = Invoke-Git @('add', '--', $Plan)
+  $c = Invoke-Git @('commit', '-m', "Plan runner: $why", '--', $Plan)
+  if ($c.Code -ne 0) { throw "git commit failed: $($c.Out)" }
+  $null = Invoke-Git @('push', 'origin', 'main')
+  Say "Row $n set to '$status' and committed ($why)." 'Green'
 }
 
 function Get-Session([int]$n) { Get-Sessions | Where-Object { $_.N -eq $n } | Select-Object -First 1 }
@@ -107,9 +126,7 @@ function New-Prompt([int]$n, [int]$attempt) {
     '- If you are truly blocked by something only the user can do, set the Status cell to the yellow circle emoji (U+1F7E1) followed by needs you: <one-line reason>, commit and push what is safe, and stop.',
     '- Keep the user''s data safe: e2e flows use the scratch fixture only; never write to the DM''s real campaigns.'
   )
-  if ($attempt -gt 1) {
-    $lines += '- A previous attempt at this session stopped before it finished. First check git log, git status and this session''s row, then continue from where it stopped instead of starting over.'
-  }
+  $lines += '- This session may have been started before (an earlier attempt, or a stop for needs you that the user has since fixed). First check git log, git status and this session''s row; if earlier work exists, continue from it instead of starting over.'
   return ($lines -join "`n")
 }
 
@@ -117,7 +134,7 @@ function Invoke-Session([int]$n, [int]$attempt) {
   $log = Join-Path $LogDir ('session{0:00}-attempt{1}-{2}.jsonl' -f $n, $attempt, (Get-Date -Format 'yyyyMMdd-HHmmss'))
   $prompt = New-Prompt $n $attempt
   Say "Session $n, attempt ${attempt}: started. Live log: $log" 'Cyan'
-  $script:lastResult = ''
+  $script:lastResult = ''; $script:sid = ''
   $writer = New-Object System.IO.StreamWriter($log, $true, (New-Object System.Text.UTF8Encoding($false)))
   $old = $ErrorActionPreference; $ErrorActionPreference = 'Continue'
   $started = Get-Date
@@ -126,6 +143,7 @@ function Invoke-Session([int]$n, [int]$attempt) {
       $text = "$_"
       $writer.WriteLine($text); $writer.Flush()
       if ($text -like '*"type":"result"*') { $script:lastResult = $text }
+      if (-not $script:sid -and $text -match '"session_id":"([0-9a-fA-F-]{36})"') { $script:sid = $Matches[1] }
     }
     $code = $LASTEXITCODE
   } finally {
@@ -136,7 +154,8 @@ function Invoke-Session([int]$n, [int]$attempt) {
   Say ("Session {0}, attempt {1}: claude exited with code {2} after {3} min." -f $n, $attempt, $code, $mins)
   $tail = ''
   try { $tail = (Get-Content -Path $log -Tail 40 -Encoding UTF8) -join "`n" } catch { }
-  return [pscustomobject]@{ Code = $code; Result = $script:lastResult; Tail = $tail; Log = $log }
+  if ($script:sid) { Say "Session $n Claude session id: $($script:sid)" }
+  return [pscustomobject]@{ Code = $code; Result = $script:lastResult; Tail = $tail; Log = $log; SessionId = $script:sid }
 }
 
 function Get-LimitWait($run) {
@@ -177,6 +196,9 @@ if (-not $pending -and -not ((Get-Sessions | Where-Object { $_.Leftovers }) -and
 
 $branch = (Invoke-Git @('rev-parse', '--abbrev-ref', 'HEAD')).Out
 if ($branch -ne 'main') { throw "On branch '$branch'. The sessions commit to main: switch with git checkout main first." }
+$today = Get-Date -Format 'yyyy-MM-dd'
+if ($Unblock -gt 0) { Set-RowStatus $Unblock "$TODO unblocked $today" "unblock session $Unblock" }
+if ($Skip -gt 0) { Set-RowStatus $Skip "$SkipMark skipped $today" "skip session $Skip" }
 $dirty = (Invoke-Git @('status', '--porcelain')).Out
 if ($dirty) { throw "The working tree has uncommitted changes. Commit or stash them first:`n$dirty" }
 $pull = Invoke-Git @('pull', '--ff-only', 'origin', 'main')
@@ -203,7 +225,7 @@ try {
     if ($n -eq 10 -and -not (Get-Sessions | Where-Object { $_.N -lt 10 -and $_.Leftovers })) { Say 'Session 10 not needed: no session listed leftovers.' 'Green'; continue }
     if ($row.NeedsYou) { Say "Session $n is waiting for you: $($row.Status). Fix that, set the row back, and run this script again." 'Red'; break }
 
-    $attempt = 1; $waited = 0; $ok = $false
+    $attempt = 1; $waited = 0; $ok = $false; $run = $null
     while ($attempt -le $MaxAttempts) {
       $run = Invoke-Session $n $attempt
       $row = Get-Session $n
@@ -223,8 +245,10 @@ try {
     Confirm-Pushed
     $row = Get-Session $n
     if ($ok) { Say "Session $n done: $($row.Status)" 'Green'; continue }
-    if ($row.NeedsYou) { Say "Session $n needs you: $($row.Status). Fix that, then run this script again." 'Red' }
-    else { Say "Session $n failed $MaxAttempts times. Read the logs in $LogDir, then run this script again." 'Red' }
+    if ($row.NeedsYou) { Say "Session $n needs you: $($row.Status)" 'Red' }
+    else { Say "Session $n failed $MaxAttempts times. Logs: $LogDir" 'Red' }
+    if ($run -and $run.SessionId) { Say "Talk to that session:  claude --resume $($run.SessionId) --dangerously-skip-permissions" 'Yellow' }
+    Say "When it is fixed:  ./scripts/run-plan.ps1 -Unblock $n    (or -Skip $n to leave it out)" 'Yellow'
     break
   }
 } finally {

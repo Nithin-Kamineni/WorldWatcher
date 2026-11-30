@@ -1973,3 +1973,65 @@ Painted sea depth (negative elevation), and the battlemap pass of this redesign.
 | The chat mock reads as broken | "Preview" badge, an explicit banner, and *Example* tags; the Activity tab is real so the dock has a job today |
 | The tab switch costs a mount per switch | Tabs stay mounted after first open (hidden), so state survives and the switch costs a style change |
 | Theme thumbnails cost GPU time | 160 px `renderRegion` on idle, cached by look hash, never during a stroke |
+
+---
+
+## Appendix · Running the sessions unattended
+
+**Start (one command, in PowerShell, from the repo folder):**
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\scripts\run-plan.ps1           # -DryRun shows what would run
+```
+
+**Before you start:**
+- PostgreSQL is running (the runner checks).
+- The repo is clean and on `main`.
+- Nothing else is editing the repo or using the GPU.
+- The PC is plugged in. The runner keeps it awake.
+
+**What it does:**
+- Backs up the DB first (`-NoBackup` skips).
+- Runs every unfinished row of the Sessions table in order, each as a fresh
+  `claude -p … --dangerously-skip-permissions` session.
+- Each session builds its part, runs the gates, commits and pushes to `main`, then marks its row ✅.
+- Waits out Claude usage limits (up to 12 h) and continues.
+- Retries a failed session once, telling it to continue the earlier work.
+- Session 10 runs only if a row lists leftovers.
+
+**Watch it:**
+- the Sessions table's Status column;
+- `git log`;
+- the console;
+- `logs\plan-runner\` (one log per session plus a run log, git-ignored).
+
+**Stop it:**
+- create `logs\plan-runner\STOP` to stop after the current session;
+- or press Ctrl+C to stop now.
+
+The same command resumes at the first unfinished row.
+
+**Time and usage:** about 40-55 h of running, spread over days by usage-limit waits. Each session
+starts by reading the large CLAUDE.md, about 78k tokens before any work.
+
+### When a row says "🟡 needs you: …"
+
+The runner stops and prints three things:
+- the reason;
+- that session's id;
+- the two commands below.
+
+1. **Read the reason** in the row or the console. Most are things only you can do: start a service,
+   free disk space, sign in, or make a design call the plan doesn't cover.
+2. **Fix it**, either:
+   - **yourself**, then go to step 3; or
+   - **talk to that exact session:** `claude --resume <session id> --dangerously-skip-permissions`.
+     It opens interactive, with everything it was doing. Answer its question, let it finish the
+     session (it marks the row ✅, commits and pushes), then exit.
+3. **Carry on** with `.\scripts\run-plan.ps1 -Unblock N`. This resets row N to ⬜, commits, and runs
+   on. The new session checks `git log` and continues the earlier work rather than starting over. If
+   you finished the session in step 2 (row is ✅), just run `.\scripts\run-plan.ps1`.
+4. **Or leave it out:** `.\scripts\run-plan.ps1 -Skip N` marks the row ⏭ and runs on.
+
+If a session **failed twice** (no "needs you"), do the same: read its `.jsonl` log or resume it by id,
+then `-Unblock N`.
