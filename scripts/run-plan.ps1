@@ -1,0 +1,235 @@
+<#
+.SYNOPSIS
+  Runs a plan's sessions one after another, unattended: Plan/11-ui-redesign.md by default.
+
+.DESCRIPTION
+  Reads the "Sessions" table at the top of the plan, finds the first session whose Status is not
+  done, and starts a fresh Claude Code session for it (`claude -p "Run <plan> Session N." ...`,
+  permission checks skipped: the user's call, 2026-11-30). When that session sets its row to
+  done ("<check> YYYY-MM-DD"), it starts the next one. Every session commits and pushes to main
+  itself; the runner only checks that it did, and pushes if a commit was left behind.
+
+  It stops (and says why, in the console and logs/plan-runner/) when:
+    - a session marks its row "needs you: ..." (something only you can do);
+    - a session fails twice (-MaxAttempts);
+    - the Claude usage limit is still hit after -MaxLimitWaitHours of waiting (it waits and
+      retries on its own before that);
+    - you create logs/plan-runner/STOP (it finishes the running session first), or press Ctrl+C.
+
+  Session 10 ("only if needed") runs only when an earlier row lists leftovers.
+  The PC is kept awake while it runs (no sleep; the screen may still turn off).
+
+.EXAMPLE
+  ./scripts/run-plan.ps1              # run every unfinished session, from the first one
+  ./scripts/run-plan.ps1 -DryRun      # show what would run, run nothing
+  ./scripts/run-plan.ps1 -From 3      # start at session 3 (earlier unfinished rows are ignored)
+#>
+[CmdletBinding()]
+param(
+  [string]$Plan = 'Plan/11-ui-redesign.md',
+  [int]$From = 1,
+  [int]$To = 9,
+  [int]$MaxAttempts = 2,
+  [int]$LimitWaitMinutes = 30,
+  [int]$MaxLimitWaitHours = 12,
+  [switch]$NoBackup,
+  [switch]$DryRun
+)
+
+$ErrorActionPreference = 'Stop'
+$Root = Split-Path -Parent $PSScriptRoot
+Set-Location $Root
+. (Join-Path $PSScriptRoot '_pg-common.ps1')
+
+# Status markers (built from code points so this file can stay plain ASCII for Windows PowerShell 5.1).
+$DONE = [char]::ConvertFromUtf32(0x2705)   # check mark
+$WIP = [char]::ConvertFromUtf32(0x1F7E1)   # yellow circle
+$SKIP = [char]::ConvertFromUtf32(0x23ED)   # skip
+
+$LogDir = Join-Path $Root 'logs\plan-runner'
+New-Item -ItemType Directory -Force -Path $LogDir | Out-Null
+$RunLog = Join-Path $LogDir ('run-' + (Get-Date -Format 'yyyyMMdd-HHmmss') + '.log')
+$StopFile = Join-Path $LogDir 'STOP'
+
+function Say([string]$msg, [string]$color = 'Gray') {
+  $line = '[{0}] {1}' -f (Get-Date -Format 'yyyy-MM-dd HH:mm:ss'), $msg
+  Write-Host $line -ForegroundColor $color
+  Add-Content -Path $RunLog -Value $line -Encoding UTF8
+}
+
+Add-Type -Namespace WWRunner -Name Power -MemberDefinition '[DllImport("kernel32.dll")] public static extern uint SetThreadExecutionState(uint esFlags);'
+function Set-KeepAwake([bool]$on) {
+  # ES_CONTINUOUS | ES_SYSTEM_REQUIRED while running; ES_CONTINUOUS alone clears it.
+  $flags = if ($on) { [uint32]2147483649 } else { [uint32]2147483648 }
+  [WWRunner.Power]::SetThreadExecutionState($flags) | Out-Null
+}
+
+function Get-Sessions {
+  $rows = @()
+  foreach ($line in Get-Content -Path (Join-Path $Root $Plan) -Encoding UTF8) {
+    if ($line -match '^\|\s*\*\*(\d+)\*\*\s*\|') {
+      $cells = $line.Split('|')
+      $status = $cells[2].Trim()
+      $rows += [pscustomobject]@{
+        N         = [int]$Matches[1]
+        Status    = $status
+        Done      = ($status.StartsWith($DONE) -or $status.StartsWith($SKIP))
+        NeedsYou  = ($status -match 'needs you')
+        Leftovers = ($status -match 'leftovers:')
+      }
+    }
+  }
+  if (-not $rows) { throw "No Sessions table rows (| **N** | ...) found in $Plan." }
+  return $rows
+}
+
+function Get-Session([int]$n) { Get-Sessions | Where-Object { $_.N -eq $n } | Select-Object -First 1 }
+
+function Test-Port([string]$h, [int]$p) {
+  $client = New-Object System.Net.Sockets.TcpClient
+  try { $task = $client.ConnectAsync($h, $p); return ($task.Wait(3000) -and $client.Connected) } catch { return $false } finally { $client.Dispose() }
+}
+
+function Invoke-Git([string[]]$gitArgs) {
+  $old = $ErrorActionPreference; $ErrorActionPreference = 'Continue'
+  try { $out = & git @gitArgs 2>&1; return [pscustomobject]@{ Code = $LASTEXITCODE; Out = ($out | Out-String).Trim() } }
+  finally { $ErrorActionPreference = $old }
+}
+
+function New-Prompt([int]$n, [int]$attempt) {
+  $lines = @(
+    "Run $Plan Session $n.",
+    '',
+    'You are running UNATTENDED, started by scripts/run-plan.ps1. Nobody is watching and nobody can answer questions.',
+    '- Never ask the user anything and never wait for input. Where the plan leaves a choice open, pick the sensible default, carry on, and note the choice in this session''s row.',
+    '- Follow the plan''s What every session does list, including all the gates, committing and pushing to main.',
+    '- When finished, set this session''s Status cell in the Sessions table to the green check mark emoji (U+2705) followed by the date, e.g. the check then 2026-12-01 (append (leftovers: ...) if anything is left), then commit and push. The runner starts the next session only when it sees that check mark.',
+    '- If you are truly blocked by something only the user can do, set the Status cell to the yellow circle emoji (U+1F7E1) followed by needs you: <one-line reason>, commit and push what is safe, and stop.',
+    '- Keep the user''s data safe: e2e flows use the scratch fixture only; never write to the DM''s real campaigns.'
+  )
+  if ($attempt -gt 1) {
+    $lines += '- A previous attempt at this session stopped before it finished. First check git log, git status and this session''s row, then continue from where it stopped instead of starting over.'
+  }
+  return ($lines -join "`n")
+}
+
+function Invoke-Session([int]$n, [int]$attempt) {
+  $log = Join-Path $LogDir ('session{0:00}-attempt{1}-{2}.jsonl' -f $n, $attempt, (Get-Date -Format 'yyyyMMdd-HHmmss'))
+  $prompt = New-Prompt $n $attempt
+  Say "Session $n, attempt ${attempt}: started. Live log: $log" 'Cyan'
+  $script:lastResult = ''
+  $writer = New-Object System.IO.StreamWriter($log, $true, (New-Object System.Text.UTF8Encoding($false)))
+  $old = $ErrorActionPreference; $ErrorActionPreference = 'Continue'
+  $started = Get-Date
+  try {
+    & claude -p $prompt --dangerously-skip-permissions --output-format stream-json --verbose 2>&1 | ForEach-Object {
+      $text = "$_"
+      $writer.WriteLine($text); $writer.Flush()
+      if ($text -like '*"type":"result"*') { $script:lastResult = $text }
+    }
+    $code = $LASTEXITCODE
+  } finally {
+    $ErrorActionPreference = $old
+    $writer.Dispose()
+  }
+  $mins = [int]((Get-Date) - $started).TotalMinutes
+  Say ("Session {0}, attempt {1}: claude exited with code {2} after {3} min." -f $n, $attempt, $code, $mins)
+  $tail = ''
+  try { $tail = (Get-Content -Path $log -Tail 40 -Encoding UTF8) -join "`n" } catch { }
+  return [pscustomobject]@{ Code = $code; Result = $script:lastResult; Tail = $tail; Log = $log }
+}
+
+function Get-LimitWait($run) {
+  # Returns minutes to wait when the run ended on a usage / rate limit, else 0.
+  $text = "$($run.Result)`n$($run.Tail)"
+  if ($text -notmatch '(?i)usage limit|rate limit|limit reached|limit will reset|too many requests|overloaded|\b429\b') { return 0 }
+  if ($text -match 'limit reached\|(\d{10})') {
+    $resetAt = [DateTimeOffset]::FromUnixTimeSeconds([long]$Matches[1]).LocalDateTime
+    $wait = [math]::Ceiling(($resetAt - (Get-Date)).TotalMinutes) + 2
+    if ($wait -gt 0) { return [int]$wait }
+  }
+  return $LimitWaitMinutes
+}
+
+function Confirm-Pushed {
+  $status = Invoke-Git @('status', '-sb')
+  if ($status.Out -match 'ahead \d+') {
+    Say 'Session left unpushed commits; pushing them.' 'Yellow'
+    $push = Invoke-Git @('push', 'origin', 'main')
+    if ($push.Code -ne 0) { Say "git push failed: $($push.Out)" 'Red' }
+  }
+  $dirty = Invoke-Git @('status', '--porcelain')
+  if ($dirty.Out) { Say "Note: uncommitted changes remain after the session:`n$($dirty.Out)" 'Yellow' }
+}
+
+# ---------------------------------------------------------------- preflight
+Say "Plan runner: $Plan, sessions $From-$To (session 10 only if leftovers). Run log: $RunLog" 'Cyan'
+if (-not (Get-Command claude -ErrorAction SilentlyContinue)) { throw 'claude (Claude Code) is not on PATH. Install it and sign in (run claude once), then retry.' }
+
+$pending = @(Get-Sessions | Where-Object { $_.N -ge $From -and $_.N -le $To -and -not $_.Done })
+Say ('Sessions still to run: ' + ($(if ($pending) { ($pending | ForEach-Object { $_.N }) -join ', ' } else { 'none' })))
+if ($DryRun) {
+  if ($pending) { Say "First prompt that would be sent:`n$(New-Prompt $pending[0].N 1)" }
+  Say 'Dry run: nothing started.'
+  return
+}
+if (-not $pending -and -not ((Get-Sessions | Where-Object { $_.Leftovers }) -and -not (Get-Session 10).Done)) { Say 'Nothing to run. All sessions are done.' 'Green'; return }
+
+$branch = (Invoke-Git @('rev-parse', '--abbrev-ref', 'HEAD')).Out
+if ($branch -ne 'main') { throw "On branch '$branch'. The sessions commit to main: switch with git checkout main first." }
+$dirty = (Invoke-Git @('status', '--porcelain')).Out
+if ($dirty) { throw "The working tree has uncommitted changes. Commit or stash them first:`n$dirty" }
+$pull = Invoke-Git @('pull', '--ff-only', 'origin', 'main')
+if ($pull.Code -ne 0) { throw "git pull --ff-only failed: $($pull.Out)" }
+
+$envVals = Read-WWEnv
+if (-not (Test-Port $envVals.WW_DB_HOST ([int]$envVals.WW_DB_PORT))) {
+  throw "PostgreSQL is not answering on $($envVals.WW_DB_HOST):$($envVals.WW_DB_PORT). The e2e gates need it: start it, then retry."
+}
+if (-not $NoBackup) {
+  Say 'Backing up the database first (scripts/backup.ps1; -NoBackup skips this).'
+  & (Join-Path $PSScriptRoot 'backup.ps1')
+}
+if (Test-Path $StopFile) { Remove-Item $StopFile -Force }
+
+# ---------------------------------------------------------------- run
+Set-KeepAwake $true
+try {
+  $order = @($pending | ForEach-Object { $_.N }) + 10
+  foreach ($n in $order) {
+    if (Test-Path $StopFile) { Say 'STOP file found: stopping before the next session (delete logs/plan-runner/STOP to allow runs again).' 'Yellow'; break }
+    $row = Get-Session $n
+    if (-not $row -or $row.Done) { continue }
+    if ($n -eq 10 -and -not (Get-Sessions | Where-Object { $_.N -lt 10 -and $_.Leftovers })) { Say 'Session 10 not needed: no session listed leftovers.' 'Green'; continue }
+    if ($row.NeedsYou) { Say "Session $n is waiting for you: $($row.Status). Fix that, set the row back, and run this script again." 'Red'; break }
+
+    $attempt = 1; $waited = 0; $ok = $false
+    while ($attempt -le $MaxAttempts) {
+      $run = Invoke-Session $n $attempt
+      $row = Get-Session $n
+      if ($row.Done) { $ok = $true; break }
+      if ($row.NeedsYou) { break }
+      $wait = Get-LimitWait $run
+      if ($wait -gt 0) {
+        if (($waited + $wait) -gt ($MaxLimitWaitHours * 60)) { Say "Usage limit still hit after $waited min of waiting. Stopping." 'Red'; break }
+        Say "Claude usage limit hit. Waiting $wait min, then continuing session $n (this does not count as a failed attempt)." 'Yellow'
+        Start-Sleep -Seconds ($wait * 60); $waited += $wait
+        if ($attempt -eq 1) { $attempt = 2 }   # the retry's prompt says: continue the interrupted work
+        continue
+      }
+      Say "Session $n did not mark its row done (status: '$($row.Status)'). See $($run.Log)" 'Yellow'
+      $attempt++
+    }
+    Confirm-Pushed
+    $row = Get-Session $n
+    if ($ok) { Say "Session $n done: $($row.Status)" 'Green'; continue }
+    if ($row.NeedsYou) { Say "Session $n needs you: $($row.Status). Fix that, then run this script again." 'Red' }
+    else { Say "Session $n failed $MaxAttempts times. Read the logs in $LogDir, then run this script again." 'Red' }
+    break
+  }
+} finally {
+  Set-KeepAwake $false
+  $left = @(Get-Sessions | Where-Object { -not $_.Done -and $_.N -le $To })
+  Say ('Runner finished. Still to run: ' + $(if ($left) { ($left | ForEach-Object { $_.N }) -join ', ' } else { 'none' })) 'Cyan'
+  [console]::Beep(880, 300)
+}

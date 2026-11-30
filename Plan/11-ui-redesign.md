@@ -35,14 +35,28 @@ each phase to get the matching "after" shots.
 wall-clock time, mostly agents working and the gates running (the full e2e perf gate alone is about
 25 minutes). Total: about **40-55 hours** of running time, spread over as many days as you like.
 
-**How to use it:**
-1. Start each session as a **new session**.
-2. Paste the prompt from its row.
-3. Let it finish. Each session commits and pushes to main, then updates its own row here (⬜ → ✅ with
-   the date, plus any leftovers).
-4. Start the next row only when the one before it shows ✅.
+**Run them all with one command** (the user's call, 2026-11-30: unattended, no stops between sessions):
 
-Rows marked "low priority" or "only if needed" can be skipped.
+```powershell
+./scripts/run-plan.ps1            # runs every unfinished row in order, each as a fresh Claude Code session
+./scripts/run-plan.ps1 -DryRun    # shows what would run
+```
+
+- **Each row runs as a new session.** The runner starts each row as a fresh headless Claude Code
+  session (`claude -p "Run Plan/11-ui-redesign.md Session N." --dangerously-skip-permissions`).
+- **It moves on when the row says so.** It goes to the next row when the session sets its own Status
+  to ✅. It waits out Claude usage limits on its own, and keeps the PC awake.
+- **It stops and says why** (console, `logs/plan-runner/`) when:
+  - a row says "needs you";
+  - a session fails twice;
+  - you create `logs/plan-runner/STOP`, or press Ctrl+C.
+- **Session 10 runs only if an earlier row lists leftovers.** Session 9 runs too (you chose to run all
+  nine).
+- **Status cell format** (the runner reads it):
+  - `✅ YYYY-MM-DD`, or `✅ YYYY-MM-DD (leftovers: …)`;
+  - `🟡 needs you: <reason>`;
+  - `⏭ skipped`.
+- **By hand, if you prefer:** start a new session, paste the row's prompt, and wait for its ✅.
 
 Status: ⬜ not started · 🟡 in progress · ✅ done · ⏭ skipped
 
@@ -60,6 +74,8 @@ Status: ⬜ not started · 🟡 in progress · ✅ done · ⏭ skipped
 | **10** | ⬜ only if needed | a session lists leftovers in its row | *Run Plan/11-ui-redesign.md Session 10.* | Closes the leftovers the earlier sessions listed. Doesn't widen scope | 1-3 h | No leftovers remain |
 
 **What every session does** (so the prompt can stay one line):
+0. **Runs unattended:** asks nothing, picks sensible defaults and notes them in its row. It writes
+   "🟡 needs you" only for something only the user can do.
 1. Read this table, its session section below and the phase sections it names (§9 UIn). Then read
    CLAUDE.md.
 2. Use parallel agents where the parts don't touch the same files.

@@ -39,6 +39,8 @@ Prompt Images
 # Playwright MCP scratch output (page snapshots, console logs, screenshots)
 .playwright-mcp/
 Server/logs/
+# scripts/run-plan.ps1 session logs (one .jsonl per unattended session)
+logs/
 
 # Session backups from scripts/backup.ps1 (pg_dump of the live DB: personal data, large)
 Database/backups/
