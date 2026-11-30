@@ -78,6 +78,26 @@ export function setHiddenVectors(editor: object, ids: Iterable<string> | null): 
   s.version++;
 }
 
+/** Phase 9 (ED5a 3 / ED6a 4): an export draws the DOCUMENT - never a path / shape / label draft,
+ * and never without the original of a label being typed in place. Clears every draft and hidden
+ * id for the length of a render; the returned function puts them back (both bump `version`, so
+ * the renderers resync). Returns null when there was nothing to suspend (the usual case: no
+ * rebuild at all). */
+export function suspendVectorDrafts(editor: object): (() => void) | null {
+  const s = vectorDrafts(editor);
+  if (!s.path && !s.region && !s.shape && !s.label && !s.overlay && s.hidden.size === 0) return null;
+  const saved = { path: s.path, region: s.region, shape: s.shape, label: s.label, overlay: s.overlay, hidden: s.hidden };
+  s.path = s.region = s.shape = null;
+  s.label = null;
+  s.overlay = null;
+  s.hidden = EMPTY;
+  s.version++;
+  return () => {
+    Object.assign(s, saved);
+    s.version++;
+  };
+}
+
 export function clearVectorDrafts(editor: object): void {
   const s = vectorDrafts(editor);
   if (!s.path && !s.region && !s.shape && !s.label && !s.overlay && s.hidden.size === 0) return;

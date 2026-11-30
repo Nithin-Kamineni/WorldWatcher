@@ -6,6 +6,8 @@ import MenuItem from '@mui/material/MenuItem';
 import Typography from '@mui/material/Typography';
 import { LIGHT_PRESETS } from '../../editor/core/document/battle';
 import { LIGHT_TOOL_ID, deleteLights, duplicateLight, hitLight, lightName, selectLight, selectedLight, setLights } from '../../editor/core/battle/lightActions';
+import { pickBattleItem } from '../../editor/core/battle/battlePick';
+import { SELECT_TOOL_ID } from '../../editor/core/objects/objectActions';
 import { useEditor } from './EditorContext';
 
 /** Screen px a right-button press may travel and still be a click (right-drag pans). */
@@ -25,7 +27,8 @@ export function LightContextMenu() {
       if (e.button === 2 && isCanvas(e.target)) down = { x: e.clientX, y: e.clientY };
     };
     const onContext = (e: MouseEvent) => {
-      if (!isCanvas(e.target) || editor.activeToolId !== LIGHT_TOOL_ID) return;
+      // ED7a 1: with Select (V) too - pickBattleItem gives lights first, like a left click.
+      if (!isCanvas(e.target) || (editor.activeToolId !== LIGHT_TOOL_ID && editor.activeToolId !== SELECT_TOOL_ID)) return;
       const start = down;
       down = null;
       if (start && Math.hypot(e.clientX - start.x, e.clientY - start.y) > CLICK_PX) return;
@@ -33,6 +36,7 @@ export function LightContextMenu() {
       const world = editor.camera.screenToWorld({ x: e.clientX - r.left, y: e.clientY - r.top });
       const hit = hitLight(editor, world.x, world.y);
       if (!hit) return;
+      if (editor.activeToolId === SELECT_TOOL_ID && pickBattleItem(editor, world.x, world.y)?.tool !== LIGHT_TOOL_ID) return;
       selectLight(editor, hit.id);
       setMenu({ x: e.clientX, y: e.clientY });
     };

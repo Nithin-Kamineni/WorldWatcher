@@ -2,7 +2,8 @@
 
 Run with: uvicorn app.main:app --reload --host 0.0.0.0 --port 8000
 """
-from contextlib import asynccontextmanager
+import asyncio
+from contextlib import asynccontextmanager, suppress
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
@@ -12,6 +13,7 @@ from app.api.router import api_router
 from app.core.config import settings
 from app.core.database import engine
 from app.core.exceptions import register_exception_handlers
+from app.services import tile_store
 from app.ws.routes import router as ws_router
 
 
@@ -19,7 +21,17 @@ from app.ws.routes import router as ws_router
 async def lifespan(app: FastAPI):
     async with engine.connect() as conn:
         await conn.execute(text("SELECT 1"))
+    # ED1a: the periodic editor-tile sweep (services/tile_store.py); cancelled on shutdown.
+    sweeper = (
+        asyncio.create_task(tile_store.periodic_sweep_loop(settings.ww_editor_tile_sweep_interval_s))
+        if settings.ww_editor_tile_sweep_interval_s > 0
+        else None
+    )
     yield
+    if sweeper:
+        sweeper.cancel()
+        with suppress(asyncio.CancelledError):
+            await sweeper
     await engine.dispose()
 
 

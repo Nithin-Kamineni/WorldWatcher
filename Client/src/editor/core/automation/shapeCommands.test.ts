@@ -88,7 +88,7 @@ describe('shape automation commands', () => {
     const n = labels().length;
     const u = await run('shape.update', { id: a.id, box: { cx: 600, cy: 500, rx: 200, ry: 50 }, fill: { opacity: 0.5 }, border: { colour: '#ff0000' }, order: 'front' });
     expect(u.shape).toMatchObject({ box: { cx: 600, cy: 500, rx: 200, ry: 50 }, fill: { opacity: 0.5 }, border: { style: 'solid', colour: '#ff0000', width: 10 } });
-    expect(labels().slice(n)).toEqual(['Edit shape, Bring shape to front (via automation)']);
+    expect(labels().slice(n)).toEqual(['Edit shape and Bring shape to front (via automation)']);
     await expect(run('shape.update', { id: a.id, points: [{ x: 0, y: 0 }, { x: 1, y: 0 }, { x: 0, y: 1 }] })).rejects.toThrow(/box/);
     await run('shape.update', { id: a.id, border: false });
     expect(editor.vectorItem('shapes', a.id)!.border).toBeUndefined();

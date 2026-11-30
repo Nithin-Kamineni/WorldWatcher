@@ -42,7 +42,7 @@ import BorderOuterIcon from '@mui/icons-material/BorderOuter';
 import FenceIcon from '@mui/icons-material/Fence';
 import DoorFrontIcon from '@mui/icons-material/DoorFront';
 import { TOOL_GROUPS } from '../../editor/core/tools/builtinTools';
-import { toolHotkey } from '../../editor/core/tools/types';
+import { useEditorKeymap, withKey } from './editorKeymap';
 import { EDITOR_RAIL_WIDTH } from '../../theme/layout';
 import { su } from '../../theme/uiScale';
 import { useEditor, useEditorVersion } from './EditorContext';
@@ -91,6 +91,7 @@ const ICONS: Record<string, ReactElement> = {
 export function EditorToolRail() {
   const editor = useEditor();
   useEditorVersion();
+  const keys = useEditorKeymap();
   const mode = editor.doc.mode;
   const shown = (id: string) => {
     const t = editor.tools.get(id);
@@ -101,6 +102,7 @@ export function EditorToolRail() {
     <Box
       component="nav"
       aria-label="Tools"
+      data-tour="editor-rail"
       // Scrolls when the tools outgrow the window (Phase 6 made the rail taller than 900 px);
       // children never shrink, so a button is scrolled to rather than squashed or clipped.
       sx={{ width: EDITOR_RAIL_WIDTH, flex: '0 0 auto', minHeight: 0, overflowY: 'auto', overflowX: 'hidden', scrollbarWidth: 'none', '& > *': { flexShrink: 0 }, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 0.5, py: 1, borderRight: 1, borderColor: 'divider', bgcolor: 'background.paper' }}
@@ -112,7 +114,8 @@ export function EditorToolRail() {
             const tool = editor.tools.get(id);
             if (!tool) return null;
             const active = editor.activeToolId === id;
-            const hotkey = toolHotkey(tool, mode);
+            // The live key (Phase 9 keymap): a remap in the `?` sheet shows here at once.
+            const hotkey = keys.toolKey(id);
             return (
               <Tooltip
                 key={id}
@@ -155,14 +158,14 @@ export function EditorToolRail() {
             title={
               <Box>
                 <Typography variant="body2" sx={{ fontWeight: 600 }}>
-                  Landmass wizard <span style={{ opacity: 0.7 }}>(Ctrl+G)</span>
+                  Landmass wizard {keys.keyFor('landmass.wizard') && <span style={{ opacity: 0.7 }}>({keys.keyFor('landmass.wizard')})</span>}
                 </Typography>
                 <Typography variant="caption">Generate a continent, islands or a pangaea from a seed.</Typography>
               </Box>
             }
           >
             <IconButton
-              aria-label="Landmass wizard (Ctrl+G)"
+              aria-label={withKey('Landmass wizard', keys.keyFor('landmass.wizard'))}
               data-testid="tool-landmass-wizard"
               onClick={openLandmassWizard}
               sx={{ width: su(40), height: su(40), borderRadius: 1.5, color: 'text.secondary', '&:hover': { bgcolor: 'action.hover' } }}

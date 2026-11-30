@@ -713,6 +713,83 @@ definition of done, measured by `cd e2e; npm run perf` (discrete GPU) / `npm run
   list once (`refetchCampaigns`) before calling a resolved campaign "not found" - found in the shell,
   which keeps one window (and its stores) across tests.
 
+**Phase 9 (polish, soak and performance, ED9)**, built 2026-11-29:
+
+- **Snapshots / templates / themes are server rows** (alembic `b4f9e2a7c3d1`). Snapshots: manual ones
+  kept until deleted, `auto` ones (before a restore - the server takes it -, a canvas resize, a
+  re-pull) pruned to 10 per project; a restore is not an undo step, its automatic "Before restoring"
+  snapshot is what reverses it. `POST /map-projects/{id}/duplicate` and `/template` copy the tiles the
+  document references by **hard link** (`services/project_copy.py`); templates are GLOBAL
+  (`map_project_templates`, tiles in `_editor_tiles/_templates/<id>/`, no index table - the document is
+  the index) and flows that make one must `scratch.track('map-templates', id)`. The 4 built-ins
+  (Continent, Archipelago, Dungeon floor, Tavern) are automation recipes
+  (`editor/core/templates/builtins.ts`), not rows. Saved themes: `editor_themes`, global, `data` is a
+  `.wwtheme.json` body owned by `editor/core/theme/themeFile.ts` (also imports WD theme files).
+- **Deleting a world / campaign cascades** (16 FKs that were NO ACTION, ED7a 16) and a world delete +
+  a periodic sweep (`ww_editor_tile_sweep_interval_s`, 6 h) + a sweep on project open remove orphan
+  tile folders and stray files.
+- **Canvas resize / crop** (`core/canvas/resize.ts` maths, `resizeCommand.ts`): ONE history group -
+  clear stores, doc patch (`writeDoc` swaps every raster store for a fresh one when the canvas size
+  changes), remapped tiles, object + vector commands; offsets snapped to 8 px so 1:4 stores move whole
+  mask px. The scene is built for one canvas size: `EditorScene.stale` skips frames and EditorPage
+  remounts the canvas (`key={canvasKey}`). `docOps.resizeCanvas` saves + snapshots first.
+- **Minimap** (`EditorMinimap.tsx`, maths `core/view/minimap.ts`): a 256 px `renderRegion` on idle, at
+  most every 2 s and only after an edit (`writeSeq`) - never per frame; the viewport rect is a style
+  write on a camera-version compare.
+- **Export options** (`ExportOptionsDialog.tsx`, `editor/io/outputService.ts`): format / quality,
+  1K-8K, 16K experimental (2x of 8K; `GET /jobs/export/estimate`; refused under 3 GB free disk; WebP
+  can't go past 16383 px), region, layer subsets, grid, floor, credit line. Only a whole-map native
+  PNG of every layer replaces the project's render + pyramid; everything else is a `file` export.
+  `renderRegion` suspends drafts and in-place label edits (`suspendVectorDrafts`). **Print tiles**:
+  `services/print_tiles.py` writes the multi-page PDF page by page (`POST /jobs/print`), mirrored by
+  `core/print/printTiles.ts`; pinned by the same cases on both sides.
+- **Custom brushes**: tip masks (`engine/dabTip.ts`) branch to `stampTipDab`, so the round dab and its
+  goldens are untouched; jitter is an integer hash of the dab's world position (replay exact). The
+  texture brush's entry is `SplatStroke.dabs(list)` - pass 1 coverage per dab (tips go here), pass 2
+  weights from the final coverage; `dab()` must stay `dabs([d])` (equivalence test).
+- **Save as stamp**: `EditorScene.renderObjectsOnly` -> trimmed PNG, anchor bottom-centre, custom library.
+- **Keys go through ONE resolver** (`editor/core/keymap/`, `components/editor/editorKeymap.ts`):
+  keyboard handling, tooltips, status bar, `?` sheet (= the Preferences UI, `EditorShortcutsDialog`) and
+  the palette. Bindings are per mode (atlas / battlemap / both), one per key per mode, clashes offer a
+  swap, browser and shared keys are refused. `useEditorUiStore` is persist **version 2** - add fields to
+  `partialize` + `merge`; version-1 records still load (`editorUiStoreLegacy.test.ts`).
+- **Command palette** = the app's `CommandPalette` with the editor's "This page" commands
+  (`EditorUxHost.tsx`): every tool, page action and automation command; `automation/paletteForms.ts`
+  decides run-direct / schema form / hidden. **Tour**: `TutorialOverlay` takes a page's own steps
+  (`editorTour.ts`), skipped under `navigator.webdriver`.
+- **Engine fixes**: object strokes no longer emit to React per write (`beginObjectStroke({loud})` for
+  panels that read objects live) and journal at most once a second; `Editor.cancelObjectStroke` (Esc);
+  `Tool.onLeave` / `Editor.pointerLeave` for ghosts and previews; stamp art LRU (`render/artLru.ts`,
+  GPU 1/4 of the budget, CPU 768 MB); WebGL back buffer only while an overlay / soft-light layer
+  exists; light map counted in `gpuBytes()`; a mouse is full pressure (`tools/pressure.ts`).
+- **The soak** (`e2e/tests/soak/`, the release gate): `npm run desktop:soak` (editor + play map, 60
+  min each, RTX, inside the shell), `soak` / `soak:igpu` (browser; `SOAK_MINUTES`), `soak:unit` for the
+  pure verdict (`evaluate.ts`). Samples every 30 s through `soak.sample` (heap after GC, gpuBytes vs
+  budget, tile cache, undo RAM/disk, Governor, frame p50/p95, DOM) and forces a context loss every 10
+  min with `debug.loseContext` + a pixel check. Reports in `e2e/soak-results/<run>/report.html`.
+  **It found a pre-existing WebGPU bug** on its first runs: emptying a whole land tile reset `uLand` but
+  left `uLandSampler` on the destroyed source's style, and the bind group failed every frame after -
+  `editor-land-undo.spec.ts` pins it. When a tile's source is released, reset EVERY binding to it.
+  **And a leak from Phase 6:** `Editor.dispose()` never detached its `VectorIndex` from the
+  module-level font registry (`onFontsChanged`), so every editor opened in the tab stayed alive -
+  doc, rasters, undo - ~100 MB per project switch. `dispose()` detaches both indexes now
+  (`Editor.test.ts`). **Anything that subscribes to a module-level registry must unsubscribe on
+  dispose**; to find a retainer, count instances with CDP `Runtime.queryObjects` (release the
+  object group, or the probe itself retains them) and trace a heap snapshot.
+  Soak content must stay bounded: raster paint goes to a fixed central region, or growing
+  coverage reads as a GPU / tile-cache "climb". The release gate was run at `SOAK_MINUTES=15` per
+  spec (the user's call, 2026-11-29; 15 is the shortest that keeps the heap checks binding - they
+  need 10 measured minutes); `npm run desktop:soak` alone is the full 60.
+- **Play-map context-loss rebuild was broken** (EDPa X3): tokens / the background drew textures the
+  old app had destroyed. `tokens.ts` re-cuts destroyed cached textures, `background.ts` skips Pixi's
+  texture cache; `playmap-rebuild.spec.ts`.
+- Automation: `snapshot.*`, `project.rename` / `duplicate` / `saveAsTemplate`, `template.list` /
+  `start`, `canvas.resize` / `crop`, `minimap.set`, `theme.save` / `apply` / `export` / `import` /
+  `saved`, `project.export` {scale, size, region, layers, includeGrid, experimental16k, format, ...},
+  `print.tiles`, `stamp.fromSelection`, `brush.*`, `hotkey.*`, `palette.open`, `tour.start`,
+  `app.answerConsent`, `soak.sample`, `debug.loseContext`. The bridge re-sends a request lost to a page
+  reload once the renderer reports `bridge.ready`.
+
 ### Play map on Pixi (Phase P, EDP)
 
 Built and made the only renderer 2026-11-28 - **Konva, react-konva and use-image are gone**.
@@ -736,7 +813,9 @@ Status, numbers and traps: `Plan/phaseP-handoff.md`; behaviour-by-behaviour pari
   defeats the memo, which is why MapToolbar takes the quick bar as flat `quickBar*` props.
 - `e2e/tests/perf/playmap.perf.spec.ts`: 20 tokens, 300 walls, fog, 9800x6720 floor. Asserts
   Pixi work p95 <= 8 ms and a drop commit below Konva's last same-run median
-  (`KONVA_COMMIT_MS`: RTX 21.1, Iris Xe 16.3 ms; Pixi now ~10-12 ms on both).
+  (`KONVA_COMMIT_MS`: RTX 21.1, Iris Xe 16.3 ms; Pixi 7.7-8.7 / 7.9 ms at the panel's native
+  240 Hz). **Frame-bound numbers need the display at native refresh** (`Get-CimInstance
+  Win32_VideoController`): at 60 Hz (e.g. over Parsec) this read 25-27 ms and looked like a fail.
   `PLAYMAP_PROFILE=1 E2E_NO_MINIFY=1` writes a `.cpuprofile`. The perf projects run with
   Playwright tracing off: a trace snapshots the DOM in-page on every action and skews exactly
   this.
@@ -923,9 +1002,13 @@ Windows ad hoc for the same reason. **The port is whatever `Client/.env` says**,
 currently `8009`:
 
 ```
-VITE_API_BASE_URL=http://localhost:8009/api
-VITE_WS_BASE_URL=ws://localhost:8009/ws
+VITE_API_BASE_URL=http://127.0.0.1:8009/api
+VITE_WS_BASE_URL=ws://127.0.0.1:8009/ws
 ```
+
+**127.0.0.1, not `localhost`** (ED1a, measured 2026-11-29): the backend listens on IPv4 only, so
+Chromium's IPv6-first `localhost` costs ~300 ms per fresh connection (127.0.0.1: 2-5 ms). The e2e
+builds use 127.0.0.1 too.
 
 There is no Vite dev proxy, so the client talks to that absolute URL directly.
 If you must move the port, change `Client/.env` and restart Vite, otherwise the

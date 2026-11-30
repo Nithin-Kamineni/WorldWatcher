@@ -64,6 +64,13 @@ test('floors: add / switch / rename / delete with undo; the panel and the scene 
   await expect(panel).toContainText('Floor');
   shown = await layerShown(page);
   for (const [id, f] of Object.entries(floors)) if (id in shown) expect(shown[id], `layer ${id} on ${f}`).toBe(f === 'f1');
+  // Alt+PageUp steps up to the Cellar (ED7a 6) and wraps from the top floor to the ground floor.
+  await page.keyboard.press('Alt+PageUp');
+  await expect(switcher).toHaveAttribute('data-active-floor', 'f2');
+  await expect(panel).not.toContainText('Floor');
+  await page.keyboard.press('Alt+PageUp');
+  await expect(switcher).toHaveAttribute('data-active-floor', 'f1');
+  await expect(panel).toContainText('Floor');
 
   // Rename through automation, delete through the UI, undo brings it all back.
   await run(page, 'floor.rename', { floorId: 'f2', name: 'Deep cellar' });

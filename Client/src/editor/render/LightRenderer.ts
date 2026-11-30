@@ -53,6 +53,11 @@ export class LightRenderer implements LightSourceProvider {
     return this.lightMap.renders;
   }
 
+  /** The light map's GPU memory (ED7a 10; EditorScene.gpuBytes feeds it to the Governor). */
+  get gpuBytes(): number {
+    return this.built ? this.lightMap.gpuBytes : 0;
+  }
+
   constructor(editor: Editor) {
     this.editor = editor;
   }

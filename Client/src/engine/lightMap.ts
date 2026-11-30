@@ -78,6 +78,14 @@ export class LightMap {
     this.rt = RenderTexture.create({ width: Math.max(1, Math.ceil(width * scale)), height: Math.max(1, Math.ceil(height * scale)), resolution: 1, scaleMode: 'linear', antialias: false });
   }
 
+  /** GPU memory held: the RGBA8 target plus each light's polygon mesh (ED7a 10 - counted in
+   * EditorScene.gpuBytes, so the Memory Governor sees it). */
+  get gpuBytes(): number {
+    let bytes = this.rt ? this.rt.source.pixelWidth * this.rt.source.pixelHeight * 4 : 0;
+    for (const m of this.meshes.values()) bytes += meshBytes(m.mesh);
+    return bytes;
+  }
+
   /** The light map (black 1x1 until the first render). */
   get source(): TextureSource {
     return this.rt?.source ?? this.black!;
@@ -255,4 +263,10 @@ export function createCompositeQuad(width: number, height: number, light: Textur
       mesh.destroy();
     },
   };
+}
+
+/** Vertex + index bytes of a light's mesh (positions, uvs, indices). */
+function meshBytes(mesh: Mesh<MeshGeometry, Shader>): number {
+  const g = mesh.geometry;
+  return (g.positions?.byteLength ?? 0) + (g.uvs?.byteLength ?? 0) + (g.indices?.byteLength ?? 0);
 }

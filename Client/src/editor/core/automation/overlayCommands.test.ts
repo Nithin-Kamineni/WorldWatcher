@@ -82,7 +82,7 @@ describe('overlay automation commands', () => {
     const frames = editor.doc.overlays.filter((o) => o.kind === 'frame');
     expect(frames).toHaveLength(1);
     expect(frames[0]).toMatchObject({ texture: 'hatch_opaque', tint: '#aa8866', scale: 1.5 });
-    expect(labels().slice(-2)).toEqual(['Add layer "Overlays", Add frame (via automation)', 'Change frame (via automation)']);
+    expect(labels().slice(-2)).toEqual(['Add frame (via automation)', 'Change frame (via automation)']);
     expect(await run('frame.clear')).toEqual({ removed: true });
     expect(await run('frame.clear')).toEqual({ removed: false });
   });

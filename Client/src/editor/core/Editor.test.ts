@@ -5,6 +5,7 @@ import { createDocument } from './document/createDocument';
 import type { MapProjectDoc } from './document/types';
 import type { PathItem } from './document/vector';
 import { MemoryJournalStore, decodeJournal, encodeRecord } from './io/journal';
+import { approximateMetrics, canonicalFamily, registerFontMetrics, resetFontRegistry } from './labels/fonts';
 import { syncCodec } from './raster/codec';
 import { sha256Hex } from './raster/tileCodec';
 import { registerBuiltinTools } from './tools/builtinTools';
@@ -201,6 +202,53 @@ describe('Editor', () => {
     expect(reopened.objectsOf(layer).length).toBe(4);
   });
 
+  it('object drags: quiet to React, journal the net change once, Esc-cancel restores and replays exactly (ED4a 7, ED5a 12)', async () => {
+    const editor = await open();
+    await editor.save();
+    const layer = await editor.addLayer('stamps', 'Trees');
+    const trees = Array.from({ length: 200 }, (_, i) => ({ id: `t${i}`, asset: 't', x: i * 10, y: 50 }));
+    expect(await editor.editObjects(layer, 'Scatter', { put: trees, remove: [] })).toBe(true);
+    await editor.idle();
+    const objectRecords = async () => decodeJournal((await journal.read('p1'))!).filter((r) => r.t === 'objects').length;
+    const before = await objectRecords();
+    let emits = 0;
+    editor.subscribe(() => emits++);
+    // A 60-frame drag of the whole set: no emit and no journal record per frame.
+    expect(editor.beginObjectStroke(layer, 'Move 200 objects')).toBe(true);
+    for (let f = 1; f <= 60; f++) editor.objectStrokeAdd({ put: trees.map((o) => ({ ...o, x: o.x + f, y: o.y + 2 * f })), remove: [] });
+    expect(emits).toBe(0);
+    await editor.journal.idle();
+    expect(await objectRecords()).toBe(before);
+    await editor.endObjectStroke();
+    await editor.idle();
+    expect(emits).toBeGreaterThan(0);
+    expect(await objectRecords()).toBe(before + 1);
+    expect(editor.objectsOf(layer).find((o) => o.id === 't3')).toMatchObject({ x: 90, y: 170 });
+    // Esc mid-drag: back where it was, nothing recorded, nothing journaled.
+    const labels = editor.history.snapshot().labels.length;
+    expect(editor.beginObjectStroke(layer, 'Move 200 objects')).toBe(true);
+    for (let f = 1; f <= 10; f++) editor.objectStrokeAdd({ put: trees.map((o) => ({ ...o, x: -f })), remove: ['t0'] });
+    editor.cancelObjectStroke();
+    expect(editor.objectStroking).toBe(false);
+    expect(editor.objectsOf(layer).find((o) => o.id === 't3')).toMatchObject({ x: 90, y: 170 });
+    expect(editor.objectsOf(layer).some((o) => o.id === 't0')).toBe(true);
+    expect(editor.history.snapshot().labels.length).toBe(labels);
+    await editor.idle();
+    expect(await objectRecords()).toBe(before + 1);
+    // A cancelled stroke that had ALREADY flushed to the journal journals its restore too.
+    expect(editor.beginObjectStroke(layer, 'Erase')).toBe(true);
+    editor.objectStrokeAdd({ put: [], remove: ['t1', 't2'] });
+    (editor as unknown as { objectStroke: { lastFlush: number } }).objectStroke.lastFlush = 0;
+    editor.objectStrokeAdd({ put: [], remove: ['t4'] }); // flushes t1, t2, t4
+    editor.cancelObjectStroke();
+    await editor.idle();
+    expect(editor.objectsOf(layer).length).toBe(200);
+    const expected = JSON.stringify([...editor.objectsOf(layer)].sort((p, q) => p.id.localeCompare(q.id)));
+    const reopened = await open();
+    await reopened.recover();
+    expect(JSON.stringify([...reopened.objectsOf(layer)].sort((p, q) => p.id.localeCompare(q.id)))).toBe(expected);
+  });
+
   it('vector items: edits, strokes and Esc-cancel, layer checks, journal replay, layer delete', async () => {
     const editor = await open();
     await editor.save();
@@ -343,5 +391,23 @@ describe('Editor', () => {
     expect(editor.raster.get('land')!.sample(250, 100)).toBe(0);
     await editor.redo();
     expect(editor.raster.get('land')!.sample(250, 100)).toBeGreaterThan(0);
+  });
+});
+
+describe('Editor.dispose (Phase 9 soak leak)', () => {
+  it('detaches the vector index from the module-level font registry, so a closed editor can be collected', async () => {
+    const editor = await open();
+    const seen: Array<string | null> = [];
+    const refresh = editor.vectorIndex.refreshLabels.bind(editor.vectorIndex);
+    editor.vectorIndex.refreshLabels = (family) => {
+      seen.push(family);
+      refresh(family);
+    };
+    registerFontMetrics({ ...approximateMetrics('Bilbo'), family: 'Bilbo' });
+    expect(seen).toEqual([canonicalFamily('Bilbo')]);
+    editor.dispose();
+    registerFontMetrics({ ...approximateMetrics('Bilbo'), family: 'Bilbo' });
+    expect(seen).toEqual([canonicalFamily('Bilbo')]); // nothing reaches the disposed editor any more
+    resetFontRegistry();
   });
 });

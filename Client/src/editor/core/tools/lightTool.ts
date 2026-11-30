@@ -103,6 +103,10 @@ export function lightTool(): Tool {
       setLightHover(editor, hit?.id ?? null);
       setLightGhost(editor, hit ? null : lightSnap(editor, s.x, s.y, s.alt));
     },
+    onLeave(editor) {
+      setLightGhost(editor, null);
+      setLightHover(editor, null);
+    },
     onKey(editor, e) {
       const d = drags.get(editor);
       if (d?.t === 'move' && d.started) {

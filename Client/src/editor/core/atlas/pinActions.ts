@@ -21,7 +21,7 @@ import {
 } from '../document/pins';
 import { KIND_GROUP, type Layer } from '../document/types';
 import { newVectorId } from '../document/vector';
-import type { Editor } from '../Editor';
+import type { Editor, UndoStepHandle } from '../Editor';
 import { ensureVectorLayer, vectorTargetLayer } from '../vector/vectorLayers';
 import { pinTitle, type ResolvedEntity } from './links';
 import { resolvedLink } from './editorLinks';
@@ -104,6 +104,9 @@ export interface PinPickerRequest {
   pinId: string;
   /** 'place' = just placed (Esc leaves it unlinked, flagged); 'relink' = change an existing link. */
   mode: 'place' | 'relink';
+  /** 'place': the "Place pin" step - picking a link folds into it, so place + link is ONE undo
+   * step (ED8a 3). Esc leaves that step as it is (the pin, unlinked). */
+  step?: UndoStepHandle | null;
 }
 
 export interface PinUiState {
@@ -177,8 +180,8 @@ export function setPinGhost(editor: object, at: { x: number; y: number } | null)
 }
 
 /** Open the entity picker for a pin (the page renders it). */
-export function requestPinLink(editor: object, pinId: string, mode: PinPickerRequest['mode'] = 'relink'): void {
-  pinUi(editor).picker = { pinId, mode };
+export function requestPinLink(editor: object, pinId: string, mode: PinPickerRequest['mode'] = 'relink', step?: UndoStepHandle | null): void {
+  pinUi(editor).picker = { pinId, mode, ...(step ? { step } : {}) };
   changed(editor);
 }
 
@@ -252,13 +255,26 @@ export function withPinChanges(pin: PinItem, changes: Partial<Omit<PinItem, 'id'
 
 /** Place a pin (one undo step "Place pin"; a "Pins" group first if the map has none). */
 export async function addPin(editor: Editor, init: NewPin): Promise<PinItem | null> {
-  const layer = init.layer ?? (await ensureVectorLayer(editor, 'pins'));
-  const pin = withPinChanges({ id: newVectorId('pins'), layer, x: init.x, y: init.y }, { link: init.link ?? null, glyph: init.glyph ?? null, gmOnly: !!init.gmOnly });
-  const ok = await editor.editVector('pins', 'Place pin', { put: [pin], remove: [] });
-  return ok ? pin : null;
+  return (await placePin(editor, init))?.pin ?? null;
 }
 
-export async function updatePin(editor: Editor, id: string, changes: Parameters<typeof withPinChanges>[1], label?: string): Promise<PinItem | null> {
+/** `addPin` that also hands back its undo step, for the picker to fold the link into. */
+export async function placePin(editor: Editor, init: NewPin): Promise<{ pin: PinItem; step: UndoStepHandle } | null> {
+  const layer = init.layer ?? (await ensureVectorLayer(editor, 'pins'));
+  const pin = withPinChanges({ id: newVectorId('pins'), layer, x: init.x, y: init.y }, { link: init.link ?? null, glyph: init.glyph ?? null, gmOnly: !!init.gmOnly });
+  const step = await editor.editVectorStep('pins', 'Place pin', { put: [pin], remove: [] });
+  return step ? { pin, step } : null;
+}
+
+/** `foldInto`: an undo step to join instead of making a new one (see `Editor.editVectorStep`). */
+export async function updatePin(
+  editor: Editor,
+  id: string,
+  changes: Parameters<typeof withPinChanges>[1],
+  label?: string,
+  foldInto?: UndoStepHandle | null,
+  foldLabel?: string,
+): Promise<PinItem | null> {
   const pin = editor.vectorItem('pins', id);
   if (!pin) return null;
   const next = withPinChanges(pin, changes);
@@ -267,12 +283,14 @@ export async function updatePin(editor: Editor, id: string, changes: Parameters<
     editor.notify('That is not a pin group.', 'warning');
     return null;
   }
-  const ok = await editor.editVector('pins', label ?? `Edit ${pinNoun(editor, pin)}`, { put: [next], remove: [] });
-  return ok ? next : null;
+  const step = await editor.editVectorStep('pins', label ?? `Edit ${pinNoun(editor, pin)}`, { put: [next], remove: [] }, foldInto, foldLabel);
+  return step ? next : null;
 }
 
-export function setPinLink(editor: Editor, id: string, link: PinLink | null): Promise<PinItem | null> {
-  return updatePin(editor, id, { link }, link ? 'Link pin' : 'Clear pin link');
+/** `placeStep`: the "Place pin" step of a pin the picker opened for on place - the link joins it
+ * ("Place and link pin", ONE undo step) while it is still the newest step. */
+export function setPinLink(editor: Editor, id: string, link: PinLink | null, placeStep?: UndoStepHandle | null): Promise<PinItem | null> {
+  return updatePin(editor, id, { link }, link ? 'Link pin' : 'Clear pin link', placeStep, 'Place and link pin');
 }
 
 export function setPinGmOnly(editor: Editor, id: string, gmOnly: boolean): Promise<PinItem | null> {

@@ -1,4 +1,6 @@
 import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
+import PaletteIcon from '@mui/icons-material/Palette';
+import { ThemeManagerDialog } from './ThemeManagerDialog';
 import Box from '@mui/material/Box';
 import Button from '@mui/material/Button';
 import ButtonBase from '@mui/material/ButtonBase';
@@ -49,6 +51,7 @@ export function EditorLookPanel() {
   const overrides = useSyncExternalStore((cb) => editor.subscribe(cb), () => editor.doc.themeOverrides);
   const mode = editor.doc.mode;
   const [open, setOpen] = useState(false);
+  const [managerOpen, setManagerOpen] = useState(false);
   const look = resolveLook(themeId, overrides, mode);
   const active = effectiveThemeId(themeId, mode);
   const activeName = BUILTIN_THEMES.find((t) => t.id === active)?.name ?? 'No theme';
@@ -62,6 +65,12 @@ export function EditorLookPanel() {
         <Typography variant="overline" color="text.secondary" sx={{ flex: 1 }}>
           Look · {activeName}
         </Typography>
+        <Tooltip title="Themes: apply in parts, save, import / export">
+          <IconButton size="small" aria-label="Theme manager" onClick={() => setManagerOpen(true)} data-testid="theme-manager-open">
+            <PaletteIcon fontSize="small" />
+          </IconButton>
+        </Tooltip>
+        <ThemeManagerDialog open={managerOpen} onClose={() => setManagerOpen(false)} onNotice={(m, sev) => editor.notify(m, sev === 'error' ? 'error' : sev === 'warning' ? 'warning' : 'info')} />
         <IconButton size="small" aria-label={open ? 'Collapse look panel' : 'Expand look panel'} onClick={() => setOpen(!open)} data-testid="look-toggle">
           {open ? <ExpandLessIcon fontSize="small" /> : <ExpandMoreIcon fontSize="small" />}
         </IconButton>

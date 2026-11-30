@@ -121,5 +121,9 @@ export function stampTool(): Tool {
     onCancel(editor) {
       clearObjectGhost(editor);
     },
+    // ED4a 4: the ghost leaves with the pointer.
+    onLeave(editor) {
+      clearObjectGhost(editor);
+    },
   };
 }

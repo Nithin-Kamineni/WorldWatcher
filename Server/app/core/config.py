@@ -37,6 +37,10 @@ class Settings(BaseSettings):
     # references is only garbage-collected once it is older than this grace, so a tile
     # uploaded just before the PATCH that will reference it is never swept mid-save.
     ww_editor_tile_gc_grace_s: int = 600
+    # ED1a: besides the GC after every document save, a project's tiles are swept when it is
+    # opened (in the background, at most once per grace) and every project is swept on this
+    # interval from the app's lifespan (0 = off). Same rule: unreferenced and older than the grace.
+    ww_editor_tile_sweep_interval_s: int = 21600
     ww_editor_tile_max_mb: int = 8
 
     # Vite falls back to 5174, 5175, ... when 5173 is already taken (a second `npm run dev`,

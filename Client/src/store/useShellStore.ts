@@ -12,6 +12,9 @@ export type RightPanelSelection =
 interface ShellStoreState {
   paletteOpen: boolean;
   setPaletteOpen: (open: boolean) => void;
+  /** Text the palette types in when it next opens (`palette.open {query}`); consumed once. */
+  paletteQuery: string | null;
+  openPalette: (query?: string) => void;
 
   rightPanelOpen: boolean;
   toggleRightPanel: () => void;
@@ -30,6 +33,8 @@ interface ShellStoreState {
 export const useShellStore = create<ShellStoreState>((set) => ({
   paletteOpen: false,
   setPaletteOpen: (open) => set({ paletteOpen: open }),
+  paletteQuery: null,
+  openPalette: (query) => set({ paletteOpen: true, paletteQuery: query ?? null }),
 
   rightPanelOpen: false,
   toggleRightPanel: () => set((state) => ({ rightPanelOpen: !state.rightPanelOpen })),

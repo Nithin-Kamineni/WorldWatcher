@@ -71,6 +71,10 @@ export interface EditorAssetInfo {
   isFavorite: boolean;
   /** Thumbnail URL for the browser grid. */
   thumbUrl: string;
+  /** Phase 9 (ED8a 5): the licence credit line (CC BY icons from the asset bank). */
+  credit?: string | null;
+  /** Phase 9 custom brush tips (kind 'brush'): stroke settings. */
+  brush?: { spacing: number; scatter: number; rotationJitter: number } | null;
 }
 
 export interface AssetCatalog {

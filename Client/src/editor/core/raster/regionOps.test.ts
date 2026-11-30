@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { SparseMaskTiles } from '../../../engine/maskTiles';
 import { terrainNoise } from './noise';
 import { maskRectOf, normalizeLasso, rasterizePaths, type Pt } from './polygon';
-import { coastDab, copySelection, fillSelection, jobTiles, mirrorSelection, pasteClipboard, runRegionJob, type RegionJob } from './regionOps';
+import { coastDab, coastDiscSpans, copySelection, fillSelection, jobTiles, mirrorSelection, pasteClipboard, runRegionJob, type RegionJob } from './regionOps';
 
 const geo = { width: 4096, height: 2048, scale: 0.5, tileSize: 512 };
 const store = () => new SparseMaskTiles(geo);
@@ -156,6 +156,27 @@ describe('raise / lower coast', () => {
     const sum = land(solid);
     coastDab(solid, { x: 2000, y: 1000, radius: 60, hardness: 0.5, strength: 1, roughness: 0.5, mode: 'lower', noise: terrainNoise() });
     expect(land(solid)).toBe(sum);
+  });
+
+  it('grows a round neighbourhood, not a square one (ED2a)', () => {
+    expect(coastDiscSpans(1)).toEqual([0, 1, 0]);
+    expect(coastDiscSpans(2)).toEqual([1, 2, 2, 2, 1]);
+    expect(coastDiscSpans(4)).toEqual([1, 3, 3, 4, 4, 4, 3, 3, 1]);
+    // One land pixel, raised again and again by a big hard dab (k = 4 mask px per dab).
+    const s = store();
+    const c = 500; // mask px
+    s.writeRegion(c, c, 1, 1, new Uint8Array([255]), 'set');
+    for (let i = 0; i < 12; i++) coastDab(s, { x: (c + 0.5) / 0.5, y: (c + 0.5) / 0.5, radius: 300, hardness: 1, strength: 1, roughness: 0, mode: 'raise', noise: terrainNoise() });
+    const at = (x: number, y: number) => s.readRegion(x, y, 1, 1)[0];
+    let axis = 0;
+    while (at(c + axis + 1, c) > 127) axis++;
+    let diag = 0;
+    while (at(c + diag + 1, c + diag + 1) > 127) diag++;
+    expect(axis).toBeGreaterThan(30);
+    // A square neighbourhood reaches diag == axis (sqrt 2 further); a disc ~ axis / sqrt 2.
+    const ratio = (diag * Math.SQRT2) / axis;
+    expect(ratio).toBeGreaterThan(0.9);
+    expect(ratio).toBeLessThan(1.12);
   });
 
   it('is deterministic: the same dabs give the same bytes', () => {

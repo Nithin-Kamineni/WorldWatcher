@@ -19,6 +19,7 @@ then pack / set / name. Usefulness ranking is the client's job (it owns the usag
 from __future__ import annotations
 
 import asyncio
+import gzip
 import hashlib
 import io
 import json
@@ -27,10 +28,10 @@ import re
 import subprocess
 import sys
 import uuid
-from typing import Annotated, Any, Optional
+from typing import Annotated, Any, Literal, Optional
 
-from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile
-from fastapi.responses import FileResponse
+from fastapi import APIRouter, Depends, File, HTTPException, Query, Request, UploadFile
+from fastapi.responses import FileResponse, Response
 from sqlalchemy import and_, case, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from starlette.concurrency import run_in_threadpool
@@ -41,6 +42,7 @@ from app.models import Asset
 from app.models.map_projects import EditorAsset
 from app.schemas.editor_assets import (
     AtlasImage,
+    BrushParams,
     EditorAssetFacets,
     EditorAssetIds,
     EditorAssetPage,
@@ -150,6 +152,8 @@ def to_read(row: EditorAsset) -> EditorAssetRead:
         is_favorite=bool(row.is_favorite), asset_id=row.asset_id,
         colour_mask_asset_id=row.colour_mask_asset_id, image=image, mask=mask, mask_source=mask_source,
         thumb_url=f"/editor-assets/{row.id}/thumb",
+        credit=raw.get("credit") if isinstance(raw.get("credit"), str) else None,
+        brush=BrushParams(**raw["brush"]) if isinstance(raw.get("brush"), dict) else None,
     )
 
 
@@ -215,6 +219,8 @@ async def list_editor_assets(
     favorites: Optional[bool] = None,
     limit: Annotated[int, Query(ge=1, le=5000)] = 100,
     offset: Annotated[int, Query(ge=0)] = 0,
+    *,
+    request: Request,
     db: AsyncSession = Depends(get_db),
 ):
     """Browse / search the catalogue. ``limit`` goes to 5000 so the browser can hold the whole
@@ -226,7 +232,20 @@ async def list_editor_assets(
         SOURCE_RANK_SQL, EditorAsset.pack, EditorAsset.set_name, EditorAsset.name, EditorAsset.id
     ).limit(limit).offset(offset)
     rows = (await db.execute(stmt)).scalars().all()
-    return EditorAssetPage(items=[to_read(r) for r in rows], total=total, limit=limit, offset=offset)
+    page = EditorAssetPage(items=[to_read(r) for r in rows], total=total, limit=limit, offset=offset)
+    return _maybe_gzip(page.model_dump_json().encode(), request)
+
+
+#: ED4a 9: the whole stamp catalogue is 1.1 MB+ of JSON (gzips ~10x). Only this route is
+#: compressed - an app-wide GZipMiddleware would also re-deflate PNG/WebP tiles for nothing.
+GZIP_MIN_BYTES = 32 * 1024
+
+
+def _maybe_gzip(body: bytes, request: Request) -> Response:
+    if len(body) >= GZIP_MIN_BYTES and "gzip" in request.headers.get("accept-encoding", "").lower():
+        return Response(gzip.compress(body, compresslevel=5), media_type="application/json",
+                        headers={"Content-Encoding": "gzip", "Vary": "Accept-Encoding"})
+    return Response(body, media_type="application/json", headers={"Vary": "Accept-Encoding"})
 
 
 @router.get("/facets", response_model=EditorAssetFacets)
@@ -345,6 +364,11 @@ async def update_editor_asset(asset_id: uuid.UUID, payload: EditorAssetUpdate, d
     meta = {k: v for k, v in data.items() if k != "is_favorite"}
     if meta and row.source != "custom" and set(meta) - {"default_scale"}:
         raise HTTPException(status_code=400, detail="Only your own uploads can be renamed, retagged or re-anchored")
+    brush = data.pop("brush", None)
+    if brush is not None:
+        # Phase 9: an upload becomes a brush tip (kept out of the stamp browser by its kind).
+        row.kind = "brush"
+        row.raw_data = {**(row.raw_data if isinstance(row.raw_data, dict) else {}), "brush": brush}
     for k, v in data.items():
         if k == "tags" and v is not None:
             v = _clean_tags(v)
@@ -391,6 +415,10 @@ async def upload_custom_asset(
     tags: Optional[str] = Query(default=None, description="comma-separated"),
     anchor_x: float = Query(default=0.5, ge=0, le=1),
     anchor_y: float = Query(default=0.5, ge=0, le=1),
+    kind: Literal["stamp", "brush"] = Query(default="stamp", description="'brush': a custom brush tip (Phase 9)"),
+    spacing: float = Query(default=0.25, ge=0.02, le=4),
+    scatter: float = Query(default=0, ge=0, le=4),
+    rotation_jitter: float = Query(default=0, ge=0, le=1),
     db: AsyncSession = Depends(get_db),
 ):
     """Add a PNG/WebP to the custom stamp library (source 'custom', one global library for every
@@ -421,7 +449,7 @@ async def upload_custom_asset(
     asset = (await db.execute(select(Asset).where(Asset.sha256 == sha))).scalar_one_or_none()
     if asset is not None:
         existing = (await db.execute(
-            select(EditorAsset).where(and_(EditorAsset.asset_id == asset.id, EditorAsset.source == "custom"))
+            select(EditorAsset).where(and_(EditorAsset.asset_id == asset.id, EditorAsset.source == "custom", EditorAsset.kind == kind))
         )).scalars().first()
         if existing is not None:
             return to_read(existing)
@@ -443,10 +471,11 @@ async def upload_custom_asset(
     pack_name = (pack or "").strip()[:80] or "custom"
     tag_list = _clean_tags([*(tags or "").split(","), "custom", cat, *([pack_name] if pack_name != "custom" else [])])
     row = EditorAsset(
-        source="custom", kind="stamp", pack=pack_name, set_name=cat, category=cat, name=clean_name, tags=tag_list,
+        source="custom", kind=kind, pack=pack_name, set_name=cat, category=cat, name=clean_name, tags=tag_list,
         asset_id=asset.id, width=width, height=height, anchor_x=anchor_x, anchor_y=anchor_y, default_scale=1.0,
         paintable=False, custom_colours=0, campaign_id=None, is_favorite=False,
-        raw_data={"filename": file.filename, "sha256": sha, "format": fmt},
+        raw_data={"filename": file.filename, "sha256": sha, "format": fmt,
+                  **({"brush": {"spacing": spacing, "scatter": scatter, "rotationJitter": rotation_jitter}} if kind == "brush" else {})},
     )
     db.add(row)
     await db.commit()

@@ -19,7 +19,9 @@ import {
   ungroupSelection,
 } from '../../editor/core/objects/objectActions';
 import { objectSelection, selectedObjects, selectObjects } from '../../editor/core/objects/objectSelection';
+import { pickBattleItem } from '../../editor/core/battle/battlePick';
 import { useEditor } from './EditorContext';
+import { openSaveStampDialog, SaveStampDialog } from './SaveStampDialog';
 
 /** Screen px a right-button press may travel and still be a click (right-drag pans). */
 const CLICK_PX = 4;
@@ -48,6 +50,8 @@ export function ObjectContextMenu() {
       const r = canvas.getBoundingClientRect();
       const world = editor.camera.screenToWorld({ x: e.clientX - r.left, y: e.clientY - r.top });
       const opts = editor.toolOptions(SELECT_TOOL_ID);
+      // ED7a 1: a wall / door / light under the pointer gets its own menu (Wall / LightContextMenu).
+      if (pickBattleItem(editor, world.x, world.y)) return;
       const hit = hitObject(editor, world.x, world.y, { allLayers: (opts.allLayers ?? 0) >= 0.5 });
       if (hit) {
         const sel = objectSelection(editor);
@@ -87,6 +91,8 @@ export function ObjectContextMenu() {
   );
 
   return (
+    <>
+    <SaveStampDialog />
     <Menu
       open={!!menu}
       onClose={close}
@@ -115,11 +121,14 @@ export function ObjectContextMenu() {
             <Divider key="d3" />,
             item('Group', 'Ctrl+G', () => groupSelection(editor), 'group', n < 2),
             item('Ungroup', 'Ctrl+Shift+G', () => ungroupSelection(editor), 'ungroup', !objs.some((o) => o.group)),
+            <Divider key="d4" />,
+            item('Save as stamp…', '', () => openSaveStampDialog(), 'save-stamp'),
           ]
         : [
             item(clip ? `Paste ${clip.count} here` : 'Paste', 'Ctrl+V', () => pasteClipboard(editor, menu?.world), 'paste', !clip),
             item('Select all on this layer', 'Ctrl+A', () => selectAll(editor), 'select-all'),
           ]}
     </Menu>
+    </>
   );
 }

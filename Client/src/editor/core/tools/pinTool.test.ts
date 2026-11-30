@@ -84,9 +84,55 @@ describe('pin tool', () => {
     expect(groups.map((g) => g.name)).toEqual(['Pins']);
     expect(p.layer).toBe(groups[0].id);
     expect(selectedPinId(editor)).toBe(p.id);
-    expect(pinUi(editor).picker).toEqual({ pinId: p.id, mode: 'place' });
+    expect(pinUi(editor).picker).toMatchObject({ pinId: p.id, mode: 'place' });
     // Unlinked until picked: flagged.
     expect(pinDisplay(editor, p).state).toBe('unlinked');
+  });
+
+  it('place + link from the picker is ONE undo step (ED8a 3); a later relink is its own', async () => {
+    const { addPinGroup: addGroup, setPinLink } = await import('../atlas/pinActions');
+    await addGroup(editor, { name: 'Cities' });
+    await editor.idle();
+    const before = editor.history.snapshot().cursor;
+    click(500, 600);
+    await editor.idle();
+    await tick();
+    const req = pinUi(editor).picker!;
+    expect(req.mode).toBe('place');
+    // What PinPickerHost does on pick.
+    await setPinLink(editor, req.pinId, { type: 'article', id: ART }, req.step);
+    await editor.idle();
+    expect(editor.vectorItem('pins', req.pinId)!.link).toEqual({ type: 'article', id: ART });
+    const snap = editor.history.snapshot();
+    expect(snap.cursor).toBe(before + 1);
+    expect(snap.labels[snap.cursor - 1]).toBe('Place and link pin');
+    // A later relink (double-click / Enter) passes no step: a step of its own.
+    await setPinLink(editor, req.pinId, { type: 'npc', id: NPC });
+    await editor.idle();
+    expect(editor.history.snapshot().cursor).toBe(before + 2);
+    await editor.undo();
+    expect(editor.vectorItem('pins', req.pinId)!.link).toEqual({ type: 'article', id: ART });
+    // ONE undo removes the linked pin entirely.
+    await editor.undo();
+    expect(editor.vectorItem('pins', req.pinId)).toBeUndefined();
+    expect(editor.history.snapshot().cursor).toBe(before);
+    // Redo brings it back linked, in one step.
+    await editor.redo();
+    expect(editor.vectorItem('pins', req.pinId)!.link).toEqual({ type: 'article', id: ART });
+  });
+
+  it('a place step that is no longer the newest is not folded into', async () => {
+    const { addPinGroup: addGroup, setPinLink } = await import('../atlas/pinActions');
+    await addGroup(editor, { name: 'Cities' });
+    click(500, 600);
+    await editor.idle();
+    await tick();
+    const req = pinUi(editor).picker!;
+    const before = editor.history.snapshot().cursor;
+    await addGroup(editor, { name: 'Dungeons' }); // something else in between
+    await setPinLink(editor, req.pinId, { type: 'article', id: ART }, req.step);
+    await editor.idle();
+    expect(editor.history.snapshot().cursor).toBe(before + 2);
   });
 
   it('hit tests the drawn marker (head above the tip) at the current zoom', () => {

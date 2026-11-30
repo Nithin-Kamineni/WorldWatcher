@@ -16,6 +16,12 @@ import { defineConfig } from '@playwright/test';
 process.env.E2E_APP_PORT ??= '5177';
 process.env.E2E_API_PORT ??= '8018';
 process.env.E2E_BUILD_DIR ??= '.app-build-desktop';
+// `npm run desktop:soak` (Phase 9): the soak specs inside the shell, with gc() exposed (desktop/main.js
+// WW_EXPOSE_GC) so heap samples are after a full collection. Workers inherit both from here.
+if (process.argv.some((a, i, all) => /^--project=desktop-soak/.test(a) || (a === '--project' && all[i + 1] === 'desktop-soak'))) {
+  process.env.WW_SOAK_SELECTED = '1';
+  process.env.WW_EXPOSE_GC = '1';
+}
 
 export default defineConfig({
   testDir: './tests',
@@ -45,6 +51,12 @@ export default defineConfig({
       name: 'desktop-perf',
       testMatch: [/perf\/(editor|field|landmass|playmap|labels)\.perf\.spec\.ts/],
       timeout: 300_000,
+    },
+    {
+      // `npm run desktop:soak` (Phase 9, decision 10): the release gate - the editor and play-map
+      // soaks on the RTX inside the shell. SOAK_MINUTES (default 60); the specs size their timeout.
+      name: 'desktop-soak',
+      testMatch: [/soak\/.*\.soak\.spec\.ts/],
     },
   ],
 });

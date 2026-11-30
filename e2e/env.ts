@@ -31,5 +31,5 @@ export const OWN_SERVERS = !process.env.E2E_BASE_URL;
 export const BASE_URL = process.env.E2E_BASE_URL ?? `http://localhost:${TEST_APP_PORT}`;
 export const API_URL = (
   process.env.E2E_API_URL ??
-  (OWN_SERVERS ? `http://localhost:${TEST_API_PORT}/api` : (readClientEnv('VITE_API_BASE_URL') ?? 'http://localhost:8009/api'))
+  (OWN_SERVERS ? `http://127.0.0.1:${TEST_API_PORT}/api` : (readClientEnv('VITE_API_BASE_URL') ?? 'http://127.0.0.1:8009/api'))
 ).replace(/\/$/, '');

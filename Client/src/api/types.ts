@@ -1431,6 +1431,9 @@ export interface ApiEditorAsset {
   mask: ApiEditorAssetImage | null;
   mask_source: 'self' | 'asset' | null;
   thumb_url: string;
+  /** Phase 9: licence credit (CC BY icons) and custom brush tip settings. */
+  credit?: string | null;
+  brush?: { spacing: number; scatter: number; rotationJitter: number } | null;
 }
 
 export interface ApiEditorAssetPage {

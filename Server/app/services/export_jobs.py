@@ -84,6 +84,17 @@ class ExportJob:
     revision: Optional[int] = None
     render_key: Optional[str] = None
     player_render_key: Optional[str] = None
+    #: Phase 9 export options (schemas ExportJobCreate): file format + quality, pyramid (None =
+    #: the variant's default), a credit line drawn bottom-right, the 16K experimental switch.
+    format: str = "png"
+    quality: int = 92
+    pyramid: Optional[bool] = None
+    attribution: Optional[str] = None
+    experimental: bool = False
+
+    @property
+    def wants_pyramid(self) -> bool:
+        return self.variant != "file" if self.pyramid is None else bool(self.pyramid)
 
     @property
     def cols(self) -> int:
@@ -177,6 +188,50 @@ def _sweep_stale_dirs_locked() -> None:
             shutil.rmtree(os.path.join(root, name), ignore_errors=True)
 
 
+# ---------------------------------------------------------------- Phase 9: 16K guard + estimate
+
+#: The 16K switch is refused below this much free disk (the user's call, 2026-11-29).
+MIN_FREE_BYTES = 3 * 1024**3
+#: WebP's hard limit per side.
+WEBP_MAX_SIDE = 16383
+#: Measured: an 8K (8192x8192) export is ~20 s end to end on the dev PC; time scales with px.
+_SECONDS_PER_8K = 20.0
+
+
+def _free_bytes() -> int:
+    probe = os.path.abspath(settings.assets_dir)
+    while probe and not os.path.isdir(probe):
+        parent = os.path.dirname(probe)
+        if parent == probe:
+            break
+        probe = parent
+    try:
+        return shutil.disk_usage(probe or ".").free
+    except OSError:
+        return 0
+
+
+def estimate(width: int, height: int, fmt: str = "png", pyramid: bool = False, free: Optional[int] = None) -> dict[str, Any]:
+    """Disk + time an export needs: the memmap canvas (RGBA), the encoded file and, if asked,
+    the pyramid. Arithmetic over measured ratios; `free_bytes` is the assets drive."""
+    px = width * height
+    encoded = {"png": 0.45, "jpeg": 0.12, "webp": 0.1}.get(fmt, 0.45) * px * 3
+    needed = int(px * 4 + encoded + (px * 3 * 0.15 * 1.34 if pyramid else 0))
+    seconds = round(_SECONDS_PER_8K * px / (8192 * 8192) * (1.4 if pyramid else 1.0), 1)
+    free = _free_bytes() if free is None else free
+    ok, reason = True, None
+    if free < MIN_FREE_BYTES:
+        ok, reason = False, f"Only {free / 1024**3:.1f} GB free on the assets drive; a 16K export needs at least 3 GB."
+    elif free < needed:
+        ok, reason = False, f"Needs ~{needed / 1024**3:.1f} GB free, {free / 1024**3:.1f} GB available."
+    return {"width": width, "height": height, "needed_bytes": needed, "free_bytes": free,
+            "min_free_bytes": MIN_FREE_BYTES, "seconds": seconds, "ok": ok, "reason": reason}
+
+
+def _active_locked() -> list[ExportJob]:
+    return [j for j in _jobs.values() if j.status in ("receiving", "encoding", "pyramid")]
+
+
 def create_job(
     project_id: uuid.UUID,
     width: int,
@@ -186,14 +241,35 @@ def create_job(
     revision: Optional[int] = None,
     render_key: Optional[str] = None,
     player_render_key: Optional[str] = None,
+    *,
+    fmt: str = "png",
+    quality: int = 92,
+    pyramid: Optional[bool] = None,
+    attribution: Optional[str] = None,
+    experimental: bool = False,
 ) -> ExportJob:
+    if fmt == "webp" and max(width, height) > WEBP_MAX_SIDE:
+        raise JobError(400, f"WebP is limited to {WEBP_MAX_SIDE} px per side - export PNG or JPEG instead")
+    if max(width, height) > 8192 and not experimental:
+        raise JobError(400, "Exports over 8192 px per side need the experimental 16K switch")
     job = ExportJob(
         id=uuid.uuid4().hex, project_id=project_id, width=width, height=height, chunk_size=chunk_size,
         variant=variant, revision=revision, render_key=render_key, player_render_key=player_render_key,
+        format=fmt, quality=quality, pyramid=pyramid, attribution=(attribution or "").strip() or None,
+        experimental=experimental,
     )
     with _registry_lock:
         _prune_locked(time.monotonic())
         _sweep_stale_dirs_locked()
+        if experimental:
+            # One job at a time: a 16K canvas is a GB memmap plus a GB-sized encode.
+            if _active_locked():
+                raise JobError(409, "Another export is running - wait for it to finish before a 16K export")
+            est = estimate(width, height, fmt, job.wants_pyramid)
+            if not est["ok"]:
+                raise JobError(507, est["reason"] or "Not enough free disk", estimate=est)
+        elif any(j.experimental for j in _active_locked()):
+            raise JobError(409, "A 16K export is running - wait for it to finish")
         os.makedirs(job.work_dir, exist_ok=True)
         job.mm = np.memmap(os.path.join(job.work_dir, "canvas.rgba"), dtype=np.uint8, mode="w+", shape=(height, width, 4))
         _jobs[job.id] = job
@@ -273,6 +349,18 @@ def _encode_png(job: ExportJob) -> tuple[np.ndarray, bytes]:
         _release(job)
     job.timings["convert"] = time.perf_counter() - t0
     _check_cancel(job)
+    if job.attribution:
+        draw_attribution(img, job.attribution)
+    if job.format in ("jpeg", "webp"):
+        t0 = time.perf_counter()
+        if img.ndim == 3 and img.shape[2] == 4 and job.format == "jpeg":
+            img = cv2.cvtColor(img, cv2.COLOR_BGRA2BGR)  # JPEG has no alpha
+        params = [cv2.IMWRITE_JPEG_QUALITY, job.quality] if job.format == "jpeg" else [cv2.IMWRITE_WEBP_QUALITY, job.quality]
+        ok, buf = cv2.imencode(".jpg" if job.format == "jpeg" else ".webp", img, params)
+        if not ok:
+            raise RuntimeError(f"Could not encode {job.format.upper()}")
+        job.timings["encode"] = time.perf_counter() - t0
+        return img, buf.tobytes()
     t0 = time.perf_counter()
     try:
         # Multi-core (services/png_encode.py): cv2.imencode deflates on one core, 6 s at 8K.
@@ -283,10 +371,47 @@ def _encode_png(job: ExportJob) -> tuple[np.ndarray, bytes]:
     return img, png
 
 
-def _store_png(png: bytes) -> tuple[str, str]:
+_EXT = {"png": "png", "jpeg": "jpg", "webp": "webp"}
+_MIME = {"png": "image/png", "jpeg": "image/jpeg", "webp": "image/webp"}
+
+
+def draw_attribution(img: np.ndarray, text: str) -> None:
+    """A credit line bottom-right, in place (BGR / BGRA uint8): a dark translucent band with
+    light text, sized to the image. Only the strip is touched, so a 16K canvas costs nothing."""
+    from PIL import Image, ImageDraw, ImageFont
+
+    h, w = img.shape[:2]
+    size = max(11, round(min(w, h) * 0.011))
+    try:
+        font = ImageFont.load_default(size=size)
+    except TypeError:  # Pillow < 10.1
+        font = ImageFont.load_default()
+    pad = max(4, size // 2)
+    probe = ImageDraw.Draw(Image.new("L", (1, 1)))
+    x0, y0, x1, y1 = probe.textbbox((0, 0), text, font=font)
+    tw, th = min(w - 2 * pad, x1 - x0), y1 - y0
+    bw, bh = max(1, min(w, tw + 2 * pad)), max(1, min(h, th + 2 * pad))
+    left, top = w - bw, h - bh
+    strip = img[top:h, left:w]
+    channels = strip.shape[2] if strip.ndim == 3 else 1
+    rgb = strip[..., 2::-1] if channels >= 3 else strip
+    band = Image.fromarray(np.ascontiguousarray(rgb)).convert("RGBA")
+    band = Image.alpha_composite(band, Image.new("RGBA", band.size, (20, 16, 12, 150)))
+    ImageDraw.Draw(band).text((pad - x0, pad - y0), text, font=font, fill=(245, 238, 222, 255))
+    out = np.asarray(band.convert("RGB"))
+    if channels >= 3:
+        strip[..., :3] = out[..., ::-1]
+        if channels == 4:
+            strip[..., 3] = 255
+    else:
+        strip[...] = np.asarray(band.convert("L"))
+
+
+def _store_png(png: bytes, fmt: str = "png") -> tuple[str, str]:
     sha = hashlib.sha256(png).hexdigest()
-    rel = f"uploads/map_export/{sha}.png"
-    full = os.path.join(os.path.abspath(settings.assets_dir), "uploads", "map_export", f"{sha}.png")
+    ext = _EXT.get(fmt, "png")
+    rel = f"uploads/map_export/{sha}.{ext}"
+    full = os.path.join(os.path.abspath(settings.assets_dir), "uploads", "map_export", f"{sha}.{ext}")
     if not os.path.isfile(full):
         os.makedirs(os.path.dirname(full), exist_ok=True)
         tmp = f"{full}.{uuid.uuid4().hex}.tmp"
@@ -321,7 +446,7 @@ async def _run(job: ExportJob) -> None:
     started = time.perf_counter()
     try:
         img, png = await asyncio.to_thread(_encode_png, job)
-        sha, rel = await asyncio.to_thread(_store_png, png)
+        sha, rel = await asyncio.to_thread(_store_png, png, job.format)
         job.progress = _PNG_SHARE
         _check_cancel(job)
 
@@ -333,10 +458,10 @@ async def _run(job: ExportJob) -> None:
             asset = (await db.execute(select(Asset).where(Asset.sha256 == sha))).scalar_one_or_none()
             if asset is None:
                 asset = Asset(
-                    filename=f"{project.slug or 'map'}.png",
+                    filename=f"{project.slug or 'map'}.{_EXT.get(job.format, 'png')}",
                     storage_path=rel,
                     asset_type="map_export",
-                    mime_type="image/png",
+                    mime_type=_MIME.get(job.format, "image/png"),
                     width=width,
                     height=height,
                     file_size=len(png),
@@ -349,7 +474,7 @@ async def _run(job: ExportJob) -> None:
             asset_id = asset.id
         del png
 
-        if job.variant == "file":
+        if job.variant == "file" and not job.wants_pyramid:
             # Phase 7 VTT export (routers/vtt.py): the PNG is an intermediate - no pyramid, no
             # project column (a floor render must not become the project's render), no broadcast.
             del img
@@ -369,7 +494,7 @@ async def _run(job: ExportJob) -> None:
                 db, asset_id, levels, pyramid_service.DEFAULT_TILE_SIZE, width, height
             )
             project = await db.get(MapProject, job.project_id)
-            if project is not None:
+            if project is not None and job.variant != "file":
                 # Deliberately NOT a revision bump and not an updated_at touch: the render is
                 # not the document, and a bump would 409 the editor's next autosave.
                 if job.variant in ("gm", "both"):
@@ -389,7 +514,7 @@ async def _run(job: ExportJob) -> None:
             await db.commit()
         # Phase 7 send / save to library (routers/battlemap_send.py): `floor` = one battlemap
         # floor's render - a pyramid for the play map, but no project column and no publish.
-        if project is not None and job.variant != "floor":
+        if project is not None and job.variant not in ("floor", "file"):
             from app.services import map_publish
 
             # Ids + revision only (the room is player-safe); viewers refetch their own view.

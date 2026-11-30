@@ -8,6 +8,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.api.utils import PaginationDep, apply_search, apply_sort, get_or_404, paginate
 from app.core.database import get_db
 from app.models import World
+from app.models.map_projects import MapProject
+from app.services import project_copy
+from starlette.concurrency import run_in_threadpool
 from app.schemas.common import Page, PageMeta
 from app.schemas.world import WorldCreate, WorldRead, WorldUpdate
 
@@ -57,3 +60,6 @@ async def delete_world(world_id: uuid.UUID, db: AsyncSession = Depends(get_db)):
     obj = await get_or_404(db, World, world_id)
     await db.delete(obj)
     await db.commit()
+    # The DB cascades the world's map projects; their tile folders go here (ED2a).
+    live = set((await db.execute(select(MapProject.id))).scalars().all())
+    await run_in_threadpool(project_copy.sweep_orphan_project_dirs, live)

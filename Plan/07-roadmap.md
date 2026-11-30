@@ -48,7 +48,7 @@ and Phase 4 needs stamps.
 
 ## Progress (updated 2026-11-29)
 
-✅ done · 🟡 in progress · ⬜ not started. Overall ≈ **93%**, weighting each phase by its size
+✅ done · 🟡 in progress · ⬜ not started. Overall ≈ **100%**, weighting each phase by its size
 (S=1, M=2.5, L=5, XL=8; 0A counted as 6).
 
 | Phase | Status |
@@ -65,7 +65,7 @@ and Phase 4 needs stamps.
 | 6 · Labels and overlays | ✅ done 2026-11-29 — follow-ups in `checklist.txt` ED6a |
 | 7 · Battlemap mode | ✅ done 2026-11-29 — follow-ups in `checklist.txt` ED7a |
 | 8 · Atlas mode | ✅ done 2026-11-29 — follow-ups in `checklist.txt` ED8a; player view = its own phase (PV) |
-| 9 · Polish, soak and performance | ⬜ |
+| 9 · Polish, soak and performance | ✅ done 2026-11-29 — follow-ups in `checklist.txt` ED9a; the soak gate ran at 15 min per spec (your call) |
 
 Size key: **S** ≈ one focused session · **M** ≈ 2–3 · **L** ≈ 4–6 · **XL** ≈ 7+.
 These are relative sizes, not dates. Phase 0A is deliberately open-ended (R6).
@@ -323,12 +323,34 @@ at 25-27 ms - HEAD before Phase 7 measured 24.8 ms on the same setup; recheck at
 
 **Tests:** ✅ player filter (vitest + pytest, shared cases), link resolver (live rename, missing link, player redaction, cross-world), detail-map rect maths + resample golden, WD import of the backup map, faction colour golden; flows `atlas-page`, `editor-pins`, `editor-publish`, `editor-detail-map`, `editor-wd-import`; perf `atlas.perf.spec.ts` (8K render, 500 pins: first frame 0.8 s, pan at display rate on the RTX). The full **player view** with its own login is a separate phase (checklist PV).
 
-## Phase 9 · Polish, soak and performance  `L`
+## ✅ Phase 9 · Polish, soak and performance  `L`
 
-Minimap · snapshots UI · resize/crop · templates · theme manager · export options (16K
-experimental) · save as stamp · custom brushes · hotkey remapping · command palette · tour.
-**60-minute soak test** for the editor and the play map (no budget growth, 0 crashes) is
-the release gate.
+| Deliverable | Detail |
+|---|---|
+| ✅ Minimap | Bottom-right, a 256 px render refreshed on idle (never mid-gesture or while edits arrive), drag / click to move, View menu + `minimap.set` |
+| ✅ Snapshots UI | Top-bar Snapshots: create / rename / delete / restore; automatic ones before a restore, a resize, a re-pull (10 kept); a restore is reversible through its automatic snapshot |
+| ✅ Resize / crop | 9-way anchor, keep or scale content, crop by drag; one undo step, automatic snapshot first |
+| ✅ Templates | Duplicate, save as template, start from template (your choice: global, + 4 built-ins Continent / Archipelago / Dungeon floor / Tavern); rename from the title |
+| ✅ Theme manager | Partial apply over 8 groups, save as, `.wwtheme.json` import / export, Wonderdraft theme import |
+| ✅ Export options | 1K-8K, 16K experimental (2x of 8K, disk / time estimate, refused under 3 GB), region, layer subsets, grid, floor, credit line; **print tiles** A4 / A3 / Letter PDF with overlap, crop marks, overview |
+| ✅ Save as stamp · custom brushes | Selection -> trimmed PNG in the custom library; tip PNG + spacing / scatter / jitter on land, colour and texture brushes |
+| ✅ Hotkeys · palette · tour | Remapping per mode with clash swap (the `?` sheet); the app's command palette with every tool, action and automation command; editor tour |
+| ⏭ Hillshade (P2) | Out by your choice - ED9a |
+| ✅ Soak (release gate) | `e2e/tests/soak`, HTML report per run; **desktop shell, RTX, 15 min per spec (your call)**: editor heap +3.9 MB / 0.77 MB/min, play map -5.5 MB, GPU / tiles / undo flat, frames +0-1 %, 5/5 + 5/5 context losses recovered, 0 errors. Browser RTX 10 min PASS |
+
+**Found by the soak and fixed:** every editor ever opened stayed in memory (VectorIndex never left
+the module-level font registry - ~100 MB per project switch, since Phase 6); a WebGPU land tile
+bound to a destroyed sampler after an undo emptied it (editor-land-undo); the play map's
+context-loss rebuild drew destroyed textures (EDPa X3); the stroke-end commit grew with the new
+chrome and the minimap read back mid-drag (one dropped frame per light / label drag - memoised
+top-bar children, minimap waits). **At native 240 Hz** the play-map drop commit is 7.7-8.7 ms (RTX)
+/ 7.9 ms (Iris Xe) vs Konva's 21.1 / 16.3 (the 25-27 ms was 60 Hz frame-binding, ED7a 14).
+Triaged ED*a follow-ups: fixed list in `checklist.txt` ED9, the rest ED9a.
+
+**Tests:** ✅ unit (resize maths + goldens, minimap, templates, theme file, print tiling, keymap
+conflicts, palette forms, art LRU, pressure, soak verdict 16), pytest (snapshots / templates /
+themes / cascade / print / tile sweep), flows `editor-docops`, `editor-output`, `editor-ux`,
+`editor-land-undo`, `playmap-rebuild`, send conflict, Alt+PgUp; perf RTX + Iris Xe; the soak.
 
 ---
 
@@ -342,7 +364,7 @@ the release gate.
 | ✅ M4 | + 4 + 5 + 6 | Atlas parity with Wonderdraft: forests, mountains, towns, roads, borders, labels, frames, compass, scale bar |
 | ✅ M5 | + 8 | **The Atlas page goes live**: pins visible to players, nested detail maps, your Wonderdraft maps imported |
 | ✅ M6 | + 7 | Battlemaps: floors, props, walls/doors, lights, send to the campaign map at 8K |
-| M7 | + 9 | Polish, and the soak-test release gate |
+| ✅ M7 | + 9 | Polish, and the soak-test release gate |
 
 Each phase updates `checklist.txt` (item `ED`, sub-items `ED0`…`ED9`, `EDP`) and the
 relevant `CLAUDE.md` section.

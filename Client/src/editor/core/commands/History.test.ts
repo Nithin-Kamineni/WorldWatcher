@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { History, MemorySpillStore, type Command, type SpillStore } from './History';
+import { History, MemorySpillStore, groupLabel, type Command, type SpillStore } from './History';
 
 /** A counter command with a fake payload of `size` bytes that can spill. */
 class Bump implements Command<{ n: number }> {
@@ -132,7 +132,7 @@ describe('History', () => {
     expect(ctx.n).toBe(3);
     expect(await h.endGroup()).toBe(true);
     const snap = h.snapshot();
-    expect(snap.labels).toEqual(['user', 'a, b (via automation)']);
+    expect(snap.labels).toEqual(['user', 'a and b (via automation)']);
     expect(snap.sources).toEqual([null, 'automation']);
     expect(await h.undo(ctx)).toBe(true);
     expect(ctx.n).toBe(1); // both a and b
@@ -167,5 +167,32 @@ describe('History', () => {
     const ended = h.endGroup();
     await Promise.all([pushed, ended]);
     expect(h.snapshot().labels).toEqual(['late']);
+  });
+});
+
+describe('groupLabel (ED5a 10)', () => {
+  const L = (...labels: string[]) => groupLabel(labels.map((label) => ({ label })));
+  it('reads like a sentence, not a comma list', () => {
+    expect(L('Paint Forest')).toBe('Paint Forest');
+    expect(L('Add path', 'Add path', 'Add path')).toBe('Add path ×3');
+    expect(L('Add layer "Overlays"', 'Add frame')).toBe('Add frame');
+    expect(L('Add layer "B"')).toBe('Add layer "B"');
+    expect(L('Paint Forest', 'Paint Land')).toBe('Paint Forest and Paint Land');
+    expect(L('Generate landmass', 'Set theme', 'Add label', 'Add label')).toBe('Generate landmass and 2 more steps');
+  });
+});
+
+describe('History.discardRedo (ED1ba 8)', () => {
+  it('drops the redo branch for good', async () => {
+    const h = new History<{ n: number }>({ ramCapBytes: 1 << 20, diskCapBytes: 1 << 30, spill: new MemorySpillStore() });
+    const ctx = { n: 0 };
+    const cmd = (label: string): Command<{ n: number }> => ({ label, ramBytes: () => 1, undo: (c) => void c.n--, redo: (c) => void c.n++ });
+    ctx.n++;
+    await h.push(cmd('a'));
+    await h.undo(ctx);
+    expect(h.canRedo).toBe(true);
+    expect(await h.discardRedo()).toBe(1);
+    expect(h.canRedo).toBe(false);
+    expect(h.snapshot().labels).toEqual([]);
   });
 });

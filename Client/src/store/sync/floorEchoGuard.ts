@@ -78,3 +78,8 @@ export class FloorEchoGuard {
 /** The app-wide guard: `syncFloorContentChange` brackets its PATCH with it, `useMapSession`'s
  * `floor:updated` handler reads it. */
 export const floorEchoGuard = new FloorEchoGuard();
+
+/** The same rule for this client's own map PATCHes (`updateMapInCampaign`), keyed by MAP id:
+ * `useMapSession` skips a `map:updated` echo while `localGroups(mapId)` is non-empty (ED7a 4). */
+export const mapEchoGuard = new FloorEchoGuard();
+export const MAP_ECHO_GROUPS: readonly FloorFieldGroup[] = ['meta'];

@@ -251,7 +251,7 @@ async def test_snapshots_and_restore(client, ok, world):
     pid = (await _project(client, ok, world))["id"]
     rev = (await ok(await _patch(client, pid, 1, {"document": _doc(version="A")})))["revision"]
     snap = await ok(await client.post(f"/map-projects/{pid}/snapshots", json={"name": "Version A"}), 201)
-    assert snap["name"] == "Version A" and set(snap) == {"id", "name", "created_at"}
+    assert snap["name"] == "Version A" and set(snap) == {"id", "name", "auto", "created_at"}
 
     rev = (await ok(await _patch(client, pid, rev, {"document": _doc(version="B")})))["revision"]
     second = await ok(await client.post(f"/map-projects/{pid}/snapshots", json={"name": "Version B"}), 201)
@@ -266,7 +266,9 @@ async def test_snapshots_and_restore(client, ok, world):
     assert (await client.delete(f"/map-projects/{other}/snapshots/{snap['id']}")).status_code == 404
 
     await ok(await client.delete(f"/map-projects/{pid}/snapshots/{second['id']}"), 204)
-    assert [s["id"] for s in await ok(await client.get(f"/map-projects/{pid}/snapshots"))] == [snap["id"]]
+    # The restore above saved the replaced state as an automatic snapshot (Phase 9).
+    left = await ok(await client.get(f"/map-projects/{pid}/snapshots"))
+    assert [s["id"] for s in left if not s["auto"]] == [snap["id"]] and len([s for s in left if s["auto"]]) == 1
 
 
 # ---------------------------------------------------------------- slugs

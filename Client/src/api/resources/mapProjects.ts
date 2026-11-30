@@ -1,6 +1,6 @@
 /** Map editor projects (Plan/phase1-api-contract.md). Also the editor core's `ProjectApi`:
  * the core stays free of fetch/HTTP and this module stays free of editor logic. */
-import { ApiError, apiDelete, apiGet, apiPost, apiRaw, type Page, type QueryParams } from '../client';
+import { ApiError, apiDelete, apiGet, apiPatch, apiPost, apiRaw, type Page, type QueryParams } from '../client';
 import type { ApiMapProject, ApiMapProjectSummary } from '../types';
 import { ConflictError, type ProjectApi } from '../../editor/core/Editor';
 import type { MapProjectDoc } from '../../editor/core/document/types';
@@ -33,9 +33,36 @@ export async function patchMapProject(id: string, revision: number, body: Record
   }
 }
 
-export const listMapProjectSnapshots = (id: string) => apiGet<Array<{ id: string; name: string; created_at: string }>>(`/map-projects/${id}/snapshots`);
-export const createMapProjectSnapshot = (id: string, name: string) => apiPost<{ id: string; name: string; created_at: string }>(`/map-projects/${id}/snapshots`, { name });
+/** Snapshots: `auto` ones (before restore / resize / re-pull) are kept 10 per project, manual
+ * ones until deleted. A restore saves the replaced state as an automatic snapshot first. */
+export interface ApiSnapshot { id: string; name: string; auto: boolean; created_at: string }
+export const listMapProjectSnapshots = (id: string) => apiGet<ApiSnapshot[]>(`/map-projects/${id}/snapshots`);
+export const createMapProjectSnapshot = (id: string, name: string, auto = false) =>
+  apiPost<ApiSnapshot>(`/map-projects/${id}/snapshots`, { name, auto });
+export const renameMapProjectSnapshot = (id: string, sid: string, name: string) =>
+  apiPatch<ApiSnapshot>(`/map-projects/${id}/snapshots/${sid}`, { name });
+export const deleteMapProjectSnapshot = (id: string, sid: string) => apiDelete(`/map-projects/${id}/snapshots/${sid}`);
 export const restoreMapProjectSnapshot = (id: string, sid: string) => apiPost<ApiMapProject>(`/map-projects/${id}/snapshots/${sid}/restore`);
+
+/** Phase 9: a full copy (document + tiles, server-side hard links). Default: same world / campaign. */
+export const duplicateMapProject = (id: string, body: { name?: string; world_id?: string; campaign_id?: string | null } = {}) =>
+  apiPost<ApiMapProject>(`/map-projects/${id}/duplicate`, body);
+
+/** Global templates (rows). Built-in templates are client recipes (editor/core/templates). */
+export interface ApiMapTemplate {
+  id: string; name: string; mode: 'atlas' | 'battlemap'; width: number; height: number;
+  description: string | null; thumbnail_asset_id: string | null; source_project_id: string | null;
+  created_at: string; updated_at: string;
+}
+export const saveProjectAsTemplate = (id: string, body: { name: string; description?: string }) =>
+  apiPost<ApiMapTemplate>(`/map-projects/${id}/template`, body);
+export const listMapTemplates = (mode?: 'atlas' | 'battlemap') =>
+  apiGet<ApiMapTemplate[]>('/map-templates', mode ? { mode } : undefined);
+export const updateMapTemplate = (id: string, body: { name?: string; description?: string | null }) =>
+  apiPatch<ApiMapTemplate>(`/map-templates/${id}`, body);
+export const deleteMapTemplate = (id: string) => apiDelete(`/map-templates/${id}`);
+export const instantiateMapTemplate = (id: string, body: { world_id: string; campaign_id?: string | null; name: string }) =>
+  apiPost<ApiMapProject>(`/map-templates/${id}/instantiate`, body);
 
 export async function putTile(projectId: string, hash: string, bytes: Uint8Array): Promise<void> {
   await apiRaw('PUT', `/map-projects/${projectId}/tiles/${hash}`, {
@@ -61,7 +88,8 @@ export async function fetchTiles(projectId: string, hashes: string[]): Promise<M
 
 export const projectApi: ProjectApi = {
   async saveDocument(projectId: string, revision: number, document: MapProjectDoc) {
-    const res = await patchMapProject(projectId, revision, { document });
+    // Phase 9: the width / height columns follow the document (a canvas resize changes them).
+    const res = await patchMapProject(projectId, revision, { document, width: document.canvas.width, height: document.canvas.height });
     return { revision: res.revision };
   },
   missingTiles,

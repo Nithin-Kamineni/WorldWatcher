@@ -21,8 +21,14 @@ export interface ColourPalette {
 const NEUTRAL_GROUND = ['#8a7f6e', '#6f8a52', '#a39064', '#5f5a4f', '#b8ab92', '#7d6a55'];
 const NEUTRAL_WATER = ['#5d8fa0', '#3f6f80', '#8fb9c4', '#2f4f5c'];
 
-export function themePalette(doc: Pick<MapProjectDoc, 'themeId' | 'mode'>): ColourPalette {
+export function themePalette(doc: Pick<MapProjectDoc, 'themeId' | 'mode'> & { themeExtras?: MapProjectDoc['themeExtras'] }): ColourPalette {
   const theme = getTheme(effectiveThemeId(doc.themeId, doc.mode));
+  // Phase 9: palettes a theme apply put on this map win (theme/themeExtras.ts).
+  const own = doc.themeExtras?.palettes;
+  if (own && (own.ground.length || own.water.length)) {
+    const fallback = theme ? { ground: theme.groundColours.map(floatsToHex), water: theme.waterColours.map(floatsToHex) } : { ground: NEUTRAL_GROUND, water: NEUTRAL_WATER };
+    return { themeName: theme?.name ?? 'Neutral', ground: own.ground.length ? own.ground : fallback.ground, water: own.water.length ? own.water : fallback.water };
+  }
   if (!theme) return { themeName: 'Neutral', ground: NEUTRAL_GROUND, water: NEUTRAL_WATER };
   return { themeName: theme.name, ground: theme.groundColours.map(floatsToHex), water: theme.waterColours.map(floatsToHex) };
 }

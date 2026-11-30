@@ -16,13 +16,14 @@ import { COLOUR_BRUSH_ID, COLOUR_ERASER_ID, COLOUR_FILL_ID, EYEDROPPER_ID, FILL_
 import { COLOUR_SPACING, COLOUR_TIPS, ColourStroke, REF_DWELL_MS, velocityFlow } from '../paint/colourBrush';
 import { isRgbaColourLayer } from '../paint/colourLayer';
 import { pushRecentColour } from '../paint/colourPalette';
+import { activeCustomBrush, brushSpacing, customDab } from '../paint/customBrush';
+import { brushPressure } from './pressure';
 import type { PointerSample, Tool } from './types';
 
 export const COLOUR_TOOL_ORDER = [COLOUR_BRUSH_ID, COLOUR_ERASER_ID, COLOUR_FILL_ID, EYEDROPPER_ID] as const;
 
-/** Mice report pressure 0.5 while a button is down (Pointer Events spec); only a real pen's
- * pressure should lower the opacity cap. */
-const pressureOf = (s: PointerSample) => (s.pressure > 0 && s.pressure !== 0.5 ? Math.min(1, s.pressure * 1.25) : 1);
+/** Only a real pen's pressure lowers the opacity cap (tools/pressure.ts: a mouse is full). */
+const pressureOf = (s: PointerSample) => brushPressure(s);
 
 /** The active layer, when it is an RGBA colour layer; otherwise a notice and null. */
 function paintableLayer(editor: Editor) {
@@ -63,8 +64,13 @@ function colourStrokeTool(id: typeof COLOUR_BRUSH_ID | typeof COLOUR_ERASER_ID, 
         // The eraser shares the brush's tip.
         tip: COLOUR_TIPS[Math.round(editor.toolOptions(COLOUR_BRUSH_ID).tip ?? 0)] ?? 'soft',
         radius: o.size / 2,
+        ...(activeCustomBrush(editor) ? { customTip: activeCustomBrush(editor)!.tip } : {}),
       });
-      for (const p of pts) stroke.dab(p.x, p.y, flow, pressure);
+      for (const p of pts) {
+        const cd = customDab(editor, p.x, p.y, o.size / 2); // Phase 9 custom brush tip
+        if (cd) stroke.dab(cd.x, cd.y, flow, pressure, cd.cos, cd.sin);
+        else stroke.dab(p.x, p.y, flow, pressure);
+      }
     });
   };
   return {
@@ -87,7 +93,7 @@ function colourStrokeTool(id: typeof COLOUR_BRUSH_ID | typeof COLOUR_ERASER_ID, 
       if (!layer) return;
       if (!editor.beginStroke(layer.id, `${mode === 'paint' ? 'Paint colour on' : 'Erase colour on'} ${layer.name}`)) return;
       stroke = null;
-      sampler = new StrokeSampler(editor.toolOptions(id).size / 2, COLOUR_SPACING);
+      sampler = new StrokeSampler(editor.toolOptions(id).size / 2, brushSpacing(editor, COLOUR_SPACING));
       lastTime = s.time;
       dabs(editor, sampler.begin(s.x, s.y), s, REF_DWELL_MS);
     },

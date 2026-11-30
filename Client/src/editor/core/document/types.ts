@@ -12,6 +12,7 @@ import type { PathItem, RegionItem, ShapeItem } from './vector';
 import type { LabelItem, LabelPreset } from './labels';
 import type { OverlayItem } from './overlays';
 import type { PinItem } from './pins';
+import type { ThemeExtras } from '../theme/themeExtras';
 
 /** Bump when the shape changes, and teach `migrate()` the step (tested against fixtures). */
 export const SCHEMA_VERSION = 1;
@@ -159,6 +160,9 @@ export interface MapProjectDoc {
   /** Phase 6: this map's own label presets (added / edited); the theme's come from
    * theme/labelPresets.ts. Edited with writeDoc (`['labelPresets']`). Omitted when empty. */
   labelPresets?: LabelPreset[];
+  /** Phase 9 theme manager (theme/themeExtras.ts): palettes and the new-path colour a theme
+   * apply set. Edited with writeDoc (`['themeExtras']`). Omitted = the theme's own. */
+  themeExtras?: ThemeExtras;
   /** Phase 8 (document/pins.ts): atlas pins, the `pins` vector collection (writeVector), each on
    * a `pins` layer (= its group). They store links, never names. */
   pins: PinItem[];

@@ -19,8 +19,8 @@ export default async function desktopSetup() {
     stdio: 'inherit',
     env: {
       ...process.env,
-      VITE_API_BASE_URL: `http://localhost:${SHELL_API_PORT}/api`,
-      VITE_WS_BASE_URL: `ws://localhost:${SHELL_API_PORT}/ws`,
+      VITE_API_BASE_URL: `http://127.0.0.1:${SHELL_API_PORT}/api`,
+      VITE_WS_BASE_URL: `ws://127.0.0.1:${SHELL_API_PORT}/ws`,
       // Same as the browser e2e build (playwright.config.ts): /editor-spike and the
       // `window.worldwatcher.automation` fallback the automation flow drives.
       VITE_EDITOR_SPIKE: '1',

@@ -9,6 +9,7 @@
  * Pure; `migrate.test.ts` runs it against stored fixtures. */
 import { createDocument, defaultGrid } from './createDocument';
 import { FRESHWATER_LAYER_ID } from './freshwater';
+import { normalizeThemeExtras } from '../theme/themeExtras';
 import { normalizeObjects, type PlacedObject } from './objects';
 import { normalizePaths, normalizeRegions, normalizeShapes } from './vector';
 import { normalizeLabels, normalizePresets } from './labels';
@@ -184,6 +185,7 @@ export function migrate(raw: unknown): MapProjectDoc {
     shapes: normalizeShapes(src.shapes),
     overlays: normalizeOverlays(src.overlays),
     ...(normalizePresets(src.labelPresets).length ? { labelPresets: normalizePresets(src.labelPresets) } : {}),
+    ...(normalizeThemeExtras(src.themeExtras) ? { themeExtras: normalizeThemeExtras(src.themeExtras) } : {}),
     // Phase 8 (document/pins.ts): same rule as the vector items; a bad link leaves the pin unlinked.
     pins: normalizePins(src.pins),
     ...(isObj(src.raw) ? { raw: src.raw } : {}),

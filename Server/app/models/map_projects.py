@@ -85,7 +85,50 @@ class MapProjectSnapshot(Base):
     )
     name: Mapped[str] = mapped_column(Text, nullable=False)
     document: Mapped[Any] = mapped_column(JSONB, nullable=False)
+    # Phase 9: taken by the app (before a restore / resize / re-pull); 10 kept per project.
+    auto: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default=text("false"))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class MapProjectTemplate(Base):
+    """A global "start from template" source (Phase 9, alembic b4f9e2a7c3d1). The document's
+    tiles are copied to `assets/_editor_tiles/_templates/<id>/` (services/project_copy.py);
+    instantiating copies them into the new project's own folder. Built-ins are client recipes."""
+
+    __tablename__ = "map_project_templates"
+
+    id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), primary_key=True, default=uuid.uuid4, server_default=text("gen_random_uuid()")
+    )
+    name: Mapped[str] = mapped_column(Text, nullable=False)
+    mode: Mapped[str] = mapped_column(Text, nullable=False)
+    width: Mapped[int] = mapped_column(Integer, nullable=False)
+    height: Mapped[int] = mapped_column(Integer, nullable=False)
+    document: Mapped[Any] = mapped_column(JSONB, nullable=False)
+    description: Mapped[Optional[str]] = mapped_column(Text)
+    thumbnail_asset_id: Mapped[Optional[uuid.UUID]] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("assets.id", ondelete="SET NULL")
+    )
+    source_project_id: Mapped[Optional[uuid.UUID]] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("map_projects.id", ondelete="SET NULL")
+    )
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class EditorTheme(Base):
+    """A saved editor theme (Phase 9). `data` is the `.wwtheme.json` body (format
+    'worldwatcher-theme'); the client owns its shape and validates it."""
+
+    __tablename__ = "editor_themes"
+
+    id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), primary_key=True, default=uuid.uuid4, server_default=text("gen_random_uuid()")
+    )
+    name: Mapped[str] = mapped_column(Text, nullable=False)
+    data: Mapped[Any] = mapped_column(JSONB, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
 
 class EditorAsset(Base):

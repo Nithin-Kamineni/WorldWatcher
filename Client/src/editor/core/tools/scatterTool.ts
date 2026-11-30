@@ -172,6 +172,10 @@ export function scatterTool(): Tool {
     },
     onUp: finish,
     onCancel: finish,
+    // ED4a 4: leaving with no button down - a stroke whose pointer-up was lost (released outside
+    // the window) is sealed here instead of resuming on re-entry. The brush cursor itself is
+    // CanvasInput's and goes on leave.
+    onLeave: finish,
   };
 }
 

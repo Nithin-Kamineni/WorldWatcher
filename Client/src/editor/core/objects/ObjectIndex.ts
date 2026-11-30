@@ -15,6 +15,11 @@ export interface IndexedObject extends AABB {
   obj: PlacedObject;
 }
 
+/** Deltas this big go through rbush's bulk load (`apply`). */
+const BULK_MIN = 64;
+/** ...and rebuild the whole layer's tree when they touch this share of it. */
+const REBUILD_SHARE = 0.5;
+
 interface ObjectSource {
   doc: { objects: Record<string, readonly PlacedObject[]> };
   onObjects(listener: (layerId: string | null, delta: ObjectDelta | null) => void): () => void;
@@ -73,18 +78,48 @@ export class ObjectIndex {
       this.entries.set(layerId, map);
       this.trees.set(layerId, tree);
     }
+    const n = delta.put.length + delta.remove.length;
+    if (n < BULK_MIN) {
+      for (const o of delta.put) {
+        const old = map.get(o.id);
+        if (old) tree.remove(old);
+        const e = this.entry(layerId, o);
+        map.set(o.id, e);
+        tree.insert(e);
+      }
+      for (const id of delta.remove) {
+        const old = map.get(id);
+        if (!old) continue;
+        tree.remove(old);
+        map.delete(id);
+      }
+      this.version++;
+      return;
+    }
+    // A big delta (a 5,000-object fill chunk, a 1,000-stamp drag frame): update the id map, then
+    // either rebuild the tree in one bulk load (when the delta replaces a good share of the layer)
+    // or remove the old boxes and bulk-insert the new ones as one packed subtree (ED4a 8). Both
+    // answer every query exactly like one-by-one inserts.
+    const olds: IndexedObject[] = [];
+    const fresh = new Map<string, IndexedObject>();
     for (const o of delta.put) {
       const old = map.get(o.id);
-      if (old) tree.remove(old);
+      if (old && !fresh.has(o.id)) olds.push(old);
       const e = this.entry(layerId, o);
       map.set(o.id, e);
-      tree.insert(e);
+      fresh.set(o.id, e);
     }
     for (const id of delta.remove) {
       const old = map.get(id);
       if (!old) continue;
-      tree.remove(old);
+      if (!fresh.delete(id)) olds.push(old);
       map.delete(id);
+    }
+    if (olds.length + fresh.size >= map.size * REBUILD_SHARE) {
+      tree.clear().load([...map.values()]);
+    } else {
+      for (const old of olds) tree.remove(old);
+      tree.load([...fresh.values()]);
     }
     this.version++;
   }

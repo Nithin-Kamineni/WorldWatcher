@@ -5,6 +5,7 @@
 import { StrokeSampler } from '../../../engine/maskTiles';
 import type { Editor } from '../Editor';
 import { FILTER_MASK_TOOL_ID, targetFilterLayer } from '../battle/filterActions';
+import { brushPressure } from './pressure';
 import type { Tool } from './types';
 
 export { FILTER_MASK_TOOL_ID };
@@ -14,7 +15,7 @@ export function filterMaskTool(): Tool {
   let erase = false;
   const dab = (editor: Editor, x: number, y: number, pressure: number) => {
     const o = editor.toolOptions(FILTER_MASK_TOOL_ID);
-    editor.strokeDab({ x, y, radius: o.size / 2, hardness: o.hardness, mode: erase ? 'erase' : 'add', strength: o.strength * (pressure > 0 ? Math.min(1, pressure * 1.25) : 1) });
+    editor.strokeDab({ x, y, radius: o.size / 2, hardness: o.hardness, mode: erase ? 'erase' : 'add', strength: o.strength * pressure });
   };
   return {
     id: FILTER_MASK_TOOL_ID,
@@ -42,11 +43,11 @@ export function filterMaskTool(): Tool {
       erase = s.alt !== (editor.toolOptions(FILTER_MASK_TOOL_ID).restore === 1);
       if (!editor.beginStroke(layer.id, `${erase ? 'Restore' : 'Remove'} ${layer.name.toLowerCase()}`)) return;
       sampler = new StrokeSampler(editor.toolOptions(FILTER_MASK_TOOL_ID).size / 2, 0.25);
-      for (const p of sampler.begin(s.x, s.y)) dab(editor, p.x, p.y, s.pressure);
+      for (const p of sampler.begin(s.x, s.y)) dab(editor, p.x, p.y, brushPressure(s));
     },
     onMove(editor, s) {
       if (!sampler || !editor.stroking) return;
-      for (const p of sampler.move(s.x, s.y)) dab(editor, p.x, p.y, s.pressure);
+      for (const p of sampler.move(s.x, s.y)) dab(editor, p.x, p.y, brushPressure(s));
     },
     onUp(editor) {
       if (!sampler) return;

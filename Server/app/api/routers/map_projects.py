@@ -12,7 +12,7 @@ import uuid
 from datetime import datetime, timezone
 from typing import Optional
 
-from fastapi import APIRouter, Depends, Header, HTTPException, Request
+from fastapi import APIRouter, BackgroundTasks, Depends, Header, HTTPException, Request
 from fastapi.responses import JSONResponse, Response, StreamingResponse
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
@@ -23,7 +23,7 @@ from app.api.utils import PaginationDep, get_or_404, paginate
 from app.core.config import settings
 from app.core.database import get_db
 from app.models import Campaign, World
-from app.models.map_projects import MapProject, MapProjectSnapshot, MapProjectTile
+from app.models.map_projects import MapProject, MapProjectSnapshot, MapProjectTemplate, MapProjectTile
 from app.schemas.common import Page, PageMeta
 from app.schemas.map_projects import (
     MapProjectCreate,
@@ -32,12 +32,16 @@ from app.schemas.map_projects import (
     MapProjectSummary,
     MapProjectUpdate,
     MissingTiles,
+    DuplicateRequest,
     SnapshotCreate,
     SnapshotRead,
+    SnapshotUpdate,
+    TemplateFromProject,
+    TemplateRead,
     TileBatchRequest,
     TileHashList,
 )
-from app.services import map_publish, tile_store
+from app.services import map_publish, project_copy, tile_store
 
 router = APIRouter(prefix="/map-projects", tags=["map-projects"])
 
@@ -117,8 +121,12 @@ async def create_map_project(payload: MapProjectCreate, db: AsyncSession = Depen
 
 
 @router.get("/{project_id}", response_model=MapProjectRead)
-async def get_map_project(project_id: uuid.UUID, db: AsyncSession = Depends(get_db)):
+async def get_map_project(project_id: uuid.UUID, background: BackgroundTasks, db: AsyncSession = Depends(get_db)):
     project = await get_or_404(db, MapProject, project_id)
+    # ED1a: opening a project also sweeps its tiles (after the response, own session, at most
+    # once per grace) - tiles a crashed session uploaded but never saved are otherwise kept forever.
+    if tile_store.sweep_due(project_id):
+        background.add_task(tile_store.sweep_project_in_background, project_id)
     return await _read_response(db, project)
 
 
@@ -310,8 +318,48 @@ async def list_snapshots(project_id: uuid.UUID, db: AsyncSession = Depends(get_d
 @router.post("/{project_id}/snapshots", response_model=SnapshotRead, status_code=201)
 async def create_snapshot(project_id: uuid.UUID, payload: SnapshotCreate, db: AsyncSession = Depends(get_db)):
     project = await get_or_404(db, MapProject, project_id)
-    snap = MapProjectSnapshot(project_id=project_id, name=payload.name, document=project.document)
+    snap = MapProjectSnapshot(project_id=project_id, name=payload.name, document=project.document, auto=payload.auto)
     db.add(snap)
+    await db.commit()
+    await db.refresh(snap)
+    result = SnapshotRead.model_validate(snap)  # before the prune's commit expires it
+    if payload.auto:
+        await _prune_auto_snapshots(db, project_id)
+    return result
+
+
+#: Automatic snapshots kept per project (decided 2026-11-29); manual ones are never pruned.
+AUTO_SNAPSHOTS_KEPT = 10
+
+
+async def _prune_auto_snapshots(db: AsyncSession, project_id: uuid.UUID) -> None:
+    """Drop the oldest automatic snapshots past AUTO_SNAPSHOTS_KEPT, then sweep the tiles only
+    they referenced. Runs after the create committed; never fails it."""
+    try:
+        rows = (
+            await db.execute(
+                select(MapProjectSnapshot)
+                .where(MapProjectSnapshot.project_id == project_id, MapProjectSnapshot.auto.is_(True))
+                .order_by(MapProjectSnapshot.created_at.desc(), MapProjectSnapshot.id)
+            )
+        ).scalars().all()
+        doomed = rows[AUTO_SNAPSHOTS_KEPT:]
+        if not doomed:
+            return
+        for snap in doomed:
+            await db.delete(snap)
+        await db.commit()
+        await tile_store.gc_project_tiles(db, project_id)
+    except Exception:  # noqa: BLE001
+        await db.rollback()
+
+
+@router.patch("/{project_id}/snapshots/{snapshot_id}", response_model=SnapshotRead)
+async def rename_snapshot(
+    project_id: uuid.UUID, snapshot_id: uuid.UUID, payload: SnapshotUpdate, db: AsyncSession = Depends(get_db)
+):
+    snap = await _snapshot_of(db, project_id, snapshot_id)
+    snap.name = payload.name
     await db.commit()
     await db.refresh(snap)
     return snap
@@ -340,6 +388,13 @@ async def restore_snapshot(project_id: uuid.UUID, snapshot_id: uuid.UUID, db: As
     if project is None:
         raise HTTPException(status_code=404, detail=f"MapProject '{project_id}' not found")
     snap = await _snapshot_of(db, project_id, snapshot_id)
+    # A restore is not an undo step, so the state it replaces becomes an automatic snapshot -
+    # that is what makes a restore reversible (Phase 9).
+    db.add(
+        MapProjectSnapshot(
+            project_id=project_id, name=f"Before restoring “{snap.name}”", document=project.document, auto=True
+        )
+    )
     project.document = snap.document
     # Keep the columns in step with a snapshot taken before a canvas resize.
     canvas = snap.document.get("canvas") if isinstance(snap.document, dict) else None
@@ -354,3 +409,73 @@ async def restore_snapshot(project_id: uuid.UUID, snapshot_id: uuid.UUID, db: As
     response = await _read_response(db, project)
     await map_publish.broadcast_saved(project_id, project.revision)
     return response
+
+
+# ---------------------------------------------------------------- Phase 9: duplicate, template
+
+
+@router.post("/{project_id}/duplicate", response_model=MapProjectRead, status_code=201)
+async def duplicate_project(project_id: uuid.UUID, payload: DuplicateRequest, db: AsyncSession = Depends(get_db)):
+    """A full copy (document + tiles, hard-linked) - not its snapshots, publish state, linked
+    map or library row. Default: the same world and campaign."""
+    source = await get_or_404(db, MapProject, project_id)
+    world_id = payload.world_id or source.world_id
+    campaign_id = payload.campaign_id if payload.world_id or payload.campaign_id else source.campaign_id
+    await get_or_404(db, World, world_id)
+    parent_id = source.parent_project_id if world_id == source.world_id else None
+    await _check_scope(db, world_id, campaign_id, parent_id)
+    sources = await project_copy.project_tile_sources(db, source.id, source.document)
+    copy = MapProject(
+        world_id=world_id,
+        campaign_id=campaign_id,
+        parent_project_id=parent_id,
+        mode=source.mode,
+        name=payload.name or f"{source.name} (copy)",
+        width=source.width,
+        height=source.height,
+        document=source.document,
+        revision=1,
+    )
+    db.add(copy)
+    await db.flush()
+    sizes = await run_in_threadpool(
+        project_copy.copy_files, [(rel, tile_store.relative_tile_path(copy.id, h)) for h, rel in sources.items()]
+    )
+    await project_copy.add_tile_rows(
+        db, copy.id, {rel.rsplit("/", 1)[1]: size for rel, size in sizes.items()}
+    )
+    await db.commit()
+    await db.refresh(copy)
+    return await _read_response(db, copy, 201)
+
+
+def _template_document(document: dict) -> dict:
+    """A template forgets where it came from: no parent link, no import/publish leftovers."""
+    doc = dict(document)
+    doc.pop("parent", None)
+    return doc
+
+
+@router.post("/{project_id}/template", response_model=TemplateRead, status_code=201)
+async def save_as_template(project_id: uuid.UUID, payload: TemplateFromProject, db: AsyncSession = Depends(get_db)):
+    source = await get_or_404(db, MapProject, project_id)
+    sources = await project_copy.project_tile_sources(db, source.id, source.document)
+    template = MapProjectTemplate(
+        name=payload.name,
+        description=payload.description,
+        mode=source.mode,
+        width=source.width,
+        height=source.height,
+        document=_template_document(source.document),
+        thumbnail_asset_id=source.thumbnail_asset_id,
+        source_project_id=source.id,
+    )
+    db.add(template)
+    await db.flush()
+    await run_in_threadpool(
+        project_copy.copy_files,
+        [(rel, project_copy.template_tile_path(template.id, h)) for h, rel in sources.items()],
+    )
+    await db.commit()
+    await db.refresh(template)
+    return template

@@ -46,7 +46,10 @@ const modeSuffix = (editor: Editor) => (editor.doc.mode === 'atlas' ? 'A' : 'B')
 
 export function pathModeDefaults(editor: Editor): { style: PathStyle; width: number; colour: string } {
   const grid = editor.doc.canvas.grid;
-  return defaultPathStyle(editor.doc.mode === 'atlas' ? 'atlas' : 'battlemap', grid.pxPerSquare > 0 ? grid.pxPerSquare : 140);
+  const d = defaultPathStyle(editor.doc.mode === 'atlas' ? 'atlas' : 'battlemap', grid.pxPerSquare > 0 ? grid.pxPerSquare : 140);
+  // Phase 9: a theme's path colour (WD `path_color`, theme/themeExtras.ts) is the atlas default.
+  const themed = editor.doc.mode === 'atlas' ? editor.doc.themeExtras?.pathColour : undefined;
+  return themed ? { ...d, colour: themed } : d;
 }
 
 export function pathToolLook(editor: Editor): PathLook {

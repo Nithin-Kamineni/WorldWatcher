@@ -396,6 +396,8 @@ export function labelTool(): Tool {
     onHover,
     onKey,
     onCancel,
+    // ED4a 4: the ghost label leaves with the pointer (an in-place edit is a draft too - kept).
+    onLeave: (editor) => clearGhost(editor),
   };
 }
 

@@ -11,7 +11,11 @@
     "perf": "playwright test --project=perf --workers=1",
     "perf:igpu": "playwright test --project=perf-igpu --workers=1",
     "desktop": "playwright test -c playwright.desktop.config.ts --project=desktop",
-    "desktop:perf": "playwright test -c playwright.desktop.config.ts --project=desktop-perf"
+    "desktop:perf": "playwright test -c playwright.desktop.config.ts --project=desktop-perf",
+    "soak": "playwright test --project=soak --workers=1",
+    "soak:igpu": "playwright test --project=soak-igpu --workers=1",
+    "desktop:soak": "playwright test -c playwright.desktop.config.ts --project=desktop-soak",
+    "soak:unit": "node --test tests/soak/evaluate.test.ts"
   },
   "devDependencies": {
     "@playwright/test": "1.62.1"

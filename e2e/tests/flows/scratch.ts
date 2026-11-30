@@ -9,8 +9,11 @@ import { API_URL } from '../../env';
  *   });
  *
  * Everything made through `scratch.create` is deleted in reverse order after the test,
- * pass or fail (a world cannot be deleted while it still has a campaign - 409 - so order
- * matters). Rows the UI creates during a test should be registered with `scratch.track`. */
+ * pass or fail. Since alembic b4f9e2a7c3d1 a world delete cascades to everything in it (and
+ * sweeps its editor tile folders), so the world going last cleans up even rows nobody tracked;
+ * `scratch.track` still matters for rows OUTSIDE the world (library maps, exported assets) and
+ * for the delete order of rows that reference each other. A killed run's world is swept by
+ * global-setup.ts after 2 hours. */
 
 type Row = { id: string; slug?: string | null; [k: string]: unknown };
 
@@ -61,8 +64,13 @@ export const test = base.extend<{ scratch: Scratch }>({
     });
 
     for (const { resource, id } of created.reverse()) {
-      await api('DELETE', `/${resource}/${id}`).catch((e) => console.warn(`cleanup: ${String(e)}`));
+      // A 404 is fine: the world delete cascades (alembic b4f9e2a7c3d1), so a row can be gone already.
+      await api('DELETE', `/${resource}/${id}`).catch((e) => (/-> 404/.test(String(e)) ? undefined : console.warn(`cleanup: ${String(e)}`)));
     }
+    // The world delete takes everything in it - map projects the UI made, chats, snapshots - so
+    // nothing untracked survives. Say so loudly if it ever does not.
+    const left = await fetch(`${API_URL}/worlds/${world.id}`).then((r) => r.status).catch(() => 0);
+    if (left !== 404) console.warn(`cleanup: scratch world ${world.id} still answers ${left}`);
   },
 });
 

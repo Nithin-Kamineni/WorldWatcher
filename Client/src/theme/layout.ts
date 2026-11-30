@@ -73,3 +73,5 @@ export const EDITOR_TOPBAR_HEIGHT = su(48);
 export const EDITOR_RAIL_WIDTH = su(52);
 export const EDITOR_PANEL_WIDTH = su(300);
 export const EDITOR_STATUS_HEIGHT = su(28);
+/** Phase 9: the minimap's long edge on screen (its render is always 256 px). */
+export const EDITOR_MINIMAP_SIZE = su(320);

@@ -399,6 +399,7 @@ function AssetBrowserDrawer({ editor }: { editor: Editor }) {
       </Box>
       <Typography variant="caption" color="text.secondary" sx={{ px: 1.5, py: 0.5, borderTop: 1, borderColor: 'divider' }}>
         Click to pick · Ctrl/Shift-click to build a mix · ★ to favourite
+        {ranked.slice(0, limit).some((a) => a.credit) && ' · game-icons.net icons are CC BY 3.0 (hover for the author; exports add a credit line)'}
       </Typography>
     </Box>
   );
@@ -429,7 +430,8 @@ function AssetTile({
       aria-pressed={picked}
       data-testid="asset-tile"
       data-asset-id={asset.id}
-      title={`${label} - ${asset.set ?? ''} (${asset.pack ?? asset.source})`}
+      title={`${label} - ${asset.set ?? ''} (${asset.pack ?? asset.source})${asset.credit ? `
+${asset.credit} (CC BY 3.0 - exports can carry the credit line)` : ''}`}
       onClick={(e) => onPick(asset, e.ctrlKey || e.metaKey || e.shiftKey)}
       onKeyDown={(e) => {
         if (e.key === 'Enter' || e.key === ' ') {

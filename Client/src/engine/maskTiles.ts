@@ -11,6 +11,7 @@
  * dirty tiles, once per frame. Measured in the Phase 0 spike (checklist ED0).
  *
  * Pure: no DOM, no Pixi. `maskTiles.test.ts` covers it. */
+import { sampleDabTip, type DabTip } from './dabTip';
 
 export interface MaskTilesOptions {
   /** Side of a square world in px (shorthand for width = height = worldSize). */
@@ -50,6 +51,11 @@ export interface Dab {
    * keep a stroke deterministic. */
   roughness?: number;
   noise?: (wx: number, wy: number) => number;
+  /** Phase 9 custom brush tip (engine/dabTip.ts): replaces the round falloff (hardness and
+   * roughness are ignored); `cos` / `sin` rotate it. */
+  tip?: DabTip;
+  cos?: number;
+  sin?: number;
 }
 
 /** How `writeRegion` combines a source value with what is there. */
@@ -187,6 +193,7 @@ export class SparseMaskTiles {
   /** Stamp one dab. Returns the keys of the tiles it changed. An erase never creates a tile. */
   stampDab(dab: Dab): number[] {
     if (this.channels !== 1) return []; // RGBA colour paint dabs through paint/colourBrush.ts
+    if (dab.tip) return this.stampTipDab(dab, dab.tip);
     const s = this.scale;
     const cx = dab.x * s;
     const cy = dab.y * s;
@@ -252,6 +259,63 @@ export class SparseMaskTiles {
           changed.push(key);
         } else if (created) {
           this.tiles.delete(key); // a dab that wrote nothing must not leave an empty tile behind
+        }
+      }
+    }
+    return changed;
+  }
+
+  /** `stampDab` with a custom tip (Phase 9): the same add (max) / erase (min) rule and tile
+   * bookkeeping, alpha = tip(offset / radius) x strength. Kept apart so the round dab's loop is
+   * untouched (its golden bytes and speed). */
+  private stampTipDab(dab: Dab, tip: DabTip): number[] {
+    const s = this.scale;
+    const cx = dab.x * s;
+    const cy = dab.y * s;
+    const r = Math.max(0.5, dab.radius * s);
+    const x0 = Math.max(0, Math.floor(cx - r));
+    const y0 = Math.max(0, Math.floor(cy - r));
+    const x1 = Math.min(Math.ceil(this.width * s) - 1, Math.ceil(cx + r));
+    const y1 = Math.min(Math.ceil(this.height * s) - 1, Math.ceil(cy + r));
+    if (x1 < x0 || y1 < y0) return [];
+    const ts = this.tileSize;
+    const strength = Math.min(1, Math.max(0, dab.strength));
+    const cos = dab.cos ?? 1;
+    const sin = dab.sin ?? 0;
+    const changed: number[] = [];
+    for (let ty = Math.floor(y0 / ts); ty <= Math.floor(y1 / ts); ty++) {
+      for (let tx = Math.floor(x0 / ts); tx <= Math.floor(x1 / ts); tx++) {
+        const key = tileKey(tx, ty);
+        let tile = this.tiles.get(key);
+        if (!tile && dab.mode === 'erase') continue;
+        this.beforeWrite?.(key, tile);
+        const created = !tile;
+        if (!tile) {
+          tile = new Uint8Array(ts * ts);
+          this.tiles.set(key, tile);
+        }
+        const ox = tx * ts;
+        const oy = ty * ts;
+        let touched = false;
+        for (let ly = Math.max(y0, oy) - oy; ly <= Math.min(y1, oy + ts - 1) - oy; ly++) {
+          const ny = (oy + ly + 0.5 - cy) / r;
+          for (let lx = Math.max(x0, ox) - ox; lx <= Math.min(x1, ox + ts - 1) - ox; lx++) {
+            const a = sampleDabTip(tip, (ox + lx + 0.5 - cx) / r, ny, cos, sin) * strength;
+            if (a <= 0) continue;
+            const i = ly * ts + lx;
+            const old = tile[i];
+            const next = dab.mode === 'add' ? Math.max(old, Math.round(a * 255)) : Math.min(old, Math.round((1 - a) * 255));
+            if (next !== old) {
+              tile[i] = next;
+              touched = true;
+            }
+          }
+        }
+        if (touched) {
+          this.markDirty(key);
+          changed.push(key);
+        } else if (created) {
+          this.tiles.delete(key);
         }
       }
     }

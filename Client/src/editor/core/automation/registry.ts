@@ -58,6 +58,24 @@ export interface ExportProgressInfo {
   message: string;
 }
 
+/** Phase 9 `project.export` options (core/export/exportPlan.ts): none = the old full-size PNG. */
+export interface ExportRequest {
+  /** Output px per image px (0.05..2), or a preset on the long edge. */
+  scale?: number;
+  size?: 'native' | '1k' | '2k' | '4k' | '8k' | '16k';
+  region?: { x: number; y: number; width: number; height: number } | null;
+  /** Layer ids to INCLUDE (everything else is hidden). */
+  layers?: string[];
+  includeGrid?: boolean | null;
+  experimental16k?: boolean;
+  format?: 'png' | 'jpeg' | 'webp';
+  quality?: number;
+  floorId?: string | null;
+  pyramid?: boolean | null;
+  /** Draw the CC BY credit line (default true when the map uses credited art). */
+  attribution?: boolean;
+}
+
 export interface ExportOutcome {
   assetId: string;
   url: string;
@@ -65,6 +83,9 @@ export interface ExportOutcome {
   height: number;
   pyramidLevels: number;
   ms: number;
+  format?: string;
+  region?: { x: number; y: number; width: number; height: number } | null;
+  attribution?: string | null;
 }
 
 /** What the renderer (Client/src/automation) supplies. Tests supply a fake. */
@@ -82,7 +103,7 @@ export interface AutomationHost {
   /** Where the app is now, and whether a play map is on screen with its background drawn. */
   location?(): { path: string; playMap: { mounted: boolean; backgroundReady: boolean } };
   /** Save, then run the export job for the open editor. */
-  exportProject(editor: Editor, onProgress: (p: ExportProgressInfo) => void): Promise<ExportOutcome>;
+  exportProject(editor: Editor, onProgress: (p: ExportProgressInfo) => void, opts?: ExportRequest): Promise<ExportOutcome>;
   /** Document keys only the host knows (route, canvasRect). */
   extras?(): Record<string, unknown>;
   emit?(type: string, data?: unknown): void;
@@ -108,8 +129,16 @@ export interface AutomationHost {
   saveToLibrary?(editor: Editor, args: { name?: string; description?: string; tags?: string[]; addTags?: string[]; gridSize?: number }, onProgress: (p: ExportProgressInfo) => void): Promise<Record<string, unknown>>;
   /** Phase 7 (`vtt.export`, vttCommands.ts): render one floor and write its .dd2vtt (editor/io/vttIo.ts). */
   exportVtt?(editor: Editor, opts: { floorId: string; pxPerGrid: number; grid: boolean }, onProgress: (p: ExportProgressInfo) => void): Promise<VttExportInfo>;
+  /** Phase 9 (uxCommands.ts: hotkey.*, palette.open, tour.start, app.answerConsent): the app's UI
+   * preferences and chrome. */
+  ux?: import('./uxCommands').UxHost;
   /** Phase 7 (`vtt.import`): a .dd2vtt (a path on this PC, base64 or a URL) -> a new battlemap project. */
   importVtt?(input: { path?: string; base64?: string; url?: string; fileName?: string; name?: string; worldId?: string; campaignId?: string | null }): Promise<VttImportInfo>;
+  /** Phase 9 (`soak.sample`, soakCommands.ts): heap, GPU, governor and frame numbers of the surface
+   * on screen (the editor canvas, else the play map). */
+  soakSurface?(opts: { gc: boolean; reset: boolean; uaMemory: boolean }): Promise<import('./soakCommands').SoakSurfaceStats>;
+  /** Phase 9 (`debug.loseContext`): drop that surface's GPU context; resolves after the rebuild when `wait`. */
+  loseContext?(opts: { wait: boolean; timeoutMs: number }): Promise<import('./soakCommands').LoseContextResult>;
 }
 
 /** Phase 7 `vtt.export`, per floor. */
@@ -156,6 +185,9 @@ export interface AutomationContext {
 export interface AutomationCommand<A = never> {
   name: string;
   description: string;
+  /** Phase 9: a short human name for the command palette ("Generate landmass"); default derived
+   * from `name` (paletteForms.commandTitle). */
+  title?: string;
   /** An object schema (S.obj). */
   args: JsonSchema;
   /** Closes the current undo step before running (see the header). */
@@ -218,8 +250,8 @@ export class CommandRegistry {
   }
 
   /** `GET /automation/schema`. */
-  schema(): Array<{ name: string; description: string; args: JsonSchema; barrier: boolean; needsEditor: boolean }> {
-    return [...this.commands.values()].map((c) => ({ name: c.name, description: c.description, args: c.args, barrier: !!c.barrier, needsEditor: c.needsEditor !== false }));
+  schema(): Array<{ name: string; title?: string; description: string; args: JsonSchema; barrier: boolean; needsEditor: boolean }> {
+    return [...this.commands.values()].map((c) => ({ name: c.name, ...(c.title ? { title: c.title } : {}), description: c.description, args: c.args, barrier: !!c.barrier, needsEditor: c.needsEditor !== false }));
   }
 
   /** Every problem with a batch, before anything runs. */
@@ -289,6 +321,8 @@ export class CommandRegistry {
           if (recorded) {
             steps--;
             await ed.undo();
+            // ED1ba 8: the rolled-back half batch must not stay redoable.
+            await ed.history.discardRedo();
             rolledBack = true;
           }
         }

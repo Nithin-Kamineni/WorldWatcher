@@ -74,13 +74,74 @@ class MissingTiles(BaseModel):
 
 class SnapshotCreate(BaseModel):
     name: str = Field(min_length=1)
+    #: Phase 9: an automatic snapshot (before restore / resize / re-pull); 10 kept per project.
+    auto: bool = False
+
+
+class SnapshotUpdate(BaseModel):
+    name: str = Field(min_length=1)
 
 
 class SnapshotRead(BaseModel):
     model_config = ConfigDict(from_attributes=True)
     id: uuid.UUID
     name: str
+    auto: bool = False
     created_at: datetime
+
+
+# ---- Phase 9: duplicate, templates, themes ----
+
+
+class DuplicateRequest(BaseModel):
+    name: Optional[str] = Field(default=None, min_length=1)
+    #: Default: the source's world / campaign.
+    world_id: Optional[uuid.UUID] = None
+    campaign_id: Optional[uuid.UUID] = None
+
+
+class TemplateFromProject(BaseModel):
+    name: str = Field(min_length=1)
+    description: Optional[str] = None
+
+
+class TemplateUpdate(BaseModel):
+    name: Optional[str] = Field(default=None, min_length=1)
+    description: Optional[str] = None
+
+
+class TemplateRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: uuid.UUID
+    name: str
+    mode: MapProjectMode
+    width: int
+    height: int
+    description: Optional[str] = None
+    thumbnail_asset_id: Optional[uuid.UUID] = None
+    source_project_id: Optional[uuid.UUID] = None
+    created_at: datetime
+    updated_at: datetime
+
+
+class TemplateInstantiate(BaseModel):
+    world_id: uuid.UUID
+    campaign_id: Optional[uuid.UUID] = None
+    name: str = Field(min_length=1)
+
+
+class ThemeWrite(BaseModel):
+    name: str = Field(min_length=1)
+    data: dict[str, Any]
+
+
+class ThemeRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: uuid.UUID
+    name: str
+    data: dict[str, Any]
+    created_at: datetime
+    updated_at: datetime
 
 
 # ---- jobs ----
@@ -99,6 +160,53 @@ class ExportJobCreate(BaseModel):
     revision: Optional[int] = Field(default=None, ge=1)
     render_key: Optional[str] = Field(default=None, max_length=128)
     player_render_key: Optional[str] = Field(default=None, max_length=128)
+    #: Phase 9 export options (services/export_jobs.py): the file format, its quality (JPEG /
+    #: WebP), whether to build the play-map pyramid (None = the variant's default: yes for a
+    #: project render, no for `file`), a credit line drawn bottom-right (CC BY icons, ED8a 5), and
+    #: the 16K "experimental" switch - refused when free disk < 3 GB or another export is running.
+    format: Literal["png", "jpeg", "webp"] = "png"
+    quality: int = Field(default=92, ge=1, le=100)
+    pyramid: Optional[bool] = None
+    attribution: Optional[str] = Field(default=None, max_length=400)
+    experimental: bool = False
+
+
+class ExportEstimate(BaseModel):
+    width: int
+    height: int
+    needed_bytes: int
+    free_bytes: int
+    min_free_bytes: int
+    seconds: float
+    ok: bool
+    reason: Optional[str] = None
+
+
+class PrintJobCreate(BaseModel):
+    """`POST /jobs/print` (services/print_tiles.py): an exported image -> ONE multi-page PDF."""
+    asset_id: uuid.UUID
+    paper: Literal["a4", "a3", "letter"] = "a4"
+    overlap_mm: float = Field(default=10, ge=0, le=20)
+    margin_mm: float = Field(default=6, ge=0, le=25)
+    #: `scale`: a fixed print scale (battlemaps: px_per_inch = one 5 ft square per inch);
+    #: `fit`: fit the image to pages_x x pages_y pages (atlas).
+    mode: Literal["scale", "fit"] = "fit"
+    px_per_inch: Optional[float] = Field(default=None, gt=0, le=10000)
+    pages_x: int = Field(default=2, ge=1, le=20)
+    pages_y: int = Field(default=2, ge=1, le=20)
+    orientation: Literal["auto", "portrait", "landscape"] = "auto"
+    crop_marks: bool = True
+    labels: bool = True
+    overview: bool = True
+    title: Optional[str] = Field(default=None, max_length=200)
+
+
+class PrintJobRead(BaseModel):
+    asset_id: uuid.UUID
+    url: str
+    pages: int
+    tiles: int
+    plan: dict[str, Any]
 
 
 class JobCreated(BaseModel):

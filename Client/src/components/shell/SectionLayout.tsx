@@ -11,6 +11,7 @@ import { IconRail, getSectionLabel } from './IconRail';
 import { RightPanel } from './RightPanel';
 import { RightPanelSelection } from './RightPanelSelection';
 import { CommandPalette } from './CommandPalette';
+import { TutorialOverlay } from '../layout/TutorialOverlay';
 import { PageErrorBoundary } from './PageErrorBoundary';
 import { useNavMemoryStore } from '../../store/useNavMemoryStore';
 import { useShellStore } from '../../store/useShellStore';
@@ -178,6 +179,8 @@ export function SectionLayout({ worldId, campaignId, sidebar, right, children, d
       {/* The effective campaign, not just the URL's: on World Home or the World manager the
           palette's campaign commands (Play, New quest...) used to be missing entirely. */}
       <CommandPaletteMemo worldId={worldId} campaignId={effectiveCampaignId} />
+      {/* The navbar tour (TopBar's "Take the tour") - its overlay was never mounted. */}
+      <TutorialOverlay />
     </Box>
   );
 }

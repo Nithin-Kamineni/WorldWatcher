@@ -46,6 +46,10 @@ class FakeWebContents {
   send(channel, req) {
     this.sent.push({ channel, req });
     if (channel !== 'automation:request') return;
+    // A page mid-reload: the message is lost (nothing registered to receive it).
+    if (this.reloading) return;
+    // The current renderer acks every request it receives (ED1ba 3).
+    if (this.ackRequests) this.ipc.emit('automation:event', { sender: this }, { type: 'bridge.ack', data: { id: req.id } });
     setImmediate(() => {
       let res;
       if (req.method === 'schema') res = { id: req.id, ok: true, result: { commands: [{ name: 'stroke' }] } };
@@ -204,6 +208,32 @@ describe('startAutomation', () => {
     const auth = { authorization: `Bearer ${token}`, 'content-type': 'application/json' };
     const r = await req(port, '/automation/command?timeoutMs=200', { method: 'POST', headers: auth, body: JSON.stringify({ commands: [{ name: 'hang' }] }) });
     assert.equal(r.status, 504);
+  });
+
+  it('a request sent during a reload is re-sent when the renderer is ready again (ED1ba 3)', async () => {
+    const auth = { authorization: `Bearer ${token}`, 'content-type': 'application/json' };
+    wc.reloading = true;
+    const pendingReq = req(port, '/automation/command?timeoutMs=5000', { method: 'POST', headers: auth, body: JSON.stringify({ commands: [{ name: 'layer.add' }] }) });
+    await new Promise((r) => setTimeout(r, 150));
+    wc.reloading = false;
+    wc.ackRequests = true;
+    ipc.emit('automation:event', { sender: wc }, { type: 'bridge.ready' });
+    const r = await pendingReq;
+    assert.equal(r.status, 200);
+    assert.equal(r.body.result.echo.commands[0].name, 'layer.add');
+  });
+
+  it('a request the page received before reloading is answered 503 at once, not 504 later', async () => {
+    const auth = { authorization: `Bearer ${token}`, 'content-type': 'application/json' };
+    const t0 = Date.now();
+    const pendingReq = req(port, '/automation/command?timeoutMs=8000', { method: 'POST', headers: auth, body: JSON.stringify({ commands: [{ name: 'hang' }] }) });
+    await new Promise((r) => setTimeout(r, 150));
+    ipc.emit('automation:event', { sender: wc }, { type: 'bridge.ready' });
+    const r = await pendingReq;
+    assert.equal(r.status, 503);
+    assert.match(r.body.error, /reloaded/);
+    assert.ok(Date.now() - t0 < 4000);
+    wc.ackRequests = false;
   });
 
   it('screenshot defaults to the canvas rect the renderer reports', async () => {

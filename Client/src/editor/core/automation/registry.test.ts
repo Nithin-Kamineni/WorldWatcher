@@ -140,7 +140,7 @@ describe('automation registry', () => {
     expect(ed.raster.get('land')!.tileCount).toBeGreaterThan(0);
     const snap = ed.history.snapshot();
     expect(snap.labels).toHaveLength(1);
-    expect(snap.labels[0]).toMatch(/^Add layer "Forest", Paint Forest, Paint Land \(via automation\)$/);
+    expect(snap.labels[0]).toMatch(/^Paint Forest and Paint Land \(via automation\)$/);
     expect(snap.sources).toEqual(['automation']);
 
     await registry.runBatch(host, [{ name: 'history.undo' }]);
@@ -159,7 +159,8 @@ describe('automation registry', () => {
     await ed.undo();
     ed.setTool('brush');
     ed.setActiveLayer('land');
-    const s = (p: { x: number; y: number }) => ({ x: p.x, y: p.y, sx: 0, sy: 0, pressure: 0.5, time: 0, button: 0, shift: false, alt: false, ctrl: false });
+    // Scripted pressure is pen pressure (a mouse would be full pressure, tools/pressure.ts).
+    const s = (p: { x: number; y: number }) => ({ x: p.x, y: p.y, sx: 0, sy: 0, pressure: 0.5, pointerType: 'pen', time: 0, button: 0, shift: false, alt: false, ctrl: false });
     ed.pointerDown(s(pts[0]));
     for (const p of pts.slice(1)) ed.pointerMove(s(p));
     ed.pointerUp(s(pts[pts.length - 1]));
@@ -190,6 +191,9 @@ describe('automation registry', () => {
     expect(findLayer(ed.doc, 'land')).toMatchObject({ locked: false, name: 'Continent' });
     // The earlier, separate step is untouched and still undoable.
     expect(ed.history.snapshot().labels[0]).toMatch(/Rename "Land" to "Continent" \(via automation\)/);
+    // ED1ba 8: the rolled-back half batch is gone, not waiting on the redo branch.
+    expect(ed.history.snapshot().labels).toHaveLength(1);
+    expect(ed.history.canRedo).toBe(false);
   });
 
   it('barriers split a batch: undo inside a batch undoes the previous step, not a half-built one', async () => {

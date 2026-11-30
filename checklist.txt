@@ -231,13 +231,8 @@ ED0  ✅ DONE 2026-11-28 (go given): engine spike /editor-spike
         useEditorUiStore, e2e perf harness (`npm run perf` / `perf:igpu`,
         numbers in e2e/perf-results/). All Plan/04 s4.3 Phase 0 budgets met
         on RTX 4070 and Iris Xe, WebGPU and WebGL2.
-ED0a ❌ Follow-ups found by the spike: (CPU distance field lag: done, see
-        ED2-JFA - the /editor-spike page still uses the CPU worker);
-        benchmark saturates (Iris Xe 5.2k vs RTX 6.9k sprites/ms, both
-        "High") - make it fill-rate bound; one 35-50 ms hitch per run (WebGL
-        first all-sprites frame, WebGPU worker-result frame); Chrome picks
-        the Intel iGPU by default on this laptop (Windows graphics setting /
-        Phase 1b shell fixes it).
+ED0a ✅ DONE 2026-11-29 (ED9 triage): dropped - the benchmark saturation and
+        the first-frame hitch are on the spike page only; the shell forces the RTX.
 ED0A ✅ DONE 2026-11-28 (signed off). Wonderdraft extraction 2,404/2,404
         accounted for, 1,838 images decoded, 0 quarantined, contact sheets
         + report in Database/Maintainance/assets/editor/wonderdraft/.
@@ -264,11 +259,10 @@ ED1  ✅ DONE 2026-11-28 (awaiting checkpoint): editor core shell.
         Budgets met on RTX 4070 + Iris Xe, WebGPU + WebGL2 (e2e/perf-results):
         brush work p95 <= 0.7 ms, pan 239 fps, open 8K 0.9-1.2 s, export 8K
         4.5-5.8 s. Contract: Plan/phase1-api-contract.md.
-ED1a ❌ Phase 1 follow-ups: snapshots API exists but has no UI; rename a
-        project from the editor (title is read-only); tile GC only after a
-        document PATCH; (texture-paint flat colour: done, ED3 splat 2026-11-28);
-        (ripple-ring stair-stepping: done, ED2-JFA); localhost requests take ~200 ms on this PC (IPv6-first resolution?
-        try 127.0.0.1 in Client/.env).
+ED1a ✅ DONE 2026-11-29 (ED9): snapshots UI (top-bar Snapshots, auto ones
+        kept 10); rename from the editor title (URL slug follows); tile GC on
+        project open + a 6-hourly sweep + world delete; localhost was ~300 ms
+        per new connection (IPv6 first) vs 2-5 ms - Client/.env uses 127.0.0.1.
 EDP  ✅ DONE 2026-11-28: play map on Pixi, Konva retired (user's go).
         PixiMapCanvas + map/render/ (pyramid streaming, tokens, overlay,
         fog in one render texture); 1,189 floor pyramids built; konva,
@@ -281,9 +275,12 @@ EDP  ✅ DONE 2026-11-28: play map on Pixi, Konva retired (user's go).
         flows, playmap.perf.spec.ts.
 EDPa ❌ Phase P follow-ups: 27 parity rows are manual-check only (visual
         rows; C9 tap-to-place, N4 zoom buttons, D4 marker, D6 eraser, P2
-        map right-click, X1 pyramid levels, X3 context-loss rebuild, T7
-        double-click have no flow yet). D11 differs on purpose: Pixi keeps
-        pointer capture, so a release outside the canvas still commits.
+        map right-click, X1 pyramid levels have no flow yet). D11 differs on
+        purpose: Pixi keeps pointer capture, so a release outside the canvas
+        still commits. ✅ DONE 2026-11-29 (ED9): X3 context-loss rebuild was
+        BROKEN (destroyed textures redrawn, 27% wrong pixels) - fixed in
+        tokens.ts / background.ts, flow playmap-rebuild.spec.ts; T7
+        double-click -> Reference stat block has a flow there too.
 ED1b ✅ DONE 2026-11-28 (awaiting checkpoint): desktop shell + AI bridge.
         desktop/ (Electron 45, electron-builder portable dir), serves
         Client/dist on localhost:5180, RTX 4070 WebGPU adapter, supervises
@@ -301,16 +298,18 @@ ED1ba ❌ Phase 1b follow-ups: (1) ✅ DONE 2026-11-28: `npm run desktop:perf`
         frame interval p95 8.2-8.4 ms (browser 4.3; the shell window looks
         vsync-capped at ~120 Hz), open 1.0-1.1 s, export 3.0-3.8 s, wizard
         0.48 s. Every budget is still met with wide margins.
-        (2) labels step of the exit demo waits for ED6. (3) a bridge
-        request that lands while the page reloads is dropped (504 after
-        15 s) - queue/retry until the renderer re-registers. (4) optional
+        (2) labels step of the exit demo waits for ED6. (3) ✅ DONE
+        2026-11-29 (ED9): the renderer sends bridge.ready / bridge.ack; a
+        request lost to a reload is re-sent, a received-then-lost one gets a
+        503 at once. (4) optional
         MCP wrapper desktop/mcp/ not built. (5) in-app automation log
         (Plan/06) - file only. (6) ✅ DONE 2026-11-28 (ED4): pack listing
         covers folders + zips, tested against a generated fixture
-        (desktop/lib/packs.test.js); no real packs on this PC yet. (7) a navigation
-        command times out (90 s) if the GPU consent dialog is unanswered -
-        the bridge could answer or surface it. (8) a failed batch's undone
-        step stays redoable. (9) the packed exe bakes in the repo path.
+        (desktop/lib/packs.test.js); no real packs on this PC yet. (7) ✅ DONE
+        2026-11-29 (ED9): an open that hits the consent dialog emits
+        consent.required; `app.answerConsent` finishes it (20 s limit with
+        instructions). (8) ✅ DONE 2026-11-29 (ED9): History.discardRedo.
+        (9) dropped (ED9 triage): the packed exe baking the repo path is by design.
 ED2  ✅ DONE 2026-11-28 (awaiting checkpoint): Phase 2 terrain and coastline.
         Land brush/eraser (B/E on atlas land), raise/lower coast (R/Shift+R),
         lasso (L: freehand/polygon, Shift add / Alt subtract via clipper2;
@@ -328,14 +327,12 @@ ED2  ✅ DONE 2026-11-28 (awaiting checkpoint): Phase 2 terrain and coastline.
         (Electron cancels beforeunload with no prompt) - main.js now asks
         Leave/Stay on will-prevent-unload. `npm run desktop:perf` runs the
         perf specs inside the shell (ED1ba 1).
-ED2a ❌ Phase 2 follow-ups: raise/lower grows a square-ish neighbourhood
-        per dab (should be round); land-brush roughness > 0.6 leaves specks
+ED2a ❌ Phase 2 follow-ups: land-brush roughness > 0.6 leaves specks
         along the coast; a whole-map mirror is 250-410 ms in the worker with
-        no progress; mouse pressure reads 0.5 so brushes run at 0.625
-        strength (pre-existing); a lasso Esc is ignored while a dialog has
-        focus; deleting a WORLD cascades its map_projects in the DB but leaves
-        assets/_editor_tiles/<project>/ on disk (project DELETE cleans it) -
-        needs a GC sweep; other perf/flow specs that upload big bodies pay
+        no progress; ✅ DONE 2026-11-29 (ED9): raise/lower dabs are round
+        (coastDiscSpans), a mouse counts as full pressure (tools/pressure.ts),
+        Esc reaches the lasso with focus on a control, a world delete sweeps
+        its tile folders (+ a periodic sweep); other perf/flow specs that upload big bodies pay
         Playwright's route interception (only the export unroutes); pyramid
         could build alongside the PNG (~0.5 s). Don't run `npm run flows` and
         `npm run desktop` at once: both use the dev DB, uploads dedupe by
@@ -351,11 +348,11 @@ ED2L ⚠️ Phase 2 look (coast styles, water style, themes v1, vignette,
         (no zlib), multi-core PNG (services/png_encode.py), and the perf spec
         unroutes base.ts's stubs before exporting (Playwright interception
         made each 16 MB PUT ~1.2 s); perf spec pixel-checks PNG vs renderRegion.
-        (2) theme textures are 2048² originals (~22 MB VRAM each with mips;
-        counted in scene.gpuBytes()) - no low-res-first variant yet, the flat
-        mean colour draws until they land. (3) ✅ freshwater colours and
+        (2) ✅ DONE 2026-11-29 (ED9): a 1/8 copy (`?small=1`) draws until
+        the 2048² original lands. (3) ✅ freshwater colours and
         palettes: done in ED3; label presets still unused until ED6.
-        (4) "apply theme partially" / save-as / import theme = Phase 9.
+        (4) ✅ DONE 2026-11-29 (ED9): theme manager - partial apply over 8
+        groups, save as, .wwtheme.json import/export, WD theme import.
 ED3  ✅ DONE 2026-11-28 (awaiting checkpoint): Phase 3 painting and
         freshwater. Splat texture brush (16 materials/layer, slot stores
         `${layer}~m${i}`, multi-store strokes = one undo step), 12 generated
@@ -368,20 +365,20 @@ ED3  ✅ DONE 2026-11-28 (awaiting checkpoint): Phase 3 painting and
         fps RTX, brush p95 2.1-2.6 ms with 2 texture layers).
 ED3a ❌ Phase 3 follow-ups: (1) a water-target colour layer draws OVER the
         coast FX (hatch/ripple) instead of under them - the terrain shader
-        should sample colour paint. (2) texture brush pointer handling at a
-        fast whole-map stroke at fit zoom is 6.6 ms p50 / ~11 ms p95 per
-        move (charter: 4 ms) - merge dabs per move or move to a worker;
+        should sample colour paint. (2) ✅ DONE 2026-11-29 (ED9): dabs merged
+        per move (SplatStroke.dabs, byte-identical): 4.9 / 6.3 -> 2.3 / 2.9 ms
+        p50 / p95 in node; big brushes at 100% zoom still exceed 4 ms (ED9a);
         colour brush at 2048 px unmeasured. (3) lasso on texture layers
         touches slot 0 only; lasso cut/copy/paste/mirror refused on RGBA
         colour layers. (4) no "remove material from the middle" (swap
         only). (5) river parameters not stored - no re-edit (doc.rivers).
-        (6) useBackBuffer on WebGL costs a full-screen blit per frame
-        (overlay/soft light need it) - only enable when such a blend is in
-        use. (7) colour fill copies all land tiles (~8 MB at 8K) on the
-        main thread before the worker. (8) freshwater ignores the Memory
-        Governor quality; faint seams at tiles with no neighbour (land
-        too); lake preview sticks at the canvas edge when the pointer
-        leaves. (9) colour brush hold-still airbrush not built; WD's tint
+        (6) ✅ DONE 2026-11-29 (ED9): useBackBuffer only while an overlay /
+        soft-light layer exists (blendModes.syncBackBuffer). (7) colour fill
+        copies all land tiles (~8 MB at 8K) on the main thread before the
+        worker. (8) ✅ DONE 2026-11-29 (ED9): freshwater drops its glow at
+        Governor steps 2-3; the lake preview clears on pointer leave
+        (Tool.onLeave). Still open: faint seams at tiles with no neighbour
+        (land too). (9) colour brush hold-still airbrush not built; WD's tint
         Filter (which symbols) waits for Phase 4. (10) no default water
         colour layer on new atlas maps (registry.test expects 2 terrain
         layers). (11) flaky in the shell only, passed on re-run:
@@ -410,18 +407,21 @@ ED4  ✅ DONE 2026-11-28 (awaiting checkpoint): Phase 4 stamps and scatter.
 ED4a ❌ Phase 4 follow-ups: (1) community masks with a separate image
         (mask_source 'asset') are not read by the recolour shader. (2)
         paintable trees don't pick up the ground colour yet (explicit tint
-        only). (3) no LRU/Governor eviction of stamp art (counted only).
-        (4) ghost stays put when the pointer leaves the canvas (CanvasInput
-        has no leave -> onCancel). (5) shadow sits under the whole layer.
+        only). (3) ✅ DONE 2026-11-29 (ED9): stamp-art LRU (render/artLru.ts;
+        GPU 1/4 of the budget, CPU 768 MB) - pages used only by hidden layers
+        / other floors are never dropped yet (ED9a). (4) ✅ DONE 2026-11-29
+        (ED9): Tool.onLeave clears the stamp / scatter / label / pin / light
+        ghosts. (5) shadow sits under the whole layer.
         (6) grade filterArea clips stamps overhanging the canvas edge.
         (7) selection is one layer at a time; uniform scale only; no
-        guide/object-edge snapping; nudges aren't merged; no Esc-to-cancel
-        a drag; a live drag journals the whole moving set every frame.
+        guide/object-edge snapping; nudges aren't merged. ✅ DONE 2026-11-29
+        (ED9): Esc cancels a drag (Editor.cancelObjectStroke); a live drag
+        journals at most once a second.
         (8) no "200 trees/s while dragging" perf spec; density not drawn
-        on the cursor; no hold-still dabs; big fills would gain from rbush
-        bulk-load in ObjectIndex.apply. (9) editor-asset usage is local
-        (localStorage) and placement doesn't count as use; catalogue
-        listing (1.1 MB) not gzipped; no pack-zip upload or anchor/rename
+        on the cursor; no hold-still dabs. ✅ DONE 2026-11-29 (ED9): rbush
+        bulk-load for deltas >= 64. (9) editor-asset usage is local
+        (localStorage) and placement doesn't count as use; ✅ catalogue
+        gzipped (ED9); no pack-zip upload or anchor/rename
         UI for uploads (API supports it). (10) document JSON grows ~100 B
         per object (50k trees ~5 MB per autosave PATCH) - consider a
         compact encoding or tiles for objects.
@@ -442,9 +442,9 @@ ED5  ✅ DONE 2026-11-29 (awaiting checkpoint): Phase 5 paths, shapes and
 ED5a ❌ Phase 5 follow-ups: (1) PathRenderer never mixes styles in a chunk,
         so alternating styles in one layer cost ~250-360 meshes per 500
         paths - a strip atlas with a per-vertex style index would batch them.
-        (2) no Governor quality step for paths/territories/shapes. (3)
-        renderRegion (export) would include a path draft if a tool is
-        mid-draw. (4) self-crossing territory outlines fill wrongly (earcut);
+        (2) no Governor quality step for paths/territories/shapes. (3) ✅
+        DONE 2026-11-29 (ED9): renderRegion suspends every draft
+        (suspendVectorDrafts). (4) self-crossing territory outlines fill wrongly (earcut);
         a territory only hides lower ones on the SAME regions layer. (5)
         darkDot border is drawn as a coloured line with the WD black dots on
         top - a guess, compare with Wonderdraft. (6) clicking near a selected
@@ -459,13 +459,13 @@ ED5a ❌ Phase 5 follow-ups: (1) PathRenderer never mixes styles in a chunk,
         insert; the path tool's panel shows the generic "On layer" caption.
         (9) clipper2-js 1.2.4 InflatePaths / Difference / executePolyTree are
         broken - offsets and boolean cuts need another library or own code.
-        (10) Undo labels inside one automation batch are joined with commas.
+        (10) ✅ DONE 2026-11-29 (ED9): batch labels read like a sentence
+        ("Add path ×3 and Bring shape to front").
         (11) vector.perf path drag on the Iris Xe WebGL: passed in the gate
         run, then twice one frame at 25.1-25.2 ms (limit 25) while that GPU
-        was throttled (pan 79-92 fps vs 174 earlier) - recheck cool. (12)
-        live object strokes (scatter/eraser/drag) still emit to React every
-        write; vector strokes are quiet now and that took the drag from ~100
-        to ~160 fps (RTX) - do the same for objectStrokeAdd.
+        was throttled (pan 79-92 fps vs 174 earlier) - recheck cool. (12) ✅
+        DONE 2026-11-29 (ED9): object strokes are quiet (React hears once at
+        the end; `beginObjectStroke({loud})` for live panels).
 ED6  ✅ DONE 2026-11-29 (awaiting checkpoint): Phase 6 labels and
         cartography overlays. doc.labels + doc.overlays are vector
         collections (writeVector deltas, one-step drags, Esc, layer delete).
@@ -494,18 +494,18 @@ ED6a ❌ Phase 6 follow-ups: (1) semi-transparent outlines darken slightly
         compositing). (2) outline+glow / shadow blur clamp at ~0.157 em (the
         field range); no atlas mipmaps (slight shimmer far out). (3) a label
         whose font hasn't loaded doesn't draw (it lays out and hit-tests with
-        stand-in metrics). (4) export during an in-place edit leaves that
-        label out. (5) label snapping is square-grid only; the label ghost
-        shows only once a labels layer exists; double-click edit works from
-        select / pan / label tools only; the active preset and the overlay
-        tools' string templates (texture, font, compass) aren't remembered
-        across reloads. (6) atlas maps have no campaign, so accepted names
+        stand-in metrics). (4) ✅ DONE 2026-11-29 (ED9): renderRegion
+        suspends the in-place edit's draft and hidden ids. (5) label snapping
+        is square-grid only; double-click edit works from select / pan / label
+        tools only. ✅ DONE 2026-11-29 (ED9): the label ghost shows before a
+        labels layer exists; the active preset (per mode) and the overlay
+        tools' string choices survive a reload. (6) atlas maps have no campaign, so accepted names
         are counted in localStorage only. (7) trace items have no on-canvas
         handles (tool + panel only); document/grid.ts cellName is unused
         outside its test. (8) canvas / unit changes refresh the overlay index
-        from the renderer and commands, not from Editor.writeDoc. (9) the
-        export dialog only shows progress, so "include grid" is the Export
-        button's dropdown. (10) frame-as-cartouche art not checked visually.
+        from the renderer and commands, not from Editor.writeDoc. (9) ✅ DONE
+        2026-11-29 (ED9): "include grid" is in the new export options dialog.
+        (10) frame-as-cartouche art not checked visually.
         (11) demo.mjs: the kingdom name follows the territory's long axis
         and crosses the town / Eastern March labels - place it (or offset
         the spine) so labels don't collide; longer term an automatic
@@ -535,34 +535,32 @@ ED7  ✅ DONE 2026-11-29 (awaiting checkpoint): Phase 7 battlemap mode. Walls,
         and encounters; demo.mjs battlemap part. Flows editor-walls,
         editor-lights, playmap-lighting, editor-floors, editor-send,
         editor-vtt; perf battlemap.perf.spec.ts.
-ED7a ❌ Phase 7 follow-ups: (1) V select can't pick walls, doors or lights
-        (Shift+W / O / right-click only). (2) hex battlemaps (snap, auto-walls,
+ED7a ❌ Phase 7 follow-ups: (1) ✅ DONE 2026-11-29 (ED9): V picks walls,
+        doors and lights (battle/battlePick.ts). (2) hex battlemaps (snap, auto-walls,
         send treat the grid as square). (3) lights don't gate sight; darkvision
-        vs darkness -> with PV10. (4) an open map page doesn't pick up a NEW
-        floor or a grid-size change from a send until reopened (useMapSession
-        ignores map:updated). (5) sends are always full size (no export scale
-        option). (6) no e2e for the send-conflict dialog or Alt+PgUp (rule is
-        pytest-covered). (7) floor-edge auto-walls see a texture layer's
+        vs darkness -> with PV10. (4) ✅ DONE 2026-11-29 (ED9): useMapSession
+        applies map:updated (store/sync/remoteMapMerge.ts) - unit-tested, not
+        yet watched live. (5) sends are always full size (no export scale
+        option). (6) ✅ DONE 2026-11-29 (ED9): editor-send covers the conflict
+        dialog (Merge keeps all walls), editor-floors covers Alt+PgUp. (7) floor-edge auto-walls see a texture layer's
         combined coverage - two materials on one layer give no wall between
         them. (8) on-canvas wall length readout in ft; welding a new wall onto
         an existing end. (9) grade filter is a per-channel duotone, not a
         luminance gradient map; night masks aren't carried to the play map.
-        (10) light-map memory not reported to the Memory Governor. (11) VTT:
+        (10) ✅ DONE 2026-11-29 (ED9): LightMap.gpuBytes counted in
+        scene.gpuBytes() (the target stays allocated after the last light). (11) VTT:
         fractional map_size / map_origin when the canvas isn't whole squares
         or the grid is offset; secret doors / bright radius / flicker lost by
         the format; import error shows only as menu secondary text. (12) pack
-        category guessing is name-based only. (13) no top-bar "Preview
-        lighting" button (it lives in the light / filter panels). (14)
-        playmap.perf drop-commit fails at 60 Hz (this PC over Parsec): 27 ms
-        vs Konva's 21.1 (RTX) / 25.7 vs 16.3 (Iris) / 23.1 shell - HEAD before
-        Phase 7 measured 24.8 on the same setup, Pixi work p95 still 0.4 ms;
-        recheck at the panel's native refresh before trusting either number.
-        (15) Phase 8 flows are load-flaky in the 8-way run: atlas-page (2,
-        pin not resolved yet) in one full run, editor-publish (60 s publish
-        wait) in the next; each passes 3/3 alone - harden their waits. (16)
-        deleting a world/campaign 409s when creatures reference the campaign
-        (creatures_campaign_id_fkey) - demo and e2e scratch cleanup leave
-        worlds behind.
+        category guessing is name-based only. (13) ✅ DONE 2026-11-29 (ED9):
+        top-bar "Lighting" toggle on battlemaps. (14) ✅ DONE 2026-11-29: at
+        the panel's native 240 Hz the drop commit is 7.7-8.7 ms (Konva 21.1),
+        work p95 0.3 ms - the 25-27 ms was 60 Hz frame-binding; budgets
+        unchanged. (15) ✅ DONE 2026-11-29 (ED9): atlas-page / editor-publish /
+        editor-send waits hardened, 36/36 in 3 x 6-worker runs. (16) ✅ DONE
+        2026-11-29 (ED9): 16 NO ACTION campaign FKs + campaigns_world_id_fkey
+        CASCADE (alembic b4f9e2a7c3d1); global-setup deletes "E2E scratch"
+        worlds over 2 h old.
 ED8  ✅ DONE 2026-11-29 (awaiting checkpoint): Phase 8 atlas mode. Pins = a
         `pins` vector collection, groups = `pins` layers (per map); links,
         never names (editor/core/atlas/links.ts + /atlas/links/resolve, live
@@ -579,19 +577,20 @@ ED8  ✅ DONE 2026-11-29 (awaiting checkpoint): Phase 8 atlas mode. Pins = a
         auto-substitute, report in document.raw.wonderdraft); free asset bank
         (41 OFL fonts, 4,180 game-icons CC BY, 22 CC0 textures; scripts/
         fetch_asset_bank.py + seed_asset_bank.py); world-level battlemaps.
-ED8a ❌ Phase 8 follow-ups: (1) browser Back / non-button navigation doesn't
-        auto-publish (no router blocker) - the chip says "Unpublished changes"
-        next time. (2) editor pin names refresh on focus + every 15 s; entity
-        renames/deletes have no WS push. (3) placing + linking a pin is two
-        undo steps. (4) import: paths, boxes, scale bar, trace, water tint,
+ED8a ❌ Phase 8 follow-ups: (1) ✅ DONE 2026-11-29 (ED9): useLeaveBlocker
+        (router push/replace + the Navigation API's cancelable traverse) runs
+        publisher.leave first - no e2e; a non-cancelable Back is not held. (2)
+        editor pin names refresh on focus + every 15 s; entity
+        renames/deletes have no WS push. (3) ✅ DONE 2026-11-29 (ED9): "Place
+        and link pin" is one step (History.pushFolded). (4) import: paths, boxes, scale bar, trace, water tint,
         custom-colour and rotated/mirrored stamps mapped from format notes
         only - needs a test map with each; grid enum + label size scale are
         inferred; WD trace images are skipped; substituted stamps have a
         per-map chip, not a per-stamp badge; a substitute must share a name
         token or category, else it stays a placeholder; the original file is
-        asset_type 'other' (raw_data.kind 'wonderdraft_map'). (5) CC BY credit
-        for game-icons in shared/exported maps: credits are in raw_data.credit
-        + CREDITS.md but nothing shows them yet. (6) the stamp catalogue grew to
+        asset_type 'other' (raw_data.kind 'wonderdraft_map'). (5) ✅ DONE
+        2026-11-29 (ED9): the catalogue returns each credit; the asset browser
+        shows it and export offers an attribution line. (6) the stamp catalogue grew to
         5,570 rows (several MB first load, was ~1.1 MB) - lazy-load bank rows
         on search if the editor's open time suffers; icon PNGs are 174 MB
         (384 px would halve it). (7) no CC0 top-down water texture in the bank.
@@ -599,6 +598,58 @@ ED8a ❌ Phase 8 follow-ups: (1) browser Back / non-button navigation doesn't
         the map library (POST /map-projects/{id}/library). (9) the full PLAYER VIEW is its own phase (PV1-
         PV25 above). (10) the Atlas viewer forces WebGL2 (WebGPU init cost
         ~600 ms of first frame for a sprite view).
+ED9  ✅ DONE 2026-11-29 (awaiting checkpoint): Phase 9 polish, soak and
+        performance (M7). Minimap; snapshots UI (auto ones before restore /
+        resize / re-pull, 10 kept); canvas resize / crop (9-way anchor, keep
+        or scale content, one undo step); duplicate, save as template, start
+        from template (global rows + 4 built-in recipes); rename from the
+        title; export options (1K-8K, 16K experimental with a disk / time
+        estimate, region, layer subsets, grid, floor, credit line); print
+        tiles (A4/A3/Letter PDF, overlap, crop marks, overview); theme manager
+        (partial apply, save as, .wwtheme.json, WD theme import); save as
+        stamp; custom brushes (tip PNG, spacing, scatter, jitter); hotkey
+        remapping (per mode, clash swap, `?` sheet); command palette ("This
+        page" = tools + actions + automation registry); editor tour; U1-U12
+        pass. Server alembic b4f9e2a7c3d1 (snapshot auto, templates, themes,
+        campaign/world deletes cascade). Soak harness (e2e/tests/soak,
+        soak.sample, debug.loseContext, HTML report). SOAK (release gate,
+        desktop shell, RTX, 15 min per spec - the user's call): editor PASS
+        (heap +3.9 MB, 0.77 MB/min by block floors; GPU / tiles / undo flat;
+        frames +0-1 %; 5/5 context losses; 0 errors), play map PASS (heap
+        -5.5 MB, 5/5, 0 errors); browser RTX 10 min PASS. Found + fixed: every
+        editor stayed in memory (VectorIndex never left the font registry,
+        since ED6 - ~100 MB per project switch); WebGPU uLandSampler left on a
+        destroyed tile (editor-land-undo.spec.ts); play-map context-loss
+        rebuild (X3); one dropped frame per light / label drag (stroke-end
+        commit + minimap readback mid-drag). Verdict: heap compared by block
+        floors per kind (same limits); soak paint confined so content
+        saturates.
+ED9a ❌ Phase 9 follow-ups: (1) hillshade (P2) deferred by decision. (2)
+        palette forms with pickers (layer / theme / floor) so id-taking
+        commands show; "reset all keys" from the palette has no confirm; keys
+        bind to tools + page actions only. (3) print job is synchronous (no
+        progress / cancel, fine to ~50 pages); PDF stored as asset_type
+        'other' (a print type needs a CHECK migration). (4) custom brushes:
+        no pressure-driven tip, no tip-shaped cursor, no per-tool spacing.
+        (5) 16K: no RAM warning (~1.5 GB during encode). (6) theme "Paths"
+        group only sets the colour of NEW paths. (7) save as stamp can't
+        replace the originals with the new stamp. (8) after a resize the
+        camera re-fits; scale-content downscale is 2-tap bilinear (can
+        alias); keep-content / crop drop items outside (undo / auto snapshot
+        bring them back). (9) atlas-page cards have no Duplicate / Save as
+        template. (10) big texture / colour brushes at 100% zoom still exceed
+        the 4 ms rule (worker / GPU path); art LRU never drops pages used only
+        by hidden layers / other floors; scatter + eraser strokes have no Esc
+        cancel yet. (11) no e2e for Back-button publish or the tour's
+        first-open auto start. (12) Send dialog: "Create map" is clickable
+        before the linked map loads as the default target. (13) layer panel
+        keyboard navigation + right-click (U10 / U12). (14) load-flaky in the
+        8-way flows run, pass 9/9 alone: editor-docops minimap + title rename,
+        editor-publish leave-the-editor publish (150 s), fog player view; in
+        the shell's all-flows run (82/85), pass 11/11 alone: combat initiative
+        Tab, editor-river theme textures, editor-ux palette undo label. (15)
+        the 60-minute soak (`npm run desktop:soak`) not yet run on the fixed
+        build; soak:igpu not run.
 ED2-JFA ✅ DONE 2026-11-28: GPU distance field (jump flooding). engine/jfa.ts
         (TS reference + incremental regions), shaders/jfa.ts (WGSL compute,
         GLSL ping-pong), GpuDistanceField.ts, wired in EditorScene with a

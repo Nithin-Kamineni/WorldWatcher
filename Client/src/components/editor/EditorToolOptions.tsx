@@ -17,6 +17,7 @@ import { su } from '../../theme/uiScale';
 import { useEditor, useEditorVersion } from './EditorContext';
 import { RiverToolOptions } from './RiverToolOptions';
 import { ColourPaintOptions } from './ColourPaintOptions';
+import { BrushTipPicker, CUSTOM_TIP_TOOLS } from './BrushTipPicker';
 import { isColourTool } from '../../editor/core/paint/colourActions';
 import { TexturePaintOptions } from './TexturePaintOptions';
 import { isTextureTool } from '../../editor/core/tools/textureTools';
@@ -101,6 +102,7 @@ export function EditorToolOptions() {
           </Typography>
         </Stack>
       )}
+      {CUSTOM_TIP_TOOLS.has(tool.id) && <BrushTipPicker />}
       {tool.id === 'lasso' && <LassoActions />}
       {isColourTool(tool.id) && <ColourPaintOptions toolId={tool.id} />}
       {tool.id === 'river' && <RiverToolOptions />}

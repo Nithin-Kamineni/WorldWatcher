@@ -45,6 +45,10 @@ import { clearObjectSelection, objectSelection, selectedObjects, selectObjects }
 import { boxCentre, clampScaleFactor, moveObjects, rotateObjects, scaleObjects, snapAngle } from '../objects/transform';
 import { gridActive, snapToGrid } from '../overlay/grid';
 import type { PointerSample, Tool } from './types';
+import { pickBattleItem } from '../battle/battlePick';
+import { LIGHT_TOOL_ID, selectLight, selectedLight } from '../battle/lightActions';
+import { wallSelectionKey } from '../battle/wallActions';
+import { selectWall, wallUi } from '../battle/wallUi';
 
 export { SELECT_TOOL_ID };
 
@@ -99,8 +103,17 @@ type Drag =
 
 const plural = (n: number) => `${n} object${n === 1 ? '' : 's'}`;
 
+/** Drop a V-picked wall / door / light selection (a click on empty space or a stamp). */
+function clearBattleSelection(editor: Editor): void {
+  if (editor.doc.mode !== 'battlemap') return;
+  if (wallUi(editor).selected) selectWall(editor, null);
+  if (selectedLight(editor)) selectLight(editor, null);
+}
+
 export function selectTool(): Tool {
   let drag: Drag | null = null;
+  /** ED7a 1: the light / wall-edit tool handling the current press (picked by pickBattleItem). */
+  let delegate: Tool | null = null;
   let pending: PointerSample | null = null;
   let frame: number | null = null;
 
@@ -232,13 +245,28 @@ export function selectTool(): Tool {
     label: 'Select',
     hotkey: 'V',
     group: 'navigate',
-    hint: 'Click a stamp to select it (Shift adds, Ctrl toggles) · drag a box, or Alt+drag a lasso · drag to move, corners scale, top handle rotates · right-click for more',
+    hint: 'Click a stamp to select it (Shift adds, Ctrl toggles) - on battlemaps walls, doors and lights too · drag a box, or Alt+drag a lasso · drag to move (Esc cancels), corners scale, top handle rotates · right-click for more',
     cursor: 'default',
     layerKinds: ['stamps'],
     onDown(editor, s) {
-      if (s.button !== 0 || drag) return;
+      if (s.button !== 0 || drag || delegate) return;
       const sel = objectSelection(editor);
       const opts = options(editor);
+      // 0. ED7a 1: a light, a wall / door, or a point of the selected wall (battlemaps): the light /
+      // wall-edit tool takes the press - its selection, its drags (one undo step), its keys.
+      const battle = pickBattleItem(editor, s.x, s.y);
+      if (battle) {
+        const tool = editor.tools.get(battle.tool);
+        if (tool?.onDown) {
+          if (sel.active) clearObjectSelection(editor);
+          if (battle.tool === LIGHT_TOOL_ID) selectWall(editor, null);
+          else selectLight(editor, null);
+          delegate = tool;
+          tool.onDown(editor, s);
+          return;
+        }
+      }
+      clearBattleSelection(editor);
       // 1. A gizmo handle.
       if (sel.active) {
         const box = selectionBox(editor);
@@ -265,7 +293,7 @@ export function selectTool(): Tool {
       // 3. Empty space: marquee or lasso.
       const layerId = pickLayer(editor);
       if (!layerId) {
-        editor.notify('There are no stamps on this map yet - add a stamps layer and place some.', 'info');
+        if (editor.doc.mode !== 'battlemap') editor.notify('There are no stamps on this map yet - add a stamps layer and place some.', 'info');
         return;
       }
       const mode: SelectMode = s.shift ? 'add' : s.ctrl ? 'toggle' : 'replace';
@@ -273,6 +301,10 @@ export function selectTool(): Tool {
       else drag = { kind: 'marquee', start: s, layerId, mode };
     },
     onMove(editor, s) {
+      if (delegate) {
+        delegate.onMove?.(editor, s);
+        return;
+      }
       if (!drag) return;
       if (drag.kind === 'press') {
         if (Math.hypot(s.sx - drag.start.sx, s.sy - drag.start.sy) < DRAG_PX) return;
@@ -285,14 +317,47 @@ export function selectTool(): Tool {
       if (frame === null) frame = raf(() => apply(editor));
     },
     onUp(editor, s) {
+      if (delegate) {
+        const d = delegate;
+        delegate = null;
+        d.onUp?.(editor, s);
+        return;
+      }
       if (drag && drag.kind !== 'press') pending = s;
       finish(editor, s);
     },
     onCancel(editor) {
+      if (delegate) {
+        const d = delegate;
+        delegate = null;
+        d.onCancel?.(editor);
+      }
       finish(editor, null);
     },
     onKey(editor, e) {
-      if (drag) return false;
+      // A wall / door / light picked with V: its tool's keys (Esc, Del, arrows, X / J, Ctrl+D).
+      if (delegate) return delegate.onKey?.(editor, e) ?? false;
+      if (!drag && !objectSelection(editor).active && editor.doc.mode === 'battlemap') {
+        if (wallUi(editor).selected) return wallSelectionKey(editor, e);
+        if (selectedLight(editor)) return editor.tools.get(LIGHT_TOOL_ID)?.onKey?.(editor, e) ?? false;
+      }
+      if (drag) {
+        if (e.key !== 'Escape') return false;
+        // Esc mid-drag: put the objects back, record nothing (ED4a 7). A marquee / lasso just
+        // stops; the pointer-up that follows finds no drag.
+        if (frame !== null && typeof cancelAnimationFrame === 'function') cancelAnimationFrame(frame);
+        frame = null;
+        pending = null;
+        const d = drag;
+        drag = null;
+        const sel = objectSelection(editor);
+        sel.gizmo = null;
+        sel.marquee = null;
+        sel.lasso = null;
+        sel.touch();
+        if (d.kind === 'move' || d.kind === 'rotate' || d.kind === 'scale') editor.cancelObjectStroke();
+        return true;
+      }
       const sel = objectSelection(editor);
       const k = e.key;
       const lower = k.toLowerCase();

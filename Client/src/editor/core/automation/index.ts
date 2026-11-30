@@ -32,6 +32,10 @@ import { registerFloorCommands } from './floorCommands';
 import { registerSendCommands } from './sendCommands';
 import { registerWallCommands } from './wallCommands';
 import { registerLightCommands } from './lightCommands';
+import { registerUxCommands } from './uxCommands';
+import { registerSoakCommands } from './soakCommands';
+import { registerDocopsCommands } from './docopsCommands';
+import { registerOutputCommands } from './outputCommands';
 
 export { CommandRegistry, AutomationError, NO_EDITOR } from './registry';
 export type { AutomationCommand, AutomationContext, AutomationHost, BatchResult, CommandCall, CommandResult, CreateProjectInput, ExportOutcome, ExportProgressInfo, NavigateTarget, ProjectRow, PublishOutcomeInfo, VttExportInfo, VttImportInfo } from './registry';
@@ -73,5 +77,9 @@ export function createAutomationRegistry(): CommandRegistry {
   registerSendCommands(registry); // Phase 7: project.sendToMap / project.saveToLibrary
   registerWallCommands(registry); // Phase 7: wall.* / door.* / autoWalls.*
   registerLightCommands(registry); // Phase 7: light.* / lights.preview / filter.*
+  registerUxCommands(registry); // Phase 9: hotkey.* / palette.open / tour.start / app.answerConsent
+  registerSoakCommands(registry); // Phase 9: soak.sample / debug.loseContext
+  registerDocopsCommands(registry); // Phase 9: snapshot.* / project.rename|duplicate|saveAsTemplate / template.* / canvas.* / minimap.set
+  registerOutputCommands(registry); // Phase 9: print.tiles / theme.* / stamp.fromSelection / brush.*
   return registry;
 }

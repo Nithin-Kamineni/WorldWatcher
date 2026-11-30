@@ -13,6 +13,9 @@ export interface PointerSample {
   sx: number;
   sy: number;
   pressure: number;
+  /** 'mouse' | 'pen' | 'touch' (Pointer Events); absent from synthetic samples. Brushes read
+   * pressure through `brushPressure` (tools/pressure.ts), never raw. */
+  pointerType?: string;
   time: number;
   button: number;
   shift: boolean;
@@ -64,6 +67,8 @@ export interface Tool {
   /** Pointer moving with no button down (the lasso's rubber band, the paste ghost). Called per
    * sample - must not notify React. */
   onHover?(editor: Editor, s: PointerSample): void;
+  /** The pointer left the canvas with no button down: drop hover-only previews. */
+  onLeave?(editor: Editor): void;
   /** A key while this tool is active, before the page's hotkeys. Return true when handled. */
   onKey?(editor: Editor, e: { key: string; shift: boolean; alt: boolean; ctrl: boolean }): boolean;
   /** Pointer left / tool switched mid-gesture: finish cleanly. */

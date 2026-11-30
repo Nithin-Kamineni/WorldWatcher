@@ -1652,6 +1652,32 @@ CREATE TABLE IF NOT EXISTS map_project_snapshots (
   created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 CREATE INDEX IF NOT EXISTS map_project_snapshots_project_idx ON map_project_snapshots (project_id, created_at DESC);
+-- Phase 9: automatic snapshots (before restore / resize / re-pull), 10 kept per project.
+ALTER TABLE map_project_snapshots ADD COLUMN IF NOT EXISTS auto BOOLEAN NOT NULL DEFAULT FALSE;
+
+-- Phase 9: global map templates; tiles copied to assets/_editor_tiles/_templates/<id>/.
+CREATE TABLE IF NOT EXISTS map_project_templates (
+  id                 UUID        NOT NULL DEFAULT gen_random_uuid() PRIMARY KEY,
+  name               TEXT        NOT NULL,
+  mode               TEXT        NOT NULL,
+  width              INTEGER     NOT NULL,
+  height             INTEGER     NOT NULL,
+  document           JSONB       NOT NULL,
+  description        TEXT        NULL,
+  thumbnail_asset_id UUID        NULL REFERENCES assets (id) ON DELETE SET NULL,
+  source_project_id  UUID        NULL REFERENCES map_projects (id) ON DELETE SET NULL,
+  created_at         TIMESTAMPTZ NOT NULL DEFAULT now(),
+  updated_at         TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+-- Phase 9: saved editor themes (global); data = the .wwtheme.json body.
+CREATE TABLE IF NOT EXISTS editor_themes (
+  id         UUID        NOT NULL DEFAULT gen_random_uuid() PRIMARY KEY,
+  name       TEXT        NOT NULL,
+  data       JSONB       NOT NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
 
 -- The stamp / texture catalogue (table only in Phase 1; endpoints in Phase 4).
 CREATE TABLE IF NOT EXISTS editor_assets (
@@ -1719,6 +1745,29 @@ BEGIN
     ALTER TABLE encounters
       ADD CONSTRAINT encounters_generator_id_fkey FOREIGN KEY (generator_id) REFERENCES generators (id);
   END IF;
+END $$;
+
+-- Map editor Phase 9 (alembic b4f9e2a7c3d1): deleting a campaign / world cascades to its
+-- content (it used to 409 on creatures_campaign_id_fkey). Idempotent: drop + re-add.
+DO $$
+DECLARE
+  fk RECORD;
+BEGIN
+  FOR fk IN SELECT * FROM (VALUES
+    ('bastions', 'campaign_id', 'campaigns'), ('characters', 'campaign_id', 'campaigns'),
+    ('combats', 'campaign_id', 'campaigns'), ('creatures', 'campaign_id', 'campaigns'),
+    ('effects', 'campaign_id', 'campaigns'), ('encounters', 'campaign_id', 'campaigns'),
+    ('faction_relations', 'campaign_id', 'campaigns'), ('factions', 'campaign_id', 'campaigns'),
+    ('generators', 'campaign_id', 'campaigns'), ('items', 'campaign_id', 'campaigns'),
+    ('locations', 'campaign_id', 'campaigns'), ('maps', 'campaign_id', 'campaigns'),
+    ('quests', 'campaign_id', 'campaigns'), ('random_tables', 'campaign_id', 'campaigns'),
+    ('spells', 'campaign_id', 'campaigns'), ('token_library', 'campaign_id', 'campaigns'),
+    ('campaigns', 'world_id', 'worlds')
+  ) AS t(tbl, col, ref) LOOP
+    EXECUTE format('ALTER TABLE %I DROP CONSTRAINT IF EXISTS %I', fk.tbl, fk.tbl || '_' || fk.col || '_fkey');
+    EXECUTE format('ALTER TABLE %I ADD CONSTRAINT %I FOREIGN KEY (%I) REFERENCES %I (id) ON DELETE CASCADE',
+                   fk.tbl, fk.tbl || '_' || fk.col || '_fkey', fk.col, fk.ref);
+  END LOOP;
 END $$;
 
 COMMIT;

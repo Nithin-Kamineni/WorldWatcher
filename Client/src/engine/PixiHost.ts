@@ -138,18 +138,24 @@ export class PixiHost {
 
   /** Drop the GPU context on purpose (e2e and the spike's button). */
   forceContextLoss(): void {
-    const renderer = this.app?.renderer;
-    if (!renderer) return;
-    const gl = (renderer as unknown as WebGlRendererLike).gl;
-    if (gl) {
-      gl.getExtension('WEBGL_lose_context')?.loseContext();
-      return;
-    }
-    (renderer as unknown as WebGpuRendererLike).gpu?.device?.destroy();
+    forceRendererContextLoss(this.app?.renderer);
   }
 
   destroy(): void {
     this.destroyed = true;
     this.disposeApp();
   }
+}
+
+/** Drop a renderer's GPU context on purpose: WEBGL_lose_context on WebGL, device.destroy() on
+ * WebGPU. The PixiHost that owns it sees the loss and rebuilds (scene code that holds only its
+ * Application - EditorScene for `debug.loseContext` - uses this rather than reaching for the host). */
+export function forceRendererContextLoss(renderer: Renderer | null | undefined): void {
+  if (!renderer) return;
+  const gl = (renderer as unknown as WebGlRendererLike).gl;
+  if (gl) {
+    gl.getExtension('WEBGL_lose_context')?.loseContext();
+    return;
+  }
+  (renderer as unknown as WebGpuRendererLike).gpu?.device?.destroy();
 }

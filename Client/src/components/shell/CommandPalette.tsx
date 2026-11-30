@@ -263,6 +263,14 @@ export function CommandPalette({ worldId, campaignId }: CommandPaletteProps) {
     setActiveIndex(0);
   }, [query]);
 
+  // `palette.open {query}` (Phase 9): type the requested text in once, on open.
+  const pendingQuery = useShellStore((s) => s.paletteQuery);
+  useEffect(() => {
+    if (!open || pendingQuery === null) return;
+    setQuery(pendingQuery);
+    useShellStore.setState({ paletteQuery: null });
+  }, [open, pendingQuery]);
+
   const close = () => {
     setOpen(false);
     setQuery('');

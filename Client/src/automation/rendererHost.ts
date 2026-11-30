@@ -35,6 +35,8 @@ import {
   type VttImportInfo,
 } from '../editor/core/automation';
 import { exportMap } from '../editor/io/exporter';
+import { exportForAutomation } from '../editor/io/outputService';
+import type { ExportRequest } from '../editor/core/automation/registry';
 import { publishMap } from '../editor/io/publisher';
 import { setAtlasHero } from '../api/resources/atlas';
 import { runWonderdraftImport } from '../api/resources/wonderdraft';
@@ -46,6 +48,13 @@ import { campaignPath, editorPath, worldPath } from '../routes/paths';
 import { useMapProjectStore } from '../store/useMapProjectStore';
 import type { MapProjectSummary } from '../types/mapProject';
 import { getActiveEditor, subscribeActiveEditor, type ActiveEditor } from './activeEditor';
+import type { UxHost } from '../editor/core/automation/uxCommands';
+import { useEditorUiStore } from '../store/useEditorUiStore';
+import { useShellStore } from '../store/useShellStore';
+import { startEditorTour } from '../components/editor/editorTour';
+import { loseSurfaceContext, soakSurface } from './soakProbe';
+import * as docOps from '../editor/io/docOps';
+import type { DocOpsHost } from '../editor/core/automation/docopsCommands';
 
 /** How long navigation waits for a map to open (8K maps with many tiles take a while). */
 const EDITOR_OPEN_TIMEOUT_MS = 90_000;
@@ -86,26 +95,72 @@ function toRow(p: MapProjectSummary): ProjectRow {
   };
 }
 
-function waitForEditor(projectId: string, timeoutMs: number): Promise<Editor> {
+/** Whether the "Use this PC's graphics card?" dialog is on screen, waiting for an answer. */
+function consentDialogShown(): boolean {
+  return typeof document !== 'undefined' && !!document.querySelector('[data-testid="hardware-consent-dialog"]');
+}
+
+export const CONSENT_WAITING =
+  'The "Use this PC\'s graphics card?" dialog is waiting for an answer, so the map cannot open. Answer it in the window, or run app.answerConsent {"choice": "allowed"} (or "basic") - the map then opens by itself.';
+
+/** ED1ba 7: navigation used to sit out the whole 90 s on an unanswered consent dialog. Now the
+ * wait reports it (event `consent.required`, once) and keeps waiting - so `app.answerConsent`
+ * from another request lets this one finish - but gives up after `CONSENT_GIVE_UP_MS` with a
+ * message that says exactly what to do. */
+const CONSENT_GIVE_UP_MS = 20_000;
+
+function waitForEditor(projectId: string, timeoutMs: number, emit?: (type: string, data?: unknown) => void): Promise<Editor> {
   const ready = getActiveEditor();
   if (ready?.editor.projectId === projectId) return Promise.resolve(ready.editor);
   return new Promise((resolve, reject) => {
-    const timer = setTimeout(() => {
+    let consentSince = 0;
+    const finish = () => {
+      clearTimeout(timer);
+      clearInterval(poll);
       off();
+    };
+    const timer = setTimeout(() => {
+      finish();
       reject(
         new AutomationError(
-          `The map did not open within ${Math.round(timeoutMs / 1000)} s. Is the graphics consent dialog waiting for an answer, or did loading fail? (route: ${window.location.pathname})`,
+          consentDialogShown() ? CONSENT_WAITING : `The map did not open within ${Math.round(timeoutMs / 1000)} s. Did loading fail? (route: ${window.location.pathname})`,
         ),
       );
     }, timeoutMs);
+    const poll = setInterval(() => {
+      if (!consentDialogShown()) {
+        consentSince = 0;
+        return;
+      }
+      const now = Date.now();
+      if (!consentSince) {
+        consentSince = now;
+        emit?.('consent.required', { projectId, answerWith: { name: 'app.answerConsent', args: { choice: 'allowed' } } });
+      } else if (now - consentSince > CONSENT_GIVE_UP_MS) {
+        finish();
+        reject(new AutomationError(CONSENT_WAITING));
+      }
+    }, 250);
     const off = subscribeActiveEditor((active) => {
       if (active?.editor.projectId !== projectId) return;
-      clearTimeout(timer);
-      off();
+      finish();
       resolve(active.editor);
     });
   });
 }
+
+/** The UI half of hotkey.* / palette.open / tour.start / app.answerConsent (uxCommands.ts). */
+const browserUxHost: UxHost = {
+  keymap: () => useEditorUiStore.getState().keymap,
+  setKeymap: (next) => useEditorUiStore.getState().setKeymap(next),
+  openPalette: (query) => useShellStore.getState().openPalette(query),
+  startTour: () => {
+    const active = getActiveEditor();
+    return active ? startEditorTour(active.editor.doc.mode) : false;
+  },
+  consentPending: consentDialogShown,
+  answerConsent: (choice, remember) => useEditorUiStore.getState().setConsent(choice, remember),
+};
 
 const tick = () => new Promise<void>((r) => setTimeout(r, 0));
 
@@ -133,6 +188,9 @@ class BrowserAutomationHost implements AutomationHost {
     this.navigateTo = navigateTo;
     this.emitter = emitter;
   }
+
+  /** Phase 9: hotkeys, palette, tour, consent (uxCommands.ts). */
+  readonly ux = browserUxHost;
 
   editor(): Editor | null {
     return getActiveEditor()?.editor ?? null;
@@ -166,7 +224,7 @@ class BrowserAutomationHost implements AutomationHost {
       useMapProjectStore.getState().upsert(apiMapProjectToSummary(p));
       world = p.world_id;
     }
-    const waiting = waitForEditor(projectId, EDITOR_OPEN_TIMEOUT_MS);
+    const waiting = waitForEditor(projectId, EDITOR_OPEN_TIMEOUT_MS, (type, data) => this.emit(type, data));
     this.navigateTo(editorPath(world, projectId));
     return waiting;
   }
@@ -174,6 +232,15 @@ class BrowserAutomationHost implements AutomationHost {
   location(): { path: string; playMap: { mounted: boolean; backgroundReady: boolean } } {
     const pm = window.__wwPlayMap;
     return { path: window.location.pathname, playMap: { mounted: !!pm, backgroundReady: !!pm && pm.view.backgroundReady() } };
+  }
+
+  /** Phase 9 soak (`soak.sample` / `debug.loseContext`, soakProbe.ts). */
+  soakSurface(opts: { gc: boolean; reset: boolean; uaMemory: boolean }) {
+    return soakSurface(opts);
+  }
+
+  loseContext(opts: { wait: boolean; timeoutMs: number }) {
+    return loseSurfaceContext(opts);
   }
 
   async navigate(target: NavigateTarget): Promise<{ path: string }> {
@@ -211,9 +278,11 @@ class BrowserAutomationHost implements AutomationHost {
     return { path };
   }
 
-  async exportProject(editor: Editor, onProgress: (p: { phase: string; progress: number; message: string }) => void): Promise<ExportOutcome> {
+  async exportProject(editor: Editor, onProgress: (p: { phase: string; progress: number; message: string }) => void, opts?: ExportRequest): Promise<ExportOutcome> {
     const active = getActiveEditor();
     if (!active || active.editor !== editor) throw new AutomationError('The map is not on screen; open it first.');
+    // Phase 9 export options (region, size, layers, format, 16K...): editor/io/outputService.ts.
+    if (opts) return exportForAutomation(editor, active.scene, onProgress, opts);
     if (editor.dirty) {
       const saved = await editor.save();
       if (!saved) throw new AutomationError(`Save before export failed (${editor.status}): ${editor.lastError ?? ''}`);
@@ -321,6 +390,24 @@ class BrowserAutomationHost implements AutomationHost {
     return { assetId: asset.id, width, height };
   }
 
+  // Phase 9 docops (editor/core/automation/docopsCommands.ts): the UI's own code paths.
+  listSnapshots: DocOpsHost['listSnapshots'] = (ed) => docOps.listSnapshots(ed);
+  createSnapshot: DocOpsHost['createSnapshot'] = (ed, name, auto) => docOps.createSnapshot(ed, name, auto);
+  renameSnapshot: DocOpsHost['renameSnapshot'] = (ed, id, name) => docOps.renameSnapshot(ed, id, name);
+  deleteSnapshot: DocOpsHost['deleteSnapshot'] = (ed, id) => docOps.deleteSnapshot(ed, id);
+  restoreSnapshot: DocOpsHost['restoreSnapshot'] = async (ed, id) => ({ revision: (await docOps.restoreSnapshot(ed, id)).revision });
+  renameProject: DocOpsHost['renameProject'] = (ed, name) => docOps.renameProject(ed, name);
+  duplicateProject: DocOpsHost['duplicateProject'] = (ed, name) => docOps.duplicateProject(ed, name);
+  saveAsTemplate: DocOpsHost['saveAsTemplate'] = (ed, name, description) => docOps.saveAsTemplate(ed, name, description);
+  listTemplates: DocOpsHost['listTemplates'] = (mode) => docOps.listTemplates(mode);
+  instantiateTemplate: DocOpsHost['instantiateTemplate'] = (id, input) => docOps.instantiateTemplate(id, input);
+  resizeCanvas: DocOpsHost['resizeCanvas'] = (ed, plan, label) => docOps.resizeCanvas(ed, plan, label);
+  setMinimap: DocOpsHost['setMinimap'] = (visible) => docOps.setMinimapVisible(visible);
+  editorScope: DocOpsHost['editorScope'] = () => {
+    const a = getActiveEditor();
+    return a ? { worldId: a.worldId, campaignId: a.campaignId } : null;
+  };
+
   extras(): Record<string, unknown> {
     const el = document.querySelector('[data-testid="editor-canvas"]');
     const r = el?.getBoundingClientRect();
@@ -365,6 +452,29 @@ function throttle<T>(ms: number, fn: (v: T) => void): { push: (v: T) => void; fl
       pending = null;
     },
   };
+}
+
+// ---------------------------------------------------------------------------- in-app runs
+
+let sharedRunner: ((calls: CommandCall[], opts: { label?: string; source?: string }) => Promise<BatchResult>) | null = null;
+let fallback: { registry: ReturnType<typeof createAutomationRegistry>; host: BrowserAutomationHost; queue: Promise<unknown>; nav: { navigate: (path: string) => void } } | null = null;
+
+/** Run automation commands from inside the app - the command palette (Phase 9). The same registry
+ * and the same path as the bridge (one batch = one undo step), through the bridge's own queue when
+ * it is mounted (desktop shell / dev builds) and a private registry otherwise. `source` 'palette'
+ * keeps the undo label plain (no "(via automation)"). */
+export function runCommandsInApp(calls: CommandCall[], opts: { label?: string; source?: string; navigate: (path: string) => void }): Promise<BatchResult> {
+  const src = { label: opts.label, source: opts.source ?? 'palette' };
+  if (sharedRunner) return sharedRunner(calls, src);
+  if (!fallback) {
+    const nav = { navigate: opts.navigate };
+    fallback = { registry: createAutomationRegistry(), host: new BrowserAutomationHost((path) => nav.navigate(path), () => undefined), queue: Promise.resolve(), nav };
+  }
+  fallback.nav.navigate = opts.navigate;
+  const f = fallback;
+  const run = f.queue.then(() => f.registry.runBatch(f.host, calls, src));
+  f.queue = run.catch(() => undefined);
+  return run;
 }
 
 /** Start the renderer half. `navigate` is React Router's; returns a stop function. */
@@ -447,12 +557,12 @@ export function startAutomationRenderer(opts: { navigate: (path: string) => void
     typeof select === 'string' ? select.split(',').map((s) => s.trim()).filter(Boolean) : Array.isArray(select) ? select.map(String) : undefined;
 
   const runCommands = (payload: unknown): Promise<BatchResult> => {
-    const p = (payload ?? {}) as { commands?: CommandCall[]; label?: string; name?: string; args?: unknown };
+    const p = (payload ?? {}) as { commands?: CommandCall[]; label?: string; source?: string; name?: string; args?: unknown };
     const calls = Array.isArray(p.commands) ? p.commands : p.name ? [{ name: p.name, args: p.args }] : [];
     const run = queue.then(async () => {
       const t0 = performance.now();
       try {
-        const res = await registry.runBatch(host, calls, { label: p.label });
+        const res = await registry.runBatch(host, calls, { label: p.label, source: p.source });
         emit({ type: 'command', data: { names: calls.map((c) => c.name), ok: res.ok, error: res.error, steps: res.steps, ms: Math.round(performance.now() - t0) } });
         return res;
       } catch (e) {
@@ -463,6 +573,8 @@ export function startAutomationRenderer(opts: { navigate: (path: string) => void
     queue = run.catch(() => undefined);
     return run;
   };
+  // The command palette runs through this same queue / registry while the bridge is mounted.
+  sharedRunner = (calls, o) => runCommands({ commands: calls, label: o.label, source: o.source });
 
   const handle = async (req: AutomationRequest): Promise<AutomationResponse> => {
     try {
@@ -488,8 +600,20 @@ export function startAutomationRenderer(opts: { navigate: (path: string) => void
   };
 
   const offRequest = desktop?.onRequest((req) => {
+    // ED1ba 3: tell the bridge it arrived - a request it never sees acked is re-sent after a reload.
+    try {
+      desktop.emit({ type: 'bridge.ack', data: { id: req.id } });
+    } catch {
+      /* an older shell ignores it */
+    }
     void handle(req).then((res) => desktop.respond(res));
   });
+  // ...and that this page is ready for requests (first load or a reload).
+  try {
+    desktop?.emit({ type: 'bridge.ready' });
+  } catch {
+    /* no shell */
+  }
 
   // ---- browser fallback (dev / e2e builds): same handler, promise-shaped
   const call = async (method: AutomationRequest['method'], payload?: unknown) => {
@@ -513,6 +637,7 @@ export function startAutomationRenderer(opts: { navigate: (path: string) => void
   }
 
   return () => {
+    sharedRunner = null;
     offRequest?.();
     offActive();
     offEditor?.();

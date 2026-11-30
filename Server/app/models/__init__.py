@@ -28,8 +28,10 @@ from app.models.maps import Map, MapFloor, MapShape, MapTag, MapToken, TokenLibr
 from app.models.map_projects import (
     AssetTilePyramid,
     EditorAsset,
+    EditorTheme,
     MapProject,
     MapProjectSnapshot,
+    MapProjectTemplate,
     MapProjectTile,
 )
 from app.models.note import Note, NoteFolder
@@ -123,6 +125,8 @@ __all__ = [
     "MapProject",
     "MapProjectTile",
     "MapProjectSnapshot",
+    "MapProjectTemplate",
+    "EditorTheme",
     "EditorAsset",
     "AssetTilePyramid",
     "Encounter",

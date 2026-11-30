@@ -23,7 +23,7 @@ export interface EditorAssetQuery {
 export const listEditorAssets = (query: EditorAssetQuery = {}) => apiGet<ApiEditorAssetPage>('/editor-assets', query as QueryParams);
 export const getEditorAssetsByIds = (ids: readonly string[]) => apiPost<ApiEditorAsset[]>('/editor-assets/batch', { ids });
 export const setEditorAssetFavorite = (id: string, isFavorite: boolean) => apiPatch<ApiEditorAsset>(`/editor-assets/${id}`, { is_favorite: isFavorite });
-export const updateEditorAsset = (id: string, body: Partial<Pick<ApiEditorAsset, 'name' | 'tags' | 'category' | 'anchor_x' | 'anchor_y' | 'default_scale'>>) =>
+export const updateEditorAsset = (id: string, body: Partial<Pick<ApiEditorAsset, 'name' | 'tags' | 'category' | 'anchor_x' | 'anchor_y' | 'default_scale' | 'brush'>>) =>
   apiPatch<ApiEditorAsset>(`/editor-assets/${id}`, body);
 export const uploadEditorAsset = (file: File, opts: UploadOptions = {}) =>
   apiUpload<ApiEditorAsset>('/editor-assets/upload', file, {
@@ -35,6 +35,9 @@ export const uploadEditorAsset = (file: File, opts: UploadOptions = {}) =>
     anchor_y: opts.anchorY,
   });
 export const deleteEditorAsset = (id: string) => apiDelete(`/editor-assets/${id}`);
+/** Phase 9 custom brush tips: upload a tip PNG (kind 'brush') with its stroke settings. */
+export const uploadBrushTip = (file: File, opts: { name?: string; spacing: number; scatter: number; rotationJitter: number }) =>
+  apiUpload<ApiEditorAsset>('/editor-assets/upload', file, { name: opts.name, kind: 'brush', spacing: opts.spacing, scatter: opts.scatter, rotation_jitter: opts.rotationJitter });
 export const rescanWonderdraftPacks = () => apiPost<ApiPackRescanResult>('/editor-assets/rescan-packs');
 
 // ------------------------------------------------------------------------------ adapter
@@ -69,6 +72,8 @@ export function toEditorAssetInfo(dto: ApiEditorAsset): EditorAssetInfo {
     mask: dto.mask ? toImage(dto.mask) : null,
     isFavorite: dto.is_favorite,
     thumbUrl: apiUrl(dto.thumb_url),
+    credit: dto.credit ?? null,
+    brush: dto.brush ?? null,
   };
 }
 

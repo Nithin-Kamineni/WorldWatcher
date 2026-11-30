@@ -14,8 +14,8 @@
  *
  * Pure (no Pixi, no React); writes only through the stores' captured `writeRegion`. */
 import type { SparseMaskTiles } from '../../../engine/maskTiles';
-import { tileKey } from '../../../engine/maskTiles';
-import { accumulate } from './splat';
+import { tileCoords, tileKey } from '../../../engine/maskTiles';
+import { sampleDabTip, type DabTip } from '../../../engine/dabTip';
 import { splatRasterId } from './materials';
 
 export interface SplatDab {
@@ -28,12 +28,33 @@ export interface SplatDab {
   hardness: number;
   /** 0..1 per-dab alpha. */
   flow: number;
+  /** Phase 9 custom brush tip (engine/dabTip.ts) in place of the round falloff; cos / sin turn it. */
+  tip?: DabTip;
+  cos?: number;
+  sin?: number;
 }
 
 /** What the stroke needs from the editor (Editor satisfies it). */
 export interface SplatHost {
   readonly raster: ReadonlyMap<string, SparseMaskTiles>;
   strokeStores(fn: (store: (rasterId: string) => SparseMaskTiles) => void): void;
+}
+
+/** One dab in mask px (SplatStroke.dabs). */
+interface DabShape {
+  cx: number;
+  cy: number;
+  r: number;
+  x0: number;
+  y0: number;
+  x1: number;
+  y1: number;
+  solid: number;
+  fall: number;
+  flow: number;
+  tip: DabTip | null;
+  cos: number;
+  sin: number;
 }
 
 interface TileState {
@@ -54,6 +75,8 @@ export class SplatStroke {
   private readonly tiles = new Map<number, TileState>();
   private readonly baseScratch: number[];
   private bufs: Array<Uint8Array<ArrayBuffer>> = [];
+  /** Pixels whose coverage moved in the current `dabs` call (one tile at a time). */
+  private mark: Uint8Array | null = null;
 
   constructor(host: SplatHost, layerId: string, slotCount: number, slot: number, opacity: number) {
     this.host = host;
@@ -66,103 +89,158 @@ export class SplatStroke {
 
   /** Apply one dab. Returns how many tiles it wrote. */
   dab(d: SplatDab): number {
+    return this.dabs([d]);
+  }
+
+  /** Apply several dabs, in order, as ONE pass (ED3a 2: a fast stroke at fit zoom delivers ~8
+   * overlapping dabs per pointer move). Byte-identical to calling `dab` for each in turn:
+   *   1. per tile, every dab's coverage is accumulated into `cov` in dab order (the only
+   *      order-dependent part), marking the pixels whose coverage moved;
+   *   2. then each marked pixel's weights are computed ONCE from its final coverage - the splat
+   *      result depends only on the stroke-start `base` and `cov`, so the intermediate values a
+   *      per-dab pass wrote were always overwritten - and each tile is read and written once.
+   * Returns how many tiles it wrote. */
+  dabs(list: readonly SplatDab[]): number {
+    if (!list.length) return 0;
     let wrote = 0;
     this.host.strokeStores((open) => {
       // Geometry from the layer's own store (every slot store shares it).
       const geo = open(splatRasterId(this.layerId, this.slot >= 0 ? this.slot : 0));
       const s = geo.scale;
       const ts = geo.tileSize;
-      const cx = d.x * s;
-      const cy = d.y * s;
-      const r = Math.max(0.5, d.radius * s);
-      const x0 = Math.max(0, Math.floor(cx - r));
-      const y0 = Math.max(0, Math.floor(cy - r));
-      const x1 = Math.min(geo.maskWidth - 1, Math.ceil(cx + r));
-      const y1 = Math.min(geo.maskHeight - 1, Math.ceil(cy + r));
-      if (x1 < x0 || y1 < y0) return;
-      const hard = Math.min(0.999, Math.max(0, d.hardness));
-      const solid = r * hard;
-      const fall = Math.max(1e-6, r - solid);
-      const flow = Math.min(1, Math.max(0, d.flow));
+      // Each dab in mask px, and the tiles any of them touches (insertion order).
+      const shapes: DabShape[] = [];
+      const tileKeys = new Set<number>();
+      for (const d of list) {
+        const cx = d.x * s;
+        const cy = d.y * s;
+        const r = Math.max(0.5, d.radius * s);
+        const x0 = Math.max(0, Math.floor(cx - r));
+        const y0 = Math.max(0, Math.floor(cy - r));
+        const x1 = Math.min(geo.maskWidth - 1, Math.ceil(cx + r));
+        const y1 = Math.min(geo.maskHeight - 1, Math.ceil(cy + r));
+        if (x1 < x0 || y1 < y0) continue;
+        const hard = Math.min(0.999, Math.max(0, d.hardness));
+        const solid = r * hard;
+        shapes.push({ cx, cy, r, x0, y0, x1, y1, solid, fall: Math.max(1e-6, r - solid), flow: Math.min(1, Math.max(0, d.flow)), tip: d.tip ?? null, cos: d.cos ?? 1, sin: d.sin ?? 0 });
+        for (let ty = Math.floor(y0 / ts); ty <= Math.floor(y1 / ts); ty++) for (let tx = Math.floor(x0 / ts); tx <= Math.floor(x1 / ts); tx++) tileKeys.add(tileKey(tx, ty));
+      }
+      if (!shapes.length) return;
+      const mark = this.markBuffer(ts * ts);
       const opacity = this.opacity;
       const base = this.baseScratch;
 
-      for (let ty = Math.floor(y0 / ts); ty <= Math.floor(y1 / ts); ty++) {
-        for (let tx = Math.floor(x0 / ts); tx <= Math.floor(x1 / ts); tx++) {
-          const key = tileKey(tx, ty);
-          const st = this.tileState(key, ts);
-          if (!st.active.length) continue; // erasing where nothing is painted
-          const ox = tx * ts;
-          const oy = ty * ts;
-          const ax = Math.max(x0, ox);
-          const ay = Math.max(y0, oy);
-          const bx = Math.min(x1, ox + ts - 1);
-          const by = Math.min(y1, oy + ts - 1);
-          const w = bx - ax + 1;
-          const h = by - ay + 1;
-          // Start from what is there now; only pixels under the dab change.
-          const stores = st.active.map((j) => open(splatRasterId(this.layerId, j)));
-          const bufs = this.buffers(st.active.length, w * h);
-          // readRegion leaves missing tiles alone, so clear the reused buffers first.
-          stores.forEach((store, i) => store.readRegion(ax, ay, w, h, bufs[i].fill(0)));
-          let touched = false;
-          // The hot loop is `splatPixel` restricted to the active slots (an inactive slot has
-          // weight 0 in and out), unrolled so a dab costs ~50 ns/px rather than ~250.
-          const act = st.active;
-          const na = act.length;
-          const bases = act.map((j) => st.base[j]);
-          const ki = act.indexOf(this.slot);
-          const r2 = r * r;
-          const cov = st.cov;
+      for (const key of tileKeys) {
+        const st = this.tileState(key, ts);
+        if (!st.active.length) continue; // erasing where nothing is painted
+        const [tx, ty] = tileCoords(key);
+        const ox = tx * ts;
+        const oy = ty * ts;
+        const cov = st.cov;
+        // ---- 1. coverage, dab by dab (in order), over this tile only.
+        let mx0 = Infinity;
+        let my0 = Infinity;
+        let mx1 = -1;
+        let my1 = -1;
+        for (const d of shapes) {
+          const ax = Math.max(d.x0, ox);
+          const ay = Math.max(d.y0, oy);
+          const bx = Math.min(d.x1, ox + ts - 1);
+          const by = Math.min(d.y1, oy + ts - 1);
+          if (bx < ax || by < ay) continue;
+          const { cx, cy, solid, fall, flow, tip } = d;
+          const r2 = d.r * d.r;
           for (let y = ay; y <= by; y++) {
             const dy = y + 0.5 - cy;
             const dy2 = dy * dy;
+            if (dy2 >= r2) continue;
             const trow = (y - oy) * ts - ox;
-            const brow = (y - ay) * w - ax;
-            for (let x = ax; x <= bx; x++) {
+            // Only the row's chord can be inside (widened by a pixel; the d2 test still decides).
+            const half = Math.sqrt(r2 - dy2);
+            const xs = Math.max(ax, Math.floor(cx - 0.5 - half) - 1);
+            const xe = Math.min(bx, Math.ceil(cx - 0.5 + half) + 1);
+            for (let x = xs; x <= xe; x++) {
               const dx = x + 0.5 - cx;
               const d2 = dx * dx + dy2;
               if (d2 >= r2) continue;
               const dist = Math.sqrt(d2);
-              let a = dist <= solid ? 1 : 1 - (dist - solid) / fall;
-              a = a * a * (3 - 2 * a) * flow;
+              let a: number;
+              if (tip) a = sampleDabTip(tip, dx / d.r, dy / d.r, d.cos, d.sin) * flow;
+              else {
+                a = dist <= solid ? 1 : 1 - (dist - solid) / fall;
+                a = a * a * (3 - 2 * a) * flow;
+              }
               if (a <= 0) continue;
               const ti = trow + x;
-              const q = Math.round(accumulate(cov[ti] / 65535, a) * 65535);
+              // accumulate() (splat.ts), inlined with the same float operations.
+              const c = cov[ti] / 65535;
+              const q = Math.round((c + (1 - c) * a) * 65535);
               if (q === cov[ti]) continue;
               cov[ti] = q;
-              const t = (q / 65535) * opacity;
-              const keep = 1 - t;
-              const bi = brow + x;
-              let sum = 0;
-              for (let i = 0; i < na; i++) {
-                const b = bases[i];
-                const v = b ? b[ti] : 0;
-                base[i] = v;
-                sum += v;
-              }
-              const norm = sum > 255 ? 255 / sum : 1;
-              let others = 0;
-              for (let i = 0; i < na; i++) {
-                if (i === ki) continue;
-                const v = Math.floor(base[i] * norm * keep);
-                bufs[i][bi] = v;
-                others += v;
-              }
-              if (ki >= 0) {
-                const b = base[ki] * norm;
-                bufs[ki][bi] = Math.min(Math.round(b + (255 - b) * t), 255 - others);
-              }
-              touched = true;
+              if (mark[ti]) continue;
+              mark[ti] = 1;
+              if (x < mx0) mx0 = x;
+              if (x > mx1) mx1 = x;
+              if (y < my0) my0 = y;
+              if (y > my1) my1 = y;
             }
           }
-          if (!touched) continue;
-          stores.forEach((store, i) => store.writeRegion(ax, ay, w, h, bufs[i], 'set'));
-          wrote++;
         }
+        if (mx1 < 0) continue;
+        // ---- 2. weights from the final coverage, once per marked pixel; one read + one write.
+        const w = mx1 - mx0 + 1;
+        const h = my1 - my0 + 1;
+        const stores = st.active.map((j) => open(splatRasterId(this.layerId, j)));
+        const bufs = this.buffers(st.active.length, w * h);
+        // readRegion leaves missing tiles alone, so clear the reused buffers first.
+        stores.forEach((store, i) => store.readRegion(mx0, my0, w, h, bufs[i].fill(0)));
+        // The hot loop is `splatPixel` restricted to the active slots (an inactive slot has
+        // weight 0 in and out), unrolled so a pixel costs ~50 ns rather than ~250.
+        const act = st.active;
+        const na = act.length;
+        const bases = act.map((j) => st.base[j]);
+        const ki = act.indexOf(this.slot);
+        for (let y = my0; y <= my1; y++) {
+          const trow = (y - oy) * ts - ox;
+          const brow = (y - my0) * w - mx0;
+          for (let x = mx0; x <= mx1; x++) {
+            const ti = trow + x;
+            if (!mark[ti]) continue;
+            mark[ti] = 0;
+            const t = (cov[ti] / 65535) * opacity;
+            const keep = 1 - t;
+            const bi = brow + x;
+            let sum = 0;
+            for (let i = 0; i < na; i++) {
+              const b = bases[i];
+              const v = b ? b[ti] : 0;
+              base[i] = v;
+              sum += v;
+            }
+            const norm = sum > 255 ? 255 / sum : 1;
+            let others = 0;
+            for (let i = 0; i < na; i++) {
+              if (i === ki) continue;
+              const v = Math.floor(base[i] * norm * keep);
+              bufs[i][bi] = v;
+              others += v;
+            }
+            if (ki >= 0) {
+              const b = base[ki] * norm;
+              bufs[ki][bi] = Math.min(Math.round(b + (255 - b) * t), 255 - others);
+            }
+          }
+        }
+        stores.forEach((store, i) => store.writeRegion(mx0, my0, w, h, bufs[i], 'set'));
+        wrote++;
       }
     });
     return wrote;
+  }
+
+  private markBuffer(size: number): Uint8Array {
+    if (!this.mark || this.mark.length < size) this.mark = new Uint8Array(size);
+    return this.mark;
   }
 
   private tileState(key: number, ts: number): TileState {

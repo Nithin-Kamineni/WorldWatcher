@@ -23,6 +23,7 @@ import { layerFloor, type DoorItem, type WallItem } from '../core/document/battl
 import type { VectorCollection, VectorDelta } from '../core/document/vector';
 import type { Editor } from '../core/Editor';
 import { DOOR_TOOL_ID, WALL_EDIT_TOOL_ID, WALL_TOOL_ID } from '../core/battle/wallActions';
+import { SELECT_TOOL_ID } from '../core/objects/objectActions';
 import { WALL_HANDLE_PX, isClosedWall } from '../core/battle/walls';
 import { wallUi } from '../core/battle/wallUi';
 import { DOOR_CLOSED_COLOR, DOOR_OPEN_COLOR } from '../../types/fog';
@@ -275,8 +276,9 @@ export class WallRenderer {
     if (!g) return;
     const ed = this.editor;
     const tool = ed.activeToolId;
-    const on = WALL_TOOLS.has(tool) && ed.doc.mode === 'battlemap';
     const u = wallUi(ed);
+    // ED7a 1: Select (V) picks walls and doors too - its selection draws, with handles.
+    const on = (WALL_TOOLS.has(tool) || (tool === SELECT_TOOL_ID && !!u.selected)) && ed.doc.mode === 'battlemap';
     const key = on ? `${tool}|${u.version}|${ed.camera.version}|${ed.vectorIndex.version}` : '';
     if (key === this.lastUiKey) return;
     this.lastUiKey = key;
@@ -303,7 +305,7 @@ export class WallRenderer {
       g.stroke({ width: 10, color: ACCENT, alpha: 0.35, join: 'round', cap: 'round' });
       polyPath(g, s);
       g.stroke({ width: 1.5, color: ACCENT, alpha: 1, join: 'round', cap: 'round' });
-      if (tool === WALL_EDIT_TOOL_ID || tool === WALL_TOOL_ID) {
+      if (tool === WALL_EDIT_TOOL_ID || tool === WALL_TOOL_ID || tool === SELECT_TOOL_ID) {
         const closed = u.selected!.coll === 'walls' && isClosedWall(sel.points);
         const n = (s.length >> 1) - (closed ? 1 : 0);
         const r = WALL_HANDLE_PX - 2;

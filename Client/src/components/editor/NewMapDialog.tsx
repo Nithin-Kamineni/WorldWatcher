@@ -24,6 +24,9 @@ import { editorPath } from '../../routes/paths';
 import { useEffectiveHardware } from '../../store/useEditorUiStore';
 import { useMapProjectStore } from '../../store/useMapProjectStore';
 import { useVttImport } from './useVttImport';
+import { TemplatePicker, type TemplatePick } from './TemplatePicker';
+import { createFromBuiltin, instantiateTemplate } from '../../editor/io/docOps';
+import type { BuiltinTemplateId } from '../../editor/core/templates/builtins';
 
 const ATLAS_PRESETS = [
   { label: '8K (8192 × 4096)', width: 8192, height: 4096 },
@@ -62,6 +65,9 @@ export function NewMapDialog({
   const [squaresY, setSquaresY] = useState(low ? 29 : DEFAULT_BATTLEMAP_SQUARES);
   const [pxPerSquare, setPxPerSquare] = useState(DEFAULT_PX_PER_SQUARE);
   const [busy, setBusy] = useState(false);
+  // Phase 9: start blank, or from a template (the 4 built-ins + your saved ones).
+  const [source, setSource] = useState<'blank' | 'template'>('blank');
+  const [pick, setPick] = useState<TemplatePick | null>(null);
   const [error, setError] = useState<string | null>(null);
   // Phase 7: a .dd2vtt becomes a new battlemap (the picture locked in, walls, doors, lights).
   const vtt = useVttImport(() => ({ worldId, campaignId }));
@@ -78,6 +84,14 @@ export function NewMapDialog({
     setBusy(true);
     setError(null);
     try {
+      if (source === 'template') {
+        if (!pick) return;
+        const input = { worldId, campaignId, name: name.trim() || pick.name };
+        const made = pick.kind === 'builtin' ? await createFromBuiltin(pick.id as BuiltinTemplateId, input) : await instantiateTemplate(pick.id, input);
+        onClose();
+        navigate(editorPath(made.worldId, made.projectId));
+        return;
+      }
       const row = await create({
         worldId,
         campaignId,
@@ -98,7 +112,7 @@ export function NewMapDialog({
 
   const num = (v: string) => Math.max(0, Math.round(Number(v) || 0));
   return (
-    <Dialog open={open} onClose={busy ? undefined : onClose} maxWidth="sm" fullWidth data-testid="new-map-dialog">
+    <Dialog open={open} onClose={busy ? undefined : onClose} maxWidth={source === 'template' ? 'md' : 'sm'} fullWidth data-testid="new-map-dialog">
       <DialogTitle>New map</DialogTitle>
       <DialogContent>
         <Stack spacing={2} sx={{ pt: 1 }}>
@@ -106,8 +120,28 @@ export function NewMapDialog({
             <ToggleButton value="atlas">Atlas map</ToggleButton>
             <ToggleButton value="battlemap">Battlemap</ToggleButton>
           </ToggleButtonGroup>
+          <ToggleButtonGroup
+            exclusive
+            size="small"
+            value={source}
+            onChange={(_, v: 'blank' | 'template' | null) => {
+              if (!v) return;
+              setSource(v);
+              setPick(null);
+            }}
+            aria-label="Start from"
+          >
+            <ToggleButton value="blank" data-testid="new-map-blank">
+              Blank map
+            </ToggleButton>
+            <ToggleButton value="template" data-testid="new-map-from-template">
+              From template
+            </ToggleButton>
+          </ToggleButtonGroup>
           <TextField size="small" label="Name" value={name} onChange={(e) => setName(e.target.value)} autoFocus placeholder={mode === 'atlas' ? 'The Northern Reaches' : 'The Sunken Crypt'} slotProps={{ htmlInput: { 'data-testid': 'new-map-name' } }} />
-          {mode === 'atlas' ? (
+          {source === 'template' ? (
+            <TemplatePicker mode={mode} value={pick} onChange={setPick} />
+          ) : mode === 'atlas' ? (
             <>
               <TextField
                 select
@@ -159,9 +193,9 @@ export function NewMapDialog({
               </Typography>
             </>
           )}
-          {tooBig && <Alert severity="error">The largest map is {MAX_CANVAS.toLocaleString()} px on a side.</Alert>}
-          {tooSmall && <Alert severity="error">The smallest map is {MIN_CANVAS} px on a side.</Alert>}
-          {experimental && <Alert severity="info">Over 8K is experimental (Plan R3): it works, with tighter memory headroom.</Alert>}
+          {source === 'blank' && tooBig && <Alert severity="error">The largest map is {MAX_CANVAS.toLocaleString()} px on a side.</Alert>}
+          {source === 'blank' && tooSmall && <Alert severity="error">The smallest map is {MIN_CANVAS} px on a side.</Alert>}
+          {source === 'blank' && experimental && <Alert severity="info">Over 8K is experimental (Plan R3): it works, with tighter memory headroom.</Alert>}
           {error && <Alert severity="error">{error}</Alert>}
           {vtt.error && <Alert severity="error">Universal VTT import failed: {vtt.error}</Alert>}
         </Stack>
@@ -176,7 +210,7 @@ export function NewMapDialog({
         <Button onClick={onClose} disabled={busy}>
           Cancel
         </Button>
-        <Button variant="contained" onClick={() => void submit()} disabled={busy || tooBig || tooSmall} data-testid="new-map-create">
+        <Button variant="contained" onClick={() => void submit()} disabled={busy || (source === 'blank' ? tooBig || tooSmall : !pick)} data-testid="new-map-create">
           {busy ? 'Creating…' : 'Create'}
         </Button>
       </DialogActions>

@@ -152,6 +152,12 @@ function sharedKeys(editor: Editor, e: { key: string; shift: boolean; ctrl: bool
   return false;
 }
 
+/** The pointer left the canvas: drop the hover ghost (not a box being drawn or an item dragged). */
+function leaveHover(editor: Editor): void {
+  if (st(editor).drag || editor.vectorStroking) return;
+  setOverlayDraft(editor, null);
+}
+
 function cancel(editor: Editor): void {
   const state = st(editor);
   const d = state.drag;
@@ -216,6 +222,7 @@ export function boxTool(): Tool {
     },
     onKey: (editor, e) => sharedKeys(editor, e, BOX_KINDS),
     onCancel: cancel,
+    onLeave: leaveHover,
   };
 }
 
@@ -287,6 +294,7 @@ export function cartographyTool(): Tool {
     },
     onKey: (editor, e) => sharedKeys(editor, e, CARTO_PICK),
     onCancel: cancel,
+    onLeave: leaveHover,
   };
 }
 

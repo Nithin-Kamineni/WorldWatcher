@@ -1,11 +1,10 @@
-import { useEffect, useState, type MouseEvent, type ReactNode } from 'react';
+import { memo, useCallback, useEffect, useState, type MouseEvent, type ReactNode } from 'react';
 import { Link as RouterLink } from 'react-router-dom';
 import Box from '@mui/material/Box';
 import Button from '@mui/material/Button';
 import Chip from '@mui/material/Chip';
 import IconButton from '@mui/material/IconButton';
 import Tooltip from '@mui/material/Tooltip';
-import Typography from '@mui/material/Typography';
 import ArrowBackIcon from '@mui/icons-material/ArrowBack';
 import CloudDoneIcon from '@mui/icons-material/CloudDone';
 import CloudOffIcon from '@mui/icons-material/CloudOff';
@@ -16,6 +15,19 @@ import UndoIcon from '@mui/icons-material/Undo';
 import { EDITOR_TOPBAR_HEIGHT } from '../../theme/layout';
 import { useEditor, useEditorVersion } from './EditorContext';
 import { EditorMapMenu, ExportOptionsButton } from './EditorMapMenu';
+import { EditorTitle } from './EditorTitle';
+import { EditorViewMenu } from './EditorViewMenu';
+import { SnapshotsButton } from './SnapshotsButton';
+import { useEditorKeymap, withKey } from './editorKeymap';
+import { EditorHelpButton } from './EditorUxHost';
+
+// The top bar re-renders on every editor emit (a stroke's end included). These children read their
+// own stores, so memo keeps them out of that render: before it, the Phase 9 chrome made the
+// stroke-end commit ~21 ms - one dropped frame per light drag in battlemap.perf at 240 Hz.
+const ViewMenuMemo = memo(EditorViewMenu);
+const SnapshotsMemo = memo(SnapshotsButton);
+const HelpMemo = memo(EditorHelpButton);
+const ExportOptionsMemo = memo(ExportOptionsButton);
 
 function ago(ms: number): string {
   const s = Math.max(0, Math.round(ms / 1000));
@@ -36,7 +48,7 @@ export function EditorTopBar({
 }: {
   backTo: string;
   backLabel: string;
-  onExport: (opts?: { grid?: boolean }) => void;
+  onExport: (opts?: { options?: boolean; tab?: 'image' | 'print' }) => void;
   exportDisabled?: string;
   /** Phase 8: leaving runs this instead of the plain link (publish on the way out); it navigates. */
   onBack?: () => void;
@@ -47,11 +59,13 @@ export function EditorTopBar({
 }) {
   const editor = useEditor();
   useEditorVersion();
+  const keys = useEditorKeymap();
   const [, tick] = useState(0);
   useEffect(() => {
     const t = window.setInterval(() => tick((n) => n + 1), 5000);
     return () => window.clearInterval(t);
   }, []);
+  const notice = useCallback((m: string, s?: 'info' | 'warning' | 'error' | 'success') => editor.notify(m, s), [editor]);
   const h = editor.history.snapshot();
   const status = editor.status;
   const saveChip =
@@ -91,20 +105,19 @@ export function EditorTopBar({
         </IconButton>
       </Tooltip>
       {lead}
-      <Typography variant="subtitle1" noWrap sx={{ fontWeight: 600, maxWidth: '30vw' }} data-testid="editor-title">
-        {editor.name}
-      </Typography>
+      <EditorTitle />
       <Chip size="small" label={editor.doc.mode === 'atlas' ? 'Atlas' : 'Battlemap'} />
       <EditorMapMenu />
+      <ViewMenuMemo />
       <Box sx={{ flex: 1 }} />
-      <Tooltip title={h.cursor > 0 ? `Undo ${h.labels[h.cursor - 1]} (Ctrl+Z)` : 'Nothing to undo'}>
-        <span>
+      <Tooltip title={h.cursor > 0 ? withKey(`Undo ${h.labels[h.cursor - 1]}`, keys.keyFor('edit.undo')) : 'Nothing to undo yet - every change you make can be undone here'}>
+        <span data-tour="editor-undo">
           <IconButton size="small" aria-label="Undo" disabled={h.cursor === 0} onClick={() => void editor.undo()}>
             <UndoIcon fontSize="small" />
           </IconButton>
         </span>
       </Tooltip>
-      <Tooltip title={h.cursor < h.labels.length ? `Redo ${h.labels[h.cursor]} (Ctrl+Shift+Z)` : 'Nothing to redo'}>
+      <Tooltip title={h.cursor < h.labels.length ? withKey(`Redo ${h.labels[h.cursor]}`, keys.keyFor('edit.redo')) : 'Nothing to redo - undo something first'}>
         <span>
           <IconButton size="small" aria-label="Redo" disabled={h.cursor >= h.labels.length} onClick={() => void editor.redo()}>
             <RedoIcon fontSize="small" />
@@ -114,15 +127,17 @@ export function EditorTopBar({
       <Box data-testid="save-status" data-status={status} sx={{ mx: 1 }}>
         {saveChip}
       </Box>
+      <SnapshotsMemo onNotice={notice} />
       {extra}
-      <Tooltip title={exportDisabled ?? 'Render the map at full size to a PNG (Ctrl+E)'}>
+      <Tooltip title={exportDisabled ?? withKey('Render the map at full size to a PNG', keys.keyFor('project.export'))}>
         <span>
           <Button size="small" variant="contained" startIcon={<DownloadIcon />} onClick={() => onExport()} disabled={!!exportDisabled}>
             Export
           </Button>
         </span>
       </Tooltip>
-      <ExportOptionsButton onExport={onExport} disabled={!!exportDisabled} />
+      <ExportOptionsMemo onExport={onExport} disabled={!!exportDisabled} />
+      <HelpMemo />
     </Box>
   );
 }

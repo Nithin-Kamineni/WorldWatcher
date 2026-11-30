@@ -86,6 +86,11 @@ export class History<Ctx> {
     for (const l of this.listeners) l();
   }
 
+  /** The RAM / disk caps this history enforces (read-only; the soak checks undo memory against them). */
+  get caps(): { ramCapBytes: number; diskCapBytes: number } {
+    return { ramCapBytes: this.opts.ramCapBytes, diskCapBytes: this.opts.diskCapBytes };
+  }
+
   get canUndo(): boolean {
     return this.cursor > 0;
   }
@@ -122,6 +127,21 @@ export class History<Ctx> {
     const group = this.group;
     if (group) return this.enqueue(async () => void group.parts.push(cmd));
     return this.enqueue(() => this.record(cmd));
+  }
+
+  /** Record an already-applied command as part of the step that recorded `into`, when that step is
+   * still the newest one and nothing has been undone since (place pin -> link pin, ED8a 3: one
+   * step). Otherwise - something else was done or undone in between - it is a step of its own, like
+   * `push`. Inside a group it simply joins the group. Only the recording changes. */
+  pushFolded(cmd: Command<Ctx>, into: Command<Ctx>, label?: string): Promise<void> {
+    if (this.group) return this.push(cmd);
+    return this.enqueue(async () => {
+      const last = this.entries[this.entries.length - 1];
+      if (!last || this.cursor !== this.entries.length || last.cmd !== into) return this.record(cmd);
+      await this.restore(last);
+      last.cmd = new GroupCommand<Ctx>(label ?? into.label, [into, cmd], into.source);
+      await this.enforceCaps();
+    });
   }
 
   private async record(cmd: Command<Ctx>): Promise<void> {
@@ -187,6 +207,17 @@ export class History<Ctx> {
     });
   }
 
+  /** Drop every step after the cursor (the redo branch) for good. A failed automation batch's
+   * rolled-back step must not stay redoable (ED1ba 8): redoing it would re-apply half a batch. */
+  discardRedo(): Promise<number> {
+    if (this.group) return Promise.resolve(0);
+    return this.enqueue(async () => {
+      const discarded = this.entries.splice(this.cursor);
+      for (const e of discarded) await e.cmd.dispose?.(this.opts.spill, e.key);
+      return discarded.length;
+    });
+  }
+
   /** Undo or redo until the cursor sits at `target` (the history panel's "rewind to here"). */
   async goTo(ctx: Ctx, target: number): Promise<void> {
     const t = Math.max(0, Math.min(this.entries.length, target));
@@ -249,10 +280,21 @@ export class History<Ctx> {
   }
 }
 
-/** "Add layer "Forest", Paint Forest and 3 more" - a group's default label. */
-function groupLabel(parts: Array<{ label: string }>): string {
-  const labels = parts.map((p) => p.label);
-  return labels.length <= 3 ? labels.join(', ') : `${labels.slice(0, 2).join(', ')} and ${labels.length - 2} more`;
+/** A group's default label, readable in an undo tooltip (ED5a 10): repeats collapse ("Add path
+ * ×3"), the layer a step had to create is implied by the step ("Add frame", not "Add layer
+ * "Overlays", Add frame"), two steps read "A and B", more read "A and 3 more steps". */
+export function groupLabel(parts: Array<{ label: string }>): string {
+  const runs: Array<{ label: string; n: number }> = [];
+  for (const p of parts) {
+    const last = runs[runs.length - 1];
+    if (last && last.label === p.label) last.n++;
+    else runs.push({ label: p.label, n: 1 });
+  }
+  const main = runs.filter((r) => !/^Add layer\b/.test(r.label));
+  const shown = (main.length ? main : runs).map((r) => (r.n > 1 ? `${r.label} ×${r.n}` : r.label));
+  if (shown.length <= 1) return shown[0] ?? '';
+  if (shown.length === 2) return `${shown[0]} and ${shown[1]}`;
+  return `${shown[0]} and ${shown.length - 1} more steps`;
 }
 
 /** Several recorded commands as one undo step (History groups). Applied in order, undone in

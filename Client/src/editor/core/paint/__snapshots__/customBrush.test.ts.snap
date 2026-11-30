@@ -1,0 +1,9 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`custom brushes > jitters deterministically from the world position 1`] = `
+[
+  "-20.6827",
+  "-7.4569",
+  "-2.7212",
+]
+`;

@@ -15,7 +15,7 @@ import {
 import { RASTER_KINDS, type BlendMode, type Layer, type LayerKind, type MapMode, type UnitName } from '../document/types';
 import type { Path } from '../commands/commands';
 import type { PointerSample } from '../tools/types';
-import { AutomationError, type AutomationContext, type CommandRegistry, type NavigateTarget } from './registry';
+import { AutomationError, type AutomationContext, type CommandRegistry, type ExportRequest, type NavigateTarget } from './registry';
 import { S } from './schema';
 
 const ADDABLE_KINDS: LayerKind[] = ['colourPaint', 'texturePaint', 'stamps', 'paths', 'regions', 'labels', 'filter', 'lights', 'grid', 'frame', 'trace'];
@@ -126,14 +126,28 @@ export function registerEditorCommands(r: CommandRegistry): void {
     },
   });
 
-  r.register<Record<string, never>>({
+  r.register<ExportRequest>({
     name: 'project.export',
-    description: 'Save, then export the full-resolution PNG (backend export job; progress arrives as `export.progress` events). Returns the asset id and its URL.',
-    args: S.obj({}),
-    run: async (ctx) => {
+    title: 'Export image',
+    description:
+      'Save, then export the map (backend export job; progress arrives as `export.progress` events). No options = the full-size PNG that also updates the play-map tiles. Options (Phase 9): size preset or scale, region (image px), layers to include, includeGrid, floorId (battlemaps), format png/jpeg/webp, experimental16k (an 8K map at 2x; refused below 3 GB free disk or while another export runs). Returns the asset id and its URL.',
+    args: S.obj({
+      scale: S.num('Output px per image px.', { minimum: 0.05, maximum: 2 }),
+      size: S.oneOf(['native', '1k', '2k', '4k', '8k', '16k'], 'Long-edge preset (instead of scale).'),
+      region: S.obj({ x: S.num(), y: S.num(), width: S.num(undefined, { minimum: 1 }), height: S.num(undefined, { minimum: 1 }) }, ['x', 'y', 'width', 'height'], 'Crop, image px.'),
+      layers: S.arr(S.str(), 'Layer ids to include (default every layer).', { maxItems: 500 }),
+      includeGrid: S.bool('Default: the map setting "include grid in exports".'),
+      experimental16k: S.bool('Allow > 8K per side (16K: an 8K map at 2x).'),
+      format: S.oneOf(['png', 'jpeg', 'webp']),
+      quality: S.int('JPEG / WebP quality.', { minimum: 1, maximum: 100 }),
+      floorId: S.str('Battlemaps: the floor to export.'),
+      pyramid: S.bool('Build play-map tiles (default: only for a whole-map native PNG).'),
+      attribution: S.bool('Draw the CC BY credit line when the map uses credited icons (default true).'),
+    }),
+    run: async (ctx, a) => {
       const ed = ctx.editor();
       await ed.idle();
-      return ctx.host.exportProject(ed, (p) => ctx.host.emit?.('export.progress', { projectId: ed.projectId, ...p }));
+      return ctx.host.exportProject(ed, (p) => ctx.host.emit?.('export.progress', { projectId: ed.projectId, ...p }), Object.keys(a ?? {}).length ? a : undefined);
     },
   });
 
@@ -282,7 +296,7 @@ export function registerEditorCommands(r: CommandRegistry): void {
       if (Object.keys(overrides).length) ed.setToolOptions(toolId, overrides);
       const sample = (p: { x: number; y: number; pressure?: number }, i: number): PointerSample => {
         const s = ed.camera.worldToScreen(p);
-        return { x: p.x, y: p.y, sx: s.x, sy: s.y, pressure: p.pressure ?? 0.8, time: i * 8, button: 0, shift: false, alt: false, ctrl: false };
+        return { x: p.x, y: p.y, sx: s.x, sy: s.y, pressure: p.pressure ?? 0.8, pointerType: 'pen', time: i * 8, button: 0, shift: false, alt: false, ctrl: false };
       };
       try {
         ed.pointerDown(sample(a.points[0], 0));

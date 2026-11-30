@@ -9,6 +9,7 @@ import {
   type ProfileSpec,
   type RendererPreference,
 } from '../engine/hardware';
+import { sanitizeKeymap, type KeymapOverrides } from '../editor/core/keymap/keymap';
 
 /** Per-PC preferences for the map editor and the GPU play map (Plan/04 §2.1, Plan/06 §4):
  * whether the DM let us use the graphics card, which performance profile is in force, and the
@@ -37,9 +38,29 @@ interface EditorUiState {
   lastToolId: string | null;
   /** Tab hides the side panels (Plan/06 §1). */
   panelsHidden: boolean;
+  /** Phase 9: the minimap in the editor's bottom-right corner (View menu / minimap.set). */
+  minimapVisible: boolean;
+  /** Phase 9 (P1): the user's hotkey overrides, binding id -> 'atlas' | 'battlemap' | 'both' -> key
+   * (editor/core/keymap). Read through `useEditorKeymap`, never directly. */
+  keymap: KeymapOverrides;
+  /** Phase 9: the editor tour ran (or was skipped) once on this PC. */
+  editorTourSeen: boolean;
+  /** Phase 9 (ED6a 5): the label preset new labels use, per map mode (a preset id). */
+  labelPresetByMode: Partial<Record<'atlas' | 'battlemap', string>>;
+  /** Phase 9 (ED6a 5): the cartography / box tools' remembered choices - only the string fields
+   * (texture, font, compass, style), never sizes, which are relative to each map. */
+  overlayTemplates: Record<string, Record<string, string>>;
+  /** Phase 9: palette entries run most recently (ids), newest first. */
+  recentPaletteCommands: string[];
+  setKeymap: (keymap: KeymapOverrides) => void;
+  setEditorTourSeen: (seen: boolean) => void;
+  setLabelPreset: (mode: 'atlas' | 'battlemap', presetId: string | null) => void;
+  setOverlayTemplate: (kind: string, fields: Record<string, string>) => void;
+  setRecentPaletteCommands: (ids: string[]) => void;
   setToolOptions: (toolId: string, values: StoredToolOptions) => void;
   setLastToolId: (id: string) => void;
   setPanelsHidden: (hidden: boolean) => void;
+  setMinimapVisible: (visible: boolean) => void;
   setConsent: (consent: HardwareConsent, remember: boolean) => void;
   resetConsent: () => void;
   setProfileOverride: (id: ProfileId | null) => void;
@@ -63,9 +84,27 @@ export const useEditorUiStore = create<EditorUiState>()(
       toolOptions: {},
       lastToolId: null,
       panelsHidden: false,
+      minimapVisible: true,
+      keymap: {},
+      editorTourSeen: false,
+      labelPresetByMode: {},
+      overlayTemplates: {},
+      recentPaletteCommands: [],
+      setKeymap: (keymap) => set({ keymap }),
+      setEditorTourSeen: (seen) => set({ editorTourSeen: seen }),
+      setLabelPreset: (mode, presetId) =>
+        set((s) => {
+          const next = { ...s.labelPresetByMode };
+          if (presetId) next[mode] = presetId;
+          else delete next[mode];
+          return { labelPresetByMode: next };
+        }),
+      setOverlayTemplate: (kind, fields) => set((s) => ({ overlayTemplates: { ...s.overlayTemplates, [kind]: fields } })),
+      setRecentPaletteCommands: (ids) => set({ recentPaletteCommands: ids }),
       setToolOptions: (toolId, values) => set((s) => ({ toolOptions: { ...s.toolOptions, [toolId]: values } })),
       setLastToolId: (id) => set({ lastToolId: id }),
       setPanelsHidden: (hidden) => set({ panelsHidden: hidden }),
+      setMinimapVisible: (visible) => set({ minimapVisible: visible }),
       setConsent: (consent, remember) => set({ sessionConsent: consent, rememberedConsent: remember ? consent : null }),
       resetConsent: () => set({ sessionConsent: null, rememberedConsent: null }),
       setProfileOverride: (id) => set({ profileOverride: id }),
@@ -75,7 +114,11 @@ export const useEditorUiStore = create<EditorUiState>()(
     }),
     {
       name: 'worldwatcher-editor-ui',
-      version: 1,
+      // 2 (Phase 9): keymap, tour, remembered label preset / overlay templates, recent palette
+      // commands. No shape change to v1 fields, so a v1 record passes through and `merge` fills
+      // the new fields in (without `migrate` zustand would DROP the v1 record - consent and all).
+      version: 2,
+      migrate: (persisted) => persisted as EditorUiState,
       partialize: (s) => ({
         rememberedConsent: s.rememberedConsent,
         profileOverride: s.profileOverride,
@@ -88,6 +131,12 @@ export const useEditorUiStore = create<EditorUiState>()(
         toolOptions: s.toolOptions,
         lastToolId: s.lastToolId,
         panelsHidden: s.panelsHidden,
+        minimapVisible: s.minimapVisible,
+        keymap: s.keymap,
+        editorTourSeen: s.editorTourSeen,
+        labelPresetByMode: s.labelPresetByMode,
+        overlayTemplates: s.overlayTemplates,
+        recentPaletteCommands: s.recentPaletteCommands,
       }),
       // Tolerate records from before a field existed (CLAUDE.md "Both Play stores must
       // tolerate older persisted records" - same rule here): fill defaults, drop junk.
@@ -108,11 +157,37 @@ export const useEditorUiStore = create<EditorUiState>()(
           toolOptions: sanitizeToolOptions(p.toolOptions),
           lastToolId: typeof p.lastToolId === 'string' ? p.lastToolId : null,
           panelsHidden: p.panelsHidden === true,
+          minimapVisible: p.minimapVisible !== false,
+          ...sanitizePhase9Ui(p as Record<string, unknown>),
         };
       },
     },
   ),
 );
+
+/** The Phase 9 fields of a persisted record, junk dropped - a v1 record (none of them) or a
+ * hand-edited one must load as defaults, never break the editor. */
+export function sanitizePhase9Ui(p: Record<string, unknown>): Pick<EditorUiState, 'keymap' | 'editorTourSeen' | 'labelPresetByMode' | 'overlayTemplates' | 'recentPaletteCommands'> {
+  const presets: Partial<Record<'atlas' | 'battlemap', string>> = {};
+  const lp = p.labelPresetByMode as Record<string, unknown> | undefined;
+  if (lp && typeof lp === 'object') for (const m of ['atlas', 'battlemap'] as const) if (typeof lp[m] === 'string' && lp[m]) presets[m] = lp[m] as string;
+  const templates: Record<string, Record<string, string>> = {};
+  const ot = p.overlayTemplates as Record<string, unknown> | undefined;
+  if (ot && typeof ot === 'object' && !Array.isArray(ot))
+    for (const [kind, rec] of Object.entries(ot)) {
+      if (!rec || typeof rec !== 'object' || Array.isArray(rec)) continue;
+      const clean: Record<string, string> = {};
+      for (const [k, v] of Object.entries(rec as Record<string, unknown>)) if (typeof v === 'string') clean[k] = v;
+      templates[kind] = clean;
+    }
+  return {
+    keymap: sanitizeKeymap(p.keymap),
+    editorTourSeen: p.editorTourSeen === true,
+    labelPresetByMode: presets,
+    overlayTemplates: templates,
+    recentPaletteCommands: Array.isArray(p.recentPaletteCommands) ? p.recentPaletteCommands.filter((x): x is string => typeof x === 'string').slice(0, 12) : [],
+  };
+}
 
 /** Per-tool option values as stored: the three brush basics plus any tool-specific slider. */
 export interface StoredToolOptions {

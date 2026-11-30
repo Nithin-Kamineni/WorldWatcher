@@ -32,11 +32,25 @@ async function canvasBox(page: Page) {
 }
 
 async function pinPoint(page: Page, id: string) {
+  // ED7a 15: under load the pin layer can lag the "settled" frame - wait for the pin itself.
+  await page.waitForFunction((pid) => !!window.__wwAtlas?.scene.pinScreenPoint(pid), id, { timeout: 20_000 });
   const p = await page.evaluate((pid) => window.__wwAtlas!.scene.pinScreenPoint(pid), id);
   if (!p) throw new Error(`no pin ${id}`);
   const box = await canvasBox(page);
   // The marker's head sits above the tip.
   return { x: box.x + p.x, y: box.y + p.y - 14 };
+}
+
+/** Hover a pin until its card shows `title`. ED7a 15: in the 8-way run a hover could land before
+ * the link resolver answered (or before a re-fit moved the pin), and the card never caught up with
+ * the stale mouse position - re-read the pin's point and hover again until it does. */
+async function hoverPin(page: Page, id: string, title: string) {
+  await expect(async () => {
+    const p = await pinPoint(page, id);
+    await page.mouse.move(p.x - 3, p.y);
+    await page.mouse.move(p.x, p.y);
+    await expect(page.getByTestId('pin-preview-title')).toHaveText(title, { timeout: 3000 });
+  }).toPass({ timeout: 30_000 });
 }
 
 async function worldPoint(page: Page, wx: number, wy: number) {
@@ -73,24 +87,21 @@ test('atlas page: hero, pins, preview, detail map, breadcrumb, territories, play
   if (SHOTS) await page.screenshot({ path: `${SHOTS}/atlas-page.png` });
 
   // ---- hover a pin -> preview card with the article's LIVE name
-  const ap = await pinPoint(page, 'pin_article');
-  await page.mouse.move(ap.x, ap.y);
+  await hoverPin(page, 'pin_article', 'Port Virell');
   await expect(page.getByTestId('pin-preview-card')).toBeVisible();
-  await expect(page.getByTestId('pin-preview-title')).toHaveText('Port Virell');
   if (SHOTS) await page.screenshot({ path: `${SHOTS}/atlas-hover-pin.png` });
 
   // ---- missing link + unlinked states
-  const mp = await pinPoint(page, 'pin_missing');
-  await page.mouse.move(mp.x, mp.y);
-  await expect(page.getByTestId('pin-preview-title')).toHaveText('Missing link');
-  const up = await pinPoint(page, 'pin_unlinked');
-  await page.mouse.move(up.x, up.y);
-  await expect(page.getByTestId('pin-preview-title')).toHaveText('Unlinked pin');
+  await hoverPin(page, 'pin_missing', 'Missing link');
+  await hoverPin(page, 'pin_unlinked', 'Unlinked pin');
 
   // ---- territory hover shows the faction
-  const tp = await worldPoint(page, 1500, 850);
-  await page.mouse.move(tp.x, tp.y);
-  await expect(page.getByTestId('territory-card-title')).toHaveText('The Iron Compact');
+  await expect(async () => {
+    const tp = await worldPoint(page, 1500, 850);
+    await page.mouse.move(tp.x - 3, tp.y);
+    await page.mouse.move(tp.x, tp.y);
+    await expect(page.getByTestId('territory-card-title')).toHaveText('The Iron Compact', { timeout: 3000 });
+  }).toPass({ timeout: 30_000 });
   if (SHOTS) await page.screenshot({ path: `${SHOTS}/atlas-hover-territory.png` });
 
   // ---- set as hero
@@ -108,9 +119,13 @@ test('atlas page: hero, pins, preview, detail map, breadcrumb, territories, play
   await page.keyboard.press('0');
   await page.getByTestId('atlas-fit').click();
   await page.waitForTimeout(500);
-  const ep = await worldPoint(page, rect.x + rect.width / 2, rect.y);
-  await page.mouse.move(ep.x, ep.y);
-  await expect(page.getByTestId('pin-preview-title')).toHaveText('Virell Harbour');
+  let ep = { x: 0, y: 0 };
+  await expect(async () => {
+    ep = await worldPoint(page, rect.x + rect.width / 2, rect.y);
+    await page.mouse.move(ep.x - 3, ep.y);
+    await page.mouse.move(ep.x, ep.y);
+    await expect(page.getByTestId('pin-preview-title')).toHaveText('Virell Harbour', { timeout: 3000 });
+  }).toPass({ timeout: 30_000 });
   await page.mouse.click(ep.x, ep.y);
   await expect(page).toHaveURL(/\/atlas\/virell-harbour/);
   await expect(page.getByTestId('atlas-breadcrumb')).toContainText('The Shattered Coast');
@@ -131,9 +146,8 @@ test('atlas page: hero, pins, preview, detail map, breadcrumb, territories, play
   await viewerReady(page);
 
   // ---- a pin click opens the article
+  await hoverPin(page, 'pin_article', 'Port Virell');
   const ap2 = await pinPoint(page, 'pin_article');
-  await page.mouse.move(ap2.x, ap2.y);
-  await expect(page.getByTestId('pin-preview-title')).toHaveText('Port Virell');
   await page.mouse.click(ap2.x, ap2.y);
   await expect(page).toHaveURL(/\/manager\/entry\/port-virell/);
 });
@@ -172,9 +186,7 @@ test.describe('dark theme', () => {
     await page.goto(scratch.worldUrl(`/atlas/${map.slug ?? map.id}`));
     await viewerReady(page);
     for (const [id, title] of [['p_npc', 'Captain Mirelle Vos'], ['p_quest', 'The Drowned Bell'], ['p_faction', 'Salt Wardens']] as const) {
-      const p = await pinPoint(page, id);
-      await page.mouse.move(p.x, p.y);
-      await expect(page.getByTestId('pin-preview-title')).toHaveText(title);
+      await hoverPin(page, id, title);
       if (SHOTS) await page.screenshot({ path: `${SHOTS}/atlas-dark-${id}.png` });
     }
     // The campaign chip on a campaign-scoped kind.

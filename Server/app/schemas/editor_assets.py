@@ -32,6 +32,15 @@ class SingleImage(BaseModel):
 AssetImageRead = Union[AtlasImage, SingleImage]
 
 
+class BrushParams(BaseModel):
+    """A custom brush tip's stroke settings (Phase 9). Spacing is a fraction of the brush
+    diameter between dabs; scatter a fraction of the radius each dab is pushed sideways;
+    rotation jitter 0..1 of a full turn."""
+    spacing: float = Field(default=0.25, ge=0.02, le=4)
+    scatter: float = Field(default=0, ge=0, le=4)
+    rotationJitter: float = Field(default=0, ge=0, le=1)
+
+
 class EditorAssetRead(BaseModel):
     id: uuid.UUID
     source: str
@@ -63,6 +72,10 @@ class EditorAssetRead(BaseModel):
     mask: Optional[AssetImageRead] = None
     mask_source: Optional[Literal["self", "asset"]] = None
     thumb_url: str
+    #: Phase 9 (ED8a 5): the licence credit line (CC BY icons from the asset bank).
+    credit: Optional[str] = None
+    #: Phase 9 custom brushes (kind 'brush'): raw_data.brush = {spacing, scatter, rotationJitter}.
+    brush: Optional[BrushParams] = None
 
 
 class EditorAssetPage(BaseModel):
@@ -84,6 +97,8 @@ class EditorAssetUpdate(BaseModel):
     anchor_x: Optional[float] = Field(default=None, ge=0, le=1)
     anchor_y: Optional[float] = Field(default=None, ge=0, le=1)
     default_scale: Optional[float] = Field(default=None, gt=0, le=100)
+    #: Phase 9: make a custom upload a brush tip (kind -> 'brush') with these stroke settings.
+    brush: Optional[BrushParams] = None
 
 
 class FacetCount(BaseModel):

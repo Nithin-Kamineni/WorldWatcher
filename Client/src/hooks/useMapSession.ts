@@ -5,10 +5,13 @@ import { useEncounterStore, getEncountersForCampaign } from '../store/useEncount
 import { useCreatureStore, getCreaturesForCampaign } from '../store/useCreatureStore';
 import { useMapUiStore } from '../store/useMapUiStore';
 import { isPartySightSource } from './useVisionPolygons';
-import { apiMapShapeToAoEShape, apiMapTokenToPlacedToken, applyApiFloorMetaPatch } from '../api/adapters';
-import { floorEchoGuard } from '../store/sync/floorEchoGuard';
+import { apiMapShapeToAoEShape, apiMapTokenToPlacedToken, applyApiFloorMetaPatch, assembleMapFloor } from '../api/adapters';
+import { floorEchoGuard, mapEchoGuard } from '../store/sync/floorEchoGuard';
+import { mergeRemoteMap, missingFloorIds } from '../store/sync/remoteMapMerge';
+import * as mapsApi from '../api/resources/maps';
+import * as tokensApi from '../api/resources/mapTokens';
 import { connectRoom, floorRoom } from '../api/ws';
-import type { ApiMapFloor, ApiMapShape, ApiMapToken } from '../api/types';
+import type { ApiMap, ApiMapFloor, ApiMapShape, ApiMapToken } from '../api/types';
 import { getPrimaryFloor, type MapData, type MapFloor } from '../types/map';
 import { DEFAULT_TOKEN_HP, DEFAULT_TOKEN_OUTLINE_COLOR, TOKEN_SQUARE_FILL, tokenSizeFromSquares, type PlacedToken } from '../types/token';
 import type { AoEShape } from '../types/shape';
@@ -128,6 +131,7 @@ export function useMapSession(campaignId: string | undefined, mapId: string | un
   const updateFloorInMap = useCampaignStore((state) => state.updateFloorInMap);
   const updateMapInCampaign = useCampaignStore((state) => state.updateMapInCampaign);
   const applyRemoteFloorPatch = useCampaignStore((state) => state.applyRemoteFloorPatch);
+  const applyRemoteMapPatch = useCampaignStore((state) => state.applyRemoteMapPatch);
   const encountersByCampaignId = useEncounterStore((state) => state.encountersByCampaignId);
   const fetchEncountersForCampaign = useEncounterStore((state) => state.fetchEncountersForCampaign);
   const creaturesByCampaignId = useCreatureStore((state) => state.creaturesByCampaignId);
@@ -189,6 +193,34 @@ export function useMapSession(campaignId: string | undefined, mapId: string | un
     if (!campaignId || !map?.id || !activeFloor?.id) return;
     const floorId = activeFloor.id;
     const roomMapId = map.id;
+    /** ED7a (4): a map-level change made elsewhere - the editor's Send to campaign map (a new
+     * floor, a new grid size / image / authoredStage), another device's grid edit. Refetch the
+     * floor list and merge it in: unchanged floors keep their identity, tokens and shapes are
+     * never touched, and only floors new to this session load their tokens. Latest call wins. */
+    let refreshSeq = 0;
+    let disposed = false;
+    const refreshMap = async (apiMap: ApiMap) => {
+      const seq = ++refreshSeq;
+      try {
+        const apiFloors = await mapsApi.listMapFloors(roomMapId);
+        if (disposed || seq !== refreshSeq) return;
+        const local = getMapsForCampaign(useCampaignStore.getState().mapsByCampaignId, campaignId).find((m) => m.id === roomMapId);
+        if (!local) return;
+        const newFloors = new Map<string, MapFloor>();
+        for (const id of missingFloorIds(local, apiFloors)) {
+          const apiFloor = apiFloors.find((f) => f.id === id);
+          if (!apiFloor) continue;
+          const [tokens, shapes] = await Promise.all([tokensApi.listMapTokens(id), tokensApi.listMapShapes(id)]);
+          newFloors.set(id, assembleMapFloor(apiFloor, tokens, shapes));
+        }
+        if (disposed || seq !== refreshSeq) return;
+        applyRemoteMapPatch(campaignId, roomMapId, (current) =>
+          mergeRemoteMap(current, apiMap, apiFloors, newFloors, (id) => floorEchoGuard.localGroups(id)),
+        );
+      } catch (err) {
+        console.error('Failed to refresh map after map:updated', err);
+      }
+    };
     const unsubscribe = connectRoom(floorRoom(floorId), (message) => {
       switch (message.type) {
         case 'token:created':
@@ -253,12 +285,22 @@ export function useMapSession(campaignId: string | undefined, mapId: string | un
           applyRemoteFloorPatch(campaignId, roomMapId, floorId, (floor) => applyApiFloorMetaPatch(floor, data, keepLocal));
           break;
         }
+        case 'map:updated': {
+          const apiMap = message.data as ApiMap;
+          // The echo of this client's own map PATCH: local state is already ahead of it.
+          if (apiMap?.id !== roomMapId || mapEchoGuard.localGroups(roomMapId).size > 0) break;
+          void refreshMap(apiMap);
+          break;
+        }
         default:
           break;
       }
     });
-    return unsubscribe;
-  }, [campaignId, map?.id, activeFloor?.id, applyRemoteFloorPatch]);
+    return () => {
+      disposed = true;
+      unsubscribe();
+    };
+  }, [campaignId, map?.id, activeFloor?.id, applyRemoteFloorPatch, applyRemoteMapPatch]);
 
   // ---------------------------------------------------------------------
   // Fog of war.

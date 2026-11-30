@@ -15,6 +15,7 @@ import type { Editor } from '../Editor';
 import { addLake } from '../procgen/applyLake';
 import { LAKE_DEFAULTS, LAKE_SIZE_MAX, LAKE_SIZE_MIN, nextLakeSeed, type LakeParams } from '../procgen/lake';
 import { terrainNoise } from '../raster/noise';
+import { brushPressure } from './pressure';
 import type { PointerSample, Tool } from './types';
 
 export const FRESHWATER_TOOL_ORDER = ['freshwaterBrush', 'freshwaterEraser', 'lake'] as const;
@@ -22,7 +23,7 @@ export const FRESHWATER_TOOL_ORDER = ['freshwaterBrush', 'freshwaterEraser', 'la
 /** Its own seed, so freshwater edges don't wobble in step with the land brush's. */
 const FRESHWATER_NOISE_SEED = 0xf7e5;
 
-const pressureOf = (s: PointerSample) => (s.pressure > 0 ? Math.min(1, s.pressure * 1.25) : 1);
+const pressureOf = (s: PointerSample) => brushPressure(s);
 
 function freshwaterBrush(id: 'freshwaterBrush' | 'freshwaterEraser', mode: 'add' | 'erase'): Tool {
   const noise = terrainNoise(FRESHWATER_NOISE_SEED, 48);
@@ -128,6 +129,10 @@ function lakeTool(): Tool {
     },
     onHover(editor, s) {
       setPoint(editor, { x: s.x, y: s.y });
+    },
+    // Off the canvas, no outline (it used to stick at the edge the pointer left by, ED3a 8).
+    onLeave(editor) {
+      setPoint(editor, null);
     },
     onCancel(editor) {
       setPoint(editor, null);

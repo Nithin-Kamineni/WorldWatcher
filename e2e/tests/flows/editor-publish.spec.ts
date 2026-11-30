@@ -181,14 +181,16 @@ test('publish: GM + player renders differ exactly at the GM-only content; pins a
 });
 
 test('publish: the top bar button, progress card and leave-the-editor publish', async ({ page, scratch }) => {
-  test.setTimeout(180_000);
+  // ED7a 15: under the 8-way flow run the single test backend renders every suite's exports in
+  // turn, so a publish can queue well past a minute - the waits are sized for that, not for alone.
+  test.setTimeout(360_000);
   const projectId = await openNewAtlasMap(page, scratch, 'E2E Publish UI');
   await expect(page.getByTestId('publish-chip')).toHaveAttribute('data-need', /never|render/, { timeout: 20_000 });
   if (SHOTS) await page.screenshot({ path: `${SHOTS}/editor-unpublished.png` });
   await page.getByTestId('publish-button').click();
   await expect(page.getByTestId('publish-card')).toBeVisible();
   if (SHOTS) await page.screenshot({ path: `${SHOTS}/editor-publishing.png` });
-  await expect(page.getByTestId('publish-card')).toHaveAttribute('data-state', 'done', { timeout: 60_000 });
+  await expect(page.getByTestId('publish-card')).toHaveAttribute('data-state', 'done', { timeout: 150_000 });
   await expect(page.getByTestId('publish-chip')).toHaveAttribute('data-need', /current|stamp/, { timeout: 20_000 });
   if (SHOTS) await page.screenshot({ path: `${SHOTS}/editor-published.png` });
 
@@ -197,15 +199,15 @@ test('publish: the top bar button, progress card and leave-the-editor publish', 
   await one(page, 'project.save', {});
   await page.getByTestId('editor-back').click();
   if (SHOTS) await page.getByTestId('leave-publish').screenshot({ path: `${SHOTS}/editor-leave.png` }).catch(() => undefined);
-  await expect(page).toHaveURL(/\/atlas/, { timeout: 60_000 });
+  await expect(page).toHaveURL(/\/atlas/, { timeout: 150_000 });
   // The backend finishes on its own; the publish state catches up with the saved revision.
   await expect
-    .poll(async () => (await (await fetch(`${API_URL}/map-projects/${projectId}/publish`)).json()).edited_since_publish, { timeout: 60_000 })
+    .poll(async () => (await (await fetch(`${API_URL}/map-projects/${projectId}/publish`)).json()).edited_since_publish, { timeout: 150_000 })
     .toBe(false);
 });
 
 test('live: the Atlas viewer previewing as players hides a pin the editor makes GM-only', async ({ page, scratch, context }) => {
-  test.setTimeout(180_000);
+  test.setTimeout(300_000);
   const projectId = await openNewAtlasMap(page, scratch, 'E2E Publish Live');
   const groupId = (await one(page, 'pinGroup.add', { name: 'Places' })).id as string;
   const pin = (await one(page, 'pin.add', { x: 1024, y: 512, group: groupId })).id as string;
@@ -229,16 +231,16 @@ test('live: the Atlas viewer previewing as players hides a pin the editor makes 
   // The editor makes the pin GM-only and saves: the viewer drops it, no reload.
   await one(page, 'pin.update', { id: pin, gmOnly: true });
   await one(page, 'project.save', {});
-  await viewer.waitForFunction((id) => !window.__wwAtlas!.scene.pinScreenPoint(id), pin, { timeout: 15_000 });
+  await viewer.waitForFunction((id) => !window.__wwAtlas!.scene.pinScreenPoint(id), pin, { timeout: 30_000 });
   // A pin-only change is not "edited since last publish": the editor stamps the revision.
   await expect
-    .poll(async () => (await (await fetch(`${API_URL}/map-projects/${projectId}/publish`)).json()).edited_since_publish, { timeout: 15_000 })
+    .poll(async () => (await (await fetch(`${API_URL}/map-projects/${projectId}/publish`)).json()).edited_since_publish, { timeout: 30_000 })
     .toBe(false);
   await expect(viewer.getByTestId('atlas-edited-chip')).toHaveCount(0);
 
   // Back to visible: it returns, live.
   await one(page, 'pin.update', { id: pin, gmOnly: false });
   await one(page, 'project.save', {});
-  await viewer.waitForFunction((id) => !!window.__wwAtlas!.scene.pinScreenPoint(id), pin, { timeout: 15_000 });
+  await viewer.waitForFunction((id) => !!window.__wwAtlas!.scene.pinScreenPoint(id), pin, { timeout: 30_000 });
   await viewer.close();
 });

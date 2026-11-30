@@ -15,7 +15,54 @@ export const createExportJob = (body: {
   revision?: number;
   render_key?: string;
   player_render_key?: string;
+  /** Phase 9 export options (services/export_jobs.py). */
+  format?: 'png' | 'jpeg' | 'webp';
+  quality?: number;
+  pyramid?: boolean;
+  attribution?: string;
+  experimental?: boolean;
 }) => apiPost<{ job_id: string }>('/jobs/export', body);
+
+/** Phase 9 (the 16K switch): what an export of this size needs on disk and roughly how long it
+ * takes; `ok` false (with `reason`) when the assets drive has < 3 GB free. */
+export interface ApiExportEstimate {
+  width: number;
+  height: number;
+  needed_bytes: number;
+  free_bytes: number;
+  min_free_bytes: number;
+  seconds: number;
+  ok: boolean;
+  reason: string | null;
+}
+
+export const getExportEstimate = (q: { width: number; height: number; format?: string; pyramid?: boolean }) =>
+  apiGet<ApiExportEstimate>('/jobs/export/estimate', q);
+
+/** Phase 9 print tiles: an exported image -> ONE multi-page PDF (services/print_tiles.py). */
+export interface ApiPrintJob {
+  asset_id: string;
+  url: string;
+  pages: number;
+  tiles: number;
+  plan: Record<string, unknown> & { labels: string[]; cols: number; rows: number; orientation: string };
+}
+
+export const createPrintJob = (body: {
+  asset_id: string;
+  paper: 'a4' | 'a3' | 'letter';
+  overlap_mm?: number;
+  margin_mm?: number;
+  mode: 'scale' | 'fit';
+  px_per_inch?: number;
+  pages_x?: number;
+  pages_y?: number;
+  orientation?: 'auto' | 'portrait' | 'landscape';
+  crop_marks?: boolean;
+  labels?: boolean;
+  overview?: boolean;
+  title?: string;
+}) => apiPost<ApiPrintJob>('/jobs/print', body);
 
 /** One chunk's raw RGBA8, sent as a Blob. Chromium uploads an ArrayBuffer/typed-array fetch
  * body at ~20 MB/s (measured against uvicorn AND a bare Node server - it is the browser's

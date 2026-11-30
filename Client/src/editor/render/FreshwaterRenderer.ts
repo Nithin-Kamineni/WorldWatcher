@@ -54,6 +54,7 @@ export class FreshwaterRenderer {
   private previewKey = '';
   private previewOutline: Array<{ x: number; y: number }> | null = null;
   private destroyed = false;
+  private quality = 1;
 
   constructor(deps: FreshwaterRendererDeps) {
     this.deps = deps;
@@ -127,8 +128,16 @@ export class FreshwaterRenderer {
     u.uFreshFill.set(parseColour(look.freshwaterColour) ?? [0.55, 0.75, 0.77, 0.4]);
     u.uFreshOutline.set(parseColour(look.freshwaterOutlineColour) ?? [0.2, 0.18, 0.13, 1]);
     u.uFreshParams[0] = look.freshwaterOutlineWidth;
-    u.uFreshParams[1] = look.freshwaterGlow;
+    // Memory Governor steps 2-3 drop the shore glow, as the terrain shader drops its shallow glow.
+    u.uFreshParams[1] = look.freshwaterGlow * this.quality;
     this.freshLook.update();
+  }
+
+  /** Memory Governor quality (EditorScene.onGovernorChange): 1 normal, 0 at steps 2-3 (ED3a 8). */
+  setQuality(quality: number): void {
+    if (quality === this.quality) return;
+    this.quality = quality;
+    this.writeLook(this.deps.look.look);
   }
 
   private writeParams(): void {

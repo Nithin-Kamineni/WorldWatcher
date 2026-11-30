@@ -8,6 +8,9 @@ export interface TutorialStep {
   title: string;
   description: string;
   targetSelector: string;
+  /** Clicking the target advances (default true). Off for targets whose click DOES something
+   * the tour shouldn't trigger (Undo, Export) - the card's Next button advances instead. */
+  advanceOnClick?: boolean;
 }
 
 export const TUTORIAL_STEPS: TutorialStep[] = [

@@ -13,6 +13,7 @@ import {
   syncFloorContentChange,
   updateMapOnBackend,
 } from './sync/mapSync';
+import { MAP_ECHO_GROUPS, mapEchoGuard } from './sync/floorEchoGuard';
 
 interface CampaignStoreState {
   campaigns: Campaign[];
@@ -49,6 +50,9 @@ interface CampaignStoreState {
     floorId: string,
     updater: (floor: MapFloor) => MapFloor,
   ) => void;
+  /** The map-level twin of applyRemoteFloorPatch (ED7a 4: a `map:updated` refetch) - local state
+   * only; an updater that returns the same map writes nothing. */
+  applyRemoteMapPatch: (campaignId: string, mapId: string, updater: (map: MapData) => MapData) => void;
   setActiveCampaign: (campaignId: string | null) => void;
   setActiveMap: (mapId: string | null) => void;
 }
@@ -180,9 +184,14 @@ export const useCampaignStore = create<CampaignStoreState>((set, get) => ({
       },
     }));
     if (oldMap) {
+      // The PATCH echoes back as `map:updated`; while it is in flight (and a grace period after),
+      // useMapSession ignores that echo - it may predate a newer local edit, and floors deleted
+      // here are only deleted on the server AFTER the map PATCH.
+      mapEchoGuard.begin(map.id, MAP_ECHO_GROUPS);
       updateMapOnBackend(map.id, oldMap, map)
         .then((slug) => adoptMapSlug(campaignId, map.id, slug))
-        .catch((err) => console.error('Failed to persist map update', err));
+        .catch((err) => console.error('Failed to persist map update', err))
+        .finally(() => mapEchoGuard.end(map.id, MAP_ECHO_GROUPS));
     }
   },
 
@@ -240,6 +249,20 @@ export const useCampaignStore = create<CampaignStoreState>((set, get) => ({
             ? m
             : { ...m, floors: m.floors.map((floor) => (floor.id === floorId ? updater(floor) : floor)) },
         ),
+      },
+    }));
+  },
+
+  applyRemoteMapPatch: (campaignId, mapId, updater) => {
+    const maps = get().mapsByCampaignId[campaignId];
+    const current = maps?.find((m) => m.id === mapId);
+    if (!maps || !current) return;
+    const next = updater(current);
+    if (next === current) return;
+    set((state) => ({
+      mapsByCampaignId: {
+        ...state.mapsByCampaignId,
+        [campaignId]: (state.mapsByCampaignId[campaignId] ?? []).map((m) => (m.id === mapId ? next : m)),
       },
     }));
   },

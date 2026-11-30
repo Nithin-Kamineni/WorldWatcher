@@ -7,6 +7,9 @@
 // map -> a token whose sight stops at the wall -> the door opened -> a re-send that keeps the token
 // and the fog -> map library -> Universal VTT export -> summary. `--seed <n>` picks the continent;
 // `--no-battlemap` skips the Phase 7 part.
+// Phase 9 adds a snapshot + restore, a region export, a remapped hotkey, a soak sample and a map
+// started from the Continent template (`--no-phase9` skips them; a command not registered yet is
+// reported and skipped).
 //
 // Needs WorldWatcher Desktop running with Settings > Automation switched on.
 //
@@ -491,6 +494,95 @@ try {
   });
 
   // ---------------------------------------------------------------------------------------------
+  // Phase 9: snapshot + restore, a map started from a built-in template, a region export, a hotkey
+  // remapped through the bridge, and a soak sample. Each step needs its commands registered: a
+  // missing one is reported and skipped, never fatal (`--no-phase9` skips the lot).
+  if (!flag('no-phase9')) {
+    const names = new Set(schema.commands.map((c) => c.name));
+    const p9 = (summary.phase9 = {});
+    const optional = async (label, needs, fn) => {
+      const missing = needs.filter((n) => !names.has(n));
+      if (missing.length) {
+        step(`phase 9 ${label}: SKIPPED - not registered: ${missing.join(', ')}`);
+        p9[label] = { skipped: missing };
+        return;
+      }
+      try {
+        p9[label] = (await fn()) ?? 'ok';
+      } catch (e) {
+        step(`phase 9 ${label}: FAILED - ${e instanceof Error ? e.message.split('\n')[0] : String(e)}`);
+        p9[label] = { error: e instanceof Error ? e.message : String(e) };
+      }
+    };
+    const labelCount = async () => ((r) => r.total ?? r.labels?.length ?? null)((await command([{ name: 'label.list', args: {} }])).results[0].result);
+
+    // Snapshot, change something, restore: the change is gone, and the server kept an automatic
+    // "Before restoring" snapshot that would bring it back.
+    await optional('snapshot', ['snapshot.create', 'snapshot.restore', 'snapshot.list'], async () => {
+      const before = await labelCount();
+      const snap = (await command([{ name: 'snapshot.create', args: { name: 'Demo: before the volcano' } }], undefined, 300_000)).results[0].result;
+      await command([{ name: 'label.add', args: { text: 'Mount Doomish', x: Math.round(W * 0.6), y: Math.round(H * 0.36), preset: 'terrain', select: false } }], 'A volcano label');
+      const withLabel = await labelCount();
+      await command([{ name: 'snapshot.restore', args: { id: snap.id } }], undefined, 300_000);
+      const after = await labelCount();
+      const list = (await command([{ name: 'snapshot.list', args: {} }])).results[0].result;
+      const autos = (Array.isArray(list) ? list : (list.snapshots ?? [])).filter((s) => s.auto).map((s) => s.name);
+      step(`snapshot "${snap.name}": labels ${before} -> ${withLabel} (added one) -> restored ${after}; automatic: ${autos.join('; ') || 'none'}`);
+      if (after !== before) throw new Error(`restore left ${after} labels, expected ${before}`);
+      return { snapshot: snap.id, labels: { before, withLabel, after }, automatic: autos };
+    });
+
+    // A region export: the capital and its surroundings at 2x.
+    await optional('regionExport', ['project.export'], async () => {
+      const [cx, cy] = [W * 0.5, H * 0.56];
+      const region = { x: Math.round(cx - W * 0.06), y: Math.round(cy - H * 0.06), width: Math.round(W * 0.12), height: Math.round(H * 0.12) };
+      const ex = (await command([{ name: 'project.export', args: { region, scale: 2 } }], undefined, 900_000)).results[0].result;
+      if (ex.assetId) extraAssetIds.push(ex.assetId);
+      step(`region export: ${region.width}x${region.height} px at 2x -> ${ex.width}x${ex.height}, ${ex.ms} ms -> ${ex.url}`);
+      if (ex.width !== region.width * 2) throw new Error(`expected ${region.width * 2} px wide, got ${ex.width}`);
+      return { region, width: ex.width, height: ex.height, url: ex.url };
+    });
+
+    // A remapped hotkey through the bridge: the wizard's binding on a spare chord, read back from
+    // hotkey.list, then put back to its default (it persists on this PC otherwise).
+    await optional('hotkey', ['hotkey.set', 'hotkey.list', 'hotkey.reset'], async () => {
+      const rows = (await command([{ name: 'hotkey.list', args: { mode: 'atlas' } }])).results[0].result;
+      const target = rows.find((r) => /landmass|wizard/i.test(`${r.id} ${r.label}`)) ?? rows.find((r) => r.atlas !== null);
+      const key = 'Ctrl+Alt+J';
+      const set = (await command([{ name: 'hotkey.set', args: { command: target.id, key, mode: 'atlas' } }])).results[0].result;
+      const live = (await command([{ name: 'hotkey.list', args: { customisedOnly: true } }])).results[0].result.find((r) => r.id === target.id);
+      await command([{ name: 'hotkey.reset', args: { command: target.id } }]);
+      const back = (await command([{ name: 'hotkey.list', args: { mode: 'atlas' } }])).results[0].result.find((r) => r.id === target.id);
+      step(`hotkey: "${target.label}" ${target.atlas || '(none)'} -> ${set.atlas} (hotkey.list says ${live?.atlas}), reset -> ${back?.atlas || '(none)'}`);
+      if (live?.atlas !== key) throw new Error(`hotkey.list shows ${live?.atlas}, expected ${key}`);
+      return { command: target.id, default: target.atlas, remapped: set.atlas, reset: back?.atlas };
+    });
+
+    // A short soak sample: what the hour-long soak reads every 30 s (heap after GC when the shell
+    // runs with WW_EXPOSE_GC=1, GPU cache vs budget, tiles, undo, governor, frames).
+    await optional('soakSample', ['soak.sample'], async () => {
+      const s = (await command([{ name: 'soak.sample', args: { gc: true } }])).results[0].result;
+      const mb = (b) => (typeof b === 'number' ? `${Math.round(b / 1048576)} MB` : 'n/a');
+      step(`soak sample: heap ${mb(s.heap?.usedBytes)}${s.heap?.afterGc ? ' (after GC)' : ''}, GPU ${mb(s.gpu?.bytes)} of ${mb(s.gpu?.budget)}, tiles ${s.tiles?.count ?? 'n/a'} (${mb(s.tiles?.bytes)}), undo ${mb(s.undo?.ramBytes)} RAM / ${mb(s.undo?.diskBytes)} disk, governor step ${s.governor?.step}, ${s.governor?.contextLosses ?? 0} context losses, frames p95 ${s.frames?.intervalP95 ?? 'n/a'} ms, ${s.domNodes} DOM nodes (${s.renderer})`);
+      return { heapMb: s.heap ? Math.round(s.heap.usedBytes / 1048576) : null, gpuMb: s.gpu ? Math.round(s.gpu.bytes / 1048576) : null, governor: s.governor?.step ?? null, renderer: s.renderer };
+    });
+
+    // A new map from the Continent built-in (a recipe of automation commands over a blank map),
+    // screenshotted, then back to the demo map. It lives in the scratch world (deleted at the end).
+    await optional('template', ['template.list', 'template.start'], async () => {
+      const list = (await command([{ name: 'template.list', args: { mode: 'atlas' } }])).results[0].result;
+      const builtin = list.find((t) => t.builtin && /continent/i.test(`${t.id} ${t.name}`)) ?? list.find((t) => t.builtin);
+      const made = (await command([{ name: 'template.start', args: { builtin: builtin.id, name: 'Demo from template', worldId: world.id } }], undefined, 600_000)).results[0].result;
+      await command([{ name: 'camera.fit', args: {} }]);
+      await new Promise((r) => setTimeout(r, 2500));
+      await save('demo-template-continent.png');
+      step(`template: "${builtin.name}" -> new map ${made.projectId} (${list.length} templates listed)`);
+      await command([{ name: 'project.open', args: { projectId } }], undefined, 180_000);
+      return { builtin: builtin.id, projectId: made.projectId };
+    });
+  }
+
+  // ---------------------------------------------------------------------------------------------
   // Phase 7: a two-room battlemap (walls, a door, a light) -> sent to a campaign map -> a token on
   // the map page whose sight stops at the wall -> the door opened -> a re-send that keeps the
   // token and the explored fog -> saved to the map library -> a Universal VTT export.
@@ -599,7 +691,12 @@ try {
     for (const a of extraAssetIds) if (a !== exportAssetId) await api('DELETE', `/assets/${a}`).catch(() => undefined);
     if (exportAssetId) await api('DELETE', `/assets/${exportAssetId}`).catch((e) => console.warn(`[demo] cleanup: ${e.message}`));
     await api('DELETE', `/worlds/${world.id}`).catch((e) => console.warn(`[demo] cleanup: ${e.message}`));
-    step('scratch world, map and export deleted (pass --keep to keep them)');
+    // A world delete cascades to everything in it (alembic b4f9e2a7c3d1): its campaigns, maps and
+    // map projects - including any made from a template - and sweeps their tile folders. Check it.
+    const left = await fetch(`${API}/worlds/${world.id}`).then((r) => r.status).catch(() => 0);
+    const projectsLeft = await api('GET', `/map-projects?world_id=${world.id}`).then((p) => p.items?.length ?? 0).catch(() => 0);
+    if (left !== 404 || projectsLeft) console.warn(`[demo] cleanup: the world answers ${left} and ${projectsLeft} map projects are left`);
+    step(`scratch world, maps and exports deleted${left === 404 && !projectsLeft ? ' (verified: nothing left)' : ''} (pass --keep to keep them)`);
   } else if (world) step(`kept: world ${world.id}, map ${projectId}`);
 }
 

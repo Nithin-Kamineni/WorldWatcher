@@ -12,6 +12,10 @@
 //   main -> renderer  automation:request  { id, method, payload }
 //   renderer -> main  automation:response { id, ok, result?, error? }
 //   renderer -> main  automation:event    { type, data? }   (fanned out to WS /automation/events)
+//     except two the bridge itself consumes (ED1ba 3): `bridge.ready` (the renderer registered -
+//     after a launch or a page reload) and `bridge.ack {id}` (a request arrived). A request sent
+//     while the page was reloading never arrived: it is re-sent on the next `bridge.ready` instead
+//     of failing with a 504 after 15 s. One that arrived and then lost its page is answered 503.
 import { appendFileSync, mkdirSync, renameSync, statSync } from 'node:fs';
 import path from 'node:path';
 import { BridgeError, createAutomationServer } from './server.js';
@@ -63,7 +67,7 @@ export async function startAutomation({ ipcMain, getWebContents, userDataDir, lo
   };
 
   // ---------------------------------------------------------------- renderer round trip
-  /** @type {Map<string, { resolve: (r: any) => void, reject: (e: Error) => void, timer: ReturnType<typeof setTimeout> }>} */
+  /** @type {Map<string, { resolve: (r: any) => void, reject: (e: Error) => void, timer: ReturnType<typeof setTimeout>, msg: { id: string, method: string, payload: unknown }, acked: boolean }>} */
   const pending = new Map();
   let seq = 0;
   const liveContents = () => {
@@ -81,8 +85,9 @@ export async function startAutomation({ ipcMain, getWebContents, userDataDir, lo
         pending.delete(id);
         reject(new BridgeError(504, `The app did not answer within ${Math.round(timeoutMs / 1000)} s (still loading, or a long command - pass ?timeoutMs= for more).`));
       }, timeoutMs);
-      pending.set(id, { resolve, reject, timer });
-      wc.send('automation:request', { id, method, payload });
+      const msg = { id, method, payload };
+      pending.set(id, { resolve, reject, timer, msg, acked: false });
+      wc.send('automation:request', msg);
     });
 
   /** @param {{ sender: unknown }} event @param {{ id?: string, ok?: boolean, result?: unknown, error?: string }} res */
@@ -101,7 +106,32 @@ export async function startAutomation({ ipcMain, getWebContents, userDataDir, lo
     const wc = liveContents();
     if (wc && event.sender !== wc) return;
     if (!ev || typeof ev.type !== 'string') return;
+    if (ev.type === 'bridge.ack') {
+      const p = pending.get(/** @type {{ id?: string }} */ (ev.data ?? {}).id ?? '');
+      if (p) p.acked = true;
+      return;
+    }
+    if (ev.type === 'bridge.ready') {
+      onRendererReady();
+      return;
+    }
     server?.broadcast({ type: ev.type, data: ev.data, at: Date.now() });
+  };
+
+  /** The renderer (re-)registered: requests it never received go again; ones it received before a
+   * reload can't be answered any more - say so now rather than after the timeout. */
+  const onRendererReady = () => {
+    const wc = liveContents();
+    for (const [id, p] of pending) {
+      if (!p.acked) {
+        if (wc) wc.send('automation:request', p.msg);
+        continue;
+      }
+      pending.delete(id);
+      clearTimeout(p.timer);
+      p.reject(new BridgeError(503, 'The app reloaded while it was running this request, so it may not have finished. Check the document (GET /automation/document) and retry.'));
+    }
+    logCommand({ event: 'renderer ready', resent: [...pending.values()].filter((p) => !p.acked).length });
   };
 
   /** @param {{ x: number, y: number, width: number, height: number } | null} rect */

@@ -22,6 +22,8 @@ import {
 } from '../../editor/core/battle/wallActions';
 import { WALL_HANDLE_PX, WALL_HIT_PX, hitVertex, nearestSegment } from '../../editor/core/battle/walls';
 import { selectWall, wallUi } from '../../editor/core/battle/wallUi';
+import { pickBattleItem } from '../../editor/core/battle/battlePick';
+import { SELECT_TOOL_ID } from '../../editor/core/objects/objectActions';
 import { useEditor } from './EditorContext';
 
 /** Screen px a right-button press may travel and still be a click (right-drag pans). */
@@ -44,13 +46,16 @@ export function WallContextMenu() {
       if (e.button === 2 && isCanvas(e.target)) down = { x: e.clientX, y: e.clientY };
     };
     const onContext = (e: MouseEvent) => {
-      if (!isCanvas(e.target) || !TOOLS.has(editor.activeToolId)) return;
+      // ED7a 1: with Select (V) too, when the right-click is on a wall / door (not a stamp).
+      const viaSelect = editor.activeToolId === SELECT_TOOL_ID;
+      if (!isCanvas(e.target) || (!TOOLS.has(editor.activeToolId) && !viaSelect)) return;
       if (wallUi(editor).draft.length) return;
       const start = down;
       down = null;
       if (start && Math.hypot(e.clientX - start.x, e.clientY - start.y) > CLICK_PX) return;
       const r = (e.target as HTMLCanvasElement).getBoundingClientRect();
       const world = editor.camera.screenToWorld({ x: e.clientX - r.left, y: e.clientY - r.top });
+      if (viaSelect && pickBattleItem(editor, world.x, world.y)?.tool !== WALL_EDIT_TOOL_ID) return;
       const hit = hitWallOrDoor(editor, world.x, world.y, worldPx(editor, WALL_HIT_PX + 2));
       if (!hit) return;
       const point = hit.coll === 'walls' ? hitVertex(hit.item.points, world.x, world.y, worldPx(editor, WALL_HANDLE_PX + 1)) : -1;

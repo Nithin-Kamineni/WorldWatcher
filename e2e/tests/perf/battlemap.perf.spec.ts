@@ -182,6 +182,13 @@ test('editor: dragging a light with the light tool on an 8K battlemap - no dropp
   const undoBefore = await page.evaluate(() => window.__wwEditor!.editor.history.snapshot().labels.length);
   const vsync = await measureVsync(page);
   await page.evaluate(() => window.__wwEditor!.scene.recorder.reset());
+  // LIGHT_PROFILE=1 (+ E2E_NO_MINIFY=1 for readable names) writes a .cpuprofile of the drag.
+  const cdp = process.env.LIGHT_PROFILE ? await page.context().newCDPSession(page) : null;
+  if (cdp) {
+    await cdp.send('Profiler.enable');
+    await cdp.send('Profiler.setSamplingInterval', { interval: 100 });
+    await cdp.send('Profiler.start');
+  }
   await startFrames(page);
   const path: Array<[number, number]> = [
     [start.x, start.y],
@@ -192,6 +199,11 @@ test('editor: dragging a light with the light tool on an 8K battlemap - no dropp
   ];
   await dragPath(page, path, { stepsPerSegment: 40 });
   const frames = await stopFrames(page, vsync);
+  if (cdp) {
+    const { profile } = await cdp.send('Profiler.stop');
+    const fs = await import('node:fs');
+    fs.writeFileSync(test.info().outputPath('light-drag.cpuprofile'), JSON.stringify(profile));
+  }
   const intervals = await page.evaluate(() => (window as unknown as { __perfFrames?: { t: number[] } }).__perfFrames?.t ?? []);
   const work = await page.evaluate(() => window.__wwEditor!.scene.recorder.summary());
   const undoAfter = await page.evaluate(() => window.__wwEditor!.editor.history.snapshot().labels.length);

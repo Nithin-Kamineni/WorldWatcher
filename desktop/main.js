@@ -59,7 +59,9 @@ sw.appendSwitch('enable-features', 'WebGPU');
 sw.appendSwitch('ignore-gpu-blocklist');
 sw.appendSwitch('enable-gpu-rasterization');
 sw.appendSwitch('enable-zero-copy');
-sw.appendSwitch('js-flags', '--max-old-space-size=8192');
+// WW_EXPOSE_GC=1 (the soak, `cd e2e; npm run desktop:soak`): window.gc(), so heap samples are taken
+// after a full collection (Plan/07 Phase 9 decision 10). Off by default.
+sw.appendSwitch('js-flags', `--max-old-space-size=8192${process.env.WW_EXPOSE_GC === '1' ? ' --expose-gc' : ''}`);
 // The automation bridge (and a long export) must keep running while the window is covered.
 sw.appendSwitch('disable-renderer-backgrounding');
 sw.appendSwitch('disable-background-timer-throttling');

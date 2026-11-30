@@ -26,6 +26,7 @@ import { PIN_TOOL_ID, pinTool } from './pinTool';
 import { WALL_TOOL_ORDER, registerWallTools } from './wallTool';
 import { LIGHT_TOOL_ID, lightTool } from './lightTool';
 import { FILTER_MASK_TOOL_ID, filterMaskTool } from './filterMaskTool';
+import { brushPressure } from './pressure';
 import type { PointerSample, Tool } from './types';
 
 const RASTER_EDIT_KINDS = ['land', 'colourPaint', 'texturePaint'] as const;
@@ -34,7 +35,7 @@ function rasterTool(id: 'brush' | 'eraser', mode: 'add' | 'erase'): Tool {
   let sampler: StrokeSampler | null = null;
   const dab = (editor: Editor, x: number, y: number, pressure: number) => {
     const o = editor.toolOptions(id);
-    editor.strokeDab({ x, y, radius: o.size / 2, hardness: o.hardness, mode, strength: o.strength * (pressure > 0 ? Math.min(1, pressure * 1.25) : 1) });
+    editor.strokeDab({ x, y, radius: o.size / 2, hardness: o.hardness, mode, strength: o.strength * pressure });
   };
   return {
     id,
@@ -55,11 +56,11 @@ function rasterTool(id: 'brush' | 'eraser', mode: 'add' | 'erase'): Tool {
       const verb = mode === 'add' ? 'Paint' : 'Erase';
       if (!editor.beginStroke(layer.id, `${verb} ${layer.name}`)) return;
       sampler = new StrokeSampler(editor.toolOptions(id).size / 2, 0.25);
-      for (const p of sampler.begin(s.x, s.y)) dab(editor, p.x, p.y, s.pressure);
+      for (const p of sampler.begin(s.x, s.y)) dab(editor, p.x, p.y, brushPressure(s));
     },
     onMove(editor, s) {
       if (!sampler || !editor.stroking) return;
-      for (const p of sampler.move(s.x, s.y)) dab(editor, p.x, p.y, s.pressure);
+      for (const p of sampler.move(s.x, s.y)) dab(editor, p.x, p.y, brushPressure(s));
     },
     onUp(editor) {
       if (!sampler) return;

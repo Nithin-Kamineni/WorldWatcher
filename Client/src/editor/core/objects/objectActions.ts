@@ -346,7 +346,8 @@ export function beginStylePreview(editor: Editor, label: string): boolean {
   endStylePreview(editor);
   const sel = needSelection(editor);
   if (!sel) return false;
-  if (!editor.beginObjectStroke(sel.layerId, `${label} (${plural(sel.objs.length)})`)) return false;
+  // Loud: the properties panel's controls read the objects back while the slider moves.
+  if (!editor.beginObjectStroke(sel.layerId, `${label} (${plural(sel.objs.length)})`, { loud: true })) return false;
   previews.set(editor, { layerId: sel.layerId, label, originals: sel.objs });
   return true;
 }

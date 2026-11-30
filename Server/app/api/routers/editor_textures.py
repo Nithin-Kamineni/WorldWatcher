@@ -115,8 +115,49 @@ async def nine_patch_meta(kind: str) -> Dict[str, dict]:
     return out
 
 
+#: ED2L 2 (low-res first): `?small=1` serves a 1/8 size copy (a 2048² texture -> 256², ~50 kB)
+#: that draws while the original downloads and decodes. Cached on disk beside nothing else.
+SMALL_DIVISOR = 8
+SMALL_KINDS = ("water", "ground", "patterns")
+
+
+def _small_path(kind: str, name: str) -> str:
+    return os.path.join(os.path.abspath(settings.assets_dir), "editor", "_texture_small", kind, f"{name}.png")
+
+
+def _make_small(src: str, dst: str) -> Tuple[int, int]:
+    """Write the 1/8 copy (alpha kept: the shaders read it as data); returns the FULL size."""
+    import cv2
+
+    img = cv2.imread(src, cv2.IMREAD_UNCHANGED)
+    if img is None:
+        raise HTTPException(status_code=500, detail="Texture does not decode")
+    h, w = img.shape[:2]
+    small = cv2.resize(img, (max(1, w // SMALL_DIVISOR), max(1, h // SMALL_DIVISOR)), interpolation=cv2.INTER_AREA)
+    os.makedirs(os.path.dirname(dst), exist_ok=True)
+    tmp = f"{dst}.{os.getpid()}.tmp.png"
+    cv2.imwrite(tmp, small)
+    os.replace(tmp, dst)
+    return w, h
+
+
 @router.get("/{kind}/{name}")
-async def get_texture(kind: str, name: str):
+async def get_texture(kind: str, name: str, small: bool = False):
+    if small and kind in SMALL_KINDS and name in _names(kind):
+        from starlette.concurrency import run_in_threadpool
+
+        full = os.path.join(_texture_dir(kind), f"{name}.png")
+        dst = _small_path(kind, name)
+        size = _png_size(full)
+        if not os.path.isfile(dst) or os.path.getmtime(dst) < os.path.getmtime(full):
+            size = await run_in_threadpool(_make_small, full, dst)
+        headers = {"Cache-Control": "public, max-age=86400"}
+        if size:
+            # The renderer samples the small copy as if it were the original (uTexInfo), so the
+            # tiling scale does not jump when the original lands.
+            headers["X-Full-Size"] = f"{size[0]}x{size[1]}"
+            headers["Access-Control-Expose-Headers"] = "X-Full-Size"
+        return FileResponse(dst, media_type="image/png", headers=headers)
     if kind == BANK_KIND:
         if name not in _bank_names():
             raise HTTPException(status_code=404, detail=f"No bank texture named {name!r} (has fetch_asset_bank.py run?)")

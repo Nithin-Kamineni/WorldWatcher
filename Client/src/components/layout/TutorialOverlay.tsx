@@ -39,17 +39,21 @@ export function TutorialOverlay() {
   const active = useTutorialStore((s) => s.active);
   const stepIndex = useTutorialStore((s) => s.stepIndex);
   const next = useTutorialStore((s) => s.next);
+  const back = useTutorialStore((s) => s.back);
   const stop = useTutorialStore((s) => s.stop);
+  // A page's own tour (the map editor's, Phase 9) runs on the same overlay.
+  const customSteps = useTutorialStore((s) => s.steps);
+  const steps = customSteps ?? TUTORIAL_STEPS;
 
   const [rect, setRect] = useState<Rect | null>(null);
-  const step = TUTORIAL_STEPS[stepIndex];
+  const step = steps[stepIndex];
 
   useLayoutEffect(() => {
     if (!active || !step) return;
     const el = document.querySelector(step.targetSelector);
     if (!el) {
       // Target isn't on this page (e.g. tour started outside a campaign's DM panel) - skip it.
-      if (stepIndex + 1 >= TUTORIAL_STEPS.length) stop();
+      if (stepIndex + 1 >= steps.length) stop();
       else next();
       return;
     }
@@ -58,7 +62,7 @@ export function TutorialOverlay() {
     recompute();
 
     const onAdvance = () => next();
-    el.addEventListener('click', onAdvance, { once: true });
+    if (step.advanceOnClick !== false) el.addEventListener('click', onAdvance, { once: true });
     window.addEventListener('resize', recompute);
     window.addEventListener('scroll', recompute, true);
 
@@ -68,7 +72,7 @@ export function TutorialOverlay() {
       window.removeEventListener('scroll', recompute, true);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [active, stepIndex]);
+  }, [active, stepIndex, steps]);
 
   useEffect(() => {
     if (!active) setRect(null);
@@ -87,9 +91,28 @@ export function TutorialOverlay() {
 
   if (!active || !step || !rect) return null;
 
-  const isLast = stepIndex === TUTORIAL_STEPS.length - 1;
-  const cardBelow = rect.top + rect.height + 200 < window.innerHeight;
-  const cardTop = cardBelow ? rect.top + rect.height + 16 : Math.max(16, rect.top - 16);
+  const isLast = stepIndex === steps.length - 1;
+  const clickable = step.advanceOnClick !== false;
+  // Card placement: beside a tall target (the editor's tool rail, side panels, canvas), else below
+  // it, else above it (anchored by its bottom edge so it never covers the target).
+  const cardWidth = su(320);
+  const vw = window.innerWidth;
+  const vh = window.innerHeight;
+  let cardLeft: number;
+  let cardTop: number;
+  let cardAbove = false;
+  if (rect.height > vh * 0.45) {
+    const right = rect.left + rect.width + 16;
+    const left = rect.left - 16 - cardWidth;
+    cardLeft = right + cardWidth < vw - 8 ? right : left > 8 ? left : rect.left + rect.width / 2 - cardWidth / 2;
+    cardTop = Math.min(Math.max(16, rect.top + 24), vh - 260);
+  } else {
+    const cardBelow = rect.top + rect.height + 220 < vh;
+    cardTop = cardBelow ? rect.top + rect.height + 16 : Math.max(16, rect.top - 16);
+    cardAbove = !cardBelow && rect.top - 16 > 200;
+    cardLeft = rect.left;
+  }
+  cardLeft = Math.min(Math.max(16, cardLeft), vw - cardWidth - 16);
 
   return (
     <Box sx={{ position: 'fixed', inset: 0, zIndex: OVERLAY_Z_INDEX, pointerEvents: 'none' }}>
@@ -150,11 +173,14 @@ export function TutorialOverlay() {
         role="dialog"
         aria-labelledby="tutorial-step-title"
         aria-describedby="tutorial-step-description"
+        data-testid="tour-card"
+        data-tour-step={step.id}
         sx={{
           position: 'fixed',
           top: cardTop,
-          left: Math.min(Math.max(16, rect.left), window.innerWidth - su(320) - 16),
-          width: su(320),
+          left: cardLeft,
+          transform: cardAbove ? 'translateY(-100%)' : undefined,
+          width: cardWidth,
           p: 2.5,
           borderRadius: 3,
           pointerEvents: 'auto',
@@ -171,21 +197,29 @@ export function TutorialOverlay() {
         <Typography id="tutorial-step-description" variant="body2" color="text.secondary" sx={{ mb: 2 }}>
           {step.description}
         </Typography>
-        <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
-          <TouchAppIcon fontSize="small" color="primary" />
-          <Typography variant="caption" color="primary.main" sx={{ flexGrow: 1 }}>
-            Click the highlighted element to continue
-          </Typography>
-        </Stack>
+        {clickable && (
+          <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
+            <TouchAppIcon fontSize="small" color="primary" />
+            <Typography variant="caption" color="primary.main" sx={{ flexGrow: 1 }}>
+              Click the highlighted element to continue
+            </Typography>
+          </Stack>
+        )}
         <Stack direction="row" sx={{ alignItems: 'center', justifyContent: 'space-between', mt: 2 }}>
           <Typography variant="caption" color="text.secondary">
-            {stepIndex + 1} / {TUTORIAL_STEPS.length}
+            {stepIndex + 1} / {steps.length}
           </Typography>
           <Stack direction="row" spacing={1}>
-            <Button size="small" color="inherit" onClick={stop}>
-              Skip tour
-            </Button>
-            <Button size="small" variant="contained" onClick={isLast ? stop : next}>
+            {stepIndex > 0 ? (
+              <Button size="small" color="inherit" onClick={back} data-testid="tour-back">
+                Back
+              </Button>
+            ) : (
+              <Button size="small" color="inherit" onClick={stop} data-testid="tour-skip">
+                Skip tour
+              </Button>
+            )}
+            <Button size="small" variant="contained" onClick={isLast ? stop : next} data-testid="tour-next" autoFocus>
               {isLast ? 'Finish' : 'Next'}
             </Button>
           </Stack>

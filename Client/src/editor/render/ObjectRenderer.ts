@@ -39,10 +39,15 @@ import { PLACEHOLDER_SIZE, objectScale } from '../core/objects/geometry';
 import { RECOLOUR_GL_FRAGMENT, RECOLOUR_GL_VERTEX, RECOLOUR_WGSL } from '../../engine/shaders/objectRecolour';
 import { hexToRgb } from '../../engine/shaders/tint';
 import { pixiBlendMode } from './blendModes';
-import { loadObjectImage } from './objectTextures';
+import { chooseArtEvictions, type ArtPage } from './artLru';
+import { loadObjectImage, releaseObjectImage, retainObjectImage } from './objectTextures';
 
 /** Anchor-y rows per band (world px). */
 export const OBJECT_BAND_PX = 512;
+/** Stamp-art pages kept on the GPU beyond those in use (RGBA8 + mips), by default (ED4a 3). */
+export const DEFAULT_ART_BUDGET = 512 << 20;
+/** How often the art LRU looks for pages to drop. */
+const ART_SWEEP_MS = 1000;
 /** Shadow blur cap, screen px (cost grows with it). */
 const MAX_BLUR = 48;
 
@@ -149,6 +154,12 @@ export class ObjectRenderer {
   private readonly loading = new Set<Promise<unknown>>();
   private unknown = new Set<string>();
   private geometryCache = new Map<string, MeshGeometry>();
+  /** Per page URL on the GPU: its bytes and when an object (or the ghost) last used it. */
+  private pageUse = new Map<string, { bytes: number; lastUsed: number }>();
+  private ghostUrls = new Set<string>();
+  private artBudget = DEFAULT_ART_BUDGET;
+  private step = 0;
+  private lastSweep = 0;
   // ghost
   private ghostKey: unknown[] = [];
   private ghostNodes: Container[] = [];
@@ -188,7 +199,10 @@ export class ObjectRenderer {
     this.container.destroy({ children: true });
     this.ghost.destroy({ children: true });
     for (const s of this.sources.values()) s.destroy();
+    for (const url of this.sources.keys()) releaseObjectImage(url);
     this.sources.clear();
+    this.pageUse.clear();
+    this.ghostUrls.clear();
     for (const a of this.art.values()) a.texture.destroy(false);
     this.art.clear();
     for (const p of this.placeholders.values()) p.destroy(false);
@@ -274,6 +288,9 @@ export class ObjectRenderer {
 
   /** Memory Governor: steps 2-3 drop the shadow blur (hard shadows), 0-1 restore it. */
   setQuality(step: number): void {
+    this.step = step;
+    // Pressure: drop unused art now rather than at the next sweep.
+    if (step >= 1) this.sweepArt(performance.now());
     const on = step < 2;
     if (on === this.blurOn) return;
     this.blurOn = on;
@@ -316,6 +333,8 @@ export class ObjectRenderer {
     this.dirtyBands.clear();
     this.syncShadowZoom();
     this.syncGhost();
+    const now = performance.now();
+    if (now - this.lastSweep >= ART_SWEEP_MS) this.sweepArt(now);
     if (this.unknown.size) {
       const ids = [...this.unknown];
       this.unknown.clear();
@@ -619,7 +638,10 @@ export class ObjectRenderer {
           }
           const src = new ImageSource({ resource: bitmap, scaleMode: 'linear', mipmapFilter: 'linear', autoGenerateMipmaps: true, maxAnisotropy: 4, addressMode: 'clamp-to-edge', label: 'ww-stamp-page' });
           this.sources.set(url, src);
-          this.gpuBytes += Math.round(src.width * src.height * 4 * 1.34);
+          const bytes = Math.round(src.width * src.height * 4 * 1.34);
+          this.gpuBytes += bytes;
+          this.pageUse.set(url, { bytes, lastUsed: performance.now() });
+          retainObjectImage(url);
           this.arrived.add(url);
         });
         this.track(job);
@@ -735,6 +757,55 @@ export class ObjectRenderer {
     return new Mesh({ geometry, shader });
   }
 
+  // ---------------------------------------------------------------------------- art LRU (ED4a 3)
+
+  /** GPU bytes of stamp art kept beyond the pages in use (the scene sets a share of its budget). */
+  setArtBudget(bytes: number): void {
+    this.artBudget = Math.max(0, bytes);
+  }
+
+  /** Pages on the GPU right now (stats / tests). */
+  get artPageCount(): number {
+    return this.sources.size;
+  }
+
+  /** Mark the pages objects and the ghost draw with as used now, then drop what the policy
+   * (artLru.ts) picks: only pages NO object or ghost uses, least recently used first - nothing
+   * on screen pops. A dropped page re-uploads on demand (artFor), from the cached bitmap. */
+  private sweepArt(now: number): void {
+    this.lastSweep = now;
+    if (!this.sources.size) return;
+    const inUse = new Set(this.ghostUrls);
+    for (const [assetId, nodes] of this.byAsset) {
+      if (!nodes.size) continue;
+      const url = this.editor.assets.get(assetId)?.image.url;
+      if (url) inUse.add(url);
+    }
+    const pages: ArtPage[] = [];
+    for (const [url, u] of this.pageUse) {
+      const used = inUse.has(url);
+      if (used) u.lastUsed = now;
+      pages.push({ key: url, bytes: u.bytes, lastUsed: u.lastUsed, inUse: used });
+    }
+    for (const url of chooseArtEvictions(pages, this.artBudget, this.step, now)) this.dropPage(url);
+  }
+
+  private dropPage(url: string): void {
+    const src = this.sources.get(url);
+    if (!src) return;
+    for (const [id, a] of this.art) {
+      if (a.source !== src) continue;
+      a.texture.destroy(false);
+      this.art.delete(id);
+    }
+    src.destroy();
+    this.sources.delete(url);
+    this.requested.delete(url);
+    this.gpuBytes -= this.pageUse.get(url)?.bytes ?? 0;
+    this.pageUse.delete(url);
+    releaseObjectImage(url);
+  }
+
   // ---------------------------------------------------------------------------- ghost
 
   private syncGhost(): void {
@@ -745,9 +816,11 @@ export class ObjectRenderer {
     this.clearGhost();
     const objects = g.compute ? g.compute() : g.objects;
     this.ghost.alpha = g.alpha;
+    this.ghostUrls.clear();
     for (const o of objects) {
       const info = this.editor.assets.get(o.asset);
       if (!info) this.unknown.add(o.asset);
+      else if (info.image.url) this.ghostUrls.add(info.image.url);
       const v = this.makeView(o, info);
       this.ghostNodes.push(v.c);
       this.ghost.addChild(v.c);

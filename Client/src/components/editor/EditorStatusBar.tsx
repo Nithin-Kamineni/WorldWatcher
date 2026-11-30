@@ -4,7 +4,7 @@ import Typography from '@mui/material/Typography';
 import { EDITOR_STATUS_HEIGHT } from '../../theme/layout';
 import { su } from '../../theme/uiScale';
 import { cellLabel } from '../../editor/core/overlay/grid';
-import { toolHotkey } from '../../editor/core/tools/types';
+import { useEditorKeymap } from './editorKeymap';
 import { useEditor, useEditorVersion } from './EditorContext';
 
 /** Status bar (Plan/06 §1). The cursor position and zoom change on every pointer move, so they
@@ -12,6 +12,7 @@ import { useEditor, useEditorVersion } from './EditorContext';
 export function EditorStatusBar({ governorLabel }: { governorLabel: string | null }) {
   const editor = useEditor();
   useEditorVersion();
+  const keys = useEditorKeymap();
   const liveRef = useRef<HTMLSpanElement>(null);
   const doc = editor.doc;
 
@@ -85,7 +86,7 @@ export function EditorStatusBar({ governorLabel }: { governorLabel: string | nul
         </Typography>
       )}
       <Typography variant="caption">
-        {layer ? `Layer: ${layer.name}` : 'No layer'} · {tool ? `${toolHotkey(tool, doc.mode)} ${tool.label}`.trim() : ''}
+        {layer ? `Layer: ${layer.name}` : 'No layer'} · {tool ? `${keys.toolKey(tool.id)} ${tool.label}`.trim() : ''}
       </Typography>
     </Box>
   );

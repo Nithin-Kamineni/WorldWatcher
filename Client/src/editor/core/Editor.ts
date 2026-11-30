@@ -37,6 +37,24 @@ import type { PointerSample, Tool, ToolOptionValues } from './tools/types';
 
 const EMPTY_OBJECTS: readonly PlacedObject[] = Object.freeze([]);
 
+/** A live object stroke journals its net change at most this often (ED4a 7). */
+export const OBJECT_JOURNAL_FLUSH_MS = 1000;
+
+interface ObjectStrokeState {
+  layerId: string;
+  label: string;
+  before: readonly PlacedObject[];
+  /** The stroke's net change so far (undo step). */
+  put: Map<string, PlacedObject>;
+  remove: Set<string>;
+  /** The net change since the last journal flush. */
+  jPut: Map<string, PlacedObject>;
+  jRemove: Set<string>;
+  journaled: boolean;
+  lastFlush: number;
+  loud: boolean;
+}
+
 export class ConflictError extends Error {
   readonly currentRevision: number | null;
   constructor(currentRevision: number | null) {
@@ -80,6 +98,11 @@ export interface EditorDeps {
 }
 
 export type SaveStatus = 'saved' | 'dirty' | 'saving' | 'error' | 'conflict';
+
+/** An undo step recorded by `editVectorStep` - opaque; only good for passing back as `foldInto`. */
+export interface UndoStepHandle {
+  readonly label: string;
+}
 
 export interface EditorNotice {
   id: number;
@@ -133,7 +156,7 @@ export class Editor implements EditorWrites {
   /** Layers with an async raster edit in flight (editRasterAsync): no other edit may start. */
   private readonly busyLayers = new Set<string>();
   private readonly objectListeners = new Set<(layerId: string | null, delta: ObjectDelta | null) => void>();
-  private objectStroke: { layerId: string; label: string; before: readonly PlacedObject[]; put: Map<string, PlacedObject>; remove: Set<string> } | null = null;
+  private objectStroke: ObjectStrokeState | null = null;
   /** Phase 5: spatial index of every path, territory and shape, kept in step from writeVector. */
   readonly vectorIndex = new VectorIndex();
   private readonly vectorListeners = new Set<(coll: VectorCollection | null, delta: VectorDelta | null) => void>();
@@ -255,6 +278,13 @@ export class Editor implements EditorWrites {
     let doc = this.doc;
     for (const w of writes) doc = setIn(doc, w.path, w.value);
     this.doc = doc;
+    // Phase 9 canvas resize (canvas/resizeCommand.ts): a new canvas size gets fresh, EMPTY stores
+    // of that size; the resize step then writes the remapped tiles (undo: the old ones). Doing it
+    // here, in the funnel, is what makes journal replay rebuild the same stores.
+    for (const [id, store] of this.raster) {
+      if (store.width === doc.canvas.width && store.height === doc.canvas.height) continue;
+      this.raster.set(id, new SparseMaskTiles({ width: doc.canvas.width, height: doc.canvas.height, ...rasterStoreFormat(findLayer(doc, id), doc.raster) }));
+    }
     for (const l of allLayers(doc)) if (RASTER_KINDS.has(l.kind)) this.rasterFor(l.id);
     if (this.activeLayerId && !findLayer(doc, this.activeLayerId)) this.activeLayerId = defaultActiveLayer(doc);
     void this.journal.append({ t: 'doc', writes });
@@ -272,11 +302,20 @@ export class Editor implements EditorWrites {
    * edits, undo, redo, journal replay); listeners (`onObjects`: ObjectIndex, ObjectRenderer) get
    * the delta so they update incrementally instead of diffing a 50k array. */
   writeObjects(layerId: string, delta: ObjectDelta): void {
+    this.applyObjects(layerId, delta, true);
+  }
+
+  /** writeObjects with the journal optional: a live object stroke journals its NET change in
+   * batches (`flushObjectJournal`) instead of every frame - a 1,000-stamp drag used to append the
+   * whole moving set ~60 times a second. Replaying the net delta gives the same objects as
+   * replaying every write (each id ends at its last put / remove). Writes inside a stroke don't
+   * wake React (like vector strokes, ED5a 12) unless the stroke asked to (`loud`). */
+  private applyObjects(layerId: string, delta: ObjectDelta, journal: boolean): void {
     if (delta.put.length === 0 && delta.remove.length === 0) return;
     this.doc = setIn(this.doc, ['objects', layerId], applyObjectDelta(this.doc.objects[layerId], delta));
-    void this.journal.append({ t: 'objects', layer: layerId, delta });
+    if (journal) void this.journal.append({ t: 'objects', layer: layerId, delta });
     for (const l of this.objectListeners) l(layerId, delta);
-    this.touched();
+    this.touched(!!this.objectStroke && !this.objectStroke.loud);
   }
 
   /** Subscribe to object deltas (after they apply to `doc`). Also called with `null` delta when
@@ -315,17 +354,21 @@ export class Editor implements EditorWrites {
     return this.run(cmd).then(() => true);
   }
 
-  /** OBJECT STROKE - a scatter/eraser drag: `objectStrokeAdd` applies each delta LIVE (journaled
-   * as it goes, so a crash mid-stroke loses nothing), `endObjectStroke` records the whole drag as
-   * ONE undo step without re-applying it. Returns false (notice) when the layer can't be edited. */
-  beginObjectStroke(layerId: string, label: string): boolean {
+  /** OBJECT STROKE - a scatter/eraser/move drag: `objectStrokeAdd` applies each delta LIVE,
+   * `endObjectStroke` records the whole drag as ONE undo step without re-applying it,
+   * `cancelObjectStroke` (Esc) puts everything back and records nothing. The journal gets the
+   * stroke's net change at most every OBJECT_JOURNAL_FLUSH_MS and at the end (a crash loses at
+   * most that much of a stroke). Live writes are quiet - React hears once, at the end - unless
+   * `opts.loud` (a properties-panel slider preview, whose controls read the objects). Returns
+   * false (notice) when the layer can't be edited. */
+  beginObjectStroke(layerId: string, label: string, opts?: { loud?: boolean }): boolean {
     if (this.objectStroke) void this.endObjectStroke();
     const blocked = this.objectEditBlocker(layerId);
     if (blocked) {
       this.notify(blocked, 'warning');
       return false;
     }
-    this.objectStroke = { layerId, label, before: this.doc.objects[layerId] ?? EMPTY_OBJECTS, put: new Map(), remove: new Set() };
+    this.objectStroke = { layerId, label, before: this.doc.objects[layerId] ?? EMPTY_OBJECTS, put: new Map(), remove: new Set(), jPut: new Map(), jRemove: new Set(), journaled: false, lastFlush: Date.now(), loud: !!opts?.loud };
     return true;
   }
 
@@ -339,25 +382,54 @@ export class Editor implements EditorWrites {
     for (const o of delta.put) {
       s.put.set(o.id, o);
       s.remove.delete(o.id);
+      s.jPut.set(o.id, o);
+      s.jRemove.delete(o.id);
     }
     for (const id of delta.remove) {
       s.put.delete(id);
       s.remove.add(id);
+      s.jPut.delete(id);
+      s.jRemove.add(id);
     }
-    this.writeObjects(s.layerId, delta);
+    this.applyObjects(s.layerId, delta, false);
+    if (Date.now() - s.lastFlush >= OBJECT_JOURNAL_FLUSH_MS) this.flushObjectJournal(s);
+  }
+
+  /** Journal what the open stroke changed since the last flush, as one net delta. */
+  private flushObjectJournal(s: ObjectStrokeState): void {
+    s.lastFlush = Date.now();
+    if (s.jPut.size === 0 && s.jRemove.size === 0) return;
+    void this.journal.append({ t: 'objects', layer: s.layerId, delta: { put: [...s.jPut.values()], remove: [...s.jRemove] } });
+    s.jPut = new Map();
+    s.jRemove = new Set();
+    s.journaled = true;
   }
 
   /** Seal the stroke as one undo step (nothing recorded if it changed nothing). */
   endObjectStroke(label?: string): Promise<void> {
     const s = this.objectStroke;
     if (!s) return Promise.resolve();
+    this.flushObjectJournal(s);
     this.objectStroke = null;
     const net: ObjectDelta = { put: [...s.put.values()], remove: [...s.remove] };
     const cmd = ObjectCommand.fromState(label ?? s.label, s.layerId, s.before, net);
+    // The stroke's writes were quiet: tell React now (status, counts, history).
+    this.emit();
     if (cmd.empty) return Promise.resolve();
     const push = this.history.push(cmd);
     this.commits = this.commits.then(() => push).catch(() => undefined);
     return push;
+  }
+
+  /** Esc mid-drag: restore every object the stroke touched and record nothing. If part of the
+   * stroke already reached the journal, the restore is journaled too, so replay stays exact. */
+  cancelObjectStroke(): void {
+    const s = this.objectStroke;
+    if (!s) return;
+    if (s.journaled) this.flushObjectJournal(s);
+    this.objectStroke = null;
+    const net: ObjectDelta = { put: [...s.put.values()], remove: [...s.remove] };
+    this.applyObjects(s.layerId, ObjectCommand.fromState(s.label, s.layerId, s.before, net).inverse, s.journaled);
   }
 
   // ---------------------------------------------------------------------------- vector (Phase 5)
@@ -412,17 +484,29 @@ export class Editor implements EditorWrites {
   /** GENERIC VECTOR EDIT - one undo step. Resolves false (with a notice) when a touched layer
    * can't be edited or the delta is empty. Inside an automation batch it joins the batch's step. */
   editVector(coll: VectorCollection, label: string, delta: VectorDelta): Promise<boolean> {
+    return this.editVectorStep(coll, label, delta).then((step) => !!step);
+  }
+
+  /** `editVector` that resolves an opaque handle to the undo step it recorded (null = refused or
+   * empty). Passing that handle back as `foldInto` makes the new edit part of THAT step instead of
+   * a new one, while it is still the newest step (`History.pushFolded`) - place pin + link pin is
+   * one undo step (ED8a 3). Only the recording differs: the write and the journal are editVector's. */
+  editVectorStep(coll: VectorCollection, label: string, delta: VectorDelta, foldInto?: UndoStepHandle | null, foldLabel?: string): Promise<UndoStepHandle | null> {
     if (this.vectorStroke) void this.endVectorStroke();
     for (const layerId of this.deltaLayers(coll, delta)) {
       const blocked = this.vectorEditBlocker(coll, layerId);
       if (blocked) {
         this.notify(blocked, 'warning');
-        return Promise.resolve(false);
+        return Promise.resolve(null);
       }
     }
     const cmd = VectorCommand.fromState(label, coll, this.doc[coll] as readonly VectorItem[], delta);
-    if (cmd.empty) return Promise.resolve(false);
-    return this.run(cmd).then(() => true);
+    if (cmd.empty) return Promise.resolve(null);
+    if (!foldInto) return this.run(cmd).then(() => cmd as UndoStepHandle);
+    const applied = cmd.redo(this);
+    const push = Promise.resolve(applied).then(() => this.history.pushFolded(cmd, foldInto as unknown as Command<EditorWrites>, foldLabel));
+    this.commits = this.commits.then(() => push).catch(() => undefined);
+    return push.then(() => cmd as UndoStepHandle);
   }
 
   /** VECTOR STROKE - a point drag, a live path draw: `vectorStrokeAdd` applies each delta LIVE
@@ -630,6 +714,14 @@ export class Editor implements EditorWrites {
       return Promise.resolve(false);
     }
     return this.applyRasterEdit(layerId, label, edit);
+  }
+
+  /** Phase 9 (canvas/resizeCommand.ts): `editRaster` on ANY store - a texture layer's sub-store,
+   * a locked or hidden layer - with no blocker check. Only for whole-map operations (a canvas
+   * resize) that must move every store; the user's tools go through `editRaster`. */
+  editRasterUnchecked(rasterId: string, label: string, edit: (store: SparseMaskTiles) => void): Promise<boolean> {
+    if (this.stroking) void this.endStroke();
+    return this.applyRasterEdit(rasterId, label, edit);
   }
 
   private applyRasterEdit(layerId: string, label: string, edit: (store: SparseMaskTiles) => void): Promise<boolean> {
@@ -974,6 +1066,10 @@ export class Editor implements EditorWrites {
   pointerHover(s: PointerSample): void {
     this.activeTool?.onHover?.(this, s);
   }
+  /** The pointer left the canvas with no button down: hover previews go away. */
+  pointerLeave(): void {
+    this.activeTool?.onLeave?.(this);
+  }
 
   // ---------------------------------------------------------------------------- recovery
 
@@ -1147,6 +1243,11 @@ export class Editor implements EditorWrites {
     this.disposed = true;
     if (this.autosaveTimer) clearTimeout(this.autosaveTimer);
     this.listeners.clear();
+    // The vector index subscribes to the MODULE-level font registry (onFontsChanged); without this
+    // every editor opened in the tab stayed alive - doc, rasters, undo - through that listener's
+    // closure (~100+ MB per project switch in the Phase 9 soak). Editor.test pins it.
+    this.vectorIndex.detach();
+    this.objectIndex.detach();
   }
 }
 

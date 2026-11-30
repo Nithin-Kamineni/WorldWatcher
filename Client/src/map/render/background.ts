@@ -96,7 +96,8 @@ export class BackgroundLayer {
     if (!source || !fit) return;
     if (source.kind === 'image') {
       if (!this.single) {
-        this.single = new Sprite(Texture.from(source.bitmap));
+        // skipCache: Pixi's cache would hand a rebuilt scene the texture the old Application destroyed (X3).
+        this.single = new Sprite(Texture.from(source.bitmap, true));
         this.base.addChild(this.single);
         this.gpuBytes = source.bitmap.width * source.bitmap.height * 4;
       }
@@ -173,7 +174,9 @@ export class BackgroundLayer {
         .then((r) => (r.ok ? r.blob() : Promise.reject(new Error(String(r.status)))))
         .then((b) => createImageBitmap(b))
         .then((bmp) => {
-          if (this.source !== src) {
+          // root destroyed: a tile that lands after a context-loss rebuild threw this layer away
+          // with its Application - adding to it threw inside Pixi (EDPa X3).
+          if (this.source !== src || this.root.destroyed) {
             bmp.close();
             return;
           }

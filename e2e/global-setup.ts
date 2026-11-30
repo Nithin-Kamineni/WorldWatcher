@@ -28,6 +28,22 @@ async function first(url: string): Promise<Row | null> {
   }
 }
 
+/** Scratch worlds a killed run left behind (tests/flows/scratch.ts deletes its own; a run stopped
+ * mid-test cannot). Only worlds named "E2E scratch …" and older than 2 hours - a parallel suite's
+ * live scratch world is minutes old. A world delete cascades to everything in it (alembic
+ * b4f9e2a7c3d1) and sweeps its editor tile folders. Never fails the run. */
+async function sweepStaleScratchWorlds(): Promise<void> {
+  try {
+    const cutoff = Date.now() - 2 * 3600_000;
+    const all = items(await getJson(`${API_URL}/worlds?limit=500`)) as Array<Row & { created_at?: string }>;
+    const stale = all.filter((w) => w.name?.startsWith('E2E scratch ') && w.created_at && Date.parse(w.created_at) < cutoff);
+    for (const w of stale) await fetch(`${API_URL}/worlds/${w.id}`, { method: 'DELETE' }).catch(() => undefined);
+    if (stale.length) console.log(`global setup: deleted ${stale.length} stale E2E scratch world(s)`);
+  } catch {
+    /* best effort */
+  }
+}
+
 export default async function globalSetup() {
   try {
     await getJson(`${API_URL.replace(/\/api$/, '')}/health`);
@@ -40,6 +56,8 @@ export default async function globalSetup() {
   } catch (e) {
     throw new Error(`Client not answering at ${BASE_URL} (${String(e)}). Start it: cd Client; npm run dev`);
   }
+
+  await sweepStaleScratchWorlds();
 
   // A world that has a campaign that has a map, preferring the richest one.
   const worlds = items(await getJson(`${API_URL}/worlds`));

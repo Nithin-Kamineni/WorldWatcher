@@ -12,8 +12,15 @@ const TEXTURE_PX = 256;
  * the token draws its initial instead - never a broken or tainted texture. */
 const textureCache = new Map<string, Promise<Texture | null>>();
 
-function loadTokenTexture(src: string): Promise<Texture | null> {
+async function loadTokenTexture(src: string): Promise<Texture | null> {
   let p = textureCache.get(src);
+  // A context-loss rebuild destroys the old Application WITH its textures (PixiHost), and these
+  // are shared across Applications: a destroyed one has no source ("reading 'alphaMode'" in the
+  // rebuilt scene, EDPa X3). Cut it again from the (HTTP-cached) image.
+  if (p && (await p)?.destroyed) {
+    textureCache.delete(src);
+    p = undefined;
+  }
   if (!p) {
     p = new Promise<Texture | null>((resolve) => {
       const img = new Image();

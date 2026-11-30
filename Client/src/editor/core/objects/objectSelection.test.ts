@@ -108,6 +108,25 @@ describe('select tool: transforms are one undo step', () => {
     expect([...objectSelection(editor).ids].sort()).toEqual(['a', 'b']); // ids survive undo
   });
 
+  it('Esc mid-drag puts the selection back and records nothing (ED4a 7)', async () => {
+    selectObjects(editor, layer, ['a', 'b']);
+    const steps = labels().length;
+    editor.pointerDown(sample(100, 180));
+    editor.pointerMove(sample(110, 185));
+    editor.pointerMove(sample(400, 260));
+    expect(obj('a').x).toBe(400); // live
+    expect(key('Escape')).toBe(true);
+    expect(editor.objectStroking).toBe(false);
+    expect([obj('a').x, obj('a').y, obj('b').x]).toEqual([100, 200, 300]);
+    // The pointer-up that follows finds no drag; the selection is kept.
+    editor.pointerUp(sample(400, 260));
+    await editor.idle();
+    expect(labels().length).toBe(steps);
+    expect([obj('a').x, obj('b').x]).toEqual([100, 300]);
+    expect([...objectSelection(editor).ids].sort()).toEqual(['a', 'b']);
+    expect(objectSelection(editor).gizmo).toBeNull();
+  });
+
   it('Shift locks the move to one axis; a grid snaps unless Alt', async () => {
     selectObjects(editor, layer, ['a']);
     editor.pointerDown(sample(100, 180));

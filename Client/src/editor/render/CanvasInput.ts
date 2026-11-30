@@ -21,7 +21,7 @@ export function attachCanvasInput(canvas: HTMLCanvasElement, editor: Editor, sce
   const toSample = (e: PointerEvent): PointerSample => {
     const p = local(e);
     const w = editor.camera.screenToWorld(p);
-    return { x: w.x, y: w.y, sx: p.x, sy: p.y, pressure: e.pointerType === 'mouse' ? 0.5 : e.pressure, time: e.timeStamp, button: e.button, shift: e.shiftKey, alt: e.altKey, ctrl: e.ctrlKey || e.metaKey };
+    return { x: w.x, y: w.y, sx: p.x, sy: p.y, pressure: e.pressure, pointerType: e.pointerType, time: e.timeStamp, button: e.button, shift: e.shiftKey, alt: e.altKey, ctrl: e.ctrlKey || e.metaKey };
   };
   const cursor = () => {
     const tool = editor.activeTool;
@@ -89,6 +89,8 @@ export function attachCanvasInput(canvas: HTMLCanvasElement, editor: Editor, sce
 
   const onLeave = () => {
     hover = null;
+    // Hover previews (the lake outline, ED3a 8) must not stick at the edge the pointer left by.
+    if (!toolDown && !panning) editor.pointerLeave();
     cursor();
   };
 

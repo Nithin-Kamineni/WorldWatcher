@@ -435,6 +435,11 @@ export function doorTool(): Tool {
       const hit = ghost ? null : hitWallOrDoor(editor, s.x, s.y, worldPx(editor, WALL_HIT_PX), 'doors');
       setWallHover(editor, hit ? { coll: 'doors', id: hit.item.id } : null);
     },
+    onLeave(editor) {
+      if (press) return;
+      setDoorGhost(editor, null);
+      setWallHover(editor, null);
+    },
     onKey(editor, e) {
       return wallSelectionKey(editor, e);
     },

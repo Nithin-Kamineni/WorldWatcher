@@ -22,6 +22,7 @@
  * share one cloud texture rather than stamping a repeating blob). Pure: no DOM, no Pixi. */
 import type { SparseMaskTiles } from '../../../engine/maskTiles';
 import { tileKey } from '../../../engine/maskTiles';
+import { sampleDabTip, type DabTip } from '../../../engine/dabTip';
 import { terrainNoise } from '../raster/noise';
 import { unpackRgb } from './colourBlend';
 
@@ -64,6 +65,8 @@ export interface ColourStrokeOptions {
   radius: number;
   /** Cloud-tip noise seed (world space, so the cloud is stable across strokes). */
   seed?: number;
+  /** Phase 9 custom brush tip (engine/dabTip.ts), in place of `tip`'s round falloff. */
+  customTip?: DabTip;
 }
 
 interface TileState {
@@ -92,7 +95,7 @@ export class ColourStroke {
 
   /** Stamp one dab at world (x, y) with per-dab `flow` (velocityFlow) and a pressure factor.
    * Returns the keys of the tiles it changed. */
-  dab(x: number, y: number, flow = 1, pressure = 1): number[] {
+  dab(x: number, y: number, flow = 1, pressure = 1, cos = 1, sin = 0): number[] {
     const st = this.store;
     const s = st.scale;
     const ts = st.tileSize;
@@ -140,8 +143,9 @@ export class ColourStroke {
             const d = Math.sqrt(dx * dx + dy * dy) / r;
             let c = cov[i];
             if (d < 1) {
-              const n = this.noise ? 0.5 + 0.5 * this.noise((px + 0.5) / s, (py + 0.5) / s) : 0.5;
-              const t = cap * tipAlpha(this.opts.tip, d, r, n) * 65535;
+              const custom = this.opts.customTip;
+              const n = !custom && this.noise ? 0.5 + 0.5 * this.noise((px + 0.5) / s, (py + 0.5) / s) : 0.5;
+              const t = cap * (custom ? sampleDabTip(custom, dx / r, dy / r, cos, sin) : tipAlpha(this.opts.tip, d, r, n)) * 65535;
               if (t > c) {
                 c = Math.min(65535, Math.round(c + (t - c) * f));
                 cov[i] = c;

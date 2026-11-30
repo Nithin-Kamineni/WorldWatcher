@@ -89,7 +89,16 @@ test('send to campaign map: walls + door reach the play map, LOS obeys the door,
 
   // The explored mask reaches the server (debounced).
   await expect.poll(async () => exploredCells(((await getFloor(scratch, map.id, floorId)).raw_data as { fog?: { explored?: string } })?.fog), { timeout: 15_000 }).toBeGreaterThan(0);
-  const before = (await getFloor(scratch, map.id, floorId)).raw_data as { fog: { explored: string } };
+  // The mask keeps growing for a moment after the door opens (debounced writes): wait until two
+  // reads a second apart agree before taking it as the "before" the re-send must keep.
+  let before = (await getFloor(scratch, map.id, floorId)).raw_data as { fog: { explored: string } };
+  await expect(async () => {
+    await page.waitForTimeout(1000);
+    const now = (await getFloor(scratch, map.id, floorId)).raw_data as { fog: { explored: string } };
+    const same = now.fog.explored === before.fog.explored;
+    before = now;
+    expect(same).toBe(true);
+  }).toPass({ timeout: 20_000 });
 
   // Re-send from the editor with one more wall: silent (opening a door is not a map edit).
   await page.goBack();
@@ -154,4 +163,47 @@ test('send dialog: shows the floors and the unreviewed auto-walls, creates the m
   await page.getByTestId('map-edit-in-editor').first().click();
   await page.waitForFunction(() => !!window.__wwEditor?.ready, null, { timeout: 30_000 });
   await expect(page.getByTestId('editor-title')).toHaveText('E2E Dialog Send');
+});
+
+test('send conflict (ED7a 6): the map page edited the walls since the last send - the dialog asks per floor, Merge keeps both', async ({ page, scratch }) => {
+  test.setTimeout(180_000);
+  await openNewBattlemap(page, scratch, 'E2E Send Conflict', 6, 4);
+  await addWalls(page, [{ id: 'w1', points: [0, 140, 420, 140] }], []);
+  await settleAll(page);
+  const sent = await run(page, 'project.sendToMap', { campaignId: scratch.campaign.id });
+  expect(sent.status).toBe('ok');
+  scratch.track('maps', sent.mapId);
+  const floorId = sent.floors[0].id as string;
+
+  // The DM draws a wall on the map page (the floor's walls now differ from what was sent) ...
+  const onMap = await getFloor(scratch, sent.mapId, floorId);
+  const mapWall = { id: 'm1', points: [140, 280, 560, 280] };
+  await scratch.api('PATCH', `/map-floors/${floorId}`, { walls: [...(onMap.walls as unknown[]), mapWall] });
+  // ... and the editor changes its walls too: a re-send would overwrite the map's edit.
+  await addWalls(page, [{ id: 'w2', points: [280, 0, 280, 140] }], []);
+  await settleAll(page);
+  // Automation answers with the conflict rather than failing.
+  const auto = await run(page, 'project.sendToMap', {});
+  expect(auto.status).toBe('conflict');
+
+  // The dialog: one floor in conflict, Merge preselected; send with it.
+  await page.getByTestId('send-to-map').click();
+  const dialog = page.getByTestId('send-dialog');
+  // The linked map loads asynchronously as the default target: wait for it, or this would create a new map.
+  await expect(dialog.getByTestId('send-confirm')).toHaveText(/Update map/, { timeout: 30_000 });
+  await dialog.getByTestId('send-confirm').click();
+  await expect(dialog.getByTestId('send-conflicts')).toBeVisible({ timeout: 60_000 });
+  await expect(dialog.getByTestId('send-conflicts')).toContainText('walls');
+  const choice = dialog.getByTestId('send-choice-f1');
+  await expect(choice.getByTestId('send-choice-f1-merge')).toHaveAttribute('aria-pressed', 'true');
+  await expect(dialog.getByTestId('send-confirm')).toHaveText(/Send with these choices/);
+  await dialog.getByTestId('send-confirm').click();
+  await expect(dialog.getByTestId('send-result')).toBeVisible({ timeout: 120_000 });
+
+  // Merge: the editor's walls AND the one drawn on the map page.
+  const after = await getFloor(scratch, sent.mapId, floorId);
+  expect((after.walls as Array<{ id: string }>).map((w) => w.id).sort()).toEqual(['m1', 'w1', 'w2']);
+  // Nothing left to resolve: the next send is silent again.
+  const again = await run(page, 'project.sendToMap', {});
+  expect(again.status).toBe('ok');
 });

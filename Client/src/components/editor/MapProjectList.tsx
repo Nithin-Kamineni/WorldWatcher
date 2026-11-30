@@ -20,6 +20,7 @@ import { useMapProjectStore } from '../../store/useMapProjectStore';
 import type { MapProjectMode, MapProjectSummary } from '../../types/mapProject';
 import { formatRelativeTime } from '../../utils/formatRelativeTime';
 import { su } from '../../theme/uiScale';
+import { ProjectCardMenu } from './ProjectOpsDialogs';
 
 /** Map editor projects as cards (Atlas page, Maps page). Opening one goes to the editor;
  * deleting asks first. Thumbnails come from the last export (GET /assets/{id}/thumb). */
@@ -86,6 +87,7 @@ export function MapProjectList({
                 </Typography>
               </Box>
             </CardActionArea>
+            <ProjectCardMenu project={p} />
             <Tooltip title="Delete map">
               <IconButton size="small" aria-label={`Delete ${p.name}`} onClick={() => setConfirm(p)} sx={{ position: 'absolute', top: 4, right: 4, bgcolor: 'background.paper', '&:hover': { bgcolor: 'background.paper' } }}>
                 <DeleteIcon fontSize="small" />

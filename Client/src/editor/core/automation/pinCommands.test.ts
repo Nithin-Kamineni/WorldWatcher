@@ -112,6 +112,16 @@ describe('pin automation commands', () => {
     expect(rm).toEqual({ removed: 1, remaining: 2 });
   });
 
+  it('pin.add with a link is ONE undo step, even when it makes the "Pins" group (ED8a 3)', async () => {
+    const before = editor.history.snapshot().cursor;
+    const p = await run('pin.add', { x: 10, y: 20, link: { type: 'article', id: ART } });
+    expect(editor.vectorItem('pins', p.id)!.link).toEqual({ type: 'article', id: ART });
+    expect(editor.history.snapshot().cursor).toBe(before + 1);
+    await editor.undo();
+    expect(editor.vectorItem('pins', p.id)).toBeUndefined();
+    expect(editor.doc.pins).toHaveLength(0);
+  });
+
   it('a batch is one undo step', async () => {
     const res = await batch([
       { name: 'pinGroup.add', args: { name: 'Dungeons' } },

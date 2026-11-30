@@ -9,8 +9,10 @@
 import { StrokeSampler } from '../../../engine/maskTiles';
 import type { Editor } from '../Editor';
 import { getMaterial } from '../paint/materials';
-import { SplatStroke, jitterOffset } from '../paint/splatBrush';
+import { SplatStroke, jitterOffset, type SplatDab } from '../paint/splatBrush';
 import { materialsOf, texturePaintLayer } from '../paint/texturePaintActions';
+import { brushSpacing, customDab } from '../paint/customBrush';
+import { brushPressure } from './pressure';
 import type { PointerSample, Tool } from './types';
 
 export const TEXTURE_BRUSH_ID = 'textureBrush';
@@ -18,7 +20,7 @@ export const TEXTURE_ERASER_ID = 'textureEraser';
 export const TEXTURE_TOOL_ORDER = [TEXTURE_BRUSH_ID, TEXTURE_ERASER_ID];
 export const isTextureTool = (id: string): boolean => id === TEXTURE_BRUSH_ID || id === TEXTURE_ERASER_ID;
 
-const pressureOf = (s: PointerSample) => (s.pressure > 0 ? Math.min(1, s.pressure * 1.25) : 1);
+const pressureOf = (s: PointerSample) => brushPressure(s);
 
 function textureTool(id: string, erase: boolean): Tool {
   let sampler: StrokeSampler | null = null;
@@ -30,14 +32,23 @@ function textureTool(id: string, erase: boolean): Tool {
     stroke = null;
     void editor.endStroke();
   };
-  const dab = (editor: Editor, x: number, y: number, s: PointerSample) => {
-    if (!stroke) return;
+  const dab = (editor: Editor, x: number, y: number, s: PointerSample): SplatDab => {
     const o = editor.toolOptions(id);
     const r = o.size / 2;
     const j = o.jitter ?? 0;
     const [jx, jy] = j > 0 ? jitterOffset(dabs) : [0, 0];
     dabs++;
-    stroke.dab({ x: x + jx * j * r, y: y + jy * j * r, radius: r, hardness: o.hardness, flow: (o.flow ?? 1) * pressureOf(s) });
+    const cd = customDab(editor, x + jx * j * r, y + jy * j * r, r); // Phase 9 custom brush tip
+    if (cd) return { x: cd.x, y: cd.y, radius: r, hardness: o.hardness, flow: (o.flow ?? 1) * pressureOf(s), tip: cd.tip, cos: cd.cos, sin: cd.sin };
+    return { x: x + jx * j * r, y: y + jy * j * r, radius: r, hardness: o.hardness, flow: (o.flow ?? 1) * pressureOf(s) };
+  };
+  /** Every dab of one pointer sample goes down in ONE pass (SplatStroke.dabs, ED3a 2): same
+   * bytes as dab-by-dab, each tile read and written once per move instead of once per dab. */
+  const paint = (editor: Editor, pts: Iterable<{ x: number; y: number }>, s: PointerSample) => {
+    if (!stroke) return;
+    const list: SplatDab[] = [];
+    for (const p of pts) list.push(dab(editor, p.x, p.y, s));
+    stroke.dabs(list);
   };
   return {
     id,
@@ -72,12 +83,12 @@ function textureTool(id: string, erase: boolean): Tool {
       if (!editor.beginMultiStroke(layer.id, what)) return;
       stroke = new SplatStroke(editor, layer.id, materials.length, slot, o.opacity ?? 1);
       dabs = 0;
-      sampler = new StrokeSampler(o.size / 2, Math.max(0.05, o.spacing ?? 0.2));
-      for (const p of sampler.begin(s.x, s.y)) dab(editor, p.x, p.y, s);
+      sampler = new StrokeSampler(o.size / 2, brushSpacing(editor, Math.max(0.05, o.spacing ?? 0.2)));
+      paint(editor, sampler.begin(s.x, s.y), s);
     },
     onMove(editor, s) {
       if (!sampler || !editor.stroking) return;
-      for (const p of sampler.move(s.x, s.y)) dab(editor, p.x, p.y, s);
+      paint(editor, sampler.move(s.x, s.y), s);
     },
     onUp: (editor) => end(editor),
     onCancel: (editor) => end(editor),

@@ -34,6 +34,34 @@ async function fetchBitmap(kind: ThemeTextureKind, name: string): Promise<ImageB
   }
 }
 
+const smallCache = new Map<string, Promise<{ bitmap: ImageBitmap; fullWidth: number; fullHeight: number } | null>>();
+
+/** ED2L 2 (low-res first): the 1/8 preview of a water / ground / pattern texture
+ * (`?small=1`) and the ORIGINAL's size (`X-Full-Size`), so it can be sampled in its place. Null
+ * when the server has none (then the flat colour shows until the original lands, as before). */
+export function loadThemeTextureSmall(kind: 'water' | 'ground' | 'patterns', name: string): Promise<{ bitmap: ImageBitmap; fullWidth: number; fullHeight: number } | null> {
+  const key = `${kind}/${name}`;
+  let p = smallCache.get(key);
+  if (!p) {
+    p = (async () => {
+      try {
+        const res = await fetch(`${themeTextureUrl(kind, name)}?small=1`);
+        const m = /^(\d+)x(\d+)$/.exec(res.headers.get('X-Full-Size') ?? '');
+        if (!res.ok || !m) return null;
+        const bitmap = await createImageBitmap(await res.blob(), { premultiplyAlpha: 'none', colorSpaceConversion: 'none' });
+        return { bitmap, fullWidth: Number(m[1]), fullHeight: Number(m[2]) };
+      } catch {
+        return null;
+      }
+    })();
+    smallCache.set(key, p);
+    void p.then((b) => {
+      if (!b) smallCache.delete(key);
+    });
+  }
+  return p;
+}
+
 export function loadThemeTexture(kind: ThemeTextureKind, name: string): Promise<ImageBitmap | null> {
   const key = `${kind}/${name}`;
   let p = cache.get(key);

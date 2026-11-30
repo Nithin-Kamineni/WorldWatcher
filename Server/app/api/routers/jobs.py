@@ -4,19 +4,22 @@ The registry is in memory - see that module for why that is enough for a single-
 backend, and what a restart costs.
 """
 
+import functools
 import time
 import zlib
+from typing import Literal
 
-from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi.responses import JSONResponse, Response
 from sqlalchemy.ext.asyncio import AsyncSession
 from starlette.concurrency import run_in_threadpool
 
 from app.api.utils import get_or_404
 from app.core.database import get_db
+from app.models import Asset
 from app.models.map_projects import MapProject
-from app.schemas.map_projects import ExportJobCreate, JobCreated, JobRead
-from app.services import export_jobs
+from app.schemas.map_projects import MAX_SIDE, ExportEstimate, ExportJobCreate, JobCreated, JobRead, PrintJobCreate, PrintJobRead
+from app.services import export_jobs, print_tiles
 from app.services.export_jobs import JobError
 
 router = APIRouter(prefix="/jobs", tags=["jobs"])
@@ -36,18 +39,51 @@ def _error(exc: JobError) -> JSONResponse:
 @router.post("/export", response_model=JobCreated, status_code=201)
 async def create_export_job(payload: ExportJobCreate, db: AsyncSession = Depends(get_db)):
     await get_or_404(db, MapProject, payload.project_id)
-    job = await run_in_threadpool(
-        export_jobs.create_job,
-        payload.project_id,
-        payload.width,
-        payload.height,
-        payload.chunk_size,
-        payload.variant,
-        payload.revision,
-        payload.render_key,
-        payload.player_render_key,
-    )
+    try:
+        job = await run_in_threadpool(
+            functools.partial(
+                export_jobs.create_job,
+                payload.project_id,
+                payload.width,
+                payload.height,
+                payload.chunk_size,
+                payload.variant,
+                payload.revision,
+                payload.render_key,
+                payload.player_render_key,
+                fmt=payload.format,
+                quality=payload.quality,
+                pyramid=payload.pyramid,
+                attribution=payload.attribution,
+                experimental=payload.experimental,
+            )
+        )
+    except JobError as exc:
+        return _error(exc)
     return JobCreated(job_id=job.id)
+
+
+@router.get("/export/estimate", response_model=ExportEstimate)
+async def export_estimate(
+    width: int = Query(ge=1, le=MAX_SIDE),
+    height: int = Query(ge=1, le=MAX_SIDE),
+    format: Literal["png", "jpeg", "webp"] = "png",  # noqa: A002 - the API's word
+    pyramid: bool = False,
+):
+    """Phase 9 (the 16K switch): disk + time an export of this size needs, and whether the
+    assets drive has room (refused below 3 GB free). Shown before the user starts one."""
+    return ExportEstimate(**await run_in_threadpool(export_jobs.estimate, width, height, format, pyramid))
+
+
+@router.post("/print", response_model=PrintJobRead, status_code=201)
+async def create_print_job(payload: PrintJobCreate, db: AsyncSession = Depends(get_db)):
+    """Phase 9 print tiles (services/print_tiles.py): an exported image -> ONE multi-page PDF
+    (overview sheet + one page per tile, crop marks, "B3" labels), filed as an asset."""
+    asset = await get_or_404(db, Asset, payload.asset_id)
+    try:
+        return PrintJobRead(**await print_tiles.create_print(db, asset, payload))
+    except print_tiles.PrintError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
 
 
 def _inflate_exact(data: bytes, expected: int) -> bytes:

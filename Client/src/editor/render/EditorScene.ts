@@ -15,6 +15,7 @@ import { BufferImageSource, Container, Graphics, Matrix, Mesh, MeshGeometry, Rec
 import { transfer, wrap, type Remote } from 'comlink';
 import { MemoryGovernor, readHeap, type GovernorChange } from '../../engine/MemoryGovernor';
 import { FrameRecorder } from '../../engine/frameStats';
+import { forceRendererContextLoss } from '../../engine/PixiHost';
 import { tileCoords, type SparseMaskTiles } from '../../engine/maskTiles';
 import { FIELD_DECODE_FLOAT, FIELD_DECODE_R8 } from '../../engine/shaders/coast';
 import { TINT_GL_FRAGMENT, TINT_GL_VERTEX, TINT_WGSL, hexToRgb } from '../../engine/shaders/tint';
@@ -51,8 +52,9 @@ import { LightRenderer } from './LightRenderer';
 import { FilterRenderer } from './FilterRenderer';
 import { installWallDetect } from '../io/wallDetect';
 import { setCoastFieldProvider } from '../core/vector/coastProvider';
+import { suspendVectorDrafts } from '../core/vector/drafts';
 import { setScenePicker } from '../core/paint/colourActions';
-import { pixiBlendMode } from './blendModes';
+import { pixiBlendMode, syncBackBuffer } from './blendModes';
 import { FloorHider } from './floorHider';
 
 const FIELD_THROTTLE_MS = 300;
@@ -242,12 +244,26 @@ export class EditorScene {
   /** Recent stroke -> field-ready latencies (ms): first dirty frame -> recompute finished. */
   readonly fieldLatency: number[] = [];
 
+  /** Phase 9: the canvas size this scene was built for. A canvas resize swaps every raster store
+   * for one of the new size; EditorPage then mounts a fresh scene, and until it does this one
+   * draws nothing new (`stale`). */
+  readonly builtForCanvas: { width: number; height: number };
+
+  /** The document's canvas is no longer the size this scene was built for (a resize is landing). */
+  get stale(): boolean {
+    const c = this.editor.doc.canvas;
+    return c.width !== this.builtForCanvas.width || c.height !== this.builtForCanvas.height;
+  }
+
   constructor(editor: Editor, gpuBudget: number) {
     this.editor = editor;
     this.gpuBudget = gpuBudget;
+    this.builtForCanvas = { width: editor.doc.canvas.width, height: editor.doc.canvas.height };
     this.colourPaint = new ColourPaintRenderer(editor);
     this.texturePaint = new TexturePaintRenderer(editor);
     this.objects = new ObjectRenderer(editor);
+    // Unused stamp art may hold up to a quarter of the GPU budget before the LRU drops it (ED4a 3).
+    if (gpuBudget > 0) this.objects.setArtBudget(Math.round(gpuBudget / 4));
     this.paths = new PathRenderer(editor);
     this.shapes = new ShapeRenderer(editor);
     this.regions = new RegionRenderer(editor);
@@ -339,6 +355,7 @@ export class EditorScene {
     // Freshwater (Phase 3, render order 7): above the paint layers, inside the look root.
     this.fresh = new FreshwaterRenderer({ editor: this.editor, look: this.look, geometry: this.geometry, empty: this.emptySource, landSource: (key) => this.views.get('land')?.tiles.get(key)?.source ?? null });
     this.lookRoot.addChild(this.fresh.container);
+    this.fresh.setQuality(this.quality); // a rebuilt scene keeps the Governor quality (ED3a 8)
     // Paths and shapes (Phase 5, order 8), territories (order 9): above freshwater, under objects.
     this.vectorSlots.shapes = new Container({ label: 'shapes' });
     this.vectorSlots.paths = new Container({ label: 'paths' });
@@ -469,6 +486,8 @@ export class EditorScene {
     if (doc === this.lastDoc || !this.layersRoot || !this.background) return;
     const prev = this.lastDoc;
     this.lastDoc = doc;
+    // WebGL back buffer only while an overlay / soft-light blend needs it (ED3a 6).
+    syncBackBuffer(this.app?.renderer, doc);
 
     if (!prev || prev.background !== doc.background || prev.canvas !== doc.canvas) {
       this.background.clear();
@@ -597,6 +616,7 @@ export class EditorScene {
 
   private onFrameStart(): void {
     this.frameStart = performance.now();
+    if (this.stale) return; // Phase 9 canvas resize: a fresh scene is on its way
     this.syncStructure();
     this.applyCamera();
     this.syncLook();
@@ -694,6 +714,10 @@ export class EditorScene {
       if (t) {
         const slot = view.layer.kind === 'land' ? 'uLand' : 'uMask';
         t.shader.resources[slot] = this.emptySource!;
+        // The sampler too: releaseTile destroys the source AND its style, and a land mesh still
+        // bound to that style fails WebGPU's bind group ("no usable resource for uLandSampler" -
+        // an undo that empties a whole land tile, found by the Phase 9 soak).
+        t.shader.resources[`${slot}Sampler`] = this.emptySource!.style;
         this.releaseTile(t);
         if (view.layer.kind !== 'land') {
           t.mesh.destroy();
@@ -723,11 +747,22 @@ export class EditorScene {
     } else t.source.update();
   }
 
+  /** Phase 9 `debug.loseContext` / the soak: drop this scene's GPU context on purpose; the
+   * PixiHost sees the loss and rebuilds the scene from the document. */
+  forceContextLoss(): void {
+    forceRendererContextLoss(this.app?.renderer);
+  }
+
+  /** 'webgl' | 'webgpu' | 'none' (soak samples). */
+  get rendererName(): string {
+    return this.app?.renderer.name ?? 'none';
+  }
+
   gpuBytes(): number {
     const texels = this.fieldWidth * this.fieldHeight;
     // GPU field: r16float target + R8 coverage + two u32 seed buffers (+ the half-float staging on WebGPU).
     const field = this.gpuField ? texels * (2 + 1 + 8 + (this.gpuField.backend === 'webgpu' ? 2 : 0)) : (this.fieldCpu?.length ?? 0);
-    return this.gpuTileBytes + field + (this.look?.gpuBytes ?? 0) + (this.fresh?.gpuBytes ?? 0) + this.colourPaint.gpuBytes + this.texturePaint.gpuBytes() + this.objects.gpuBytes + this.paths.gpuBytes + this.labels.gpuBytes;
+    return this.gpuTileBytes + field + (this.look?.gpuBytes ?? 0) + (this.fresh?.gpuBytes ?? 0) + this.colourPaint.gpuBytes + this.texturePaint.gpuBytes() + this.objects.gpuBytes + this.paths.gpuBytes + this.labels.gpuBytes + this.lights.gpuBytes;
   }
 
   onGovernorChange(change: GovernorChange): void {
@@ -736,6 +771,7 @@ export class EditorScene {
     this.objects.setQuality(change.step);
     if (quality === this.quality) return;
     this.quality = quality;
+    this.fresh?.setQuality(quality);
     const land = this.views.get('land');
     if (land) for (const t of land.tiles.values()) (t.shader.resources.coastUniforms as { uniforms: { uQuality: number } }).uniforms.uQuality = quality;
   }
@@ -1053,7 +1089,17 @@ export class EditorScene {
   renderRegion(x: number, y: number, w: number, h: number, scale = 1): Uint8Array {
     const app = this.app;
     const world = this.world;
-    if (!app || !world) throw new Error('Graphics are restarting - try the export again in a moment.');
+    if (!app || !world || this.stale) throw new Error('Graphics are restarting - try the export again in a moment.');
+    // Phase 9 (ED5a 3 / ED6a 4): render the document, not a tool's draft or in-place edit.
+    const resumeDrafts = suspendVectorDrafts(this.editor);
+    try {
+      return this.renderRegionInner(app, world, x, y, w, h, scale);
+    } finally {
+      resumeDrafts?.();
+    }
+  }
+
+  private renderRegionInner(app: Application, world: Container, x: number, y: number, w: number, h: number, scale: number): Uint8Array {
     this.uploadDirty();
     this.objects.update();
     this.paths.update();
@@ -1105,6 +1151,53 @@ export class EditorScene {
       for (const c of hiddenLayers) c.visible = true;
       for (const r of restores) r();
       if (this.exportFloorId) this.applyFloor(null);
+      rt.destroy(true);
+    }
+  }
+
+  /** Phase 9 "Save as stamp" (core/objects/stampFromSelection.ts): ONLY the objects `ids` on stamps
+   * layer `layerId` - their art, recolours and shadows baked - on transparent, with no terrain,
+   * other layers, grid or grade/vignette. x / y / w / h are output px of the world at `scale`, like
+   * renderRegion. Everything it hides is put back before it returns. */
+  renderObjectsOnly(layerId: string, ids: ReadonlySet<string>, x: number, y: number, w: number, h: number, scale = 1): Uint8Array {
+    const app = this.app;
+    const world = this.world;
+    const lookRoot = this.lookRoot;
+    if (!app || !world || !lookRoot || this.stale) throw new Error('Graphics are restarting - try again in a moment.');
+    this.objects.update();
+    const others = this.editor.objectsOf(layerId).filter((o) => !ids.has(o.id)).map((o) => o.id);
+    this.objects.setHidden(others);
+    this.objects.update();
+    const hidden: Container[] = [];
+    const hide = (c: Container | null | undefined) => {
+      if (c && c.visible) {
+        c.visible = false;
+        hidden.push(c);
+      }
+    };
+    for (const c of world.children) if (c !== lookRoot) hide(c);
+    for (const c of lookRoot.children) if (c !== this.objects.container) hide(c);
+    for (const l of allLayers(this.editor.doc)) if (l.id !== layerId) for (const c of this.objects.containersFor(l.id)) hide(c);
+    const filters = lookRoot.filters;
+    lookRoot.filters = null;
+    const restoreObjects = this.objects.beginRegionRender(); // no ghost; shadows at 1:1
+    const rt = RenderTexture.create({ width: w, height: h, resolution: 1 });
+    const savedPos = { x: world.position.x, y: world.position.y };
+    const savedScale = world.scale.x;
+    try {
+      world.position.set(-x, -y);
+      world.scale.set(scale);
+      app.renderer.render({ container: world, target: rt, clear: true, clearColor: [0, 0, 0, 0], transform: new Matrix(scale, 0, 0, scale, -x, -y) });
+      const { pixels } = app.renderer.extract.pixels(rt);
+      return new Uint8Array(pixels.buffer, pixels.byteOffset, pixels.byteLength);
+    } finally {
+      world.position.set(savedPos.x, savedPos.y);
+      world.scale.set(savedScale);
+      this.lastCameraVersion = -1;
+      lookRoot.filters = filters ? [...filters] : null;
+      restoreObjects();
+      for (const c of hidden) c.visible = true;
+      this.objects.setHidden(null);
       rt.destroy(true);
     }
   }

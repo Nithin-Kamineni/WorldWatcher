@@ -14,6 +14,7 @@ import StraightenIcon from '@mui/icons-material/Straighten';
 import WallpaperIcon from '@mui/icons-material/Wallpaper';
 import FileDownloadIcon from '@mui/icons-material/FileDownload';
 import FileUploadIcon from '@mui/icons-material/FileUpload';
+import PrintIcon from '@mui/icons-material/Print';
 import { getActiveEditor } from '../../automation/activeEditor';
 import { VttExportDialog } from './VttDialogs';
 import { useVttImport } from './useVttImport';
@@ -23,6 +24,13 @@ import { MEASURE_TOOL_ID } from '../../editor/core/tools/measureTool';
 import { TRACE_TOOL_ID } from '../../editor/core/tools/traceTool';
 import { useEditor, useEditorVersion } from './EditorContext';
 import { pickTraceImage } from './traceUpload';
+import AspectRatioIcon from '@mui/icons-material/AspectRatio';
+import CropIcon from '@mui/icons-material/Crop';
+import ContentCopyIcon from '@mui/icons-material/ContentCopy';
+import LibraryAddIcon from '@mui/icons-material/LibraryAdd';
+import { openCanvasSize, startCanvasCrop } from './canvasUi';
+import { NameDialog } from './ProjectOpsDialogs';
+import { duplicateProject, saveAsTemplate } from '../../editor/io/docOps';
 
 /** Top bar "Map" menu (Plan/06 §2 Overlay group): show / hide the grid (#), measure (M), and the
  * trace image ("Trace image…" uploads one; "Trace image options" opens the trace tool). */
@@ -41,8 +49,41 @@ export function EditorMapMenu() {
     return a ? { worldId: a.worldId, campaignId: a.campaignId } : null;
   });
   const battle = editor.doc.mode === 'battlemap';
+  // Phase 9: duplicate / save as template ask for a name first.
+  const [naming, setNaming] = useState<'duplicate' | 'template' | null>(null);
   return (
     <>
+      {naming === 'duplicate' && (
+        <NameDialog
+          open
+          testId="duplicate-dialog"
+          title="Duplicate map"
+          text="A full copy - layers, tiles, everything as saved - in this world. Your map stays open."
+          initialName={`${editor.name} (copy)`}
+          confirm="Duplicate"
+          onClose={() => setNaming(null)}
+          run={async (name) => {
+            const copy = await duplicateProject(editor, name);
+            editor.notify(`Copied to “${copy.name}” - find it with your other maps.`, 'success');
+          }}
+        />
+      )}
+      {naming === 'template' && (
+        <NameDialog
+          open
+          testId="template-dialog"
+          title="Save as template"
+          text="Any world can start a new map from it (New map › From template). Later edits to this map don't change the template."
+          initialName={editor.name}
+          withDescription
+          confirm="Save template"
+          onClose={() => setNaming(null)}
+          run={async (name, description) => {
+            const t = await saveAsTemplate(editor, name, description || undefined);
+            editor.notify(`Template “${t.name}” saved`, 'success');
+          }}
+        />
+      )}
       {vttImport.element}
       {vttOpen && <VttExportDialog open onClose={() => setVttOpen(false)} />}
       <Button size="small" onClick={(e) => setAnchor(e.currentTarget)} endIcon={<ArrowDropDownIcon />} data-testid="map-menu" aria-haspopup="menu">
@@ -95,6 +136,55 @@ export function EditorMapMenu() {
           <ListItemIcon />
           <ListItemText primary="Trace image options" />
         </MenuItem>
+        <Divider />
+        <MenuItem
+          data-testid="map-menu-canvas-size"
+          onClick={() => {
+            close();
+            openCanvasSize();
+          }}
+        >
+          <ListItemIcon>
+            <AspectRatioIcon fontSize="small" />
+          </ListItemIcon>
+          <ListItemText primary="Canvas size…" secondary={`${editor.doc.canvas.width.toLocaleString('en-US')} × ${editor.doc.canvas.height.toLocaleString('en-US')} px · grow, shrink or scale`} />
+        </MenuItem>
+        <MenuItem
+          data-testid="map-menu-crop"
+          onClick={() => {
+            close();
+            startCanvasCrop();
+          }}
+        >
+          <ListItemIcon>
+            <CropIcon fontSize="small" />
+          </ListItemIcon>
+          <ListItemText primary="Crop to a rectangle…" secondary="Drag the part to keep" />
+        </MenuItem>
+        <MenuItem
+          data-testid="map-menu-duplicate"
+          onClick={() => {
+            close();
+            setNaming('duplicate');
+          }}
+        >
+          <ListItemIcon>
+            <ContentCopyIcon fontSize="small" />
+          </ListItemIcon>
+          <ListItemText primary="Duplicate map…" />
+        </MenuItem>
+        <MenuItem
+          data-testid="map-menu-save-template"
+          onClick={() => {
+            close();
+            setNaming('template');
+          }}
+        >
+          <ListItemIcon>
+            <LibraryAddIcon fontSize="small" />
+          </ListItemIcon>
+          <ListItemText primary="Save as template…" secondary="Start new maps from this one" />
+        </MenuItem>
         {battle && <Divider />}
         {battle && (
           <MenuItem
@@ -130,20 +220,18 @@ export function EditorMapMenu() {
   );
 }
 
-/** The arrow beside Export: export once with or without the grid, whatever the map's own
- * "include in exports" setting says (EditorScene.exportGrid for that one export). */
-export function ExportOptionsButton({ onExport, disabled }: { onExport: (opts?: { grid?: boolean }) => void; disabled?: boolean }) {
-  const editor = useEditor();
+/** The arrow beside Export (Phase 9): the export options dialog (size, region, layers, grid,
+ * format, 16K) and print tiles (components/editor/ExportOptionsDialog.tsx). */
+export function ExportOptionsButton({ onExport, disabled }: { onExport: (opts?: { options?: boolean; tab?: 'image' | 'print' }) => void; disabled?: boolean }) {
   const [anchor, setAnchor] = useState<HTMLElement | null>(null);
-  const g = editor.doc.canvas.grid;
   const close = () => setAnchor(null);
-  const run = (grid: boolean) => {
+  const run = (tab: 'image' | 'print') => {
     close();
-    onExport({ grid });
+    onExport({ options: true, tab });
   };
   return (
     <>
-      <Tooltip title="Export options">
+      <Tooltip title="Export options and print tiles">
         <span>
           <IconButton size="small" aria-label="Export options" disabled={disabled} onClick={(e) => setAnchor(e.currentTarget)} data-testid="export-options">
             <ArrowDropDownIcon fontSize="small" />
@@ -151,11 +239,17 @@ export function ExportOptionsButton({ onExport, disabled }: { onExport: (opts?: 
         </span>
       </Tooltip>
       <Menu anchorEl={anchor} open={!!anchor} onClose={close}>
-        <MenuItem onClick={() => run(true)} data-testid="export-with-grid" disabled={g.kind === 'none'}>
-          <ListItemText primary="Export with the grid" secondary={g.exported ? 'Same as Export' : undefined} />
+        <MenuItem onClick={() => run('image')} data-testid="export-options-open">
+          <ListItemIcon>
+            <FileDownloadIcon fontSize="small" />
+          </ListItemIcon>
+          <ListItemText primary="Export options…" secondary="Size, region, layers, format, 16K" />
         </MenuItem>
-        <MenuItem onClick={() => run(false)} data-testid="export-without-grid">
-          <ListItemText primary="Export without the grid" secondary={!g.exported || g.kind === 'none' ? 'Same as Export' : undefined} />
+        <MenuItem onClick={() => run('print')} data-testid="print-tiles-open">
+          <ListItemIcon>
+            <PrintIcon fontSize="small" />
+          </ListItemIcon>
+          <ListItemText primary="Print tiles (PDF)…" secondary="A4 / A3 / Letter pages to tape together" />
         </MenuItem>
       </Menu>
     </>

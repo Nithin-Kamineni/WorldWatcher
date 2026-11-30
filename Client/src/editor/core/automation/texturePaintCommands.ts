@@ -67,7 +67,7 @@ async function toolStroke(ctx: AutomationContext, toolId: string, layerId: strin
   if (Object.keys(overrides).length) ed.setToolOptions(toolId, overrides);
   const sample = (p: { x: number; y: number; pressure?: number }, i: number): PointerSample => {
     const s = ed.camera.worldToScreen(p);
-    return { x: p.x, y: p.y, sx: s.x, sy: s.y, pressure: p.pressure ?? 0.8, time: i * 8, button: 0, shift: false, alt: false, ctrl: false };
+    return { x: p.x, y: p.y, sx: s.x, sy: s.y, pressure: p.pressure ?? 0.8, pointerType: 'pen', time: i * 8, button: 0, shift: false, alt: false, ctrl: false };
   };
   try {
     ed.pointerDown(sample(a.points[0], 0));

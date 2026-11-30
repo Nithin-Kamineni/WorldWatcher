@@ -261,7 +261,9 @@ export class LabelRenderer {
       const d = vectorDrafts(this.editor).label;
       this.syncSet(this.draft, d ? [d] : []);
       const lv = d ? this.layers.get(d.layer) : null;
-      this.draft.c.visible = !!lv && lv.layer.visible;
+      // ED6a 5: the label tool's ghost shows before the map has a labels layer (layer '' - the
+      // first click makes one); otherwise the draft follows its layer's visibility.
+      this.draft.c.visible = !!d && (d.layer === '' || (!!lv && lv.layer.visible));
       this.draft.c.alpha = lv?.layer.opacity ?? 1;
     }
     if (this.extraDirty && this.extra) {

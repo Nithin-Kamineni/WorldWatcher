@@ -105,7 +105,8 @@ function PinPickerHost() {
       onPick={(hit) => {
         if (!req) return;
         closePinPicker(editor);
-        void setPinLink(editor, req.pinId, { type: hit.type, id: hit.id });
+        // On place, the link joins the "Place pin" step: place + link is ONE undo step (ED8a 3).
+        void setPinLink(editor, req.pinId, { type: hit.type, id: hit.id }, req.mode === 'place' ? req.step : null);
       }}
       onClose={() => {
         const placed = req?.mode === 'place';

@@ -315,7 +315,7 @@ export function MapSidebar({
           {/* The Play page's Items window, on the map (checklist E13). Same store, its own
               'map' surface, so what the DM pins here does not disturb either Play pane. */}
           {section === 'reference' && (
-            <Box sx={{ height: '100%', display: 'flex' }}>
+            <Box sx={{ height: '100%', display: 'flex' }} data-testid="map-sidebar-reference">
               <ItemsWindow worldId={worldId} campaignId={campaignId} slot="map" />
             </Box>
           )}

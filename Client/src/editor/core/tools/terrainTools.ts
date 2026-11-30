@@ -16,10 +16,12 @@ import { StrokeSampler } from '../../../engine/maskTiles';
 import { allLayers } from '../document/createDocument';
 import type { Editor } from '../Editor';
 import { terrainNoise } from '../raster/noise';
+import { brushSpacing, customDab } from '../paint/customBrush';
 import { coastDab } from '../raster/regionOps';
 import type { SelectMode } from '../raster/polygon';
 import { colourBrushForKey } from './colourTools';
 import { beginPastePlacement, lassoClear, lassoCopy, lassoCut, lassoErase, lassoFill, lassoPaste, lassoSelect } from './lassoActions';
+import { brushPressure } from './pressure';
 import type { PointerSample, Tool } from './types';
 
 const ROUGHNESS = { key: 'roughness', label: 'Roughness', min: 0, max: 1, step: 0.05 };
@@ -28,7 +30,7 @@ function landLayerId(editor: Editor): string | null {
   return allLayers(editor.doc).find((l) => l.kind === 'land')?.id ?? null;
 }
 
-const pressureOf = (s: PointerSample) => (s.pressure > 0 ? Math.min(1, s.pressure * 1.25) : 1);
+const pressureOf = (s: PointerSample) => brushPressure(s);
 
 /** Shared stroke plumbing: dab spacing, begin/end on the land layer. */
 function landStrokeTool(spec: Omit<Tool, 'onDown' | 'onMove' | 'onUp' | 'onCancel' | 'layerKinds' | 'cursor' | 'group' | 'modes'>, label: string, dab: (editor: Editor, x: number, y: number, s: PointerSample) => void): Tool {
@@ -53,7 +55,8 @@ function landStrokeTool(spec: Omit<Tool, 'onDown' | 'onMove' | 'onUp' | 'onCance
       }
       if (editor.activeLayerId !== id) editor.setActiveLayer(id);
       if (!editor.beginStroke(id, label)) return;
-      sampler = new StrokeSampler(editor.toolOptions(spec.id).size / 2, 0.25);
+      // Phase 9: a custom brush brings its own spacing (land brush / eraser only).
+      sampler = new StrokeSampler(editor.toolOptions(spec.id).size / 2, spec.id === 'landBrush' || spec.id === 'landEraser' ? brushSpacing(editor, 0.25) : 0.25);
       for (const p of sampler.begin(s.x, s.y)) dab(editor, p.x, p.y, s);
     },
     onMove(editor, s) {
@@ -78,7 +81,8 @@ function landBrush(id: 'landBrush' | 'landEraser', mode: 'add' | 'erase'): Tool 
     mode === 'add' ? 'Paint land' : 'Erase land',
     (editor, x, y, s) => {
       const o = editor.toolOptions(id);
-      editor.strokeDab({ x, y, radius: o.size / 2, hardness: o.hardness, mode, strength: o.strength * pressureOf(s), roughness: o.roughness ?? 0, noise });
+      const cd = customDab(editor, x, y, o.size / 2); // Phase 9 custom brush tip, else round
+      editor.strokeDab({ x: cd?.x ?? x, y: cd?.y ?? y, radius: o.size / 2, hardness: o.hardness, mode, strength: o.strength * pressureOf(s), roughness: o.roughness ?? 0, noise, ...(cd ? { tip: cd.tip, cos: cd.cos, sin: cd.sin } : {}) });
     },
   );
 }

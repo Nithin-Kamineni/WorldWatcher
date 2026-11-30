@@ -16,11 +16,13 @@ swallows its own failures: a sweep that fails can never fail a save.
 """
 from __future__ import annotations
 
+import asyncio
 import hashlib
 import logging
 import os
 import re
 import shutil
+import time
 import uuid
 from datetime import datetime, timedelta, timezone
 from typing import Any, Iterable, Optional
@@ -160,3 +162,143 @@ async def gc_project_tiles(db: AsyncSession, project_id: uuid.UUID, grace_s: Opt
         except OSError:
             pass
     return [h for h, _ in doomed]
+
+
+# ---------------------------------------------------------------------------------------------
+# Sweeps beyond PATCH (ED1a). `gc_project_tiles` only runs after a document save, so tiles a
+# crashed session uploaded but never saved stayed forever, and so did files whose row went
+# (a crash between the commit and the unlink, or a `.tmp` left by an interrupted write). Two more
+# triggers sweep those: opening a project (GET, in the background, at most once per grace per
+# project) and a periodic pass over every project from the app's lifespan
+# (`ww_editor_tile_sweep_interval_s`, 0 = off). Same rule as the PATCH GC - unreferenced AND older
+# than the grace - plus untracked files older than the grace. Never raises.
+
+_last_sweep: dict[uuid.UUID, float] = {}
+
+
+def sweep_untracked_files(project_id: uuid.UUID, tracked: set[str], grace_s: int) -> list[str]:
+    """Remove files in the project's tile folder that no `map_project_tiles` row names (and
+    `.tmp` leftovers), when older than the grace (mtime). Returns the removed file names."""
+    folder = project_dir(project_id)
+    removed: list[str] = []
+    try:
+        names = os.listdir(folder)
+    except OSError:
+        return removed
+    cutoff = time.time() - grace_s
+    for name in names:
+        if name in tracked or not (is_valid_hash(name) or name.endswith(".tmp")):
+            continue
+        full = os.path.join(folder, name)
+        try:
+            if os.path.isfile(full) and os.path.getmtime(full) < cutoff:
+                os.remove(full)
+                removed.append(name)
+        except OSError:
+            pass
+    return removed
+
+
+async def sweep_project(db: AsyncSession, project_id: uuid.UUID, grace_s: Optional[int] = None) -> dict[str, int]:
+    """The PATCH GC plus the untracked-file sweep for one project. Never raises."""
+    from starlette.concurrency import run_in_threadpool
+
+    grace = settings.ww_editor_tile_gc_grace_s if grace_s is None else grace_s
+    _last_sweep[project_id] = time.monotonic()
+    rows = await gc_project_tiles(db, project_id, grace)
+    try:
+        tracked = await stored_hashes(db, project_id)
+        await db.rollback()
+        files = await run_in_threadpool(sweep_untracked_files, project_id, tracked, grace)
+    except Exception:  # noqa: BLE001 - a sweep must never fail its caller
+        log.exception("tile file sweep failed for project %s", project_id)
+        return {"rows": len(rows), "files": 0}
+    if rows or files:
+        log.info("tile sweep %s: %d unreferenced tiles, %d untracked files", project_id, len(rows), len(files))
+    return {"rows": len(rows), "files": len(files)}
+
+
+def sweep_due(project_id: uuid.UUID) -> bool:
+    """At most one open-triggered sweep per project per grace period (a reload loop must not
+    turn every GET into a sweep)."""
+    try:
+        last = _last_sweep.get(project_id)
+        return last is None or time.monotonic() - last >= max(60, int(settings.ww_editor_tile_gc_grace_s))
+    except Exception:  # noqa: BLE001 - a bad setting must not fail the GET
+        return False
+
+
+async def sweep_project_in_background(project_id: uuid.UUID) -> None:
+    """For BackgroundTasks after GET /map-projects/{id}: its own session (the request's is gone)."""
+    from app.core.database import AsyncSessionLocal
+
+    try:
+        async with AsyncSessionLocal() as db:
+            await sweep_project(db, project_id)
+    except Exception:  # noqa: BLE001
+        log.exception("background tile sweep failed for project %s", project_id)
+
+
+def orphan_dir_candidates(grace_s: Optional[int] = None) -> list[uuid.UUID]:
+    """UUID folders under `_editor_tiles/` older than the grace. List these BEFORE reading the
+    live project ids, so a project created meanwhile is in the live set and never swept."""
+    grace = settings.ww_editor_tile_gc_grace_s if grace_s is None else grace_s
+    root = os.path.join(os.path.abspath(settings.assets_dir), TILES_DIRNAME)
+    out: list[uuid.UUID] = []
+    cutoff = time.time() - grace
+    try:
+        names = os.listdir(root)
+    except OSError:
+        return out
+    for name in names:
+        try:
+            pid = uuid.UUID(name)
+        except ValueError:
+            continue  # `_templates` and anything else that is not a project folder
+        full = os.path.join(root, name)
+        try:
+            if str(pid) == name and os.path.isdir(full) and os.path.getmtime(full) < cutoff:
+                out.append(pid)
+        except OSError:
+            pass
+    return out
+
+
+async def sweep_all_projects(session_factory: Any = None, grace_s: Optional[int] = None) -> dict[str, int]:
+    """The periodic pass: every project (own session each), then project folders whose project
+    row is gone. Never raises."""
+    from starlette.concurrency import run_in_threadpool
+
+    from app.models.map_projects import MapProject
+
+    if session_factory is None:
+        from app.core.database import AsyncSessionLocal as session_factory  # noqa: N813
+
+    totals = {"projects": 0, "rows": 0, "files": 0, "dirs": 0}
+    try:
+        candidates = await run_in_threadpool(orphan_dir_candidates, grace_s)
+        async with session_factory() as db:
+            live = set((await db.execute(select(MapProject.id))).scalars().all())
+        for pid in sorted(live, key=str):
+            async with session_factory() as db:
+                r = await sweep_project(db, pid, grace_s)
+            totals["projects"] += 1
+            totals["rows"] += r["rows"]
+            totals["files"] += r["files"]
+        for pid in candidates:
+            if pid not in live:
+                remove_project_dir(pid)
+                totals["dirs"] += 1
+    except Exception:  # noqa: BLE001
+        log.exception("periodic tile sweep failed")
+    if totals["rows"] or totals["files"] or totals["dirs"]:
+        log.info("periodic tile sweep: %s", totals)
+    return totals
+
+
+async def periodic_sweep_loop(interval_s: int, first_delay_s: int = 120) -> None:
+    """Started from the app lifespan; cancelled on shutdown."""
+    await asyncio.sleep(first_delay_s)
+    while True:
+        await sweep_all_projects()
+        await asyncio.sleep(interval_s)

@@ -4,8 +4,9 @@
  *     group's colour. Hover over a pin: its live name shows above it, and after a moment the hover
  *     card (the linked entity's preview).
  *   - Click empty canvas: place a pin there (ONE undo step, "Place pin"; a "Pins" group first if
- *     the map has none) and open the entity picker beside it. Enter picks (a second step, "Link
- *     pin"); Esc leaves it unlinked - flagged with a dashed, hollow marker until it is linked.
+ *     the map has none) and open the entity picker beside it. Enter picks - folded into the same
+ *     step, "Place and link pin" (ED8a 3); Esc leaves it unlinked - flagged with a dashed, hollow
+ *     marker until it is linked.
  *   - Click a pin: select it (the panel edits it). Drag it: move (ONE undo step; Esc puts it back).
  *     Double-click (or Enter / F2 with it selected): change its link.
  *   - Snapping (U11): a new or dragged pin snaps to path ends / middles, territory centres and
@@ -18,12 +19,12 @@ import type { Editor } from '../Editor';
 import { LABEL_SNAP_PX, snapLabelPoint } from '../labels/labelActions';
 import {
   PIN_TOOL_ID,
-  addPin,
   closePinPicker,
   deletePins,
   hitPin,
   nudgePin,
   pinUi,
+  placePin,
   requestPinLink,
   selectPin,
   selectedPin,
@@ -67,10 +68,11 @@ export function pinSnap(editor: Editor, x: number, y: number, noSnap: boolean): 
 /** Place a pin as a click does: snapped, selected, picker open. Resolves the pin. */
 export async function placePinAt(editor: Editor, x: number, y: number, opts: { noSnap?: boolean; openPicker?: boolean } = {}): Promise<PinItem | null> {
   const p = pinSnap(editor, x, y, !!opts.noSnap);
-  const pin = await addPin(editor, p);
-  if (!pin) return null;
+  const placed = await placePin(editor, p);
+  if (!placed) return null;
+  const { pin, step } = placed;
   selectPin(editor, pin.id);
-  if (opts.openPicker !== false) requestPinLink(editor, pin.id, 'place');
+  if (opts.openPicker !== false) requestPinLink(editor, pin.id, 'place', step);
   return pin;
 }
 
@@ -148,6 +150,10 @@ export function pinTool(): Tool {
       const hit = hitPin(editor, s.x, s.y);
       setPinHover(editor, hit?.id ?? null);
       setPinGhost(editor, hit ? null : pinSnap(editor, s.x, s.y, s.alt));
+    },
+    onLeave(editor) {
+      setPinHover(editor, null);
+      setPinGhost(editor, null);
     },
     onKey(editor, e) {
       if (e.ctrl) return false;

@@ -10,7 +10,7 @@ import { GRADE_GL_FRAGMENT, GRADE_GL_VERTEX, GRADE_WGSL } from '../../engine/sha
 import { LOOK_UNIFORM_NAMES, type LookUniformName } from '../../engine/shaders/terrain';
 import type { MapProjectDoc } from '../core/document/types';
 import { FX_WORLD_PER_UNIT, gradeActive, lookUniforms, resolveLook, type LookOverrides, type LookSettings } from '../core/theme';
-import { loadThemeTexture, type ThemeTextureKind } from './themeTextures';
+import { loadThemeTexture, loadThemeTextureSmall, type ThemeTextureKind } from './themeTextures';
 
 type Slot = 'uWater' | 'uGround' | 'uPattern';
 
@@ -25,6 +25,9 @@ interface SlotState {
   source: TextureSource | null;
   width: number;
   height: number;
+  /** ED2L 2: the bound texture is the 1/8 preview, sampled as if it were `width` x `height`;
+   * the original replaces it when it lands. */
+  small?: boolean;
 }
 
 export class TerrainLook {
@@ -207,7 +210,19 @@ export class TerrainLook {
     }
     const want = s.want;
     const app = this.app;
+    let fullLanded = false;
+    // ED2L 2 (low-res first): a 1/8 copy (~50 kB) draws until the 2048² original lands. Not in
+    // `loading`, so settled() / an export still waits for the original.
+    if (s.kind === 'water' || s.kind === 'ground' || s.kind === 'patterns') {
+      void loadThemeTextureSmall(s.kind, want).then((small) => {
+        if (!small || fullLanded || this.app !== app || !this.app || s.want !== want || s.bound === want) return;
+        const source = new ImageSource({ resource: small.bitmap, addressMode: 'repeat', scaleMode: 'linear', alphaMode: 'no-premultiply-alpha' });
+        this.bind(slot, source, want, { width: small.fullWidth, height: small.fullHeight });
+        if (this.lastDoc) this.writeUniforms(this.lastDoc);
+      });
+    }
     const job = loadThemeTexture(s.kind, want).then((bitmap) => {
+      fullLanded = true;
       // Still wanted, still the same context?
       if (!bitmap || this.app !== app || !this.app || s.want !== want) return;
       const source = new ImageSource({
@@ -226,18 +241,20 @@ export class TerrainLook {
     void job.finally(() => this.loading.delete(job));
   }
 
-  private bind(slot: Slot, source: TextureSource | null, name: string): void {
+  private bind(slot: Slot, source: TextureSource | null, name: string, logical?: { width: number; height: number }): void {
     const s = this.slots[slot];
     if (s.source) {
-      this.gpuBytes -= texBytes(s.width, s.height);
+      this.gpuBytes -= texBytes(s.source.width, s.source.height);
       s.source.destroy();
     }
     s.source = source;
     s.bound = name;
+    s.small = !!logical;
     if (source) {
-      s.width = source.width;
-      s.height = source.height;
-      this.gpuBytes += texBytes(s.width, s.height);
+      // The shaders tile by uTexInfo (texels): a small preview reports the original's size.
+      s.width = logical?.width ?? source.width;
+      s.height = logical?.height ?? source.height;
+      this.gpuBytes += texBytes(source.width, source.height);
     }
     const src = source ?? this.white!;
     for (const sh of this.shaders) {

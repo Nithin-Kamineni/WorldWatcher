@@ -43,6 +43,22 @@ export interface ExportOptions {
   /** false: resolve once every chunk is uploaded and the job finishing - the backend encodes and
    * builds the pyramid on its own (leaving the editor must not wait for that). Default true. */
   waitForServer?: boolean;
+  /** Phase 9 export options (core/export/exportPlan.ts): output px per image px (`size` is then
+   * the OUTPUT size) and where the output starts in the scaled world (a region's offset x scale). */
+  scale?: number;
+  origin?: { x: number; y: number };
+  /** null / omitted: the map's own "include grid in exports". */
+  includeGrid?: boolean | null;
+  /** Battlemaps: render this floor, whichever one is shown. */
+  floorId?: string | null;
+  format?: 'png' | 'jpeg' | 'webp';
+  quality?: number;
+  /** null / omitted: the variant's default (yes for a project render, no for `file`). */
+  pyramid?: boolean | null;
+  /** A credit line the backend draws bottom-right (CC BY icons, ED8a 5). */
+  attribution?: string | null;
+  /** The 16K switch (the backend checks free disk and refuses a second job). */
+  experimental?: boolean;
 }
 
 const nextFrame = () => new Promise<void>((r) => requestAnimationFrame(() => r()));
@@ -96,6 +112,10 @@ export async function exportMap(
     chunk_size: EXPORT_CHUNK,
     ...(opts.variant ? { variant: opts.variant } : {}),
     ...(opts.publish ? { revision: opts.publish.revision, render_key: opts.publish.renderKey, player_render_key: opts.publish.playerRenderKey } : {}),
+    ...(opts.format && opts.format !== 'png' ? { format: opts.format, quality: opts.quality ?? 92 } : {}),
+    ...(opts.pyramid != null ? { pyramid: opts.pyramid } : {}),
+    ...(opts.attribution ? { attribution: opts.attribution } : {}),
+    ...(opts.experimental ? { experimental: true } : {}),
   });
   const uploader = createUploader();
   const abort = () => {
@@ -118,11 +138,16 @@ export async function exportMap(
         // putExportChunk). No compression - it cost ~14 s of an 8K export to save upload time a
         // local backend never needed.
         scene.exportHiddenLayers = opts.hiddenLayers ?? null;
+        if (opts.floorId) scene.exportFloorId = opts.floorId;
+        const savedGrid = scene.exportGrid;
+        if (opts.includeGrid != null) scene.exportGrid = opts.includeGrid;
         let rendered: Uint8Array;
         try {
-          rendered = scene.renderRegion(x, y, w, h);
+          rendered = scene.renderRegion((opts.origin?.x ?? 0) + x, (opts.origin?.y ?? 0) + y, w, h, opts.scale ?? 1);
         } finally {
           scene.exportHiddenLayers = null;
+          if (opts.floorId) scene.exportFloorId = null;
+          scene.exportGrid = savedGrid;
         }
         const pixels = ownBuffer(rendered);
         const r1 = performance.now();

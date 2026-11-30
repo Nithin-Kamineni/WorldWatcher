@@ -233,6 +233,16 @@ export interface CoastDab {
  * toward the max (or min) of its neighbourhood - a small dilation / erosion - weighted by the
  * brush falloff and by seeded noise, so the coast grows raggedly. Open sea under a raise and
  * solid land under a lower are untouched: it only ever moves a coast that is there. */
+/** Half-widths of the rows of the coast brush's neighbourhood, a disc of radius k + 0.3 (index
+ * dy + k): k = 1 is a plus, k = 2 a 5x5 without its corners, k = 4 a proper disc. Every pixel it
+ * includes lies within k + 0.3 px, so a dab pushes the coast the same distance in every direction. */
+export function coastDiscSpans(k: number): number[] {
+  const out: number[] = [];
+  const r2 = (k + 0.3) * (k + 0.3);
+  for (let dy = -k; dy <= k; dy++) out.push(Math.floor(Math.sqrt(r2 - dy * dy)));
+  return out;
+}
+
 export function coastDab(store: SparseMaskTiles, dab: CoastDab): void {
   const s = store.scale;
   const cx = dab.x * s;
@@ -246,19 +256,28 @@ export function coastDab(store: SparseMaskTiles, dab: CoastDab): void {
   const h = Math.ceil(cy + r) + k + 1 - ry;
   const src = store.readRegion(rx, ry, w, h);
   const raise = dab.mode === 'raise';
-  // Separable square max / min filter (k px each way).
-  const tmp = new Uint8Array(w * h);
-  for (let y = 0; y < h; y++) {
-    const o = y * w;
-    for (let x = 0; x < w; x++) {
-      let m = src[o + x];
-      for (let j = Math.max(0, x - k); j <= Math.min(w - 1, x + k); j++) {
-        const v = src[o + j];
-        if (raise ? v > m : v < m) m = v;
+  // ROUND max / min filter over a disc of radius k (ED2a: the old separable square filter grew
+  // the coast in a square-ish neighbourhood, so a dab pushed diagonals ~1.4x further). Row dy of
+  // the disc spans +-span[dy]; one horizontal max/min per distinct span, then each pixel takes
+  // the extreme of those rows.
+  const span = coastDiscSpans(k);
+  const rows = new Map<number, Uint8Array>();
+  for (const hw of new Set(span)) {
+    const t = new Uint8Array(w * h);
+    for (let y = 0; y < h; y++) {
+      const o = y * w;
+      for (let x = 0; x < w; x++) {
+        let m = src[o + x];
+        for (let j = Math.max(0, x - hw); j <= Math.min(w - 1, x + hw); j++) {
+          const v = src[o + j];
+          if (raise ? v > m : v < m) m = v;
+        }
+        t[o + x] = m;
       }
-      tmp[o + x] = m;
     }
+    rows.set(hw, t);
   }
+  const disc = span.map((hw) => rows.get(hw)!);
   const out = src.slice();
   const hard = Math.min(0.999, Math.max(0, dab.hardness));
   const solid = r * hard;
@@ -273,9 +292,9 @@ export function coastDab(store: SparseMaskTiles, dab: CoastDab): void {
       const d = Math.sqrt(dx * dx + dy * dy);
       if (d >= r) continue;
       const i = y * w + x;
-      let m = tmp[i];
-      for (let j = y - k; j <= y + k; j++) {
-        const v = tmp[j * w + x];
+      let m = src[i];
+      for (let j = -k; j <= k; j++) {
+        const v = disc[j + k][(y + j) * w + x];
         if (raise ? v > m : v < m) m = v;
       }
       const old = src[i];
