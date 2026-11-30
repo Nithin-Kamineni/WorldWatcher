@@ -12,6 +12,7 @@
 import { ensureFreshwaterLayer, findFreshwaterLayer } from '../document/freshwater';
 import type { Editor } from '../Editor';
 import { addLake } from '../procgen/applyLake';
+import { landLayerId } from '../procgen/applyLandmass';
 import { LAKE_DEFAULTS, LAKE_SIZE_MAX, LAKE_SIZE_MIN, nextLakeSeed, type LakeParams } from '../procgen/lake';
 import { terrainNoise } from '../raster/noise';
 import { brushDabs, dabShape, dabStretch, globeBrushActive, seamNoise, strokeSamplerFor, type DabSampler } from '../globe/globeBrush';
@@ -28,8 +29,12 @@ const pressureOf = (s: PointerSample) => brushPressure(s);
 function freshwaterBrush(id: 'freshwaterBrush' | 'freshwaterEraser', mode: 'add' | 'erase'): Tool {
   const noise = terrainNoise(FRESHWATER_NOISE_SEED, 48);
   let sampler: DabSampler | null = null;
+  /** Did this stroke reach any land? Freshwater only draws on land, so a stroke over the sea (or
+   * on a map with no land yet) changes nothing on screen - say so instead of failing silently. */
+  let touchedLand = false;
   const dab = (editor: Editor, x: number, y: number, s: PointerSample) => {
     const o = editor.toolOptions(id);
+    if (mode === 'add' && !touchedLand) touchedLand = landUnder(editor, x, y, o.size / 2);
     // Plan/10 §4.6: on the globe, the latitude ellipse plus a copy across the seam.
     for (const g of brushDabs(editor, x, y, o.size / 2)) {
       editor.strokeDab({ x: g.x, y: g.y, radius: o.size / 2, hardness: o.hardness, mode, strength: o.strength * pressureOf(s), roughness: o.roughness ?? 0, noise: seamNoise(noise, g.shift), ...dabShape(g) });
@@ -39,6 +44,14 @@ function freshwaterBrush(id: 'freshwaterBrush' | 'freshwaterEraser', mode: 'add'
     if (!sampler) return;
     sampler = null;
     void editor.endStroke();
+    if (mode === 'add' && !touchedLand) {
+      editor.notify(
+        landLayerId(editor)
+          ? 'Freshwater only shows on land - that stroke was over the sea. Paint lakes and rivers onto land.'
+          : 'This map has no land layer, so freshwater has nothing to show on.',
+        'info',
+      );
+    }
   };
   return {
     id,
@@ -65,6 +78,7 @@ function freshwaterBrush(id: 'freshwaterBrush' | 'freshwaterEraser', mode: 'add'
       if (!layer) return;
       if (editor.activeLayerId !== layer.id) editor.setActiveLayer(layer.id);
       if (!editor.beginStroke(layer.id, mode === 'add' ? 'Paint freshwater' : 'Erase freshwater')) return;
+      touchedLand = false;
       sampler = strokeSamplerFor(editor, editor.toolOptions(id).size / 2, 0.25);
       for (const p of sampler.begin(s.x, s.y)) dab(editor, p.x, p.y, s);
     },
@@ -75,6 +89,17 @@ function freshwaterBrush(id: 'freshwaterBrush' | 'freshwaterEraser', mode: 'add'
     onUp: end,
     onCancel: end,
   };
+}
+
+/** Any land under a dab: its centre and four points at 70% of its radius (cheap; once a stroke has
+ * found land it stops asking). */
+function landUnder(editor: Editor, x: number, y: number, r: number): boolean {
+  const id = landLayerId(editor);
+  if (!id) return false;
+  const land = editor.rasterFor(id);
+  const k = r * 0.7;
+  for (const [dx, dy] of [[0, 0], [k, 0], [-k, 0], [0, k], [0, -k]]) if (land.sample(x + dx, y + dy) >= 128) return true;
+  return false;
 }
 
 // ------------------------------------------------------------------------------ lake
@@ -137,8 +162,10 @@ function lakeTool(): Tool {
     onDown(editor, s) {
       if (s.button !== 0) return;
       const p = lakeParamsAt(editor, s.x, s.y);
+      const onLand = landUnder(editor, p.x, p.y, p.size / 2);
       void addLake(editor, p).then((placed) => {
         if (placed) editor.setToolOptions('lake', { seed: nextLakeSeed(p.seed) });
+        if (!onLand) editor.notify('Lakes only show on land - place this one on a landmass.', 'info');
       });
     },
     onHover(editor, s) {

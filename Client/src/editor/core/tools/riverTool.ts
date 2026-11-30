@@ -10,6 +10,7 @@
  * its version and the overlay redraws on the next frame (S1). */
 import type { Editor } from '../Editor';
 import { addRiver, riverParamsFor, riverParamsFromOptions } from '../procgen/applyRiver';
+import { landLayerId } from '../procgen/applyLandmass';
 import { RIVER_DEFAULTS, RIVER_LIMITS, type RiverPoint } from '../procgen/river';
 import type { PointerSample, Tool } from './types';
 
@@ -49,7 +50,14 @@ export function commitRiverDraft(editor: Editor): Promise<boolean> {
     if (pts.length) editor.notify('A river needs at least two points.', 'warning');
     return Promise.resolve(false);
   }
-  return addRiver(editor, pts, currentRiverParams(editor, pts)).then((r) => r.changed);
+  // AU6: a river drawn entirely over the sea writes nothing visible (freshwater draws on land
+  // only) - say so, as the freshwater brush and the lake tool do.
+  const land = landLayerId(editor);
+  const onLand = !!land && pts.some((p) => editor.rasterFor(land).sample(p.x, p.y) >= 128);
+  return addRiver(editor, pts, currentRiverParams(editor, pts)).then((r) => {
+    if (!onLand) editor.notify('Rivers only show on land - start the source on a landmass and run it to the coast.', 'info');
+    return r.changed;
+  });
 }
 
 export function clearRiverDraft(editor: Editor): void {

@@ -49,7 +49,8 @@ test('hotkeys: remap in the ? sheet survives a reload (legacy record tolerated);
   await page.getByTestId('shortcut-key-tool.door').click();
   await page.keyboard.press('Shift+Q');
   await expect(page.getByTestId('shortcut-key-tool.door')).toHaveAttribute('data-key', 'Shift+Q');
-  // The rail's tooltip label follows at once.
+  // The tool strip's label follows at once (AU7: the strip shows the active category's tools).
+  await page.evaluate(() => (window as any).__wwEditor.editor.setTool('door'));
   await expect(page.getByTestId('tool-door')).toHaveAttribute('aria-label', 'Door (Shift+Q)');
 
   // A browser key is refused with a reason.
@@ -142,8 +143,8 @@ test('tour: steps through the battlemap tour, Back and Finish; remembered as see
     await page.getByTestId('tour-next').click();
   }
   await expect(card).toBeHidden();
-  expect(seen).toEqual(expect.arrayContaining(['editor-canvas', 'editor-rail', 'tool-options', 'layer-panel', 'tool-wall', 'tool-light', 'editor-preview-lighting', 'send-to-map', 'editor-undo', 'editor-help']));
-  expect(seen).not.toContain('tool-pin');
+  expect(seen).toEqual(expect.arrayContaining(['editor-canvas', 'editor-rail', 'tool-options', 'layer-panel', 'toolcat-walls', 'toolcat-lights', 'editor-preview-lighting', 'send-to-map', 'editor-undo', 'editor-help']));
+  expect(seen).not.toContain('toolcat-pins');
   expect(await page.evaluate(() => JSON.parse(localStorage.getItem('worldwatcher-editor-ui')!).state.editorTourSeen)).toBe(true);
   // tour.start (automation) runs it again; Esc ends it.
   await run(page, 'tour.start');

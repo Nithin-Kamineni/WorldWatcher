@@ -899,6 +899,7 @@ export class Editor implements EditorWrites {
     if (kind === 'land') return Promise.reject(new Error('A map has exactly one land layer'));
     if (kind === 'freshwater') return Promise.reject(new Error('A map has exactly one freshwater layer (ensureFreshwaterLayer)'));
     if (kind === 'unexplored') return Promise.reject(new Error('A map has at most one Unexplored layer (ensureUnexploredLayer)'));
+    if (kind === 'elevation') return Promise.reject(new Error('A map has at most one elevation layer (ensureElevationLayer)'));
     const gi = this.doc.groups.findIndex((g) => g.id === KIND_GROUP[kind]);
     // Stamps layers Y-sort (WD default); drop shadows ON for battlemaps, OFF for atlas (2026-11-28).
     if (kind === 'stamps') params = { ySort: true, shadow: this.doc.mode === 'battlemap' ? { ...DEFAULT_SHADOW } : null, ...params };
@@ -1259,7 +1260,9 @@ export class Editor implements EditorWrites {
 function defaultActiveLayer(doc: MapProjectDoc): string | null {
   const raster = allLayers(doc).filter((l) => RASTER_KINDS.has(l.kind));
   // Plan/10: nor the Unexplored mask (its brushes pick it themselves).
-  return (raster.find((l) => l.kind !== 'freshwater' && l.kind !== 'filter' && l.kind !== 'unexplored') ?? raster.find((l) => l.kind !== 'filter' && l.kind !== 'unexplored') ?? raster[0])?.id ?? null;
+  // AU5: nor the elevation layer (its brushes pick it themselves).
+  const own = (l: Layer) => l.kind === 'filter' || l.kind === 'unexplored' || l.kind === 'elevation';
+  return (raster.find((l) => l.kind !== 'freshwater' && !own(l)) ?? raster.find((l) => !own(l)) ?? raster[0])?.id ?? null;
 }
 
 function defaultLayerName(kind: LayerKind, doc: MapProjectDoc): string {

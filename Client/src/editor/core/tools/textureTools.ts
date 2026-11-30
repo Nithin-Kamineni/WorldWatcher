@@ -10,6 +10,7 @@ import type { Editor } from '../Editor';
 import { getMaterial } from '../paint/materials';
 import { SplatStroke, jitterOffset, type SplatDab } from '../paint/splatBrush';
 import { materialsOf, texturePaintLayer } from '../paint/texturePaintActions';
+import { newLayerMaterials } from '../paint/materials';
 import { brushSpacing, customDab } from '../paint/customBrush';
 import { brushDabs, dabShape, strokeSamplerFor, type DabSampler } from '../globe/globeBrush';
 import { brushPressure } from './pressure';
@@ -76,9 +77,13 @@ function textureTool(id: string, erase: boolean): Tool {
     },
     onDown(editor, s) {
       if (s.button !== 0) return;
+      // AU6: a map with no texture layer gets one on the first stroke (its own "Add layer" step,
+      // the same rule as the stamp, path and label tools) instead of refusing. The eraser never
+      // creates one - there is nothing to erase.
+      if (!erase && !texturePaintLayer(editor)) void editor.addLayer('texturePaint', 'Ground textures', { colour: '#8a7f6e', materials: newLayerMaterials(editor.doc.mode) });
       const layer = texturePaintLayer(editor);
       if (!layer) {
-        editor.notify('Add a texture paint layer to paint materials on.', 'warning');
+        editor.notify('Nothing to erase yet - paint with the texture brush (B) first.', 'info');
         return;
       }
       if (editor.activeLayerId !== layer.id) editor.setActiveLayer(layer.id);

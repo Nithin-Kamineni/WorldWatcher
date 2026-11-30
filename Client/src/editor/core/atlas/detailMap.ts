@@ -27,7 +27,7 @@ import type { ResampleJob, ResampleSource } from './detailResample';
 /** Raster layer kinds whose masks are resampled into a child. */
 // Plan/10 GLB2: the Unexplored mask too - a detail map of an unexplored corner starts unexplored,
 // and "Re-pull terrain from parent" re-pulls it.
-export const RESAMPLED_KINDS = new Set<Layer['kind']>(['land', 'freshwater', 'colourPaint', 'texturePaint', 'unexplored']);
+export const RESAMPLED_KINDS = new Set<Layer['kind']>(['land', 'freshwater', 'colourPaint', 'texturePaint', 'unexplored', 'elevation']);
 
 /** Name of the overlays layer holding the parent's render. */
 export const PARENT_TRACE_LAYER_NAME = 'Parent map (trace)';

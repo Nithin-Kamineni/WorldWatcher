@@ -27,6 +27,7 @@ import { UNEXPLORED_TOOL_ORDER, registerUnexploredTools } from './unexploredTool
 import { WALL_TOOL_ORDER, registerWallTools } from './wallTool';
 import { LIGHT_TOOL_ID, lightTool } from './lightTool';
 import { FILTER_MASK_TOOL_ID, filterMaskTool } from './filterMaskTool';
+import { ELEVATION_TOOL_ORDER, elevationTools } from './elevationTools';
 import { brushPressure } from './pressure';
 import type { PointerSample, Tool } from './types';
 
@@ -160,6 +161,8 @@ export function registerBuiltinTools(editor: Editor): void {
   editor.registerTool(pinTool());
   // Plan/10 GLB1: Unexplored reveal (F) / hide (Shift+F) - atlas maps' blackout.
   registerUnexploredTools(editor);
+  // AU5: raise (Q) / lower (Shift+Q) terrain - the atlas elevation layer.
+  for (const t of elevationTools()) editor.registerTool(t);
   // Phase 7: wall (W), edit walls (Shift+W), door (D) - battlemaps only.
   registerWallTools(editor);
   // Phase 7: light (O) and filter-mask brush (Shift+O) - battlemaps only.
@@ -189,5 +192,5 @@ export const OVERLAY_TOOL_ORDER: string[] = [CARTO_TOOL_ID, MEASURE_TOOL_ID, TRA
 export const BATTLE_TOOL_ORDER: string[] = [...WALL_TOOL_ORDER, LIGHT_TOOL_ID, FILTER_MASK_TOOL_ID];
 
 /** The rail's groups, top to bottom. A tool whose `modes` exclude the map's mode is hidden. */
-export const TOOL_GROUPS: ReadonlyArray<ReadonlyArray<string>> = [[SELECT_TOOL_ID, 'pan', 'zoom'], TERRAIN_TOOL_ORDER, [...FRESHWATER_TOOL_ORDER, RIVER_TOOL_ID], ['brush', 'eraser'], TEXTURE_TOOL_ORDER, COLOUR_TOOL_ORDER, OBJECT_TOOL_ORDER, PATH_TOOL_ORDER, REGION_TOOL_ORDER, TEXT_TOOL_ORDER, OVERLAY_TOOL_ORDER, ATLAS_TOOL_ORDER, BATTLE_TOOL_ORDER];
+export const TOOL_GROUPS: ReadonlyArray<ReadonlyArray<string>> = [[SELECT_TOOL_ID, 'pan', 'zoom'], TERRAIN_TOOL_ORDER, ELEVATION_TOOL_ORDER, [...FRESHWATER_TOOL_ORDER, RIVER_TOOL_ID], ['brush', 'eraser'], TEXTURE_TOOL_ORDER, COLOUR_TOOL_ORDER, OBJECT_TOOL_ORDER, PATH_TOOL_ORDER, REGION_TOOL_ORDER, TEXT_TOOL_ORDER, OVERLAY_TOOL_ORDER, ATLAS_TOOL_ORDER, BATTLE_TOOL_ORDER];
 export const TOOL_ORDER = TOOL_GROUPS.flat();

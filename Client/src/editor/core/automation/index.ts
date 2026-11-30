@@ -5,6 +5,7 @@ import { registerAssetCommands } from './assetCommands';
 import { registerColourPaintCommands } from './colourPaintCommands';
 import { registerEditorCommands } from './editorCommands';
 import { registerFreshwaterCommands } from './freshwaterCommands';
+import { registerElevationCommands } from './elevationCommands';
 import { registerLandmassCommands } from './landmassCommands';
 import { registerLookCommands } from './lookCommands';
 import { registerObjectCommands } from './objectCommands';
@@ -54,6 +55,7 @@ export function createAutomationRegistry(): CommandRegistry {
   registerLookCommands(registry);
   registerTerrainCommands(registry);
   registerFreshwaterCommands(registry);
+  registerElevationCommands(registry);
   registerRiverCommands(registry);
   registerColourPaintCommands(registry);
   registerTexturePaintCommands(registry);

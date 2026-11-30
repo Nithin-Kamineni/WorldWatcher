@@ -185,11 +185,13 @@ describe('scatter commands and tools', () => {
     }
   });
 
-  it('refuses without assets or a stamps layer', async () => {
+  it('refuses without assets; with assets and no stamps layer it adds "Symbols" (AU6)', async () => {
     await expect(run('scatter.fill', { region: 'all' })).rejects.toThrow(/stamps|Pick/);
     const other = await open();
     host.editor = () => other;
-    await expect(run('scatter.fill', { region: 'all', assets: ['pine'] })).rejects.toThrow(/stamps layer/);
+    expect(other.doc.groups.flatMap((g) => g.layers).some((l) => l.kind === 'stamps')).toBe(false);
+    await run('scatter.fill', { region: 'all', assets: ['pine'] }).catch(() => undefined);
+    expect(other.doc.groups.flatMap((g) => g.layers).filter((l) => l.kind === 'stamps').map((l) => l.name)).toEqual(['Symbols']);
   });
 
   it('the area fill tool: drag a lasso, click a land patch', async () => {

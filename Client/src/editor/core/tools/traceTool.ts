@@ -5,7 +5,7 @@
  * trace (Shift 10 px, Ctrl one grid cell). */
 import type { Editor } from '../Editor';
 import { gridNudge } from '../overlay/grid';
-import { activeTrace, patchTrace, selectTrace, traceAt, traceItem, updateTrace } from '../overlay/traceActions';
+import { activeTrace, patchTrace, selectTrace, traceAt, traceItem, traceItems, updateTrace } from '../overlay/traceActions';
 import type { Tool } from './types';
 
 export const TRACE_TOOL_ID = 'trace';
@@ -23,6 +23,8 @@ export function traceTool(): Tool {
     onDown(editor, s) {
       if (s.button !== 0) return;
       const t = traceAt(editor, s.x, s.y);
+      // AU6: with no trace image at all, a click used to do nothing and say nothing.
+      if (!t && !traceItems(editor).length) editor.notify('No trace image yet - add one from Map › Trace image… (it shows only in the editor, never in exports).', 'info');
       selectTrace(editor, t?.id ?? null);
       editor.emit(); // the options panel follows the selection (once per click, not per move)
       if (!t || t.locked) return;

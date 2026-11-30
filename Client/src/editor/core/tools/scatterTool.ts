@@ -12,6 +12,7 @@
  *
  * Per pointer sample this does a few hundred integer hashes and one rbush query - no React
  * (the stroke's count reaches the panel on pointer-up). */
+import { DEFAULT_STAMPS_LAYER_NAME } from '../objects/stampsLayer';
 import type { Editor } from '../Editor';
 import { scatterAssets, scatterDab, scatterLayerId, scatterNoun, scatterSingle, scatterSpacingPx, SCATTER_OPTION_DEFAULTS, type ScatterOptions } from '../scatter/applyScatter';
 import { SPACING_FACTOR_DEFAULT } from '../scatter/placement';
@@ -83,6 +84,10 @@ export interface ScatterStrokeHandle {
 }
 
 export function beginScatterStroke(editor: Editor, v: ToolOptionValues, opts: { x: number; y: number; erase?: boolean; layerId?: string; assets?: readonly string[] }): ScatterStrokeHandle | null {
+  // AU6: scattering onto a map with no stamps layer adds "Symbols" first (objects/stampsLayer.ts's
+  // rule for tools that ADD objects) - but only once stamps are picked, so a refused stroke never
+  // leaves an empty layer behind.
+  if (!opts.erase && !opts.layerId && !scatterLayerId(editor) && scatterAssets(editor, opts.assets).length) void editor.addLayer('stamps', DEFAULT_STAMPS_LAYER_NAME);
   const layerId = scatterLayerId(editor, opts.layerId);
   if (!layerId) {
     editor.notify(opts.layerId ? `"${opts.layerId}" is not a stamps layer.` : 'Add a stamps layer (Objects group) to scatter on.', 'warning');

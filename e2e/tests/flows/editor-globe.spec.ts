@@ -63,8 +63,10 @@ test('globe view: new globe map, landmass, rotate, pin through globe.pointer, re
   expect(shown.texture.dirtyTiles).toBe(0);
 
   // Flat-only tools are greyed; pin / label / select (and, since Session 2, the brushes) are not.
+  // (AU7: the rail shows categories; a category's tools are in the options panel's strip.)
+  await page.evaluate(() => (window as any).__wwEditor.editor.setTool('landBrush'));
   await expect(page.getByTestId('tool-lasso')).toHaveAttribute('data-flat-only', 'true');
-  await expect(page.getByTestId('tool-pin')).not.toHaveAttribute('data-flat-only', 'true');
+  await expect(page.getByTestId('toolcat-pins')).not.toHaveAttribute('data-flat-only', 'true');
   await expect(page.getByTestId('tool-landBrush')).not.toHaveAttribute('data-flat-only', 'true');
 
   // Rotate with a real middle-drag (drags rotate whatever the tool).

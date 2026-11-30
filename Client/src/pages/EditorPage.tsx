@@ -55,6 +55,7 @@ import { STEP_LABELS } from '../engine/MemoryGovernor';
 import { campaignPath, editorPath, worldPath } from '../routes/paths';
 import { useRouteIds } from '../routes/useRouteIds';
 import { publishActiveEditor } from '../automation/activeEditor';
+import { landLayerId } from '../editor/core/procgen/applyLandmass';
 import { useEditorUiStore, useEffectiveHardware } from '../store/useEditorUiStore';
 import { useMapProjectStore } from '../store/useMapProjectStore';
 import { EDITOR_PANEL_WIDTH } from '../theme/layout';
@@ -395,7 +396,9 @@ function EditorWorkspace({ editor, meta }: { editor: Editor; meta: { campaignId:
           {ready && <EditorMinimap scene={sceneOf} />}
           <CanvasSizeHost onNotice={show} />
           {ready && editorIsEmpty(editor) && (
-            <Box sx={{ position: 'absolute', left: '50%', bottom: 24, transform: 'translateX(-50%)', pointerEvents: 'none', bgcolor: 'rgba(0,0,0,0.55)', color: '#fff', px: 2, py: 1, borderRadius: 2 }}>
+            // Top, not bottom: notices (Snackbar) appear bottom-centre and used to cover it. Only the
+            // card takes the pointer, so the rest of the canvas still paints.
+            <Box sx={{ position: 'absolute', left: '50%', top: 16, transform: 'translateX(-50%)', bgcolor: 'rgba(0,0,0,0.7)', color: '#fff', px: 2, py: 1.25, borderRadius: 2, maxWidth: 'calc(100% - 32px)' }}>
               <EmptyCanvasHint />
             </Box>
           )}
@@ -455,7 +458,13 @@ function EditorWorkspace({ editor, meta }: { editor: Editor; meta: { campaignId:
   );
 }
 
+/** Atlas: no land yet (paint elsewhere - freshwater over the sea - draws nothing and must not hide
+ * the "add land" prompt). Battlemap: nothing painted at all. */
 function editorIsEmpty(editor: Editor): boolean {
+  if (editor.doc.mode === 'atlas') {
+    const land = landLayerId(editor);
+    return !!land && !editor.rasterFor(land).tileCount;
+  }
   for (const store of editor.raster.values()) if (store.tileCount) return false;
   return true;
 }

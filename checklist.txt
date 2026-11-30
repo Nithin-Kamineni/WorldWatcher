@@ -107,6 +107,53 @@ R16  ⚠️ CI: run test / tsc / oxlint / build / smoke on every push (GitHub
         global-setup needs a seeded world/map + floor images.
 
 
+ATLAS EDITOR USABILITY (AU) - the DM called the editor "unusable" (2026-11-30)
+--------------------------
+Atlas maps first, battlemaps after (user's call 2026-11-30). Rule: a tool that
+does nothing visible must say why; every panel that can close can reopen from
+the screen, not only by a hotkey.
+
+AU1  ✅ Texture brush / eraser drew empty rail buttons (no ICONS entry). DONE
+        2026-11-30: icons added; a tool without one shows its first letter.
+AU2  ✅ Closing the asset browser left only the A key to reopen it. DONE
+        2026-11-30: rail "Asset browser" button + "Choose stamps…" in the
+        stamp / scatter / area fill options.
+AU3  ✅ Freshwater / lake over sea (or on a map with no land) drew nothing,
+        silently. DONE 2026-11-30: a notice says it only shows on land.
+        e2e/tests/flows/editor-atlas-usability.spec.ts covers AU1-AU3.
+AU4  ✅ New atlas map starts as open sea (and in the parchment themes the sea
+        LOOKS like blank land - the likely root of the freshwater confusion).
+        DONE 2026-11-30: top-of-canvas card "This map is all sea" with
+        Generate a landmass… / Paint land by hand; shown until land exists.
+AU5  ⚠️ Elevation. DONE 2026-11-30 for land: one map-wide R8 `elevation`
+        layer (document/elevation.ts, water group, fixed id, atlas only),
+        Raise / Lower terrain brushes (Q / Shift+Q, dabs ACCUMULATE - new
+        maskTiles modes 'raise' / 'lower'), "Generate from land"
+        (procgen/elevation.ts: chamfer distance inland x ridged noise, blurred
+        before quantising), ElevationRenderer + shaders/elevation.ts (Sobel
+        hill shading, contours with heavier index lines, optional height
+        tint; clipped to the drawn coast). Display = layer params, toggled in
+        the tool options; automation elevation.*; e2e editor-elevation.spec.ts.
+        OPEN: sea depth bands; globe view brushes (flat only for now).
+AU6  ⚠️ Tool-by-tool pass (e2e editor-atlas-explore.spec.ts, EXPLORE_DIR=...
+        to run; every atlas tool on a sea map and a land map). DONE
+        2026-11-30: texture brush makes its layer on first stroke; scatter /
+        area fill add "Symbols" when there is no stamps layer; river and trace
+        explain a no-op; lake / colour fill destroyed a still-bound texture
+        (Pixi warning; rebind first now, also freshwater + elevation).
+        OPEN: soft-eraser slivers show a dotted white line down their middle
+        (repro: land brush click+drag, then the land eraser over it, zoom
+        170%). Not the coast-distance noise and not the field sign - tried
+        both, no change; suspect mask plateaus at ~0.5 read as a hairline
+        edge by terrain.ts's (m - 0.5) / gradient. Battlemap pass still to do.
+AU7  ✅ The rail was ~40 tools in one strip, taller than the window. DONE
+        2026-11-30: Wonderdraft-style - the rail shows 13 categories
+        (tools/toolCategories.ts, unit-tested: every tool in exactly one), the
+        active category's tools are a strip atop the options panel
+        (EditorToolStrip, `tool-<id>` test ids kept), a category returns to
+        its last tool, hotkeys unchanged. Light / filter mask got icons.
+
+
 PLAYER VIEW (PV) - its own phase, after map editor Phase 8 (user's call 2026-11-29)
 -----------
 A separate, logged-in screen for PLAYERS - not the DM's app with things hidden.

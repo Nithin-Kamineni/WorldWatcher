@@ -123,12 +123,15 @@ export class ColourPaintRenderer {
         // The store replaced the array (undo / load / fill): a new source on the same quads.
         const fresh = this.makeSource(data, store.tileSize);
         this.gpuBytes -= t.source.width * t.source.height * 4;
-        t.source.destroy();
+        // Rebind BEFORE destroying: a source destroyed while still bound makes Pixi warn, and on
+        // WebGPU a stale binding broke every frame once (CLAUDE.md, Phase 9 soak).
+        const old = t.source;
         t.source = fresh;
         for (const q of t.quads) {
           q.shader.resources.uPaint = fresh;
           q.shader.resources.uPaintSampler = fresh.style;
         }
+        old.destroy();
         continue;
       }
       if (!t) {

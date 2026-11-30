@@ -863,6 +863,25 @@ Sessions 1-3 built 2026-11-30 (GLB1-GLB9, then the GLB-S3 leftovers).
   filter with and without it - **gate it when players get logins (PV)**. The player-preview toggle
   refetches in place (the viewer is keyed by map only), so both cameras survive it.
 
+### Atlas usability pass (AU, checklist "ATLAS EDITOR USABILITY")
+
+Built 2026-11-30 after the DM called the editor unusable. Rules it set:
+
+- **A tool that does nothing visible must say why** (`editor.notify`), and a tool that needs a layer
+  makes it on first use (texture brush, scatter / area fill, like stamp / path / label). Freshwater,
+  lakes, rivers and elevation draw on land only - by design - and say so over the sea.
+- **The rail is categories** (`editor/core/tools/toolCategories.ts`): one button per category, the
+  active category's tools in `EditorToolStrip` atop the options panel (`tool-<id>` test ids live
+  there; rail buttons are `toolcat-<id>`). A new tool goes into a category - the unit test fails
+  otherwise - and gets an icon in `components/editor/ToolIcon.tsx`.
+- **Elevation** = one R8 `elevation` layer (fixed id, water group like freshwater, land scale so it
+  shares the land's tile keys); raise / lower dabs ACCUMULATE (`maskTiles` modes `raise` / `lower`,
+  `dabNext`); display (contours, spacing, hill shade, tint) is layer params; shading uses a Sobel
+  slope over +-1.5 texels because a 1-texel difference of 8-bit heights draws stripes.
+- `e2e/tests/flows/editor-atlas-explore.spec.ts` (skipped unless `EXPLORE_DIR` is set) drives every
+  rail tool on a sea map and a land map and writes a report + screenshots - rerun it after adding
+  tools.
+
 ### Art and the asset catalogue (ART, Plan/09)
 
 Built 2026-11-29 (Sessions A + B). The stamp catalogue is ~40k `editor_assets` rows plus ~200

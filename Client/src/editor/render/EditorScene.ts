@@ -35,6 +35,7 @@ import { TERRAIN_GL_FRAGMENT, TERRAIN_GL_VERTEX, TERRAIN_WGSL } from '../../engi
 import { getLookPreview } from '../core/theme/lookPreview';
 import { TerrainLook } from './TerrainLook';
 import { FreshwaterRenderer } from './FreshwaterRenderer';
+import { ElevationRenderer } from './ElevationRenderer';
 import { ColourPaintRenderer } from './ColourPaintRenderer';
 import { TexturePaintRenderer } from './TexturePaintRenderer';
 import { ObjectRenderer } from './ObjectRenderer';
@@ -139,6 +140,8 @@ export class EditorScene {
   private selectionOverlay: SelectionOverlay | null = null;
   /** The freshwater mask + lake preview (Phase 3); one per build. */
   private fresh: FreshwaterRenderer | null = null;
+  /** AU5: hill shading + contours, under freshwater. */
+  private elev: ElevationRenderer | null = null;
   private riverOverlay: RiverOverlay | null = null;
   private objectSelectionOverlay: ObjectSelectionOverlay | null = null;
   private pathEditOverlay: PathEditOverlay | null = null;
@@ -387,6 +390,8 @@ export class EditorScene {
     this.emptySource = new BufferImageSource({ resource: new Uint8Array(4), width: 2, height: 2, format: 'r8unorm', scaleMode: 'linear' });
     this.buildField(app);
     // Freshwater (Phase 3, render order 7): above the paint layers, inside the look root.
+    this.elev = new ElevationRenderer({ editor: this.editor, look: this.look, geometry: this.geometry, empty: this.emptySource, landSource: (key) => this.views.get('land')?.tiles.get(key)?.source ?? null });
+    this.lookRoot.addChild(this.elev.container);
     this.fresh = new FreshwaterRenderer({ editor: this.editor, look: this.look, geometry: this.geometry, empty: this.emptySource, landSource: (key) => this.views.get('land')?.tiles.get(key)?.source ?? null });
     this.lookRoot.addChild(this.fresh.container);
     this.fresh.setQuality(this.quality); // a rebuilt scene keeps the Governor quality (ED3a 8)
@@ -472,6 +477,8 @@ export class EditorScene {
     this.look?.teardown();
     this.fresh?.teardown();
     this.fresh = null;
+    this.elev?.teardown();
+    this.elev = null;
     this.colourPaint.teardown();
     this.texturePaint.teardown();
     this.objects.teardown();
@@ -750,6 +757,7 @@ export class EditorScene {
     this.texturePaint.upload();
     this.colourPaint.syncLand(); // after the land: colour quads bind the land tile under them
     this.texturePaint.syncLand(); // likewise for the splat tiles' land clip
+    this.elev?.update(); // AU5, after the land like freshwater
     this.fresh?.update(); // after the land: freshwater tiles bind the land tile under them
     this.stepField();
   }
@@ -810,7 +818,7 @@ export class EditorScene {
     const texels = this.fieldWidth * this.fieldHeight;
     // GPU field: r16float target + R8 coverage + two u32 seed buffers (+ the half-float staging on WebGPU).
     const field = this.gpuField ? texels * (2 + 1 + 8 + (this.gpuField.backend === 'webgpu' ? 2 : 0)) : (this.fieldCpu?.length ?? 0);
-    return this.gpuTileBytes + field + (this.look?.gpuBytes ?? 0) + (this.fresh?.gpuBytes ?? 0) + this.colourPaint.gpuBytes + this.texturePaint.gpuBytes() + this.objects.gpuBytes + this.paths.gpuBytes + this.labels.gpuBytes + this.lights.gpuBytes + this.globe.gpuBytes + this.unexplored.gpuBytes;
+    return this.gpuTileBytes + field + (this.look?.gpuBytes ?? 0) + (this.fresh?.gpuBytes ?? 0) + (this.elev?.gpuBytes ?? 0) + this.colourPaint.gpuBytes + this.texturePaint.gpuBytes() + this.objects.gpuBytes + this.paths.gpuBytes + this.labels.gpuBytes + this.lights.gpuBytes + this.globe.gpuBytes + this.unexplored.gpuBytes;
   }
 
   onGovernorChange(change: GovernorChange): void {
@@ -1458,7 +1466,7 @@ export class EditorScene {
 
   /** Every container drawing layer `id` (each renderer's `containersFor` + registered sources). */
   layerContainers(id: string): (Container | null | undefined)[] {
-    const out: (Container | null | undefined)[] = [this.views.get(id)?.container, ...(this.fresh?.containersFor(id) ?? []), ...this.objects.containersFor(id), ...this.paths.containersFor(id), ...this.shapes.containersFor(id), ...this.regions.containersFor(id), ...this.labels.containersFor(id), ...this.overlays.containersFor(id)];
+    const out: (Container | null | undefined)[] = [this.views.get(id)?.container, ...(this.fresh?.containersFor(id) ?? []), ...(this.elev?.containersFor(id) ?? []), ...this.objects.containersFor(id), ...this.paths.containersFor(id), ...this.shapes.containersFor(id), ...this.regions.containersFor(id), ...this.labels.containersFor(id), ...this.overlays.containersFor(id)];
     for (const src of this.layerContainerSources) out.push(...src(id));
     return out;
   }

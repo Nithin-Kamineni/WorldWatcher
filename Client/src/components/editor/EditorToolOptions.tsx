@@ -1,5 +1,9 @@
 import type { ReactElement } from 'react';
 import Box from '@mui/material/Box';
+import Button from '@mui/material/Button';
+import CollectionsIcon from '@mui/icons-material/Collections';
+import { toggleAssetBrowser, useAssetBrowserStore } from '../../store/useAssetBrowserStore';
+import { useEditorKeymap, withKey } from './editorKeymap';
 import IconButton from '@mui/material/IconButton';
 import Slider from '@mui/material/Slider';
 import Stack from '@mui/material/Stack';
@@ -36,6 +40,9 @@ import { FilterMaskOptions, LightToolOptions } from './LightToolOptions';
 import { WallToolOptions } from './WallToolOptions';
 import { UnexploredToolOptions } from './UnexploredControls';
 import { isUnexploredTool } from '../../editor/core/tools/unexploredTools';
+import { isElevationTool } from '../../editor/core/tools/elevationTools';
+import { ElevationToolOptions } from './ElevationToolOptions';
+import { EditorToolStrip } from './EditorToolStrip';
 
 /** Right panel, top: the active tool's options (Plan/06 §1). Values are per tool and remembered
  * across reloads - the page mirrors them into useEditorUiStore. Slider drags update the editor
@@ -50,9 +57,7 @@ export function EditorToolOptions() {
   const layer = editor.activeLayer;
   return (
     <Box sx={{ p: 1.5, borderBottom: 1, borderColor: 'divider' }} data-testid="tool-options">
-      <Typography variant="overline" color="text.secondary">
-        {tool.label}
-      </Typography>
+      <EditorToolStrip />
       {!spec || tool.id === 'territory' ? (
         <Typography variant="body2" color="text.secondary">
           {tool.hint}
@@ -109,6 +114,7 @@ export function EditorToolOptions() {
       {isColourTool(tool.id) && <ColourPaintOptions toolId={tool.id} />}
       {tool.id === 'river' && <RiverToolOptions />}
       {isTextureTool(tool.id) && <TexturePaintOptions toolId={tool.id} />}
+      {(tool.id === 'stamp' || tool.id === 'scatter' || tool.id === 'areaFill') && <ChooseStampsButton />}
       {tool.id === 'select' && <ObjectPropertiesPanel />}
       {(tool.id === 'scatter' || tool.id === 'areaFill') && <ScatterToolOptions toolId={tool.id} />}
       {(tool.id === 'path' || tool.id === 'pathEdit') && <PathToolOptions toolId={tool.id} />}
@@ -121,10 +127,33 @@ export function EditorToolOptions() {
       {tool.id === 'trace' && <TraceOptions />}
       {tool.id === 'pin' && <PinToolOptions />}
       {isUnexploredTool(tool.id) && <UnexploredToolOptions />}
+      {isElevationTool(tool.id) && <ElevationToolOptions />}
       {tool.id === 'light' && <LightToolOptions />}
       {tool.id === 'filterMask' && <FilterMaskOptions />}
       {(tool.id === 'wall' || tool.id === 'wallEdit' || tool.id === 'door') && <WallToolOptions toolId={tool.id} />}
     </Box>
+  );
+}
+
+/** Reopens the asset browser from the tools that place from the palette. Closing the drawer used
+ * to leave only the A key to bring it back, which nothing on screen mentioned. */
+function ChooseStampsButton() {
+  const editor = useEditor();
+  const open = useAssetBrowserStore((s) => s.open);
+  const keys = useEditorKeymap();
+  const picked = editor.palette.assets.length;
+  return (
+    <Button
+      size="small"
+      variant={open ? 'outlined' : 'contained'}
+      startIcon={<CollectionsIcon fontSize="small" />}
+      onClick={toggleAssetBrowser}
+      data-testid="choose-stamps"
+      fullWidth
+      sx={{ mt: 1, textTransform: 'none' }}
+    >
+      {withKey(open ? 'Hide asset browser' : picked ? `Change stamps (${picked} picked)` : 'Choose stamps…', keys.keyFor('assets.toggle'))}
+    </Button>
   );
 }
 

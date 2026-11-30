@@ -12,21 +12,21 @@ const t = (id: string, title: string, description: string, advanceOnClick = fals
 
 const COMMON_START: TutorialStep[] = [
   t('editor-canvas', 'Your map', 'This is the canvas. Space+drag (or the right / middle button) pans, the wheel zooms to the cursor, Ctrl+0 fits the whole map.'),
-  t('editor-rail', 'Tools', 'Every tool lives here. Hover one for its name, key and what it does - click any tool to continue.', true),
+  t('editor-rail', 'Tools', 'Tools are grouped by job - land, water, paint, symbols, labels... Pick a group here; its tools appear at the top of the right-hand panel. Click any group to continue.', true),
   t('tool-options', 'Tool options', "The active tool's size, strength, materials and styles. They are remembered per tool, across reloads."),
   t('layer-panel', 'Layers', 'Typed layers in fixed groups. Picking a tool selects a layer it can paint on, so you never paint the wrong one. Right-click a layer for more.'),
 ];
 
 const ATLAS: TutorialStep[] = [
-  t('tool-landBrush', 'Land and coast', 'Paint land with B, erase with E - or press Ctrl+G for the landmass wizard to generate a whole continent from a seed.'),
-  t('tool-territory', 'Territories', 'Draw kingdoms and regions (Y). Hold Shift to snap the border to the coastline, then link a territory to a faction for its colour.'),
-  t('tool-pin', 'Pins', 'Pins (N) link places to your articles, NPCs, factions and quests - always live, never a copied name. GM-only pin groups stay hidden from players.'),
+  t('toolcat-land', 'Land and coast', 'Paint land with B, erase with E - or press Ctrl+G for the landmass wizard to generate a whole continent from a seed.'),
+  t('toolcat-regions', 'Territories', 'Draw kingdoms and regions (Y). Hold Shift to snap the border to the coastline, then link a territory to a faction for its colour.'),
+  t('toolcat-pins', 'Pins', 'Pins (N) link places to your articles, NPCs, factions and quests - always live, never a copied name. GM-only pin groups stay hidden from players.'),
   t('publish-chip', 'Publish to the Atlas', 'Publishing renders the map for the Atlas page: a GM picture and, when something is GM-only, a player one.'),
 ];
 
 const BATTLEMAP: TutorialStep[] = [
-  t('tool-wall', 'Walls and doors', 'Walls (W) block sight on the play map. Click to draw, Enter finishes; D puts a door in a wall. Select (V) picks walls, doors and lights too.'),
-  t('tool-light', 'Lights', 'Lights (O) are drawn live on the play map, never baked into the picture. Walls and closed doors cast their shadows.'),
+  t('toolcat-walls', 'Walls and doors', 'Walls (W) block sight on the play map. Click to draw, Enter finishes; D puts a door in a wall. Select (V) picks walls, doors and lights too.'),
+  t('toolcat-lights', 'Lights', 'Lights (O) are drawn live on the play map, never baked into the picture. Walls and closed doors cast their shadows.'),
   t('editor-preview-lighting', 'Preview lighting', 'Turn the live lighting preview on or off here, whatever tool you are using.'),
   t('send-to-map', 'Send to a campaign map', 'Renders every floor and sends it - walls, doors and lights included - to a map in your campaign, ready to play.'),
 ];

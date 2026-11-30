@@ -5,6 +5,7 @@
  * fill - ONE undo step either way.
  *
  * Plain TS; no React, no Pixi. */
+import { DEFAULT_STAMPS_LAYER_NAME } from '../objects/stampsLayer';
 import { allLayers, findLayer } from '../document/createDocument';
 import type { PlacedObject } from '../document/objects';
 import type { Editor } from '../Editor';
@@ -294,6 +295,8 @@ export async function scatterFill(editor: Editor, req: FillRequest): Promise<Fil
   const t0 = performance.now();
   const o: ScatterOptions = { ...SCATTER_OPTION_DEFAULTS, ...req.options, clip: req.clip ?? req.options?.clip ?? SCATTER_OPTION_DEFAULTS.clip };
   const assets = scatterAssets(editor, req.assets);
+  // AU6: a fill on a map with no stamps layer adds "Symbols" first (only when it will place).
+  if (!req.preview && !req.layerId && assets.length && !scatterLayerId(editor)) void editor.addLayer('stamps', DEFAULT_STAMPS_LAYER_NAME);
   const layerId = scatterLayerId(editor, req.layerId);
   const params = scatterParamsFor(editor, o, assets);
   const base: FillResult = { changed: false, placed: 0, layerId, label: '', spacing: params.spacing, candidates: 0, eligible: 0, backend: 'cpu', computeMs: 0, ms: 0 };

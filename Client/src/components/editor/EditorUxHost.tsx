@@ -38,6 +38,7 @@ import { useEditor } from './EditorContext';
 import { EditorShortcutsDialog } from './EditorShortcutsDialog';
 import { runEditorAction, type EditorActionContext } from './editorActions';
 import { useEditorKeymap, withKey } from './editorKeymap';
+import { openLandmassWizard } from '../../store/useLandmassWizardStore';
 import { shouldAutoStartTour, startEditorTour } from './editorTour';
 import { useLightUiVersion } from './lightUiHooks';
 
@@ -343,10 +344,37 @@ export function EmptyCanvasHint() {
   const keys = useEditorKeymap();
   const brush = keys.keyFor('brush.smart');
   const help = keys.keyFor('help.shortcuts');
-  const parts =
-    editor.doc.mode === 'atlas'
-      ? [withKey('Paint land', brush), keys.keyFor('landmass.wizard') ? withKey('or generate a continent', keys.keyFor('landmass.wizard')) : 'or open the landmass wizard', '· Space+drag to pan, wheel to zoom']
-      : [withKey('Paint the floor', brush), withKey('· draw walls', keys.keyFor('tool.wall')), '· Space+drag to pan, wheel to zoom'];
+  if (editor.doc.mode === 'atlas') {
+    // AU4: a new atlas map is open sea, and most tools (freshwater, lakes, texture on land) draw
+    // nothing until there is land - so the first step is offered as buttons, not a sentence.
+    const wizardKey = keys.keyFor('landmass.wizard');
+    const landKey = keys.toolKey('landBrush');
+    return (
+      <Stack spacing={1} sx={{ alignItems: 'center' }} data-testid="editor-empty-hint">
+        <Typography variant="body2" sx={{ fontWeight: 600 }}>
+          This map is all sea. Start by adding land:
+        </Typography>
+        <Stack direction="row" spacing={1}>
+          <Button size="small" variant="contained" onClick={openLandmassWizard} data-testid="empty-generate-land" sx={{ textTransform: 'none' }}>
+            {withKey('Generate a landmass…', wizardKey)}
+          </Button>
+          <Button
+            size="small"
+            variant="outlined"
+            onClick={() => editor.setTool('landBrush')}
+            data-testid="empty-paint-land"
+            sx={{ textTransform: 'none', color: '#fff', borderColor: 'rgba(255,255,255,0.6)' }}
+          >
+            {withKey('Paint land by hand', landKey)}
+          </Button>
+        </Stack>
+        <Typography variant="caption" sx={{ opacity: 0.8 }}>
+          Space+drag to pan, wheel to zoom{help ? ` · ${help} for every key` : ''}
+        </Typography>
+      </Stack>
+    );
+  }
+  const parts = [withKey('Paint the floor', brush), withKey('· draw walls', keys.keyFor('tool.wall')), '· Space+drag to pan, wheel to zoom'];
   return (
     <Typography variant="body2" data-testid="editor-empty-hint">
       {parts.join(' ')}

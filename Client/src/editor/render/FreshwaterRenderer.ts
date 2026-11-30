@@ -194,17 +194,15 @@ export class FreshwaterRenderer {
       return;
     }
     t ??= this.makeTile(key);
-    if (t.source && t.source.resource !== data) {
-      // The store replaced the array (undo / load / a worker's tile): point at the new one.
-      t.source.destroy();
-      t.source = null;
-      this.gpuBytes -= TILE_BYTES;
-    }
-    if (!t.source) {
+    // The store replaced the array (undo / load / a worker's tile): bind a new source, THEN
+    // destroy the old one - destroying a still-bound source is what Pixi warns about.
+    const stale = t.source && t.source.resource !== data ? t.source : null;
+    if (!t.source || stale) {
       t.source = new BufferImageSource({ resource: data, width: 512, height: 512, format: 'r8unorm', scaleMode: 'linear', addressMode: 'clamp-to-edge' });
-      this.gpuBytes += TILE_BYTES;
       t.shader.resources.uFresh = t.source;
       t.shader.resources.uFreshSampler = t.source.style;
+      if (stale) stale.destroy();
+      else this.gpuBytes += TILE_BYTES;
     } else t.source.update();
   }
 

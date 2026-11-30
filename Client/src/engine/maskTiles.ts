@@ -33,7 +33,21 @@ export interface MaskTilesOptions {
 
 export const DEFAULT_MASK_OPTIONS: MaskTilesOptions = { worldSize: 8192, scale: 0.5, tileSize: 512 };
 
-export type DabMode = 'add' | 'erase';
+/** 'add' / 'erase' are ceilings (max / min towards the dab's coverage: painting a mask). AU5's
+ * 'raise' / 'lower' ACCUMULATE (a height map): each dab adds or removes up to DAB_RAISE_STEP x its
+ * coverage, so passing over a spot again builds a hill. */
+export type DabMode = 'add' | 'erase' | 'raise' | 'lower';
+
+/** Height a full-strength 'raise' / 'lower' dab moves a pixel by, of 255. */
+export const DAB_RAISE_STEP = 24;
+
+/** One pixel's new value under a dab of coverage `a` (0..1, strength included). */
+export function dabNext(mode: DabMode, old: number, a: number): number {
+  if (mode === 'add') return Math.max(old, Math.round(a * 255));
+  if (mode === 'erase') return Math.min(old, Math.round((1 - a) * 255));
+  const step = Math.round(a * DAB_RAISE_STEP);
+  return mode === 'raise' ? Math.min(255, old + step) : Math.max(0, old - step);
+}
 
 export interface Dab {
   /** World px. */
@@ -231,7 +245,7 @@ export class SparseMaskTiles {
       for (let tx = Math.floor(x0 / ts); tx <= Math.floor(x1 / ts); tx++) {
         const key = tileKey(tx, ty);
         let tile = this.tiles.get(key);
-        if (!tile && dab.mode === 'erase') continue;
+        if (!tile && (dab.mode === 'erase' || dab.mode === 'lower')) continue;
         this.beforeWrite?.(key, tile);
         const created = !tile;
         if (!tile) {
@@ -261,7 +275,7 @@ export class SparseMaskTiles {
             a = a * a * (3 - 2 * a) * strength; // smoothstep falloff
             const i = row + lx;
             const old = tile[i];
-            const next = dab.mode === 'add' ? Math.max(old, Math.round(a * 255)) : Math.min(old, Math.round((1 - a) * 255));
+            const next = dabNext(dab.mode, old, a);
             if (next !== old) {
               tile[i] = next;
               touched = true;
@@ -301,7 +315,7 @@ export class SparseMaskTiles {
       for (let tx = Math.floor(x0 / ts); tx <= Math.floor(x1 / ts); tx++) {
         const key = tileKey(tx, ty);
         let tile = this.tiles.get(key);
-        if (!tile && dab.mode === 'erase') continue;
+        if (!tile && (dab.mode === 'erase' || dab.mode === 'lower')) continue;
         this.beforeWrite?.(key, tile);
         const created = !tile;
         if (!tile) {
@@ -318,7 +332,7 @@ export class SparseMaskTiles {
             if (a <= 0) continue;
             const i = ly * ts + lx;
             const old = tile[i];
-            const next = dab.mode === 'add' ? Math.max(old, Math.round(a * 255)) : Math.min(old, Math.round((1 - a) * 255));
+            const next = dabNext(dab.mode, old, a);
             if (next !== old) {
               tile[i] = next;
               touched = true;
@@ -369,7 +383,7 @@ export class SparseMaskTiles {
       for (let tx = Math.floor(x0 / ts); tx <= Math.floor(x1 / ts); tx++) {
         const key = tileKey(tx, ty);
         let tile = this.tiles.get(key);
-        if (!tile && dab.mode === 'erase') continue;
+        if (!tile && (dab.mode === 'erase' || dab.mode === 'lower')) continue;
         this.beforeWrite?.(key, tile);
         const created = !tile;
         if (!tile) {
@@ -405,7 +419,7 @@ export class SparseMaskTiles {
             }
             const i = row + lx;
             const old = tile[i];
-            const next = dab.mode === 'add' ? Math.max(old, Math.round(a * 255)) : Math.min(old, Math.round((1 - a) * 255));
+            const next = dabNext(dab.mode, old, a);
             if (next !== old) {
               tile[i] = next;
               touched = true;
@@ -456,7 +470,7 @@ export class SparseMaskTiles {
       for (let tx = Math.floor(x0 / ts); tx <= Math.floor(x1 / ts); tx++) {
         const key = tileKey(tx, ty);
         let tile = this.tiles.get(key);
-        if (!tile && dab.mode === 'erase') continue;
+        if (!tile && (dab.mode === 'erase' || dab.mode === 'lower')) continue;
         this.beforeWrite?.(key, tile);
         const created = !tile;
         if (!tile) {
@@ -495,7 +509,7 @@ export class SparseMaskTiles {
             }
             const i = row + lx;
             const old = tile[i];
-            const next = dab.mode === 'add' ? Math.max(old, Math.round(a * 255)) : Math.min(old, Math.round((1 - a) * 255));
+            const next = dabNext(dab.mode, old, a);
             if (next !== old) {
               tile[i] = next;
               touched = true;

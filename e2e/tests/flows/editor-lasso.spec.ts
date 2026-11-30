@@ -39,6 +39,8 @@ test('lasso: fill -> mirror -> undo through automation, and a mouse lasso select
   await page.waitForFunction(() => !!window.__wwEditor?.ready, null, { timeout: 30_000 });
 
   // The land tools are on the rail of an atlas map.
+  // AU7: the Land category's tools are in the options panel's strip once the category is picked.
+  await page.getByTestId('toolcat-land').click();
   for (const id of ['landBrush', 'landEraser', 'raiseCoast', 'lowerCoast', 'lasso']) await expect(page.getByTestId(`tool-${id}`)).toBeVisible();
 
   // Fill a triangle.

@@ -84,6 +84,9 @@ export type LayerKind =
   /** Plan/10 GLB1: the blackout (document/unexplored.ts). One per map, fixed id
    * UNEXPLORED_LAYER_ID, R8 mask = layer id, 255 = unexplored. Atlas maps only. */
   | 'unexplored'
+  /** AU5: the map-wide height layer (document/elevation.ts). One per atlas map, fixed id
+   * ELEVATION_LAYER_ID, R8 at the land's scale; hill shading + contours, drawn on land only. */
+  | 'elevation'
   /** Reserved by Plan/05; Phase 6 keeps grid in `canvas.grid` and the rest on `overlays` layers. */
   | 'grid'
   | 'frame'
@@ -120,7 +123,7 @@ export interface LayerGroup {
 }
 
 /** Raster kinds whose content is sparse mask tiles. */
-export const RASTER_KINDS: ReadonlySet<LayerKind> = new Set<LayerKind>(['land', 'freshwater', 'texturePaint', 'colourPaint', 'filter', 'unexplored']);
+export const RASTER_KINDS: ReadonlySet<LayerKind> = new Set<LayerKind>(['land', 'freshwater', 'texturePaint', 'colourPaint', 'filter', 'unexplored', 'elevation']);
 // Phase 7: a filter layer's R8 store is its "removed here" mask - created, saved, journaled and
 // undone like any raster store, but never drawn as paint (EditorScene only makes paint views for
 // land / colourPaint / texturePaint; editor/render/FilterRenderer.ts samples it).
@@ -232,6 +235,8 @@ export const KIND_GROUP: Record<LayerKind, LayerGroupId> = {
   walls: 'overlay',
   // Plan/10 GLB1: drawn in its own overlay slot above labels and overlays (covers them too).
   unexplored: 'overlay',
+  // AU5: beside freshwater - nothing else patches the water group (see document/elevation.ts).
+  elevation: 'water',
   grid: 'overlay',
   frame: 'overlay',
   trace: 'overlay',

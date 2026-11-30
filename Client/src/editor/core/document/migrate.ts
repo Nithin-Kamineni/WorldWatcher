@@ -9,6 +9,7 @@
  * Pure; `migrate.test.ts` runs it against stored fixtures. */
 import { createDocument, defaultGrid } from './createDocument';
 import { FRESHWATER_LAYER_ID } from './freshwater';
+import { ELEVATION_LAYER_ID } from './elevation';
 import { UNEXPLORED_LAYER_ID } from './unexplored';
 import { normalizeThemeExtras } from '../theme/themeExtras';
 import { normalizeObjects, type PlacedObject } from './objects';
@@ -51,7 +52,7 @@ const bool = (v: unknown, d: boolean) => (typeof v === 'boolean' ? v : d);
 const arr = (v: unknown): unknown[] => (Array.isArray(v) ? v : []);
 const oneOf = <T extends string>(v: unknown, allowed: readonly T[], d: T): T => (allowed.includes(v as T) ? (v as T) : d);
 
-const KINDS: LayerKind[] = ['land', 'freshwater', 'texturePaint', 'colourPaint', 'stamps', 'paths', 'regions', 'labels', 'overlays', 'pins', 'filter', 'lights', 'walls', 'unexplored', 'grid', 'frame', 'trace'];
+const KINDS: LayerKind[] = ['land', 'freshwater', 'texturePaint', 'colourPaint', 'stamps', 'paths', 'regions', 'labels', 'overlays', 'pins', 'filter', 'lights', 'walls', 'unexplored', 'elevation', 'grid', 'frame', 'trace'];
 const BLENDS: BlendMode[] = ['normal', 'multiply', 'screen', 'overlay', 'softLight'];
 const UNITS: UnitName[] = ['mi', 'km', 'ft', 'm'];
 
@@ -63,6 +64,7 @@ function migrateLayer(raw: unknown, seen: Set<string>): Layer | null {
   if (kind === 'land') id = 'land';
   if (kind === 'freshwater') id = FRESHWATER_LAYER_ID; // one map-wide mask, fixed id
   if (kind === 'unexplored') id = UNEXPLORED_LAYER_ID; // Plan/10 GLB1: one blackout mask, fixed id
+  if (kind === 'elevation') id = ELEVATION_LAYER_ID; // AU5: one height layer, fixed id
   if (!id || seen.has(id)) return null;
   seen.add(id);
   return {
