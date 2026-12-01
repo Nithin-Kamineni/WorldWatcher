@@ -65,7 +65,7 @@ function ChatHeader({ layout, session }: { layout: ChatLayout; session: ChatSess
       <Tabs
         value={session.tab}
         onChange={(_, v: DockTab) => session.setTab(v)}
-        sx={{ minHeight: su(30), '& .MuiTab-root': { minHeight: su(30), minWidth: 0, px: 1, py: 0, textTransform: 'none', fontSize: su(12) }, '& .MuiTabs-indicator': { height: su(2) } }}
+        sx={{ minHeight: su(30), '& .MuiTab-root': { minHeight: su(30), minWidth: 0, px: 1, py: 0, textTransform: 'none', fontSize: su(12) }, '& .MuiTabs-indicator': { height: `${Math.max(2, su(2))}px` } }}
       >
         <Tab value="chat" label="Chat" data-testid="chat-tab-chat" />
         <Tab value="activity" label="Activity" data-testid="chat-tab-activity" />

@@ -74,7 +74,7 @@ test('map chat: three layouts, the sample, a disabled send, and a live Activity 
   // send is disabled, and says why
   await expect(dock.getByTestId('chat-send')).toBeDisabled();
   await dock.getByTestId('chat-send-wrap').hover();
-  await expect(page.getByRole('tooltip')).toHaveText("Map chat isn't connected yet");
+  await expect(page.getByRole('tooltip', { name: "Map chat isn't connected yet" })).toBeVisible();
 
   // typing works; a starter replaces the draft; attaching shows a thumbnail with roles
   const input = dock.getByTestId('chat-input');
@@ -104,7 +104,7 @@ test('map chat: three layouts, the sample, a disabled send, and a live Activity 
   await expect(inspector.getByTestId('chat-dock')).toHaveCount(0);
   await expect(page.getByTestId('inspector-tab-chat')).toHaveCount(0);
   await expect(inspector).toBeVisible();
-  await expect(page.getByTestId('editor-rail')).toBeVisible();
+  await expect(page.locator('[data-tour="editor-rail"]')).toBeVisible();
   await expect(dock.getByTestId('chat-input')).toHaveValue('Volcanic north, jungle south');
   await expect(dock.getByTestId('chat-attachment')).toHaveCount(1);
   await expect(dock.getByTestId('chat-role-mood')).toHaveAttribute('aria-pressed', 'true');
@@ -113,7 +113,7 @@ test('map chat: three layouts, the sample, a disabled send, and a live Activity 
   await page.getByTestId('view-menu').click();
   await page.getByTestId('view-menu-chat-layout-full').click();
   await expect(dock).toHaveAttribute('data-layout', 'full');
-  await expect(page.getByTestId('editor-rail')).toHaveCount(0);
+  await expect(page.locator('[data-tour="editor-rail"]')).toHaveCount(0);
   await expect(inspector).toHaveCount(0);
   const vw = page.viewportSize()!.width;
   await expect.poll(async () => (await page.getByTestId('editor-canvas').boundingBox())!.width).toBeGreaterThanOrEqual(vw * 0.4 - 2);
@@ -135,13 +135,22 @@ test('map chat: three layouts, the sample, a disabled send, and a live Activity 
 
   // ---- Activity: a palette run and an automation batch, live, with the newest one undoable
   await dock.getByTestId('chat-tab-activity').click();
-  await expect(dock.getByTestId('activity-empty')).toBeVisible();
   const rows = dock.getByTestId('activity-row');
+  await expect(dock.getByTestId('activity-panel')).toBeVisible();
+  // the project.create batch that opened this map is already logged on it (the registry follows an
+  // editor opened mid-batch), so count from there
+  const base = await rows.count();
+  expect(base).toBeLessThanOrEqual(1);
 
-  const added = await automation(page, [{ name: 'layer.add', args: { kind: 'colourPaint', name: 'E2E chat forest' } }]);
+  // the bridge batch also hides a layer, so the palette's "Layer: show all" has a step to make
+  const hideId = await page.evaluate(() => (window as any).__wwEditor.editor.doc.groups.flatMap((g: any) => g.layers).find((l: any) => l.visible !== false).id as string);
+  const added = await automation(page, [
+    { name: 'layer.add', args: { kind: 'colourPaint', name: 'E2E chat forest' } },
+    { name: 'layer.set', args: { layerId: hideId, visible: false } },
+  ]);
   expect(added.ok, JSON.stringify(added)).toBe(true);
   const layerId = added.results[0].result?.layerId ?? added.results[0].result?.id;
-  await expect(rows).toHaveCount(1);
+  await expect(rows).toHaveCount(base + 1);
   await expect(rows.first()).toHaveAttribute('data-source', 'bridge');
   await expect(rows.first()).toHaveAttribute('data-ok', 'true');
   await expect(rows.first().getByTestId('activity-undo')).toBeVisible();
@@ -151,10 +160,10 @@ test('map chat: three layouts, the sample, a disabled send, and a live Activity 
   await page.keyboard.press('Control+k');
   const palette = page.getByPlaceholder('Search, jump to, or look up anything…');
   await expect(palette).toBeVisible();
-  await palette.fill('Grid: toggle');
-  await expect(page.getByRole('option').first()).toContainText('Grid: toggle');
+  await palette.fill('Layer: show all');
+  await expect(page.getByRole('option').first()).toContainText('Layer: show all');
   await page.keyboard.press('Enter');
-  await expect(rows).toHaveCount(2);
+  await expect(rows).toHaveCount(base + 2);
   await expect(rows.first()).toHaveAttribute('data-source', 'palette');
   // only the newest step can be undone from here
   await expect(rows.nth(1).getByTestId('activity-undo')).toHaveCount(0);
@@ -165,7 +174,7 @@ test('map chat: three layouts, the sample, a disabled send, and a live Activity 
     { name: 'layer.set', args: { layerId: 'no-such-layer', visible: false } },
   ]);
   expect(bad.ok).toBe(false);
-  await expect(rows).toHaveCount(3);
+  await expect(rows).toHaveCount(base + 3);
   await expect(rows.first()).toHaveAttribute('data-ok', 'false');
   await expect(rows.first().getByTestId('activity-failure')).toContainText('failed at 2');
 
@@ -179,9 +188,9 @@ test('map chat: three layouts, the sample, a disabled send, and a live Activity 
   await expect(rows).toHaveCount(1);
   await expect(rows.first()).toHaveAttribute('data-source', 'palette');
   await dock.getByTestId('activity-filter-all').click();
-  await expect(rows).toHaveCount(3);
+  await expect(rows).toHaveCount(base + 3);
 
-  // Undo on the newest successful step (the palette's grid toggle), from the row itself
+  // Undo on the newest successful step (the palette's show all), from the row itself
   const cursor = () => page.evaluate(() => window.__wwEditor!.editor.history.snapshot().cursor as number);
   const before = await cursor();
   await rows.nth(1).getByTestId('activity-undo').click();

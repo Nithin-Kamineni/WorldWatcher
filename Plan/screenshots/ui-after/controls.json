@@ -17,15 +17,15 @@
         "w": 1600,
         "h": 29
       },
-      "visibleControls": 10,
-      "visibleControlGroups": 7,
+      "visibleControls": 11,
+      "visibleControlGroups": 8,
       "visibleChips": 0,
       "chipText": [],
       "hiddenOrClippedControls": 0,
       "scrollHeight": 28,
       "clientHeight": 28,
-      "textLength": 62,
-      "text": "UI Audit Continent Atlas map · Saved just now Map View Publish",
+      "textLength": 75,
+      "text": "UI Audit Continent Atlas map · Saved 5 s ago Map View Map chat SOON Publish",
       "controls": [
         {
           "tag": "button",
@@ -147,7 +147,7 @@
           "splitOf": null,
           "pressed": null,
           "box": {
-            "x": 1436,
+            "x": 1341,
             "y": 5,
             "w": 18,
             "h": 18
@@ -165,7 +165,7 @@
           "splitOf": null,
           "pressed": null,
           "box": {
-            "x": 1459,
+            "x": 1364,
             "y": 5,
             "w": 18,
             "h": 18
@@ -183,9 +183,27 @@
           "splitOf": "editor-redo",
           "pressed": null,
           "box": {
-            "x": 1478,
+            "x": 1383,
             "y": 5,
             "w": 18,
+            "h": 18
+          }
+        },
+        {
+          "tag": "button",
+          "role": null,
+          "type": "button",
+          "text": "Map chat SOON",
+          "ariaLabel": "Map chat - coming soon: a preview of the chat, and a live log of automated changes (Ctrl+J)",
+          "title": null,
+          "testId": "chat-toggle",
+          "disabled": false,
+          "splitOf": null,
+          "pressed": "false",
+          "box": {
+            "x": 1411,
+            "y": 5,
+            "w": 85,
             "h": 18
           }
         },

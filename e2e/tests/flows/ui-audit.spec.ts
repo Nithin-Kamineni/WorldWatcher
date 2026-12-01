@@ -601,6 +601,38 @@ test('UI audit: atlas editor + Atlas page screenshots', async ({ page, scratch }
     await shot('11b-publish-done');
   });
 
+  // Plan/11 UI8: the map chat "coming soon" in its three layouts, and the live Activity log.
+  await step('24 map chat in the panel', async () => {
+    await page.getByTestId('chat-toggle').click();
+    await expect(page.getByTestId('chat-dock')).toBeVisible({ timeout: 10_000 });
+    await page.waitForTimeout(500);
+    await page.mouse.move(5, 895);
+    await shot('24-chat-panel');
+  });
+  await step('25 map chat beside the map', async () => {
+    await page.getByTestId('chat-menu').click();
+    await page.getByTestId('chat-layout-column').click();
+    await expect(page.getByTestId('chat-dock')).toHaveAttribute('data-layout', 'column');
+    await page.waitForTimeout(500);
+    await page.mouse.move(5, 895);
+    await shot('25-chat-beside');
+  });
+  await step('26 map chat full screen + Activity', async () => {
+    await page.getByTestId('chat-menu').click();
+    await page.getByTestId('chat-layout-full').click();
+    await expect(page.getByTestId('chat-dock')).toHaveAttribute('data-layout', 'full');
+    await page.getByTestId('chat-tab-activity').click();
+    await expect(page.getByTestId('activity-panel')).toBeVisible();
+    await page.waitForTimeout(500);
+    await page.mouse.move(5, 895);
+    await shot('26-chat-full-activity');
+    await page.getByTestId('chat-tab-chat').click().catch(() => undefined);
+    await page.getByTestId('chat-menu').click();
+    await page.getByTestId('chat-layout-panel').click();
+    await page.getByTestId('chat-close').click();
+    await expect(page.getByTestId('chat-dock')).toHaveCount(0);
+  });
+
   await step('18 dark mode editor', async () => {
     await one(page, 'project.save').catch(() => undefined);
     await page.evaluate(() => window.__wwEditor!.editor.idle());
@@ -647,6 +679,17 @@ test('UI audit: atlas editor + Atlas page screenshots', async ({ page, scratch }
     await page.waitForFunction(async () => (await (window as any).__wwAtlas.scene.settled(300)) === true, null, { timeout: 30_000 });
     await page.waitForTimeout(800);
     await shot('15-atlas-page');
+  });
+
+  await step('27 Atlas card menu', async () => {
+    const menu = page.locator('[data-testid^="atlas-card-menu-"]').first();
+    await menu.scrollIntoViewIfNeeded();
+    await menu.click();
+    await expect(page.getByTestId('atlas-card-duplicate')).toBeVisible();
+    await page.waitForTimeout(400);
+    await shot('27-atlas-card-menu');
+    await page.keyboard.press('Escape');
+    await page.evaluate(() => window.scrollTo(0, 0));
   });
 
   await step('17 pin preview card', async () => {

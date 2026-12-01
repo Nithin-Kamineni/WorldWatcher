@@ -3,141 +3,161 @@
     {
       "step": "01 empty atlas map",
       "ok": true,
-      "ms": 4682,
+      "ms": 5886,
       "note": "empty-map card visible"
     },
     {
       "step": "02 populate map",
       "ok": true,
-      "ms": 37220,
+      "ms": 39917,
       "note": "landmass; elevation; lake; river; stamps layer; tree search; mountain search; 4 tree / 4 mountain assets; forest scatter; mountain scatter; labels; territory; pins; compass; scale bar; select tool"
     },
     {
       "step": "controls.json",
       "ok": true,
-      "ms": 772,
-      "note": "topBar: 10 controls, 1600x29; rail: 13 controls, 31x854; rightPanel: 7 controls, 192x854; statusBar: 2 controls, 1600x17; viewCluster: 6 controls, 141x22 | targets: T1 7 (<= 8) PASS, T1-chips 0 (0) PASS, T2 7 (<= 16) PASS, T3 35 (<= 46) PASS, T7 0 (0) PASS"
+      "ms": 746,
+      "note": "topBar: 11 controls, 1600x29; rail: 13 controls, 31x854; rightPanel: 7 controls, 192x854; statusBar: 2 controls, 1600x17; viewCluster: 6 controls, 141x22 | targets: T1 8 (<= 8) PASS, T1-chips 0 (0) PASS, T2 7 (<= 16) PASS, T3 36 (<= 46) PASS, T7 0 (0) PASS"
     },
     {
       "step": "03 asset browser",
       "ok": true,
-      "ms": 4985
+      "ms": 5500
     },
     {
       "step": "04 tool category land",
       "ok": true,
-      "ms": 5046
+      "ms": 5159
     },
     {
       "step": "05 tool category paint",
       "ok": true,
-      "ms": 5053
+      "ms": 5189
     },
     {
       "step": "06 tool category water",
       "ok": true,
-      "ms": 4992
+      "ms": 4625
     },
     {
       "step": "07 tool category symbols",
       "ok": true,
-      "ms": 5053
+      "ms": 5095
     },
     {
       "step": "08 tool category text",
       "ok": true,
-      "ms": 4965
+      "ms": 5339
     },
     {
       "step": "20 inspector: Layers tab",
       "ok": true,
-      "ms": 3606
+      "ms": 3805
     },
     {
       "step": "20b layers: right-click menu",
       "ok": true,
-      "ms": 4638
+      "ms": 5058
     },
     {
       "step": "21 inspector: Style tab",
       "ok": true,
-      "ms": 13758
+      "ms": 13662
     },
     {
       "step": "22 territory editing",
       "ok": true,
-      "ms": 4525
+      "ms": 5067
     },
     {
       "step": "23 trace image handles",
       "ok": true,
-      "ms": 13034
+      "ms": 13237
     },
     {
       "step": "09 map menu",
       "ok": true,
-      "ms": 4117
+      "ms": 5140
     },
     {
       "step": "10 view menu",
       "ok": true,
-      "ms": 2974
+      "ms": 4432
     },
     {
       "step": "12 snapshots popover",
       "ok": true,
-      "ms": 4166
+      "ms": 4426
     },
     {
       "step": "12b export options menu",
       "ok": true,
-      "ms": 3538
+      "ms": 3791
     },
     {
       "step": "13 command palette",
       "ok": true,
-      "ms": 4782
+      "ms": 5255
     },
     {
       "step": "19 shortcuts sheet",
       "ok": true,
-      "ms": 4968,
+      "ms": 4770,
       "note": "dialog open"
     },
     {
       "step": "11 publish",
       "ok": true,
-      "ms": 13147
+      "ms": 14404
+    },
+    {
+      "step": "24 map chat in the panel",
+      "ok": true,
+      "ms": 5737
+    },
+    {
+      "step": "25 map chat beside the map",
+      "ok": true,
+      "ms": 6367
+    },
+    {
+      "step": "26 map chat full screen + Activity",
+      "ok": true,
+      "ms": 15610
     },
     {
       "step": "18 dark mode editor",
       "ok": true,
-      "ms": 11507
+      "ms": 11935
     },
     {
       "step": "14 globe view",
       "ok": true,
-      "ms": 20815
+      "ms": 24679
     },
     {
       "step": "15 Atlas page",
       "ok": true,
-      "ms": 2987
+      "ms": 3502
+    },
+    {
+      "step": "27 Atlas card menu",
+      "ok": true,
+      "ms": 889
     },
     {
       "step": "17 pin preview card",
       "ok": true,
-      "ms": 975
+      "ms": 4357
     },
     {
       "step": "15b Atlas page (globe map, flat)",
       "ok": true,
-      "ms": 1971
+      "ms": 2033
     },
     {
       "step": "16 Atlas page globe view",
       "ok": true,
-      "ms": 2117
+      "ms": 2446
     }
   ],
   "errors": []

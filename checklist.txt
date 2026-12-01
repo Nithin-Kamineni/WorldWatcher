@@ -274,7 +274,16 @@ AU8  ⚠️ Calm UI redesign of the atlas editor + Atlas page + Map chat (mock),
         upload; palette pickers, confirms and a key for any command; the tour
         rewritten to 8 steps with a first-open e2e (closes ED4a 9's upload
         half, ED9a 2 and ED9a 11's tour half).
-        UI7-UI10 ❌ not started - sessions 7-9 of Plan/11's Sessions table.
+        UI7 + UI8 ✅ DONE 2026-12-01 (Session 7): the Atlas page is a
+        full-bleed hero with the header overlaid (breadcrumb eyebrow + name),
+        one GM / Players eye, Edit map ▾ (open in editor / set as hero / full
+        size / publish now), Present (browser fullscreen, Esc leaves), and
+        cards with a ⋮ menu and a "New map" tile (closes ED9a 9); the map
+        chat "coming soon" opens in the panel (a Chat tab), beside the map or
+        full screen (Ctrl+J, View ▾), with a working composer (attach + roles,
+        send disabled) and the sample conversation, and its Activity tab is
+        live (closes ED1ba 5). e2e editor-chat-mock.spec.ts + atlas-page.
+        UI9-UI10 ❌ not started - sessions 8-9 of Plan/11's Sessions table.
 AU7  ✅ The rail was ~40 tools in one strip, taller than the window. DONE
         2026-11-30: Wonderdraft-style - the rail shows 13 categories
         (tools/toolCategories.ts, unit-tested: every tool in exactly one), the
@@ -478,9 +487,12 @@ ED1ba ❌ Phase 1b follow-ups: (1) ✅ DONE 2026-11-28: `npm run desktop:perf`
         2026-11-29 (ED9): the renderer sends bridge.ready / bridge.ack; a
         request lost to a reload is re-sent, a received-then-lost one gets a
         503 at once. (4) optional
-        MCP wrapper desktop/mcp/ not built. (5) in-app automation log
-        (Plan/06) - file only (planned: Plan/11-ui-redesign.md §5.6, the
-        Activity tab). (6) ✅ DONE 2026-11-28 (ED4): pack listing
+        MCP wrapper desktop/mcp/ not built. (5) ✅ DONE 2026-12-01 (UI8): the
+        map chat's Activity tab lists every automation batch on the map
+        (bridge, palette, templates) from a per-editor ring buffer
+        (editor/core/automation/activityLog.ts, last 100), with per-command
+        timings, the failed step, the JSON, a source filter and Undo on the
+        newest step. (6) ✅ DONE 2026-11-28 (ED4): pack listing
         covers folders + zips, tested against a generated fixture
         (desktop/lib/packs.test.js); no real packs on this PC yet. (7) ✅ DONE
         2026-11-29 (ED9): an open that hits the consent dialog emits
@@ -876,8 +888,10 @@ ED9a ❌ Phase 9 follow-ups: (1) ✅ DONE 2026-11-30 (UI3): hillshade (P2),
         replace the originals with the new stamp. (8) after a resize the
         camera re-fits; scale-content downscale is 2-tap bilinear (can
         alias); keep-content / crop drop items outside (undo / auto snapshot
-        bring them back). (9) atlas-page cards have no Duplicate / Save as
-        template (planned: Plan/11-ui-redesign.md §4 W27). (10) big texture / colour brushes at 100% zoom still exceed
+        bring them back). (9) ✅ DONE 2026-12-01
+        (UI7): each atlas card's ⋮ menu has Rename / Duplicate / Save as
+        template / Delete (naming the detail maps that go too) plus the
+        "changed since publish" dot. (10) big texture / colour brushes at 100% zoom still exceed
         the 4 ms rule (worker / GPU path); art LRU never drops pages used only
         by hidden layers / other floors; scatter + eraser strokes have no Esc
         cancel yet. (11) no e2e for Back-button publish. ✅ DONE 2026-12-01

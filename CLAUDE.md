@@ -886,7 +886,7 @@ Built 2026-11-30 after the DM called the editor unusable. Rules it set:
 
 The calm redesign of the atlas editor and the Atlas page, `UI` in `checklist.txt` (AU8), built in
 sessions from 2026-11-30. It **replaces Plan/06 §1 "Screen layout"** for atlas maps; battlemaps
-follow it where nothing is atlas-only (Plan/11 §3.12). Sessions 1-6 (UI0-UI6) done.
+follow it where nothing is atlas-only (Plan/11 §3.12). Sessions 1-7 (UI0-UI8) done.
 
 - **One home per control** (§3.1): view state lives on the canvas, item properties in the
   inspector, map operations in the Map menu, output in the Publish button. Keys and Ctrl+K are the
@@ -1089,6 +1089,33 @@ follow it where nothing is atlas-only (Plan/11 §3.12). Sessions 1-6 (UI0-UI6) d
   testid fails a unit test instead of silently skipping a step. It auto-starts once per PC
   (`shouldAutoStartTour`: not seen, not under `navigator.webdriver`); `editor-tour.spec.ts`
   overrides webdriver to test that.
+- **The Atlas page** (UI7, W25-W27) is a full-bleed hero (`SectionLayout disableContentPadding`;
+  only the card sections pad) with the header OVERLAID on the viewer
+  (`components/atlas/AtlasHeroChrome.tsx`: breadcrumb eyebrow + name, top-right Flat|Globe · the
+  ONE GM / Players eye - `atlas-player-toggle`, which replaced the preview switch - · Present ·
+  Edit map ▾). **Present** is browser fullscreen on the viewer with every chrome hidden but zoom
+  and the legend; Esc leaves. Cards are `components/atlas/AtlasMapCards.tsx`: a ⋮ menu (open /
+  edit / set as hero / Rename / Duplicate / Save as template / Delete, which names the detail
+  maps that go too) through the same `editor/io/docOps` functions the editor's Map menu uses,
+  the "New map" tile last, and the stale dot from `edited_since_publish` on `/atlas/worlds/{id}`
+  (`read_state` of the GM render vs the project revision, one query for all cards).
+- **The map chat dock** (UI8, "coming soon") is ONE component, `components/editor/chat/ChatDock.tsx`,
+  mounted in one of three slots by `useEditorUiStore.chatLayout`: `panel` (a fourth inspector tab,
+  the default), `column` (its own column, inspector stays) or `full` (rail + inspector step aside,
+  the map keeps >= 40 %, Esc returns to the previous layout). Every way in - the top bar's ✦ (with
+  its "soon" badge), Ctrl+J (`chat.toggle` binding), View ▾, the chat's ⋯, the first-run card's
+  chat line - goes through `chat/chatDockState.ts`. Its draft, attachments and roles live in a
+  per-editor `chatSession.ts` outside React, so switching layout (a remount) loses nothing.
+  Closed it is not mounted (zero cost); open it has no frame loop. Send is disabled with a
+  tooltip; the sample conversation (`sampleConversation.ts`) is static, every card tagged Example.
+  Layout + width persist in store v3 (`sanitizeChatUi`; the never-built `floating` maps to panel).
+- **The Activity log is real** (ED1ba 5): `editor/core/automation/activityLog.ts`, a ring buffer
+  per editor (WeakMap, 100 batches, args capped) written by **`CommandRegistry.runBatch`**, so the
+  bridge, the palette, template recipes and later the chat can't forget to log. A batch follows an
+  editor opened mid-batch, so `project.create` lands in the new map's log. `log: false` keeps the
+  palette's read-only picker queries out. Rows carry the history step they left; only the newest
+  step offers Undo. Keymap actions run from the palette (e.g. `grid.toggle`, which the palette
+  lists as its binding) are not batches and are not logged.
 
 ### Art and the asset catalogue (ART, Plan/09)
 

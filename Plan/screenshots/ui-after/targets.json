@@ -2,10 +2,10 @@
   {
     "id": "T1",
     "what": "Interactive controls in the top bar at rest (a split button's ▾ counts with its button, Plan/11 §3.7)",
-    "measured": 7,
+    "measured": 8,
     "goal": "<= 8",
     "pass": true,
-    "note": "10 DOM controls before folding the split arrows in"
+    "note": "11 DOM controls before folding the split arrows in"
   },
   {
     "id": "T1-chips",
@@ -24,10 +24,10 @@
   {
     "id": "T3",
     "what": "Visible controls at rest: top bar + rail + inspector + status bar + view cluster",
-    "measured": 35,
+    "measured": 36,
     "goal": "<= 46",
     "pass": true,
-    "note": "top 7 + rail 13 + inspector 7 + status 2 + view cluster 6"
+    "note": "top 8 + rail 13 + inspector 7 + status 2 + view cluster 6"
   },
   {
     "id": "T7",
