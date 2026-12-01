@@ -283,7 +283,12 @@ AU8  ⚠️ Calm UI redesign of the atlas editor + Atlas page + Map chat (mock),
         full screen (Ctrl+J, View ▾), with a working composer (attach + roles,
         send disabled) and the sample conversation, and its Activity tab is
         live (closes ED1ba 5). e2e editor-chat-mock.spec.ts + atlas-page.
-        UI9-UI10 ❌ not started - sessions 8-9 of Plan/11's Sessions table.
+        UI9 ✅ DONE 2026-12-01 (Session 8): the map chat is live - your Claude Code
+        (claude -p, stream-json, only WorldWatcher's 6 MCP tools) proposes plans; Preview,
+        untick / re-roll / Keep up to here by local replay, Keep as one step or separate,
+        Stop; conversations in map_chat_sessions; Settings > Map chat. Tests use a
+        recorded plan (editor-chat.spec.ts, test_map_chat.py).
+        UI10 ❌ not started - session 9 of Plan/11's Sessions table.
 AU7  ✅ The rail was ~40 tools in one strip, taller than the window. DONE
         2026-11-30: Wonderdraft-style - the rail shows 13 categories
         (tools/toolCategories.ts, unit-tested: every tool in exactly one), the

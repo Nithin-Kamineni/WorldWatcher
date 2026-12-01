@@ -886,7 +886,7 @@ Built 2026-11-30 after the DM called the editor unusable. Rules it set:
 
 The calm redesign of the atlas editor and the Atlas page, `UI` in `checklist.txt` (AU8), built in
 sessions from 2026-11-30. It **replaces Plan/06 §1 "Screen layout"** for atlas maps; battlemaps
-follow it where nothing is atlas-only (Plan/11 §3.12). Sessions 1-7 (UI0-UI8) done.
+follow it where nothing is atlas-only (Plan/11 §3.12). Sessions 1-8 (UI0-UI9) done.
 
 - **One home per control** (§3.1): view state lives on the canvas, item properties in the
   inspector, map operations in the Map menu, output in the Publish button. Keys and Ctrl+K are the
@@ -1109,6 +1109,36 @@ follow it where nothing is atlas-only (Plan/11 §3.12). Sessions 1-7 (UI0-UI8) d
   Closed it is not mounted (zero cost); open it has no frame loop. Send is disabled with a
   tooltip; the sample conversation (`sampleConversation.ts`) is static, every card tagged Example.
   Layout + width persist in store v3 (`sanitizeChatUi`; the never-built `floating` maps to panel).
+- **The map chat is live** (UI9, Session 8). Above, read "Send is disabled / sample conversation" as
+  history: the dock now talks to `/ws/map-chat/{project_id}` (`routers/map_chat.py`,
+  `services/map_chat/`). **One turn = one `claude -p` process speaking stream-json directly** (`cli.py`)
+  - the Python Agent SDK needs 3.10+ and the backend venv is 3.9, so we speak the protocol the SDK
+  wraps. Built-in tools off (`--tools ""`), `--strict-mcp-config` + `--setting-sources ""`: Claude can
+  only call the six WorldWatcher tools, served by the stdlib-only stdio MCP server `mcp_server.py`,
+  which relays to `POST /api/map-chat/tool` (loopback, per-turn token) -> `tools.py` (`propose_plan`,
+  `editor_query`, `sketch_to_land` (OpenCV -> a mask served from `/api/map-chat/masks/...`, used by
+  `land.fromImage`), `reference_to_regions`, `place_names`, `pick_assets`). `ANTHROPIC_API_KEY` is
+  stripped from the child env (the DM's Claude account, not an API key; `WW_MAP_CHAT_KEEP_API_KEY=1`
+  keeps it). Confirmed live 2026-12-01: images in the stream-json user message are read, init lists
+  only `mcp__ww__*`, sign-in / usage limits come from `claude auth status` + `rate_limit_event`
+  (`status.py` `classify_error`; `allowed_warning` is NOT a limit). Conversations: table
+  `map_chat_sessions` (alembic `e4c9a1f7b2d8`, Claude's session id for `--resume`) + files in
+  `Server/data/map_chat/<chat>/` (git-ignored, also Claude's cwd). **Tests spend no tokens**:
+  `WW_MAP_CHAT_REPLAY=<file.jsonl>` swaps in `ReplayRunner`, which replays a recorded stdout and runs
+  its tool_use blocks through the real tool layer (`tests/fixtures/map_chat/`); `editor-chat.spec.ts`
+  fakes the WS with a recorded plan.
+  - **The editor side**: `editor/core/chat/chatVocabulary.ts` (the commands a plan may use, sent as
+    the system prompt's vocabulary - keep it byte-stable, it is what gets cached), plans checked with
+    `registry.check()` before the card shows, `planPreview.ts` (pure) = Preview / untick / re-roll /
+    change arguments / Keep up to here by **local rewind + replay** (each ticked step its own history
+    entry, source `'chat'`; Keep folds them with `History.mergeLast` or leaves them separate; Discard
+    undoes all; Stop aborts `runBatch` through its `signal`). No take-back ever calls the model.
+    `chatPreviewBus.ts` + `ChatPreviewBar` put "previewing" on the canvas; `pressGuard.ts` stops a
+    canvas press mid-replay. Settings > Map chat (`MapChatSettingsSection`, world + campaign
+    settings) shows the W23 setup states. New commands `land.fromImage`, `view.screenshot` ("Let
+    Claude look"), `doc.query` (`automation/chatCommands.ts`).
+  - Tooltips on plan-step buttons are `disableInteractive`: the re-roll confirm opens right under
+    its button and an interactive tooltip ate the click.
 - **The Activity log is real** (ED1ba 5): `editor/core/automation/activityLog.ts`, a ring buffer
   per editor (WeakMap, 100 batches, args capped) written by **`CommandRegistry.runBatch`**, so the
   bridge, the palette, template recipes and later the chat can't forget to log. A batch follows an

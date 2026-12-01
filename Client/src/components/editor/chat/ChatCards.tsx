@@ -327,7 +327,7 @@ function StepRow({ preview, step, open, onToggleOpen, onAsk }: { preview: PlanPr
         <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.25 }}>
           {step.ms !== undefined && step.state === 'done' && <Mono>{step.ms < 1000 ? `${Math.round(step.ms)} ms` : `${(step.ms / 1000).toFixed(1)} s`}</Mono>}
           {step.rerollable && !settled && (
-            <Tooltip title="Re-roll: a new seed for this step (no Claude call)">
+            <Tooltip disableInteractive title="Re-roll: a new seed for this step (no Claude call)">
               <span>
                 <IconButton
                   size="small"
@@ -347,13 +347,13 @@ function StepRow({ preview, step, open, onToggleOpen, onAsk }: { preview: PlanPr
             </Tooltip>
           )}
           {previewing && (
-            <Tooltip title="Keep up to here: keep steps 1 to this one, drop the rest">
+            <Tooltip disableInteractive title="Keep up to here: keep steps 1 to this one, drop the rest">
               <IconButton size="small" aria-label={`Keep up to step ${i + 1}`} data-testid={`plan-step-keep-to-${i}`} onClick={() => preview.keepUpTo(i)} sx={{ p: 0.25 }}>
                 <VerticalAlignTopIcon sx={{ fontSize: su(15) }} />
               </IconButton>
             </Tooltip>
           )}
-          <Tooltip title={open ? 'Hide the arguments' : 'Show and change the arguments'}>
+          <Tooltip disableInteractive title={open ? 'Hide the arguments' : 'Show and change the arguments'}>
             <IconButton size="small" aria-label={`Arguments of step ${i + 1}`} aria-expanded={open} data-testid={`plan-step-expand-${i}`} onClick={onToggleOpen} sx={{ p: 0.25 }}>
               <ChevronRightIcon sx={{ fontSize: su(15), transform: open ? 'rotate(90deg)' : 'none', transition: 'transform 120ms' }} />
             </IconButton>
