@@ -251,6 +251,32 @@ test('phase 6 grid / measure / trace: # toggles, square -> hexes, measure 5 squa
   expect(shown.w).toBeCloseTo(1400, 0);
   await expectSameImage(page, 'trace never exported', square.png, (await settledCanvas(page)).png);
 
+  // ---- Plan/11 UI4 (W13): the trace tool shows 8 scale handles and a rotate knob, and the
+  // floating bar under the picture carries opacity / blend / lock / above / remove.
+  await expect(page.getByTestId('trace-mini-bar')).toBeVisible();
+  const corner = await screenOf(page, trace.cx + (trace.scale * 300) / 2, trace.cy + (trace.scale * 200) / 2);
+  await page.mouse.move(corner.x, corner.y);
+  await page.mouse.down();
+  await page.mouse.move(corner.x + 60, corner.y + 40, { steps: 5 });
+  await page.mouse.up();
+  await expect.poll(async () => JSON.parse(await traces(page))[0].scale, { timeout: 10_000 }).toBeGreaterThan(trace.scale * 1.05);
+  // One undo step, named for what it did; the aspect never changes (a trace has ONE scale).
+  const scaled = JSON.parse(await traces(page))[0];
+  expect(await page.evaluate(() => { const h = window.__wwEditor!.editor.history.snapshot(); return h.labels[h.cursor - 1]; })).toBe('Scale trace image');
+  await run(page, [{ name: 'history.undo' }]);
+  await expect.poll(async () => JSON.parse(await traces(page))[0].scale).toBeCloseTo(trace.scale, 6);
+  void scaled;
+  // A locked trace shows no handles, so you can draw over it.
+  await page.getByTestId('trace-bar-lock').click();
+  await expect.poll(async () => JSON.parse(await traces(page))[0].locked).toBe(true);
+  await page.mouse.move(corner.x, corner.y);
+  await page.mouse.down();
+  await page.mouse.move(corner.x + 60, corner.y + 40, { steps: 3 });
+  await page.mouse.up();
+  expect(JSON.parse(await traces(page))[0].scale).toBeCloseTo(trace.scale, 6);
+  await page.getByTestId('trace-bar-lock').click();
+  await expect.poll(async () => JSON.parse(await traces(page))[0].locked).toBeFalsy();
+
   // The export's grid toggle (scene.exportGrid): off = no grid in the chunk, on = the grid.
   await page.evaluate(() => (window.__wwEditor!.scene.exportGrid = false));
   const noGrid = await settledCanvas(page);

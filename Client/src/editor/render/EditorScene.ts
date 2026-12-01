@@ -29,6 +29,7 @@ import type { Layer, MapProjectDoc } from '../core/document/types';
 import { SelectionOverlay } from './selectionOverlay';
 import { RiverOverlay } from './riverOverlay';
 import { ObjectSelectionOverlay } from './objectSelectionOverlay';
+import { SubstituteOverlay } from './substituteOverlay';
 import { PathEditOverlay } from './pathEditOverlay';
 import { LabelToolOverlay } from './labelToolOverlay';
 import { TERRAIN_GL_FRAGMENT, TERRAIN_GL_VERTEX, TERRAIN_WGSL } from '../../engine/shaders/terrain';
@@ -56,6 +57,11 @@ import { installWallDetect } from '../io/wallDetect';
 import { setCoastFieldProvider } from '../core/vector/coastProvider';
 import { suspendVectorDrafts } from '../core/vector/drafts';
 import { setScenePicker } from '../core/paint/colourActions';
+// Plan/11 UI4 (W14): the tip-shaped and density cursors.
+import { CUSTOM_TIP_TOOLS, customDab } from '../core/paint/customBrush';
+import { tipContour } from '../core/paint/tipContour';
+import { scatterCursorKey, scatterCursorPoints } from '../core/scatter/scatterCursor';
+import { SCATTER_TOOL_ID } from '../core/tools/scatterTool';
 import { pixiBlendMode, syncBackBuffer } from './blendModes';
 import { FloorHider } from './floorHider';
 import { GlobeView } from './GlobeView';
@@ -144,6 +150,8 @@ export class EditorScene {
   private elev: ElevationRenderer | null = null;
   private riverOverlay: RiverOverlay | null = null;
   private objectSelectionOverlay: ObjectSelectionOverlay | null = null;
+  /** Plan/11 UI4 (W15): the amber badges on substituted stamps. */
+  private substituteOverlay: SubstituteOverlay | null = null;
   private pathEditOverlay: PathEditOverlay | null = null;
   private labelToolOverlay: LabelToolOverlay | null = null;
   /** RGBA colour-paint layers (Phase 3); their views' containers hold its quads. */
@@ -374,6 +382,7 @@ export class EditorScene {
     this.selectionOverlay = new SelectionOverlay(this.editor, app.stage); // lasso (Phase 2), under the cursor
     this.riverOverlay = new RiverOverlay(this.editor, app.stage); // river tool preview (Phase 3)
     this.objectSelectionOverlay = new ObjectSelectionOverlay(this.editor, app.stage); // select/transform gizmo (Phase 4)
+    this.substituteOverlay = new SubstituteOverlay(this.editor, app.stage); // W15 badges (screen px: never exported)
     this.pathEditOverlay = new PathEditOverlay(this.editor, app.stage); // path handles / snap hints (Phase 5)
     this.labelToolOverlay = new LabelToolOverlay(this.editor, app.stage); // label gizmo, caret, selection (Phase 6)
     this.cursor = new Graphics();
@@ -501,6 +510,7 @@ export class EditorScene {
     this.cursor = null;
     this.selectionOverlay = null;
     this.riverOverlay = null;
+    this.substituteOverlay = null;
     this.objectSelectionOverlay = null;
     this.pathEditOverlay = null;
     this.labelToolOverlay = null;
@@ -692,6 +702,7 @@ export class EditorScene {
     this.selectionOverlay?.update(this.frameStart);
     this.riverOverlay?.update();
     this.objectSelectionOverlay?.update();
+    this.substituteOverlay?.update();
     this.pathEditOverlay?.update();
     this.labelToolOverlay?.update(this.frameStart);
     this.globe.frame(this.frameStart); // Plan/10 GLB5: last - draws the up-to-date world into its texture
@@ -1154,14 +1165,68 @@ export class EditorScene {
 
   // ---------------------------------------------------------------------------- cursor & export
 
-  drawCursor(p: { x: number; y: number } | null, worldRadius: number): void {
+  /** The on-canvas cursor, in SCREEN px. `world` is the same point in image px (null off the
+   * globe), which is what the two Plan/11 UI4 (W14) cursors need:
+   *
+   * - a **tip-shaped** cursor for a custom brush - the tip's 50 % alpha outline at the true size
+   *   and the rotation the next dab would use (ED9a 4, `core/paint/tipContour.ts`);
+   * - a **density** cursor for the scatter brush - the candidate points one dab would place, from
+   *   the scatter's own hash, so it is exactly where the trees would go (ED4a 8).
+   *
+   * Both are memoised: the tip contour per tip (it is in unit coordinates, so one contour serves
+   * every size), the scatter points until the pointer crosses a cell or an option changes. */
+  drawCursor(p: { x: number; y: number } | null, worldRadius: number, world?: { x: number; y: number } | null): void {
     const g = this.cursor;
     if (!g) return;
     g.clear();
-    if (!p) return;
-    const r = Math.max(1, worldRadius * this.editor.camera.zoom);
+    if (!p) {
+      this.scatterCursor = null;
+      return;
+    }
+    const zoom = this.editor.camera.zoom;
+    const r = Math.max(1, worldRadius * zoom);
+    const tip = world && CUSTOM_TIP_TOOLS.has(this.editor.activeToolId) ? customDab(this.editor, world.x, world.y, worldRadius) : null;
+    if (tip) {
+      const c = tipContour(tip.tip);
+      for (let i = 0; i < c.length; i += 4) {
+        // Tip coordinates turn by the dab's angle: (nx, ny) = R(angle) . (u, v).
+        const ax = p.x + (c[i] * tip.cos - c[i + 1] * tip.sin) * r;
+        const ay = p.y + (c[i] * tip.sin + c[i + 1] * tip.cos) * r;
+        const bx = p.x + (c[i + 2] * tip.cos - c[i + 3] * tip.sin) * r;
+        const by = p.y + (c[i + 2] * tip.sin + c[i + 3] * tip.cos) * r;
+        g.moveTo(ax, ay).lineTo(bx, by);
+      }
+      g.stroke({ width: 2.5, color: 0x000000, alpha: 0.5 });
+      for (let i = 0; i < c.length; i += 4) {
+        const ax = p.x + (c[i] * tip.cos - c[i + 1] * tip.sin) * r;
+        const ay = p.y + (c[i] * tip.sin + c[i + 1] * tip.cos) * r;
+        const bx = p.x + (c[i + 2] * tip.cos - c[i + 3] * tip.sin) * r;
+        const by = p.y + (c[i + 2] * tip.sin + c[i + 3] * tip.cos) * r;
+        g.moveTo(ax, ay).lineTo(bx, by);
+      }
+      g.stroke({ width: 1.25, color: 0xffffff, alpha: 0.95 });
+      return;
+    }
     g.circle(p.x, p.y, r).stroke({ width: 1.5, color: 0xffffff, alpha: 0.95 });
     g.circle(p.x, p.y, r + 1.5).stroke({ width: 1, color: 0x000000, alpha: 0.55 });
+    if (world && this.editor.activeToolId === SCATTER_TOOL_ID) this.drawScatterDots(g, world, worldRadius, zoom);
+  }
+
+  /** The scatter density dots. Recomputed only when the pointer crosses a candidate cell or the
+   * options change (ED4a 8); never more than SCATTER_CURSOR_DOTS of them. */
+  private scatterCursor: { key: string; points: Float64Array } | null = null;
+
+  private drawScatterDots(g: Graphics, world: { x: number; y: number }, worldRadius: number, zoom: number): void {
+    const ed = this.editor;
+    const key = scatterCursorKey(ed, world.x, world.y, worldRadius);
+    if (!key) return;
+    if (this.scatterCursor?.key !== key) this.scatterCursor = { key, points: scatterCursorPoints(ed, world.x, world.y, worldRadius) };
+    const pts = this.scatterCursor.points;
+    const cam = ed.camera;
+    for (let i = 0; i < pts.length; i += 2) g.circle(pts[i] * zoom + cam.x, pts[i + 1] * zoom + cam.y, 1.6);
+    g.fill({ color: 0x000000, alpha: 0.45 });
+    for (let i = 0; i < pts.length; i += 2) g.circle(pts[i] * zoom + cam.x, pts[i + 1] * zoom + cam.y, 1.1);
+    g.fill({ color: 0xffffff, alpha: 0.9 });
   }
 
   /** Render one region of the map at 1:1 and read it back (export, Plan/04 §4.4). The on-screen

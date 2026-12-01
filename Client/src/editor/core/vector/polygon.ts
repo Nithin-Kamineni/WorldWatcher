@@ -18,6 +18,21 @@ export function polygonArea(points: readonly number[]): number {
   return Math.abs(signedPolygonArea(points));
 }
 
+/** Midpoint of every edge of the CLOSED polygon, flat, in edge order: midpoint k lies between
+ * control points k and k + 1 (the last wraps). Plan/11 UI4 (W12): the territory tool draws these
+ * as "+" handles - dragging one inserts a point after k. */
+export function polygonMidpoints(points: readonly number[]): number[] {
+  const n = points.length >> 1;
+  if (n < 2) return [];
+  const out = new Array<number>(2 * n);
+  for (let i = 0; i < n; i++) {
+    const j = (i + 1) % n;
+    out[2 * i] = (points[2 * i] + points[2 * j]) / 2;
+    out[2 * i + 1] = (points[2 * i + 1] + points[2 * j + 1]) / 2;
+  }
+  return out;
+}
+
 /** px² -> map units² (doc.canvas.units.perPixel is units per px, so area scales by its square). */
 export function areaInUnits(areaPx: number, perPixel: number): number {
   return areaPx * perPixel * perPixel;

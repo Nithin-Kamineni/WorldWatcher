@@ -142,6 +142,7 @@ export function riverTool(): Tool {
       lastScreen = null;
       clearRiverDraft(editor);
     },
+    midDraft: (editor) => riverDraftOf(editor).points.length > 0,
   };
 }
 

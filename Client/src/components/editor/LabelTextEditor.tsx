@@ -5,16 +5,12 @@ import Paper from '@mui/material/Paper';
 import Tooltip from '@mui/material/Tooltip';
 import CheckIcon from '@mui/icons-material/Check';
 import CloseIcon from '@mui/icons-material/Close';
-import { LABEL_TOOL_ID, beginLabelEdit, endLabelEdit, hitLabel, labelBoxCorners, labelUi, nameKindFor, replaceEditText, setLabelEditText, worldPx } from '../../editor/core/labels/labelActions';
+import { LABEL_TOOL_ID, endLabelEdit, labelBoxCorners, labelUi, nameKindFor, replaceEditText, setLabelEditText } from '../../editor/core/labels/labelActions';
 import { clearLabelGhost } from '../../editor/core/tools/labelTool';
-import { canvasToImage, globeShown, globeUi, imageToCanvas } from '../../editor/core/globe/globeState';
+import { globeShown, globeUi, imageToCanvas } from '../../editor/core/globe/globeState';
 import { su } from '../../theme/uiScale';
 import { useEditor, useEditorVersion } from './EditorContext';
 import { NameGeneratorButton } from './NameGeneratorButton';
-
-/** Tools from which a double-click on a label opens it for editing (the label tool handles its
- * own double-click; drawing tools use double-click to finish). */
-const DOUBLE_CLICK_TOOLS = new Set(['select', 'pan']);
 
 /** In-place label editing (Phase 6, Plan/06 "double-click a label to edit it in place"): no dialog.
  * A transparent textarea over the label owns typing, IME, selection and the clipboard; the canvas
@@ -37,27 +33,16 @@ export function LabelTextEditor() {
   const agreed = useRef<{ text: string; selStart: number; selEnd: number } | null>(null);
   const sessionId = session?.id ?? null;
 
-  // Double-click with select / pan; ghost clearing on leave.
+  // The ghost goes when the pointer leaves the canvas. Double-click-to-edit moved to
+  // render/CanvasInput.ts in Plan/11 UI4 (ED6a 5) - it works from EVERY tool now, and it has to
+  // run before the tool sees the press so the second click doesn't also paint.
   useEffect(() => {
     const isCanvas = (t: EventTarget | null) => t instanceof HTMLCanvasElement && t.dataset.testid === 'editor-canvas';
-    const onDbl = (e: MouseEvent) => {
-      if (!isCanvas(e.target) || !DOUBLE_CLICK_TOOLS.has(editor.activeToolId)) return;
-      const r = (e.target as HTMLCanvasElement).getBoundingClientRect();
-      const w = canvasToImage(editor, e.clientX - r.left, e.clientY - r.top);
-      const hit = w ? hitLabel(editor, w.x, w.y, worldPx(editor, 6)) : null;
-      if (!hit) return;
-      editor.setTool(LABEL_TOOL_ID);
-      beginLabelEdit(editor, hit.id);
-    };
     const onOver = (e: PointerEvent) => {
       if (editor.activeToolId === LABEL_TOOL_ID && !isCanvas(e.target)) clearLabelGhost(editor);
     };
-    window.addEventListener('dblclick', onDbl, true);
     window.addEventListener('pointerover', onOver, true);
-    return () => {
-      window.removeEventListener('dblclick', onDbl, true);
-      window.removeEventListener('pointerover', onOver, true);
-    };
+    return () => window.removeEventListener('pointerover', onOver, true);
   }, [editor]);
 
   // While a session is open: follow the camera, take focus on request, mirror outside changes

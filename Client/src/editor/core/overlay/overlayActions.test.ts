@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { Editor, type ProjectApi } from '../Editor';
 import { MemorySpillStore } from '../commands/History';
 import { createDocument } from '../document/createDocument';
-import { normalizeOverlay, type CompassItem, type ScaleBarItem } from '../document/overlays';
+import { normalizeOverlay, type CompassItem, type ScaleBarItem, type TraceItem } from '../document/overlays';
 import { MemoryJournalStore } from '../io/journal';
 import { syncCodec } from '../raster/codec';
 import { registerBuiltinTools } from '../tools/builtinTools';
@@ -21,12 +21,14 @@ import {
   overlayCtx,
   overlayHandles,
   overlayUi,
+  traceRadii,
   previewOverlayField,
   selectOverlay,
   setCartoMode,
   setFrame,
   snapOverlay,
 } from './overlayActions';
+import { setTraceSize } from './geometry';
 import { formatScaleNumber, scaleBarLabels, scaleBarParts } from './scaleBar';
 
 const api: ProjectApi = {
@@ -151,6 +153,39 @@ describe('overlay actions', () => {
     expect(nice.segmentUnits).toBe(25);
     const exact = applyOverlayHandle(bar, lh, { x: 100 + 37 * 4 / per, y: 100, x0: lh.x, y0: lh.y, shift: false, alt: true }, ctx) as ScaleBarItem;
     expect(exact.segmentUnits).toBeCloseTo(37, 1);
+  });
+
+  // Plan/11 UI4 (W13).
+  it('trace handles: 8 scale handles + a rotate knob, and every one of them scales it EVENLY', () => {
+    const ctx = overlayCtx(editor);
+    setTraceSize('a1', 400, 200);
+    const t = normalizeOverlay({ kind: 'trace', id: 't', layer: 'o', assetId: 'a1', cx: 1000, cy: 1000, scale: 1 }) as TraceItem;
+    expect(traceRadii(t)).toEqual({ rx: 200, ry: 100 });
+    const hs = overlayHandles(t, ctx, 20);
+    expect(hs.filter((h) => h.kind === 'resize')).toHaveLength(8);
+    expect(hs.filter((h) => h.kind === 'rotate')).toHaveLength(1);
+    // The bottom-right corner, dragged out to twice its distance from the fixed top-left corner.
+    const se = hs.find((h) => h.kind === 'resize' && h.hx === 1 && h.hy === 1)!;
+    expect([se.x, se.y]).toEqual([1200, 1100]);
+    const big = applyOverlayHandle(t, se, { x: 1400, y: 1300, x0: se.x, y0: se.y, shift: false, alt: false }, ctx) as TraceItem;
+    expect(big.scale).toBe(2);
+    // The opposite corner stayed put, so the centre moved by half the growth.
+    expect([big.cx - traceRadii(big).rx, big.cy - traceRadii(big).ry]).toEqual([800, 900]);
+    // An EDGE handle scales both sides the same, because a trace has one scale (it can't squash).
+    const e = hs.find((h) => h.kind === 'resize' && h.hx === 1 && h.hy === 0)!;
+    const wide = applyOverlayHandle(t, e, { x: 1600, y: 1000, x0: e.x, y0: e.y, shift: false, alt: false }, ctx) as TraceItem;
+    expect(wide.scale).toBe(2); // 800 -> 1600 across, from a left edge that did not move
+    expect(wide.cx - traceRadii(wide).rx).toBe(800);
+    expect(traceRadii(wide).rx / traceRadii(wide).ry).toBe(2); // still 400 x 200
+    // The knob turns it, in 15 degree steps with Shift. Rotation is about the centre, so the
+    // centre never moves.
+    const rot = hs.find((h) => h.kind === 'rotate')!;
+    const turned = applyOverlayHandle(t, rot, { x: 1200, y: 1000, x0: rot.x, y0: rot.y, shift: true, alt: false }, ctx) as TraceItem;
+    expect(turned.rot).toBeCloseTo(Math.PI / 2);
+    expect([turned.cx, turned.cy]).toEqual([1000, 1000]);
+    // Dragging a handle to the centre leaves a tiny picture, never a zero or negative one.
+    const tiny = applyOverlayHandle(t, se, { x: 1000, y: 1000, x0: se.x, y0: se.y, shift: false, alt: false }, ctx) as TraceItem;
+    expect(tiny.scale).toBeGreaterThan(0);
   });
 
   it('panel fields: preview shows a draft over the hidden original; commit is ONE step; no target edits the template', async () => {

@@ -12,9 +12,10 @@ import { regionGeometry } from '../vector/geometry';
 import { polygonArea } from '../vector/polygon';
 import { territoryHiders } from '../vector/regionClip';
 import { makeTerritory, moveTerritory, selectedTerritoryId, sortAfterMove, territoryAreaText, TERRITORY_DEFAULTS } from '../vector/regionActions';
+import { territoryOverlay } from '../vector/territoryOverlay';
 import { vectorDrafts } from '../vector/drafts';
 import { registerBuiltinTools } from './builtinTools';
-import { TERRITORY_TOOL_ID, territoryState } from './territoryTool';
+import { TERRITORY_TOOL_ID, startNewTerritory, territoryState } from './territoryTool';
 import type { PointerSample } from './types';
 
 const api: ProjectApi = {
@@ -162,7 +163,7 @@ describe('territory tool', () => {
     expect(regions()).toHaveLength(2);
   });
 
-  it('drag a point of the selected territory = one undo step; Esc mid-drag puts it back; Alt+click inserts / deletes', async () => {
+  it('drag a point of the selected territory = one undo step; Esc mid-drag puts it back; a midpoint inserts, Del removes', async () => {
     click(100, 100);
     click(500, 100);
     click(500, 500);
@@ -182,15 +183,81 @@ describe('territory tool', () => {
     editor.pointerMove(sample(700, 700));
     key('Escape');
     expect(editor.vectorItem('regions', id)!.points.slice(4, 6)).toEqual([500, 500]);
-    // Alt+click on an edge inserts a point (and drags it).
-    editor.pointerDown(sample(300, 100, { alt: true }));
-    editor.pointerUp(sample(300, 100, { alt: true }));
+    // W12: dragging the midpoint "+" of the first edge inserts a point there (and drags it).
+    editor.pointerHover(sample(300, 100));
+    expect(territoryState(editor).hotMid).toBe(0);
+    expect(territoryOverlay(editor).mids.slice(0, 2)).toEqual([300, 100]);
+    editor.pointerDown(sample(300, 100));
+    editor.pointerMove(sample(300, 40));
+    editor.pointerUp(sample(300, 40));
     await settle();
-    expect(editor.vectorItem('regions', id)!.points).toHaveLength(8);
-    // Alt+click a point deletes it.
-    click(300, 100, { alt: true });
+    expect(editor.vectorItem('regions', id)!.points).toEqual([100, 100, 300, 40, 500, 100, 500, 500]);
+    expect(editor.history.snapshot().labels).toContain('Add territory point');
+    // Del removes the point under the cursor; the whole territory when there is none.
+    editor.pointerHover(sample(300, 40));
+    expect(territoryState(editor).hot).toBe(1);
+    key('Delete');
     await settle();
     expect(editor.vectorItem('regions', id)!.points).toHaveLength(6);
+  });
+
+  it('W12: a click INSIDE a territory selects it, empty space draws, Ctrl+click / "+ New" draws inside', async () => {
+    // One big territory round the middle of the map.
+    click(100, 100);
+    click(900, 100);
+    click(900, 900);
+    click(100, 900);
+    key('Enter');
+    await settle();
+    const [big] = regions();
+    key('Escape');
+    expect(selectedTerritoryId(editor)).toBeNull();
+    // A click inside it selects it instead of starting a new one (D10 = a).
+    click(500, 500);
+    expect(selectedTerritoryId(editor)).toBe(big.id);
+    expect(territoryState(editor).clicks).toHaveLength(0);
+    // Clicking it again keeps it; it does not toggle off.
+    click(520, 520);
+    expect(selectedTerritoryId(editor)).toBe(big.id);
+    // Ctrl+click inside it starts a new territory there.
+    click(400, 400, { ctrl: true });
+    expect(selectedTerritoryId(editor)).toBeNull();
+    expect(territoryState(editor).clicks).toHaveLength(1);
+    click(600, 400);
+    click(600, 600);
+    key('Enter');
+    await settle();
+    expect(regions()).toHaveLength(2);
+    // "+ New territory" arms the same thing without a modifier.
+    click(500, 500); // selects the one under the cursor
+    expect(selectedTerritoryId(editor)).not.toBeNull();
+    startNewTerritory(editor);
+    expect(selectedTerritoryId(editor)).toBeNull();
+    click(450, 450);
+    expect(territoryState(editor).clicks).toHaveLength(1);
+    key('Escape');
+    // Empty space, with nothing selected, still starts a territory.
+    click(1800, 1800);
+    expect(territoryState(editor).clicks).toHaveLength(1);
+    key('Escape');
+    // And a click on empty space with one selected deselects it AND starts one. (Which of the
+    // two overlapping territories (500, 500) picks is the render order's business, not this
+    // test's - `hitTerritory` takes the topmost.)
+    click(500, 500);
+    expect(selectedTerritoryId(editor)).not.toBeNull();
+    click(1900, 1900);
+    expect(selectedTerritoryId(editor)).toBeNull();
+    expect(territoryState(editor).clicks).toHaveLength(1);
+  });
+
+  it('W12: the draft area counts the rubber-band point, so it moves with the cursor', async () => {
+    click(0, 0);
+    click(400, 0);
+    expect(territoryOverlay(editor).draftArea).toBe(0); // two points enclose nothing
+    editor.pointerHover(sample(400, 400));
+    expect(territoryOverlay(editor).draftArea).toBeCloseTo(80000, 0); // half of 400 x 400
+    editor.pointerHover(sample(400, 800));
+    expect(territoryOverlay(editor).draftArea).toBeCloseTo(160000, 0);
   });
 
   it('Shift snaps to the coast and an edge between two snapped points follows it', async () => {

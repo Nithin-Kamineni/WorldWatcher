@@ -987,6 +987,39 @@ follow it where nothing is atlas-only (Plan/11 §3.12). Sessions 1 (UI0 + UI1) a
   writes `controls.json` plus **`targets.json`**, the file the phases are judged by.
   `UI_AUDIT_ASSERT=1` asserts every measurable target; a list (`UI_AUDIT_ASSERT=T1,T7`) asserts
   only the ones whose phase has landed - which is what a single session uses.
+- **The canvas says what it will do** (UI4 part 1, session 4). Five rules, all on the canvas:
+  - **Click INSIDE a territory and you edit it** (W12, D10 = a) - it no longer starts a new one.
+    Its vertices are square handles and its edge MIDPOINTS are "+" handles (drag one to insert a
+    point there); Del or the right-click menu removes the point under the cursor; Ctrl+click, or
+    the panel's "+ New territory", starts one inside another. Alt means only "no snapping" now
+    (U11). The draft's area follows the cursor: `refresh()` counts the rubber-band point, and the
+    panel's `TerritoryArea` subscribes through `onTerritoryOverlay` and coalesces to **one
+    re-render a frame** - only that line re-renders during a drag, never the panel.
+  - **A double-click on a label edits it from EVERY tool** (ED6a 5). The rule is one pure function,
+    `editor/core/labels/labelDoubleClick.ts`, called by `render/CanvasInput.ts` **before the tool
+    sees the press**, so the click that opens the label does not also paint or stamp. It stands
+    down for the label tool (its own double-click selects a word) and for a tool **mid-draft**,
+    where a double-click means "finish this" - which is what the new **`Tool.midDraft`** answers
+    (path, wall, river, territory, shape, measure).
+  - **A trace image has handles** (W13): the same 8 scale handles + rotate knob a box has
+    (`overlayHandles` gained a `trace` case; `OverlayRenderer.drawChrome` draws it for the trace
+    tool), plus `TraceMiniBar` under the picture for opacity / blend / lock / above / remove.
+    A trace has ONE uniform `scale` - no rx / ry - so `resizeTrace` scales it evenly about the
+    opposite corner and the picture can never be squashed. A locked trace draws no handles.
+  - **Two cursors that are the truth, not a hint** (W14). A custom brush draws its TIP: the 50 %
+    alpha contour, marching squares in UNIT coordinates (`core/paint/tipContour.ts`), cached per
+    tip so one contour serves every size, turned by the rotation the next dab would use. The
+    scatter brush draws the anchors **one dab would place** - `core/scatter/scatterCursor.ts`
+    calls the very `scatterDab` the stroke calls, recomputed only when the pointer crosses a
+    candidate cell or an option changes, capped at 200 dots. Both are drawn by
+    `EditorScene.drawCursor`, which now takes the point in IMAGE px as well (both are hashed from
+    where the dab would land). **A cursor never writes**: `editor-cursors.spec.ts` pins that.
+  - **Substituted Wonderdraft stamps are findable** (W15). `document.raw.wonderdraft.substituted`
+    already carried the object ids, so this is all client-side: "Highlight substitutes on the map"
+    in the import report badges each one (`render/substituteOverlay.ts`, screen px on the stage -
+    never exported), and the selection card offers Replace… / Keep. Either is ONE undo step and
+    removes the entry, so the count is the work left. Automation `wonderdraft.substitutes` /
+    `wonderdraft.resolveSubstitute`.
 
 ### Art and the asset catalogue (ART, Plan/09)
 

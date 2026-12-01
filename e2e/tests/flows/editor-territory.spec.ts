@@ -324,6 +324,65 @@ test('territories: coast-snapped, the higher hides the lower inside itself, undo
   await expect(page.getByTestId('territory-area')).toContainText(/mi² · [\d,.KM]+ px²/);
   await expect(page.getByTestId('territory-name')).toHaveValue('Eastreach');
 
+  // ---- Plan/11 UI4 (W12, D10 = a): click INSIDE a territory to edit it, drag a midpoint "+" to
+  // add a point, and "+ New territory" to start one inside another.
+  const screenOf = async (x: number, y: number) => {
+    const box = (await page.getByTestId('editor-canvas').boundingBox())!;
+    const p = await page.evaluate((w) => window.__wwEditor!.editor.camera.worldToScreen(w), { x, y });
+    return { x: box.x + p.x, y: box.y + p.y };
+  };
+  await one(page, 'territory.select', {}); // omitting the id clears the selection
+  const west = (await one(page, 'territory.list', { withPoints: true })).territories.find((t: { id: string }) => t.id === t1.id);
+  const pts = west.points as Array<{ x: number; y: number }>;
+  // A point well inside the polygon: the average of its vertices is good enough for a coast blob.
+  const inside = { x: pts.reduce((a, q) => a + q.x, 0) / pts.length, y: pts.reduce((a, q) => a + q.y, 0) / pts.length };
+  const at = await screenOf(inside.x, inside.y);
+  await page.mouse.click(at.x, at.y);
+  await expect.poll(async () => (await one(page, 'territory.list')).selected).toBe(t1.id);
+  // The click SELECTED - it did not start a new territory.
+  expect((await one(page, 'territory.list')).total).toBe(2);
+  await expect(page.getByTestId('territory-name')).toHaveValue('Westmarch');
+
+  // The midpoint of an edge is a "+" handle: dragging it inserts a point there. On a plain
+  // square, where the vertices are far apart - a coast-snapped outline's points are px from each
+  // other, so its midpoints sit under its vertices and the vertex wins, as it should.
+  const sq = { x: 600, y: 1500 };
+  const square = await one(page, 'territory.add', {
+    points: [sq, { x: sq.x + 400, y: sq.y }, { x: sq.x + 400, y: sq.y + 400 }, { x: sq.x, y: sq.y + 400 }],
+    smoothing: 0,
+    name: 'Squaremarch',
+  });
+  await one(page, 'territory.select', { id: square.id });
+  const m0 = await screenOf(sq.x + 200, sq.y);
+  await page.mouse.move(m0.x, m0.y);
+  await page.mouse.down();
+  await page.mouse.move(m0.x, m0.y - 40, { steps: 4 });
+  await page.mouse.up();
+  await expect
+    .poll(async () => (await one(page, 'territory.list', { withPoints: true })).territories.find((t: { id: string }) => t.id === square.id).points.length)
+    .toBe(5);
+  expect(await page.evaluate(() => { const h = window.__wwEditor!.editor.history.snapshot(); return h.labels[h.cursor - 1]; })).toBe('Add territory point');
+  await one(page, 'history.undo'); // the insert
+  await expect
+    .poll(async () => (await one(page, 'territory.list', { withPoints: true })).territories.find((t: { id: string }) => t.id === square.id).points.length)
+    .toBe(4);
+  await one(page, 'territory.remove', { ids: [square.id] });
+  await one(page, 'territory.select', { id: t1.id });
+
+  // "+ New territory" arms one click that starts a territory inside the selected one.
+  await page.getByTestId('territory-new').click();
+  await expect.poll(async () => (await one(page, 'territory.list')).selected).toBeNull();
+  const a1 = await screenOf(inside.x, inside.y);
+  await page.mouse.click(a1.x, a1.y);
+  // The draft's area counts the rubber-band point, so it reads before the territory exists.
+  const a2 = await screenOf(inside.x + 300, inside.y);
+  await page.mouse.click(a2.x, a2.y);
+  const a3 = await screenOf(inside.x + 300, inside.y + 300);
+  await page.mouse.move(a3.x, a3.y);
+  await expect(page.getByTestId('territory-area')).toContainText(/px²/);
+  await page.keyboard.press('Escape');
+  expect((await one(page, 'territory.list')).total).toBe(2);
+
   // 100 overlapping territories (random sorts): how long the renderer's rebuild and a panned frame
   // take. Logged for the report; the budget is loose (the charter's frame budget is the perf suite's).
   const many: Array<{ name: string; args: unknown }> = [];

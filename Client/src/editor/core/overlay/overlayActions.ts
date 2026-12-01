@@ -15,7 +15,7 @@
  *
  * Pure apart from the Editor it is handed. `overlayActions.test.ts`. */
 import { allLayers, findLayer } from '../document/createDocument';
-import { BOX_TEXTURES, FRAME_TEXTURES, frameOf, normalizeOverlay, type BoxItem, type CompassItem, type FrameItem, type OverlayItem, type OverlayKind, type ScaleBarItem, type WindroseItem } from '../document/overlays';
+import { BOX_TEXTURES, FRAME_TEXTURES, frameOf, normalizeOverlay, type BoxItem, type CompassItem, type FrameItem, type OverlayItem, type OverlayKind, type ScaleBarItem, type TraceItem, type WindroseItem } from '../document/overlays';
 import { compareZ, newVectorId } from '../document/vector';
 import type { Editor } from '../Editor';
 import { DEFAULT_FONT } from '../labels/fonts';
@@ -24,7 +24,7 @@ import { resizeBox, shapeHandles } from '../vector/shapeActions';
 import type { ShapeItem } from '../document/vector';
 import { ensureVectorLayer } from '../vector/vectorLayers';
 import { setHiddenVectors, setOverlayDraft, vectorDrafts } from '../vector/drafts';
-import { overlayContextOf, overlayGeometry, type OverlayContext } from './geometry';
+import { overlayContextOf, overlayGeometry, traceSize, type OverlayContext } from './geometry';
 import { frameMargins } from './nineSlice';
 import { scaleBarLength } from './scaleBar';
 
@@ -462,11 +462,44 @@ export type OverlayHandle =
 
 const asShape = (b: BoxItem): ShapeItem => ({ id: b.id, layer: b.layer, kind: 'rect', points: [], box: { cx: b.cx, cy: b.cy, rx: b.rx, ry: b.ry, rot: b.rot }, fill: { material: null, colour: '#000000', opacity: 1 } });
 
+/** The trace image's half-extents, image px (its natural size x `scale`). */
+export function traceRadii(t: TraceItem): { rx: number; ry: number } {
+  const s = traceSize(t.assetId);
+  return { rx: (s.w * t.scale) / 2, ry: (s.h * t.scale) / 2 };
+}
+
+const asTraceShape = (t: TraceItem): ShapeItem => {
+  const { rx, ry } = traceRadii(t);
+  return { id: t.id, layer: t.layer, kind: 'rect', points: [], box: { cx: t.cx, cy: t.cy, rx, ry, rot: t.rot }, fill: { material: null, colour: '#000000', opacity: 1 } };
+};
+
+/** Plan/11 UI4 (W13): a handle drag on a trace image. A trace keeps ONE uniform `scale` - there
+ * is no rx / ry on the item - so every handle scales it evenly about the opposite corner or edge,
+ * and the picture can never be squashed (which is what you want of a thing you trace over). */
+export function resizeTrace(t: TraceItem, h: { hx: number; hy: number }, x: number, y: number): TraceItem {
+  const { rx, ry } = traceRadii(t);
+  if (rx <= 0 || ry <= 0) return t;
+  const r = t.rot ?? 0;
+  const c = Math.cos(r);
+  const sn = Math.sin(r);
+  const lx = (x - t.cx) * c + (y - t.cy) * sn;
+  const ly = -(x - t.cx) * sn + (y - t.cy) * c;
+  const kx = h.hx !== 0 ? Math.abs(lx + h.hx * rx) / (2 * rx) : 0;
+  const ky = h.hy !== 0 ? Math.abs(ly + h.hy * ry) / (2 * ry) : 0;
+  const k = Math.max(kx, ky, 1e-4);
+  const ox = h.hx * rx * (k - 1);
+  const oy = h.hy * ry * (k - 1);
+  return { ...t, cx: t.cx + ox * c - oy * sn, cy: t.cy + ox * sn + oy * c, scale: Math.min(1024, t.scale * k) };
+}
+
 /** The handles a selected item shows (`rotateOffset` world px from its top to the knob). */
 export function overlayHandles(o: OverlayItem, ctx: OverlayContext, rotateOffset: number): OverlayHandle[] {
   switch (o.kind) {
     case 'box':
       return shapeHandles(asShape(o), rotateOffset) as OverlayHandle[];
+    // W13: 8 scale handles and a rotate knob, exactly like a box.
+    case 'trace':
+      return shapeHandles(asTraceShape(o), rotateOffset) as OverlayHandle[];
     case 'compass': {
       const r = o.size / 2;
       const c = Math.cos(o.rot ?? 0), s = Math.sin(o.rot ?? 0);
@@ -519,13 +552,14 @@ export interface HandleDrag {
 /** The item a handle drag produces from `o`. Rotations: Shift = 15° steps. Scale bar length:
  * nice numbers of units per segment unless Alt. */
 export function applyOverlayHandle(o: OverlayItem, h: OverlayHandle, d: HandleDrag, ctx: OverlayContext): OverlayItem {
-  if (h.kind === 'rotate' && (o.kind === 'box' || o.kind === 'compass' || o.kind === 'windrose')) {
+  if (h.kind === 'rotate' && (o.kind === 'box' || o.kind === 'compass' || o.kind === 'windrose' || o.kind === 'trace')) {
     const c = overlayCentre(o, ctx);
     const base = o.rot ?? 0;
     let ang = base + Math.atan2(d.y - c.y, d.x - c.x) - Math.atan2(d.y0 - c.y, d.x0 - c.x);
     if (d.shift) ang = Math.round(ang / (Math.PI / 12)) * (Math.PI / 12);
     return rotated(o, ang);
   }
+  if (h.kind === 'resize' && o.kind === 'trace') return resizeTrace(o, h, d.x, d.y);
   if (h.kind === 'resize' && o.kind === 'box') {
     const b = resizeBox(asShape(o), h.hx, h.hy, d.x, d.y, d.shift).box!;
     return { ...o, cx: b.cx, cy: b.cy, rx: b.rx, ry: b.ry };

@@ -31,6 +31,7 @@ import { mapKinds, mapKindsOf, suggestedTerms, type SavedAssetFilter } from '../
 import { propThumbUrl } from '../../editor/workers/propsClient';
 import type { AssetSourceKind, EditorAssetInfo } from '../../editor/core/assets/types';
 import type { Editor } from '../../editor/core/Editor';
+import { replaceSubstitute, substituteUi } from '../../editor/core/objects/substitutes';
 import { ASSET_THUMB_SIZES, useAssetBrowserStore, type AssetThumbSize } from '../../store/useAssetBrowserStore';
 import { useEditorAssetUsageStore } from '../../store/useEditorAssetUsageStore';
 import { thinScrollbarSx } from '../../theme/scrollbarSx';
@@ -300,6 +301,14 @@ function AssetBrowserDrawer({ editor }: { editor: Editor }) {
 
   const pick = useCallback(
     (a: EditorAssetInfo, multi: boolean) => {
+      // Plan/11 UI4 (W15): "Replace…" on a substituted stamp armed the browser - this pick swaps
+      // that one stamp's art (one undo step) instead of changing the palette.
+      const replacing = substituteUi(editor).replacing;
+      if (replacing) {
+        useEditorAssetUsageStore.getState().recordUse(a.id);
+        void replaceSubstitute(editor, replacing, a.id);
+        return;
+      }
       if (multi) editor.palette.toggle(a.id);
       else editor.palette.set([a.id]);
       if (editor.palette.assets.includes(a.id)) {

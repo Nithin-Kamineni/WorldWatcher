@@ -103,7 +103,7 @@ function compute(item: OverlayItem, ctx: OverlayContext): OverlayGeometry {
     case 'trace': {
       // Size is the image's, known only once it has loaded; the renderer reports it through
       // `setTraceSize`. Until then a 1024 px stand-in.
-      const s = traceSizes.get(item.assetId) ?? { w: 1024, h: 1024 };
+      const s = traceSize(item.assetId);
       const outline = rectOutline(item.cx, item.cy, (s.w * item.scale) / 2, (s.h * item.scale) / 2, item.rot ?? 0);
       return { outline, bounds: boundsOf(outline, 1) };
     }
@@ -111,6 +111,11 @@ function compute(item: OverlayItem, ctx: OverlayContext): OverlayGeometry {
 }
 
 const traceSizes = new Map<string, { w: number; h: number }>();
+
+/** The trace image's natural size, or the 1024 px stand-in until it has decoded. */
+export function traceSize(assetId: string): { w: number; h: number } {
+  return traceSizes.get(assetId) ?? { w: 1024, h: 1024 };
+}
 
 /** The trace renderer reports an image's natural size once loaded (the index then re-enters it). */
 export function setTraceSize(assetId: string, w: number, h: number): boolean {

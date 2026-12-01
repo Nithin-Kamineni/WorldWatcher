@@ -389,6 +389,7 @@ export function shapeTool(): Tool {
     onHover,
     onKey,
     onCancel,
+    midDraft: (editor) => shapeUi(editor).drawing !== null,
   };
 }
 

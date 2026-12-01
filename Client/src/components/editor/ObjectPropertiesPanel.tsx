@@ -1,5 +1,6 @@
 import { useEffect, useState, type ReactElement, type ReactNode } from 'react';
 import Box from '@mui/material/Box';
+import Button from '@mui/material/Button';
 import ButtonBase from '@mui/material/ButtonBase';
 import Checkbox from '@mui/material/Checkbox';
 import FormControlLabel from '@mui/material/FormControlLabel';
@@ -58,6 +59,8 @@ import { su } from '../../theme/uiScale';
 import { useEditor, useEditorVersion } from './EditorContext';
 import { SelectionCard } from './SelectionCard';
 import { ToolField } from './ToolFields';
+import { beginReplaceSubstitute, keepSubstitute, substituteUi, substitutionFor } from '../../editor/core/objects/substitutes';
+import { useAssetBrowserStore } from '../../store/useAssetBrowserStore';
 
 const plural = (n: number) => `${n} object${n === 1 ? '' : 's'}`;
 const deg = (r: number) => Math.round(((r * 180) / Math.PI) * 10) / 10;
@@ -210,6 +213,7 @@ function SelectionProperties({ editor, objs, summary }: { editor: Editor; objs: 
       }
       actions={actions}
     >
+      {single && <SubstituteLine editor={editor} objectId={first.id} />}
       <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 0.5 }}>
         <Box data-tool-field="position" sx={{ display: 'flex', gap: 0.5 }}>
           <NumField label="X" value={cx} onCommit={(v) => void transformSelection(editor, { dx: v - cx })} testId="x" />
@@ -470,4 +474,46 @@ function ColourField({ label, value, testId, onPreview, onCommit, onReset }: { l
       )}
     </Stack>
   );
+}
+
+/** Plan/11 UI4 (W15): the line a substituted stamp gets - what Wonderdraft asked for, and the
+ * two answers. Both take it off the report, so the import's "6 substituted" counts down as you
+ * work through them. Nothing shows on a stamp that was matched, or on a map that was never
+ * imported. */
+function SubstituteLine({ editor, objectId }: { editor: Editor; objectId: string }) {
+  const sub = substitutionFor(editor, objectId);
+  const replacing = substituteUi(editor).replacing === objectId;
+  if (!sub) return null;
+  return (
+    <Box
+      data-testid="object-substituted"
+      sx={{ mb: 0.75, p: 0.75, borderRadius: 1, border: 1, borderColor: 'warning.main', display: 'flex', alignItems: 'center', gap: 0.5, flexWrap: 'wrap' }}
+    >
+      <Tooltip title={`Wonderdraft asked for ${sub.original || 'a stamp we do not have'}; the closest one we had was put here instead.`}>
+        <Typography variant="caption" sx={{ flex: 1, minWidth: su(120) }}>
+          ⇄ Substituted for “{shortTexture(sub.original)}” (Wonderdraft)
+        </Typography>
+      </Tooltip>
+      <Button
+        size="small"
+        variant={replacing ? 'contained' : 'text'}
+        data-testid="object-substituted-replace"
+        onClick={() => {
+          beginReplaceSubstitute(editor, replacing ? null : objectId);
+          if (!replacing) useAssetBrowserStore.getState().setOpen(true);
+        }}
+      >
+        {replacing ? 'Pick a stamp…' : 'Replace…'}
+      </Button>
+      <Button size="small" variant="text" data-testid="object-substituted-keep" onClick={() => void keepSubstitute(editor, objectId)}>
+        Keep
+      </Button>
+    </Box>
+  );
+}
+
+/** "res://sprites/trees/Mountains_Snow_03.png" -> "Mountains_Snow_03". */
+function shortTexture(path: string): string {
+  const base = path.split(/[\\/]/).pop() ?? path;
+  return base.replace(/\.(png|webp|jpg|jpeg)$/i, '') || path;
 }

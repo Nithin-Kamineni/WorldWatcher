@@ -7,13 +7,16 @@
  * click on the first point finishes ("Draw territory", one undo step); Esc cancels; Backspace
  * removes the last point.
  *
- * Editing: the new territory is selected (its area shows in the panel). Ctrl+click selects the
- * territory under the cursor (empty space deselects). With one selected: drag a point to move it
- * (Shift snaps; one undo step per drag, Esc puts it back), Alt+click its edge to insert a point
- * (and drag it), Alt+click a point to delete it, Delete removes the point under the cursor or else
- * the whole territory, [ / ] send backward / bring forward. A plain click elsewhere starts a new
- * territory. Options (remembered, U5): colour, border width, border style, inner opacity,
- * smoothing, sort order; changing one with a territory selected changes it (one step each).
+ * Editing (Plan/11 UI4, W12, D10 = a): clicking INSIDE a territory selects it - it no longer
+ * starts a new one. Clicking empty space starts a new one; Ctrl+click, or the panel's "+ New
+ * territory", starts one inside an existing territory. With one selected its vertices are square
+ * handles and its edge midpoints are small "+" handles: drag a vertex to move it, drag a midpoint
+ * to insert a point there (Shift snaps; one undo step per drag, Esc puts it back). Delete removes
+ * the point under the cursor, else the whole territory, and the right-click menu has "Delete
+ * point". [ / ] send backward / bring forward. This retires "Ctrl+click selects / Alt+click
+ * points": Alt now only means "no snapping" (U11). The draft's area updates per pointer MOVE.
+ * Options (remembered, U5): colour, border width, border style, inner opacity, smoothing, sort
+ * order; changing one with a territory selected changes it (one step each).
  *
  * Never touches Pixi or React; pointer moves write only the draft / overlay (S1). */
 import type { Editor } from '../Editor';
@@ -22,7 +25,7 @@ import { coastIfReady, loadCoast } from '../vector/coastProvider';
 import { expandCoastEdges, snapToCoast, type CoastSnap } from '../vector/coastSnap';
 import { setRegionDraft } from '../vector/drafts';
 import { hitControlPoint } from '../vector/pathEdit';
-import { polygonArea } from '../vector/polygon';
+import { polygonArea, polygonMidpoints } from '../vector/polygon';
 import {
   TERRITORY_DEFAULTS,
   TERRITORY_TOOL_ID,
@@ -34,6 +37,7 @@ import {
   numOf,
   selectTerritory,
   selectedTerritory,
+  selectedTerritoryId,
   territoryStyle,
   updateTerritory,
 } from '../vector/regionActions';
@@ -70,6 +74,10 @@ interface State {
   drag: DragState | null;
   /** Handle of the selected territory under the cursor (Delete removes it), or -1. */
   hot: number;
+  /** Midpoint "+" handle under the cursor, or -1 (dragging it inserts a point there). */
+  hotMid: number;
+  /** The next click starts a new territory even inside an existing one ("+ New territory"). */
+  forceNew: boolean;
   /** Name for the next territory (the panel's name field with nothing selected). */
   nextName: string;
   lastHover: PointerSample | null;
@@ -80,7 +88,7 @@ const states = new WeakMap<object, State>();
 export function territoryState(editor: object): State {
   let s = states.get(editor);
   if (!s) {
-    s = { clicks: [], hover: null, lastDown: null, drag: null, hot: -1, nextName: '', lastHover: null };
+    s = { clicks: [], hover: null, lastDown: null, drag: null, hot: -1, hotMid: -1, forceNew: false, nextName: '', lastHover: null };
     states.set(editor, s);
   }
   return s;
@@ -148,14 +156,17 @@ function refresh(editor: Editor): void {
   if (st.clicks.length) {
     const pts = territoryDraftPoints(editor, true);
     setRegionDraft(editor, pts.length >= 4 ? makeTerritory('__draft', pts, style, undefined, '__draft') : null);
-    const committed = territoryDraftPoints(editor, false);
     setTerritoryOverlay(editor, {
       handles: flat(st.clicks),
       snapped: st.clicks.map((c) => (c.snap ? 1 : 0)),
       hot: -1,
+      mids: [],
+      hotMid: -1,
       outlineId: null,
       snapAt: st.hover?.snap ? { x: st.hover.x, y: st.hover.y } : null,
-      draftArea: committed.length >= 6 ? polygonArea(committed) : 0,
+      // W12: the area follows the cursor, so it counts the rubber-band point too. The panel reads
+      // it through `onTerritoryOverlay`, coalesced to one re-render a frame.
+      draftArea: pts.length >= 6 ? polygonArea(pts) : 0,
     });
     return;
   }
@@ -165,10 +176,31 @@ function refresh(editor: Editor): void {
     handles: [],
     snapped: [],
     hot: sel ? st.hot : -1,
+    mids: sel && !st.drag ? polygonMidpoints(sel.points) : [],
+    hotMid: sel && !st.drag ? st.hotMid : -1,
     outlineId: sel?.id ?? null,
     snapAt: st.hover?.snap ? { x: st.hover.x, y: st.hover.y } : null,
     draftArea: 0,
   });
+}
+
+/** Arm "the next click starts a new territory", even inside an existing one (the panel's
+ * "+ New territory"; Ctrl+click does the same in one gesture). */
+export function startNewTerritory(editor: Editor): void {
+  const st = territoryState(editor);
+  st.forceNew = true;
+  st.hot = -1;
+  st.hotMid = -1;
+  selectTerritory(editor, null);
+  refresh(editor);
+  editor.emit();
+}
+
+/** The selected territory's control point under the cursor, or -1 (the right-click menu's
+ * "Delete point"). */
+export function hoveredTerritoryPoint(editor: Editor): number {
+  const st = territoryState(editor);
+  return st.clicks.length || st.drag ? -1 : st.hot;
 }
 
 /** Drop the draft (Esc). */
@@ -211,27 +243,6 @@ function removeLastPoint(editor: Editor): void {
   editor.emit();
 }
 
-/** Nearest control-polygon edge of `pts` (closed) to (x, y) within tol: insert after index `seg`. */
-function nearestEdge(pts: readonly number[], x: number, y: number, tol: number): { seg: number; x: number; y: number } | null {
-  const n = pts.length >> 1;
-  let best: { seg: number; x: number; y: number } | null = null;
-  let bd = tol;
-  for (let i = 0; i < n; i++) {
-    const j = (i + 1) % n;
-    const ax = pts[2 * i], ay = pts[2 * i + 1];
-    const dx = pts[2 * j] - ax, dy = pts[2 * j + 1] - ay;
-    const l2 = dx * dx + dy * dy;
-    const u = l2 > 0 ? Math.max(0, Math.min(1, ((x - ax) * dx + (y - ay) * dy) / l2)) : 0;
-    const px = ax + u * dx, py = ay + u * dy;
-    const d = Math.hypot(px - x, py - y);
-    if (d <= bd) {
-      bd = d;
-      best = { seg: i, x: px, y: py };
-    }
-  }
-  return best;
-}
-
 function withPoint(item: RegionItem, index: number, x: number, y: number): RegionItem {
   const pts = item.points.slice();
   pts[2 * index] = x;
@@ -268,7 +279,7 @@ export function territoryTool(): Tool {
     label: 'Territory',
     hotkey: 'Y',
     group: 'regions',
-    hint: 'Click points to outline a territory (Shift snaps to the coast, Alt turns snapping off); Enter, double-click or the first point finishes, Backspace removes a point, Esc cancels. Ctrl+click selects one',
+    hint: 'Click points to outline a territory (Shift snaps to the coast, Alt turns snapping off); Enter, double-click or the first point finishes, Backspace removes a point, Esc cancels. Click inside a territory to edit it; Ctrl+click starts a new one inside it',
     cursor: 'crosshair',
     layerKinds: ['regions'],
     options: {
@@ -304,42 +315,51 @@ export function territoryTool(): Tool {
         editor.emit();
         return;
       }
-      if (s.ctrl) {
-        const hit = hitTerritory(editor, s.x, s.y, tol);
-        selectTerritory(editor, hit?.id ?? null);
-        st.hot = -1;
-        if (hit && hit.layer !== editor.activeLayerId) editor.setActiveLayer(hit.layer);
-        refresh(editor);
-        return;
-      }
-      const sel = selectedTerritory(editor);
+      // W12 / D10 = a. 1: a handle of the selected territory. 2: a midpoint "+" (insert and drag).
+      // 3: a territory under the cursor - select it. 4: empty space (or Ctrl / "+ New") - draw.
+      const newHere = s.ctrl || st.forceNew;
+      st.forceNew = false;
+      const sel = newHere ? null : selectedTerritory(editor);
       if (sel) {
-        const hi = hitControlPoint(sel.points, s.x, s.y, tol);
-        if (hi >= 0 && s.alt) {
-          void deleteTerritoryPoint(editor, sel.id, hi).then(() => refresh(editor));
-          return;
-        }
         let drag: DragState | null = null;
+        const hi = hitControlPoint(sel.points, s.x, s.y, tol);
         if (hi >= 0) drag = { id: sel.id, index: hi, base: sel };
-        else if (s.alt) {
-          const e = nearestEdge(sel.points, s.x, s.y, tol);
-          if (e) {
+        else {
+          const mi = hitControlPoint(polygonMidpoints(sel.points), s.x, s.y, tol);
+          if (mi >= 0) {
             const pts = sel.points.slice();
-            pts.splice(2 * (e.seg + 1), 0, e.x, e.y);
-            drag = { id: sel.id, index: e.seg + 1, base: { ...sel, points: pts } };
+            const n = pts.length >> 1;
+            const j = (mi + 1) % n;
+            pts.splice(2 * (mi + 1), 0, (pts[2 * mi] + pts[2 * j]) / 2, (pts[2 * mi + 1] + pts[2 * j + 1]) / 2);
+            drag = { id: sel.id, index: mi + 1, base: { ...sel, points: pts } };
           }
         }
         if (drag) {
           if (!editor.beginVectorStroke('regions', sel.layer, drag.base === sel ? 'Move territory point' : 'Add territory point')) return;
           st.drag = drag;
           st.hot = drag.index;
+          st.hotMid = -1;
           editor.vectorStrokeAdd({ put: [drag.base], remove: [] });
           refresh(editor);
           return;
         }
-        selectTerritory(editor, null);
-        st.hot = -1;
       }
+      if (!newHere) {
+        const hit = hitTerritory(editor, s.x, s.y, tol);
+        if (hit) {
+          if (hit.id !== sel?.id) selectTerritory(editor, hit.id);
+          st.hot = -1;
+          st.hotMid = -1;
+          if (hit.layer !== editor.activeLayerId) editor.setActiveLayer(hit.layer);
+          refresh(editor);
+          editor.emit();
+          return;
+        }
+      }
+      // Starting a draft always clears the selection, so the panel's fields describe the new one.
+      if (selectedTerritoryId(editor)) selectTerritory(editor, null);
+      st.hot = -1;
+      st.hotMid = -1;
       st.lastDown = { time: s.time, sx: s.sx, sy: s.sy };
       st.clicks = [place(editor, s)];
       st.hover = null;
@@ -366,12 +386,15 @@ export function territoryTool(): Tool {
         return;
       }
       const sel = selectedTerritory(editor);
-      const hot = sel ? hitControlPoint(sel.points, s.x, s.y, HANDLE_PX / editor.camera.zoom) : -1;
+      const tol = HANDLE_PX / editor.camera.zoom;
+      const hot = sel ? hitControlPoint(sel.points, s.x, s.y, tol) : -1;
+      const hotMid = sel && hot < 0 ? hitControlPoint(polygonMidpoints(sel.points), s.x, s.y, tol) : -1;
       const p = s.shift && !s.alt ? place(editor, s) : null;
       const snapChanged = !!p?.snap !== !!st.hover?.snap || (p?.snap && st.hover && (p.x !== st.hover.x || p.y !== st.hover.y));
       st.hover = p;
-      if (hot !== st.hot || snapChanged) {
+      if (hot !== st.hot || hotMid !== st.hotMid || snapChanged) {
         st.hot = hot;
+        st.hotMid = hotMid;
         refresh(editor);
       }
     },
@@ -405,6 +428,7 @@ export function territoryTool(): Tool {
       if (e.key === 'Escape') {
         selectTerritory(editor, null);
         st.hot = -1;
+        st.hotMid = -1;
         refresh(editor);
         return true;
       }
@@ -420,6 +444,7 @@ export function territoryTool(): Tool {
       }
       return false;
     },
+    midDraft: (editor) => isDrawingTerritory(editor),
     onCancel(editor) {
       const st = territoryState(editor);
       if (st.drag) endDrag(editor, false);
@@ -427,8 +452,10 @@ export function territoryTool(): Tool {
       st.hover = null;
       st.lastDown = null;
       st.hot = -1;
+      st.hotMid = -1;
+      st.forceNew = false;
       setRegionDraft(editor, null);
-      setTerritoryOverlay(editor, { handles: [], snapped: [], hot: -1, outlineId: null, snapAt: null, draftArea: 0 });
+      setTerritoryOverlay(editor, { handles: [], snapped: [], hot: -1, mids: [], hotMid: -1, outlineId: null, snapAt: null, draftArea: 0 });
     },
   };
 }
@@ -436,5 +463,5 @@ export function territoryTool(): Tool {
 /** Re-show the selection overlay (after a selection change from the menu / panel / automation). */
 export function refreshTerritoryOverlay(editor: Editor): void {
   if (editor.activeToolId === TERRITORY_TOOL_ID) refresh(editor);
-  else setTerritoryOverlay(editor, { handles: [], snapped: [], hot: -1, outlineId: selectedTerritory(editor)?.id ?? null, snapAt: null, draftArea: 0 });
+  else setTerritoryOverlay(editor, { handles: [], snapped: [], hot: -1, mids: [], hotMid: -1, outlineId: selectedTerritory(editor)?.id ?? null, snapAt: null, draftArea: 0 });
 }

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import Box from '@mui/material/Box';
 import Button from '@mui/material/Button';
 import Slider from '@mui/material/Slider';
@@ -9,8 +9,9 @@ import ToggleButtonGroup from '@mui/material/ToggleButtonGroup';
 import Tooltip from '@mui/material/Tooltip';
 import Typography from '@mui/material/Typography';
 import { BORDER_STYLES, type BorderStyle } from '../../editor/core/document/vector';
-import { setNextTerritoryName, territoryState } from '../../editor/core/tools/territoryTool';
+import { setNextTerritoryName, startNewTerritory, territoryState } from '../../editor/core/tools/territoryTool';
 import { formatArea } from '../../editor/core/vector/polygon';
+import type { Editor } from '../../editor/core/Editor';
 import {
   TERRITORY_TOOL_ID,
   deleteTerritory,
@@ -23,7 +24,7 @@ import {
   territoryStyle,
   type TerritoryStyle,
 } from '../../editor/core/vector/regionActions';
-import { territoryOverlay } from '../../editor/core/vector/territoryOverlay';
+import { onTerritoryOverlay, territoryOverlay } from '../../editor/core/vector/territoryOverlay';
 import { su } from '../../theme/uiScale';
 import { useEditor, useEditorVersion } from './EditorContext';
 import { TerritoryFactionSection } from './TerritoryFactionSection';
@@ -37,7 +38,44 @@ const STYLE_LABEL: Record<BorderStyle, string> = { solid: 'Solid', dash: 'Dashed
  * With a territory selected the panel shows and edits IT (one undo step per change, on release);
  * the values are also remembered as the tool's options for the next territory (U5). Plan/11 UI2
  * (W12): the selection opens a card with its name, faction, area and order / delete actions, and
- * Name / Colour / Border style / Faction are the essentials - the rest is under "More". */
+ * Name / Colour / Border style / Faction are the essentials - the rest is under "More".
+ * Plan/11 UI4 (W12): the area is LIVE - `TerritoryArea` follows the overlay at one re-render a
+ * frame, so it counts up while a point is dragged or the draft's rubber band moves, and
+ * "+ New territory" arms the one click that starts a territory inside another. */
+
+/** The area readout. It subscribes to the territory overlay (written on every pointer move) and
+ * coalesces to one re-render a frame, so only this line re-renders during a drag - not the panel
+ * (a panel re-render costs ~4 ms, which is the whole of a drag's frame budget). */
+function TerritoryArea({ editor }: { editor: Editor }) {
+  const frame = useRef(0);
+  const tick = useSyncExternalStore(
+    (cb) =>
+      onTerritoryOverlay(editor, () => {
+        if (frame.current) return;
+        frame.current = requestAnimationFrame(() => {
+          frame.current = 0;
+          cb();
+        });
+      }),
+    () => territoryOverlay(editor).version,
+  );
+  void tick;
+  useEffect(() => () => cancelAnimationFrame(frame.current), []);
+  const units = editor.doc.canvas.units;
+  const sel = selectedTerritory(editor);
+  const draftArea = territoryState(editor).clicks.length ? territoryOverlay(editor).draftArea : 0;
+  const area = sel ? territoryAreaText(editor, sel) : draftArea > 0 ? formatArea(draftArea, units.perPixel, units.name) : null;
+  return (
+    <Box data-testid="territory-area">
+      <Typography variant="caption" sx={{ fontWeight: 600 }}>
+        Area
+      </Typography>
+      <Typography variant="caption" color="text.secondary" component="div">
+        {area ?? 'Draw or select a territory'}
+      </Typography>
+    </Box>
+  );
+}
 export function TerritoryToolOptions() {
   const editor = useEditor();
   useEditorVersion();
@@ -92,9 +130,6 @@ export function TerritoryToolOptions() {
     </Tooltip>
   );
 
-  const units = editor.doc.canvas.units;
-  const draftArea = st.clicks.length ? territoryOverlay(editor).draftArea : 0;
-  const area = sel ? territoryAreaText(editor, sel) : draftArea > 0 ? formatArea(draftArea, units.perPixel, units.name) : null;
   const saveName = () => {
     if (sel) {
       if ((sel.name ?? '') !== name.trim()) void renameTerritory(editor, sel.id, name);
@@ -119,16 +154,7 @@ export function TerritoryToolOptions() {
       />
     </ToolField>
   );
-  const areaBlock = (
-    <Box data-testid="territory-area">
-      <Typography variant="caption" sx={{ fontWeight: 600 }}>
-        Area
-      </Typography>
-      <Typography variant="caption" color="text.secondary" component="div">
-        {area ?? 'Draw or select a territory'}
-      </Typography>
-    </Box>
-  );
+  const areaBlock = <TerritoryArea editor={editor} />;
 
   return (
     <Stack spacing={1} sx={{ mt: 1 }} data-testid="territory-options">
@@ -222,8 +248,18 @@ export function TerritoryToolOptions() {
       <ToolField id="smoothing">{slider('smoothing', 'Smoothing', 0, 1, 0.05, 'Rounds the corners of the outline')}</ToolField>
       <ToolField id="sortOrder">{slider('sort', 'Sort order', -20, 20, 1, 'A higher territory hides lower ones (fill and border) where they overlap')}</ToolField>
       {!sel && areaBlock}
+      <Button
+        size="small"
+        variant="outlined"
+        onClick={() => startNewTerritory(editor)}
+        disabled={st.clicks.length > 0}
+        data-testid="territory-new"
+      >
+        + New territory
+      </Button>
       <Typography variant="caption" color="text.secondary">
-        {editor.doc.mode === 'atlas' ? 'Hold Shift to snap points to the coast (Alt: no snapping). ' : ''}Ctrl+click selects; drag points, Alt+click an edge adds one, Alt+click a point removes it.
+        {editor.doc.mode === 'atlas' ? 'Hold Shift to snap points to the coast (Alt: no snapping). ' : ''}Click inside a territory to edit it: drag a square handle to move a point, a + to add one, Del
+        to remove it. Click empty space - or "+ New territory", or Ctrl+click - to start another.
       </Typography>
     </Stack>
   );

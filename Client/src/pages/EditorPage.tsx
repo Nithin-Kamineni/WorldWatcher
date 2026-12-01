@@ -23,6 +23,7 @@ import { OverlayContextMenu } from '../components/editor/OverlayContextMenu';
 import { LabelContextMenu } from '../components/editor/LabelContextMenu';
 import { WallContextMenu } from '../components/editor/WallContextMenu';
 import { LabelTextEditor } from '../components/editor/LabelTextEditor';
+import { TraceMiniBar } from '../components/editor/TraceMiniBar';
 import { EditorAtlasHost } from '../components/editor/EditorAtlasHost';
 import { EditorDetailHost } from '../components/editor/EditorDetailMaps';
 import { WonderdraftReportDialog } from '../components/atlas/WonderdraftImportDialog';
@@ -397,6 +398,8 @@ function EditorWorkspace({ editor, meta }: { editor: Editor; meta: { campaignId:
           <AssetBrowser />
           <MeasureReadout />
           <LabelTextEditor />
+          {/* Plan/11 UI4 (W13): the floating bar under a selected trace image. */}
+          <TraceMiniBar />
           {/* Phase 8: link resolver, pin picker / hover card / menu, territory faction picker. */}
           <EditorAtlasHost worldId={meta.worldId} />
           {/* Phase 8: detail maps - crop overlay, new-detail dialog, child outlines. */}

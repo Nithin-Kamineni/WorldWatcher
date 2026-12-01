@@ -251,6 +251,7 @@ export function pathTool(): Tool {
       lastClick = null;
       clearPathDraft(editor);
     },
+    midDraft: (editor) => pathDraftOf(editor).points.length > 0,
   };
 }
 

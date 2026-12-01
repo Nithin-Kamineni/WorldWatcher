@@ -8,7 +8,7 @@
  *      Nothing is silently dropped: the same report is kept in the project's document.raw.
  *
  * Then "Open in editor". The original file is kept as an asset next to the project. */
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import Accordion from '@mui/material/Accordion';
 import AccordionDetails from '@mui/material/AccordionDetails';
 import AccordionSummary from '@mui/material/AccordionSummary';
@@ -21,9 +21,11 @@ import Dialog from '@mui/material/Dialog';
 import DialogActions from '@mui/material/DialogActions';
 import DialogContent from '@mui/material/DialogContent';
 import DialogTitle from '@mui/material/DialogTitle';
+import FormControlLabel from '@mui/material/FormControlLabel';
 import LinearProgress from '@mui/material/LinearProgress';
 import MenuItem from '@mui/material/MenuItem';
 import Paper from '@mui/material/Paper';
+import Switch from '@mui/material/Switch';
 import TextField from '@mui/material/TextField';
 import Tooltip from '@mui/material/Tooltip';
 import Typography from '@mui/material/Typography';
@@ -42,6 +44,8 @@ import {
   type WonderdraftReport,
   type WonderdraftReportEntry,
 } from '../../api/resources/wonderdraft';
+import { setSubstituteHighlight, substituteUi, substitutions } from '../../editor/core/objects/substitutes';
+import { useEditor, useEditorVersion } from '../editor/EditorContext';
 import { su } from '../../theme/uiScale';
 
 const ON_MISSING: Array<{ id: WonderdraftOnMissing; label: string; help: string }> = [
@@ -336,7 +340,7 @@ function Stat({ label, value, tone, hint }: { label: string; value: string | num
 }
 
 /** The report: summary card, then per-category detail, then what was not understood. */
-export function ImportReport({ report }: { report: WonderdraftReport }) {
+export function ImportReport({ report, highlight }: { report: WonderdraftReport; highlight?: ReactNode }) {
   const s = (report.summary ?? {}) as Record<string, number | string | null | undefined>;
   const n = (k: string) => (typeof s[k] === 'number' ? (s[k] as number) : 0);
   const byCat = useMemo(() => {
@@ -386,6 +390,7 @@ export function ImportReport({ report }: { report: WonderdraftReport }) {
             {n('inferred')} part{n('inferred') === 1 ? ' was' : 's were'} mapped by inference and {unknown.length} part{unknown.length === 1 ? ' is' : 's are'} kept but not understood - see below.
           </Typography>
         )}
+        {highlight}
       </Paper>
 
       <Box>
@@ -466,11 +471,32 @@ export function WonderdraftReportDialog({ raw, onClose }: { raw: Record<string, 
     <Dialog open onClose={onClose} maxWidth="md" fullWidth scroll="paper" data-testid="wd-import-report">
       <DialogTitle>Wonderdraft import report</DialogTitle>
       <DialogContent dividers>
-        <ImportReport report={report} />
+        <ImportReport report={report} highlight={<SubstituteHighlightSwitch />} />
       </DialogContent>
       <DialogActions>
         <Button onClick={onClose}>Close</Button>
       </DialogActions>
     </Dialog>
+  );
+}
+
+/** Plan/11 UI4 (W15): "6 substituted" is a number until you can see WHICH six. This marks each
+ * one on the map with an amber badge (an overlay, never exported); selecting one offers Replace
+ * or Keep, and either answer takes it off this list. */
+function SubstituteHighlightSwitch() {
+  const editor = useEditor();
+  useEditorVersion();
+  const left = substitutions(editor).size;
+  const on = substituteUi(editor).highlight;
+  return (
+    <Box sx={{ mt: 1.5, display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap' }}>
+      <FormControlLabel
+        control={<Switch size="small" checked={on} disabled={!left} onChange={(e) => setSubstituteHighlight(editor, e.target.checked)} slotProps={{ input: { 'aria-label': 'Highlight substitutes on the map' } }} data-testid="wd-highlight-substitutes" />}
+        label={<Typography variant="body2">Highlight substitutes on the map</Typography>}
+      />
+      <Typography variant="caption" color="text.secondary" data-testid="wd-substitutes-left">
+        {left ? `${left} still to check - select one on the map to Replace or Keep it` : 'All settled.'}
+      </Typography>
+    </Box>
   );
 }

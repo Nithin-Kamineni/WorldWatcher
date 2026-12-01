@@ -4,6 +4,29 @@ import path from 'node:path';
 import type { Page } from '@playwright/test';
 import { test, expect } from './scratch';
 
+/** A small reference picture for the trace-image shot (W13), made in the page so nothing is
+ * committed and every run uploads a fresh asset. */
+const auditTracePng = (page: Page) =>
+  page.evaluate(async () => {
+    const c = document.createElement('canvas');
+    c.width = 480;
+    c.height = 320;
+    const g = c.getContext('2d')!;
+    g.fillStyle = '#20303a';
+    g.fillRect(0, 0, 480, 320);
+    g.strokeStyle = '#e8d9b0';
+    g.lineWidth = 6;
+    g.beginPath();
+    g.moveTo(40, 280);
+    g.bezierCurveTo(160, 40, 320, 300, 440, 60);
+    g.stroke();
+    const blob: Blob = await new Promise((r) => c.toBlob((b) => r(b!), 'image/png'));
+    const buf = new Uint8Array(await blob.arrayBuffer());
+    let bin = '';
+    for (const b of buf) bin += String.fromCharCode(b);
+    return btoa(bin);
+  });
+
 /** UI-redesign audit (not a gate): screenshots of the ATLAS map editor and the Atlas page, plus a
  * dump of every visible control per editor region (controls.json). Runs only with UI_AUDIT_DIR set,
  * so `npm run flows` skips it. Rerun after a redesign for the "after" shots:
@@ -493,6 +516,33 @@ test('UI audit: atlas editor + Atlas page screenshots', async ({ page, scratch }
     await page.waitForTimeout(300);
     await page.getByTestId('inspector-tab-tool').click();
     await page.waitForTimeout(200);
+  });
+
+  // Plan/11 UI4 (W12): a selected territory, with its vertex handles, its midpoint "+" handles
+  // and the live area in the Tool tab.
+  await step('22 territory editing', async () => {
+    const list = await one(page, 'territory.list');
+    const t = (list.territories as Array<{ id: string }>)[0];
+    if (!t) throw new Error('the audit map has no territory');
+    await one(page, 'tool.set', { toolId: 'territory' });
+    await one(page, 'territory.select', { id: t.id });
+    await page.getByTestId('inspector-tab-tool').click().catch(() => undefined);
+    await page.waitForTimeout(600);
+    await shot('22-tool-territory-editing');
+  });
+  // Plan/11 UI4 (W13): a trace image with its 8 scale handles, rotate knob and floating bar.
+  await step('23 trace image handles', async () => {
+    const chooser = page.waitForEvent('filechooser');
+    await page.getByTestId('map-menu').click();
+    await page.getByTestId('map-menu-trace').click();
+    await (await chooser).setFiles({ name: 'ui-audit-trace.png', mimeType: 'image/png', buffer: Buffer.from(await auditTracePng(page), 'base64') });
+    await expect(page.getByTestId('trace-options')).toBeVisible({ timeout: 20_000 });
+    await expect(page.getByTestId('trace-mini-bar')).toBeVisible({ timeout: 20_000 });
+    await page.waitForTimeout(800);
+    await shot('23-trace-handles');
+    await page.getByTestId('trace-bar-remove').click();
+    await page.waitForTimeout(300);
+    await one(page, 'tool.set', { toolId: 'select' }).catch(() => undefined);
   });
 
   await step('09 map menu', async () => {

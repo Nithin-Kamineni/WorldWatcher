@@ -225,5 +225,9 @@ export function measureTool(): Tool {
       down = null;
       setHover(editor, null);
     },
+    midDraft: (editor) => {
+      const st = measureState(editor);
+      return st.points.length >= 4 && !st.done;
+    },
   };
 }

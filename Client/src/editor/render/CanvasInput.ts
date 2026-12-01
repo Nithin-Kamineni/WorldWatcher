@@ -2,6 +2,7 @@
  * React (charter S1). Middle/right drag and Space+drag always pan whatever the tool (Plan/06 §2);
  * the wheel zooms to the cursor. Every OS sample is delivered (getCoalescedEvents, U1). */
 import type { Editor } from '../core/Editor';
+import { labelDoubleClickPress, type LabelPress } from '../core/labels/labelDoubleClick';
 import type { PointerSample } from '../core/tools/types';
 import type { EditorScene } from './EditorScene';
 
@@ -73,7 +74,9 @@ export function attachCanvasInput(canvas: HTMLCanvasElement, editor: Editor, sce
               ? 'crosshair'
               : 'default';
     const brush = tool?.cursor === 'brush' && hover && !panning && !space ? hover : null;
-    if (brush && pr.brushCursor) scene.drawCursor(brush, editor.toolOptions().size / 2);
+    // W14's cursors are drawn from the point in IMAGE px (the tip's rotation and the scatter's
+    // candidates are both hashed from where the dab would land), so hand it over as well.
+    if (brush && pr.brushCursor) scene.drawCursor(brush, editor.toolOptions().size / 2, pr.toWorld(brush));
     else scene.drawCursor(null, 0);
     pr.drawBrushCursor?.(brush && !pr.leftNavigates?.() ? brush : null, editor.toolOptions().size / 2);
   };
@@ -89,6 +92,11 @@ export function attachCanvasInput(canvas: HTMLCanvasElement, editor: Editor, sce
   };
 
   let lastSample: PointerSample | null = null;
+
+  /** The last press that landed on a label - the cross-tool double-click rule (ED6a 5) keeps its
+   * state here and decides in `core/labels/labelDoubleClick.ts`. */
+  let labelDown: LabelPress | null = null;
+
   const onDown = (e: PointerEvent) => {
     canvas.focus({ preventScroll: true });
     canvas.setPointerCapture(e.pointerId);
@@ -99,6 +107,14 @@ export function attachCanvasInput(canvas: HTMLCanvasElement, editor: Editor, sce
       e.preventDefault();
       panning = local(e);
     } else if (e.button === 0 && s) {
+      // ED6a 5: a double-click on a label opens it for typing from any tool, before the tool
+      // sees the press - so the click that opens it does not also paint or stamp.
+      const lbl = labelDoubleClickPress(editor, s, labelDown);
+      labelDown = lbl.last;
+      if (lbl.consumed) {
+        cursor();
+        return;
+      }
       toolDown = true;
       lastSample = s;
       editor.pointerDown(s);

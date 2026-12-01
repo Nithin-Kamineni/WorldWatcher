@@ -29,6 +29,10 @@ export interface ActiveBrush {
   tip: DabTip;
 }
 
+/** The tools whose round tip a custom brush replaces (the picker offers it only for these, and
+ * only these draw the tip-shaped cursor, W14). */
+export const CUSTOM_TIP_TOOLS: ReadonlySet<string> = new Set(['landBrush', 'landEraser', 'colourBrush', 'colourEraser', 'textureBrush', 'textureEraser']);
+
 const active = new WeakMap<object, ActiveBrush>();
 const listeners = new Set<() => void>();
 

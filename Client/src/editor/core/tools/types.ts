@@ -76,6 +76,10 @@ export interface Tool {
   onKey?(editor: Editor, e: { key: string; shift: boolean; alt: boolean; ctrl: boolean }): boolean;
   /** Pointer left / tool switched mid-gesture: finish cleanly. */
   onCancel?(editor: Editor): void;
+  /** Plan/11 UI4 (ED6a 5): this tool has a draft in progress that a DOUBLE-CLICK finishes (path,
+   * wall, river, territory, shape, measure). While it is true, double-clicking a label must not
+   * steal the click and open it for editing - the rule in `render/CanvasInput.ts` asks here. */
+  midDraft?(editor: Editor): boolean;
 }
 
 /** The key that picks `tool` on a map of this mode ('' = none). */

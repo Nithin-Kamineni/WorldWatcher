@@ -10,7 +10,7 @@ import Menu from '@mui/material/Menu';
 import MenuItem from '@mui/material/MenuItem';
 import TextField from '@mui/material/TextField';
 import Typography from '@mui/material/Typography';
-import { isDrawingTerritory, refreshTerritoryOverlay } from '../../editor/core/tools/territoryTool';
+import { deleteTerritoryPoint, hoveredTerritoryPoint, isDrawingTerritory, refreshTerritoryOverlay, startNewTerritory } from '../../editor/core/tools/territoryTool';
 import {
   TERRITORY_TOOL_ID,
   deleteTerritory,
@@ -37,7 +37,7 @@ const HIT_PX = 6;
  * the panel and automation run (vector/regionActions.ts). */
 export function TerritoryContextMenu() {
   const editor = useEditor();
-  const [menu, setMenu] = useState<{ x: number; y: number; id: string } | null>(null);
+  const [menu, setMenu] = useState<{ x: number; y: number; id: string; point: number } | null>(null);
   const [rename, setRename] = useState<{ id: string; name: string } | null>(null);
 
   useEffect(() => {
@@ -58,7 +58,10 @@ export function TerritoryContextMenu() {
       if (hit.layer !== editor.activeLayerId) editor.setActiveLayer(hit.layer);
       selectTerritory(editor, hit.id);
       refreshTerritoryOverlay(editor);
-      setMenu({ x: e.clientX, y: e.clientY, id: hit.id });
+      // W12: Alt+click no longer deletes a point, so the menu offers it for the point under the
+      // cursor. `hoveredTerritoryPoint` is only set once the territory is the selected one, so a
+      // right-click that selects a different territory offers no point - as it should.
+      setMenu({ x: e.clientX, y: e.clientY, id: hit.id, point: hoveredTerritoryPoint(editor) });
     };
     window.addEventListener('pointerdown', onDown, true);
     window.addEventListener('contextmenu', onContext, true);
@@ -101,6 +104,9 @@ export function TerritoryContextMenu() {
           </MenuItem>,
           item('Rename…', '', () => setRename({ id: t.id, name: t.name ?? '' }), 'rename'),
           item('Properties', '', () => editor.emit(), 'properties'),
+          // Plan/11 UI4 (W12).
+          item('Delete point', 'Del', () => (menu && menu.point >= 0 ? deleteTerritoryPoint(editor, t.id, menu.point) : undefined), 'delete-point', !menu || menu.point < 0),
+          item('New territory here', 'Ctrl+click', () => startNewTerritory(editor), 'new'),
           // Phase 8: territories <-> factions (atlas maps).
           ...(editor.doc.mode === 'atlas'
             ? [

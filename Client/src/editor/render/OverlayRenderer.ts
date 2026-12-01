@@ -33,6 +33,8 @@ import { fontsVersion } from '../core/labels/fonts';
 import { overlayContextOf, overlayGeometry, type OverlayContext } from '../core/overlay/geometry';
 import { boxMargins, boxTextureSource, frameMargins, frameTextureSource, nineSliceMesh, tintNumber, type NinePatchKind } from '../core/overlay/nineSlice';
 import { BOX_TOOL_ID, CARTO_TOOL_ID, ROTATE_KNOB_PX, overlayHandles, overlayUi, selectedOverlay } from '../core/overlay/overlayActions';
+import { traceItem, traceSelection } from '../core/overlay/traceActions';
+import { TRACE_TOOL_ID } from '../core/tools/traceTool';
 import { scaleBarLabels, scaleBarParts } from '../core/overlay/scaleBar';
 import { vectorDrafts } from '../core/vector/drafts';
 import { RECOLOUR_GL_FRAGMENT, RECOLOUR_GL_VERTEX, RECOLOUR_WGSL } from '../../engine/shaders/objectRecolour';
@@ -611,10 +613,14 @@ export class OverlayRenderer {
     const g = this.chrome;
     if (!g) return;
     const ed = this.editor;
-    const active = ed.activeToolId === BOX_TOOL_ID || ed.activeToolId === CARTO_TOOL_ID;
-    const sel = active ? selectedOverlay(ed) : undefined;
+    const tool = ed.activeToolId;
+    const carto = tool === BOX_TOOL_ID || tool === CARTO_TOOL_ID;
+    // Plan/11 UI4 (W13): the trace tool shows the same chrome for the selected trace image. It
+    // keeps its own selection (traceActions), so the two never fight over one id.
+    const onTrace = tool === TRACE_TOOL_ID;
+    const sel = carto ? selectedOverlay(ed) : onTrace ? traceItem(ed, traceSelection(ed).id) : undefined;
     const cam = ed.camera;
-    const key = active ? `${overlayUi(ed).version}|${cam.version}|${ed.doc.canvas.width}x${ed.doc.canvas.height}` : 'off';
+    const key = carto || onTrace ? `${tool}|${overlayUi(ed).version}|${traceSelection(ed).version}|${cam.version}|${ed.doc.canvas.width}x${ed.doc.canvas.height}` : 'off';
     if (key === this.chromeKey && sel === this.chromeSel) return;
     this.chromeKey = key;
     this.chromeSel = sel;
@@ -628,6 +634,8 @@ export class OverlayRenderer {
     const geo = overlayGeometry(sel, ctx);
     g.poly(geo.outline.map((v, i) => (i & 1 ? sy(v) : sx(v))), true).stroke({ width: 1.5, color: accent, alpha: 0.9 });
     if (geo.hole) g.poly(geo.hole.map((v, i) => (i & 1 ? sy(v) : sx(v))), true).stroke({ width: 1.5, color: accent, alpha: 0.9 });
+    // A locked trace shows its outline but no handles: there is nothing you may drag.
+    if (sel.kind === 'trace' && sel.locked) return;
     for (const h of overlayHandles(sel, ctx, ROTATE_KNOB_PX / z)) {
       const x = sx(h.x), y = sy(h.y);
       if (h.kind === 'rotate' || h.kind === 'radius') g.circle(x, y, 5);

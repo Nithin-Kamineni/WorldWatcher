@@ -3,131 +3,141 @@
     {
       "step": "01 empty atlas map",
       "ok": true,
-      "ms": 4724,
+      "ms": 5640,
       "note": "empty-map card visible"
     },
     {
       "step": "02 populate map",
       "ok": true,
-      "ms": 37973,
+      "ms": 40341,
       "note": "landmass; elevation; lake; river; stamps layer; tree search; mountain search; 4 tree / 4 mountain assets; forest scatter; mountain scatter; labels; territory; pins; compass; scale bar; select tool"
     },
     {
       "step": "controls.json",
       "ok": true,
-      "ms": 767,
+      "ms": 786,
       "note": "topBar: 10 controls, 1600x29; rail: 13 controls, 31x854; rightPanel: 7 controls, 192x854; statusBar: 2 controls, 1600x17; viewCluster: 6 controls, 141x22 | targets: T1 7 (<= 8) PASS, T1-chips 0 (0) PASS, T2 7 (<= 16) PASS, T3 35 (<= 46) PASS, T7 0 (0) PASS"
     },
     {
       "step": "03 asset browser",
       "ok": true,
-      "ms": 5231
+      "ms": 5704
     },
     {
       "step": "04 tool category land",
       "ok": true,
-      "ms": 5095
+      "ms": 5533
     },
     {
       "step": "05 tool category paint",
       "ok": true,
-      "ms": 4952
+      "ms": 5367
     },
     {
       "step": "06 tool category water",
       "ok": true,
-      "ms": 5188
+      "ms": 5592
     },
     {
       "step": "07 tool category symbols",
       "ok": true,
-      "ms": 5084
+      "ms": 5594
     },
     {
       "step": "08 tool category text",
       "ok": true,
-      "ms": 5059
+      "ms": 5603
     },
     {
       "step": "20 inspector: Layers tab",
       "ok": true,
-      "ms": 3756
+      "ms": 4015
     },
     {
       "step": "20b layers: right-click menu",
       "ok": true,
-      "ms": 5408
+      "ms": 5310
     },
     {
       "step": "21 inspector: Style tab",
       "ok": true,
-      "ms": 13996
+      "ms": 15323
+    },
+    {
+      "step": "22 territory editing",
+      "ok": true,
+      "ms": 5698
+    },
+    {
+      "step": "23 trace image handles",
+      "ok": true,
+      "ms": 13579
     },
     {
       "step": "09 map menu",
       "ok": true,
-      "ms": 3706
+      "ms": 5176
     },
     {
       "step": "10 view menu",
       "ok": true,
-      "ms": 4132
+      "ms": 4066
     },
     {
       "step": "12 snapshots popover",
       "ok": true,
-      "ms": 4055
+      "ms": 4445
     },
     {
       "step": "12b export options menu",
       "ok": true,
-      "ms": 4185
+      "ms": 4358
     },
     {
       "step": "13 command palette",
       "ok": true,
-      "ms": 4976
+      "ms": 5316
     },
     {
       "step": "19 shortcuts sheet",
       "ok": true,
-      "ms": 4679,
+      "ms": 3846,
       "note": "dialog open"
     },
     {
       "step": "11 publish",
       "ok": true,
-      "ms": 12668
+      "ms": 15493
     },
     {
       "step": "18 dark mode editor",
       "ok": true,
-      "ms": 11771
+      "ms": 12619
     },
     {
       "step": "14 globe view",
       "ok": true,
-      "ms": 21135
+      "ms": 22164
     },
     {
       "step": "15 Atlas page",
       "ok": true,
-      "ms": 3394
+      "ms": 3062
     },
     {
       "step": "17 pin preview card",
       "ok": true,
-      "ms": 977
+      "ms": 1001
     },
     {
       "step": "15b Atlas page (globe map, flat)",
       "ok": true,
-      "ms": 1931
+      "ms": 1986
     },
     {
       "step": "16 Atlas page globe view",
       "ok": true,
-      "ms": 2169
+      "ms": 2533
     }
   ],
   "errors": []

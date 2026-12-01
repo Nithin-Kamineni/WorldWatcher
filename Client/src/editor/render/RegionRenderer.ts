@@ -440,12 +440,28 @@ export class RegionRenderer {
       const out = regionGeometry(sel).outline;
       g.poly(out, true).stroke({ width: 3 * px, color: 0x000000, alpha: 0.5 });
       g.poly(out, true).stroke({ width: 1.5 * px, color: 0xffffff, alpha: 0.95 });
+      // Plan/11 UI4 (W12): the midpoints sit UNDER the vertices, so a "+" never hides a handle.
+      midHandles(g, o.mids, o.hotMid, px);
       handles(g, sel.points, [], o.hot, px);
     }
     if (o.handles.length) handles(g, o.handles, o.snapped, o.hot, px);
     if (o.snapAt) {
       g.circle(o.snapAt.x, o.snapAt.y, 8 * px).stroke({ width: 2 * px, color: 0x26c6da, alpha: 1 });
     }
+  }
+}
+
+/** The insert handles: a small translucent disc with a "+", bigger under the cursor (W12). */
+function midHandles(g: Graphics, pts: readonly number[], hot: number, px: number): void {
+  for (let i = 0; i < pts.length; i += 2) {
+    const k = i >> 1;
+    const on = k === hot;
+    const r = (on ? 5.5 : 3.5) * px;
+    const x = pts[i];
+    const y = pts[i + 1];
+    g.circle(x, y, r).fill({ color: 0xffffff, alpha: on ? 0.95 : 0.6 }).stroke({ width: 1 * px, color: 0x000000, alpha: 0.8 });
+    const a = r * 0.6;
+    g.moveTo(x - a, y).lineTo(x + a, y).moveTo(x, y - a).lineTo(x, y + a).stroke({ width: 1.25 * px, color: 0x000000, alpha: 0.85 });
   }
 }
 

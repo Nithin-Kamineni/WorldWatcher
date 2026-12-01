@@ -131,6 +131,26 @@ test('labels: click and type in place, curve from the menu, double-click edit, g
   await expect.poll(async () => (await labels(page)).find((l) => l.id === first.id)?.text).toBe('Eboron Prime');
   await expect.poll(() => historyLabels(page)).toEqual(expect.arrayContaining(['Edit label text']));
 
+  // --- Plan/11 UI4 (ED6a 5): the same double-click now works from ANY tool - before this it was
+  // select and pan only. A tool MID-DRAFT keeps its double-click, because that is how it finishes.
+  // The measure tool is the honest witness: it is not one of the old two, and it writes nothing.
+  await page.evaluate(() => window.__wwEditor!.editor.setTool('measure'));
+  await page.mouse.dblclick(p.x, p.y);
+  await expect(input).toBeFocused();
+  expect(await page.evaluate(() => window.__wwEditor!.editor.activeToolId)).toBe('label');
+  await page.keyboard.press('Escape');
+  await expect.poll(async () => (await labels(page)).find((l) => l.id === first.id)?.text).toBe('Eboron Prime');
+
+  await page.evaluate(() => window.__wwEditor!.editor.setTool('measure'));
+  await clickAt(page, 2200, 1200);
+  await clickAt(page, 2600, 1200); // two points: the measure is mid-draft now
+  expect(await page.evaluate(() => window.__wwEditor!.editor.activeTool!.midDraft!(window.__wwEditor!.editor))).toBe(true);
+  await page.mouse.dblclick(p.x, p.y); // finishes the measure; the label stays shut
+  await expect(input).toHaveCount(0); // no session at all - the label was never opened
+  expect(await page.evaluate(() => window.__wwEditor!.editor.activeToolId)).toBe('measure');
+  await page.evaluate(() => window.__wwEditor!.editor.setTool('label'));
+  await expect.poll(async () => (await labels(page)).length).toBe(2);
+
   // --- Generate a name (the preset's kind: settlement) from the panel. -------------------------
   await clickAt(page, 1000, 600); // select it
   await expect.poll(() => page.evaluate(() => (window.__wwEditor!.editor.doc.labels.length))).toBe(2);

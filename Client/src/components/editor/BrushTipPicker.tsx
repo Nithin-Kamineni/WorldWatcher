@@ -24,8 +24,6 @@ import { listBrushes, useBrush as activateBrush } from '../../editor/io/outputSe
 import { su } from '../../theme/uiScale';
 import { useEditor } from './EditorContext';
 
-export const CUSTOM_TIP_TOOLS = new Set(['landBrush', 'landEraser', 'colourBrush', 'colourEraser', 'textureBrush', 'textureEraser']);
-
 export function BrushTipPicker() {
   const editor = useEditor();
   const active = useSyncExternalStore(subscribeCustomBrush, () => activeCustomBrush(editor)?.brush.id ?? null);

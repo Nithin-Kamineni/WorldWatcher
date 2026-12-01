@@ -2,6 +2,7 @@
  * editor's "Detail map" menu (editor/io/detailMapIo.ts via AutomationHost.createDetailMap /
  * repullTerrain) and the Atlas page's "Import Wonderdraft map" (AutomationHost.importWonderdraft). */
 import { clampRect, DETAIL_RESOLUTIONS, type DetailResolution } from '../atlas/detailRect';
+import { keepSubstitute, replaceSubstitute, setSubstituteHighlight, substitutedObjects, substitutions } from '../objects/substitutes';
 import { AutomationError, type CommandRegistry } from './registry';
 import { S } from './schema';
 
@@ -62,6 +63,39 @@ export function registerDetailCommands(r: CommandRegistry): void {
     run: async (ctx, a) => {
       if (!ctx.host.importWonderdraft) throw new AutomationError('This host cannot import Wonderdraft maps.');
       return ctx.host.importWonderdraft({ path: a.path, worldId: a.worldId, campaignId: a.campaignId ?? null, name: a.name, onMissing: a.onMissing });
+    },
+  });
+
+  // Plan/11 UI4 (W15): the substituted stamps of an imported map - what the UI's "Highlight
+  // substitutes on the map" switch and the selection card's Replace / Keep do.
+  r.register<{ highlight?: boolean }>({
+    name: 'wonderdraft.substitutes',
+    description:
+      "The stamps the import put in place of art this install does not have (document.raw.wonderdraft.substituted). `highlight` also turns the map's amber badges on or off (a view toggle, not an undo step). Returns { total, onMap, substitutes: [{ objectId, layer, original, assetId, x, y }] }.",
+    args: S.obj({ highlight: S.bool('Show the badges on the map.') }),
+    run: async (ctx, a) => {
+      const ed = ctx.editor();
+      if (a.highlight !== undefined) setSubstituteHighlight(ed, a.highlight);
+      const onMap = substitutedObjects(ed);
+      return {
+        total: substitutions(ed).size,
+        onMap: onMap.length,
+        substitutes: onMap.map(({ obj, sub }) => ({ objectId: sub.objectId, layer: sub.layer, original: sub.original, assetId: obj.asset, x: obj.x, y: obj.y })),
+      };
+    },
+  });
+
+  r.register<{ objectId: string; assetId?: string }>({
+    name: 'wonderdraft.resolveSubstitute',
+    description:
+      "Settle one substituted stamp, as ONE undo step: with `assetId`, put that stamp's art on it ('Replace…'); without, keep what the import chose ('Keep'). Either way it stops being reported. Returns { resolved, remaining }.",
+    args: S.obj({ objectId: S.str('The placed object id from wonderdraft.substitutes.', { minLength: 1 }), assetId: S.str('Editor asset to put there instead (omit to keep).') }, ['objectId']),
+    run: async (ctx, a) => {
+      const ed = ctx.editor();
+      if (!substitutions(ed).has(a.objectId)) throw new AutomationError(`"${a.objectId}" is not a substituted stamp of this map.`);
+      const ok = a.assetId ? await replaceSubstitute(ed, a.objectId, a.assetId) : await keepSubstitute(ed, a.objectId);
+      if (!ok) throw new AutomationError(`Could not settle "${a.objectId}".`);
+      return { resolved: a.objectId, remaining: substitutions(ed).size };
     },
   });
 }

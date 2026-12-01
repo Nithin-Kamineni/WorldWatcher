@@ -230,7 +230,25 @@ AU8  ⚠️ Calm UI redesign of the atlas editor + Atlas page + Map chat (mock),
         works on stamps layers and says why elsewhere (Session 5 owns
         cross-layer selection); "Duplicate layer" is present but disabled, as
         §3.11 says.
-        UI4-UI10 ❌ not started - sessions 4-9 of Plan/11's Sessions table.
+        UI4 ⚠️ part 1 DONE 2026-11-30 (session 4): the canvas tells you what
+        it will do. Click INSIDE a territory to edit it, with midpoint "+"
+        handles and a live area (W12 / D10 = a); a double-click on a label
+        opens it from EVERY tool unless that tool is mid-draft (ED6a 5, the
+        new Tool.midDraft); a trace image gets 8 scale handles, a rotate knob
+        and a floating bar (W13); a custom brush draws its TIP's outline and
+        the scatter brush draws the dots one dab would drop (W14); and
+        substituted Wonderdraft stamps get an amber badge with Replace / Keep
+        (W15). New: core/labels/labelDoubleClick.ts, core/paint/tipContour.ts,
+        core/scatter/scatterCursor.ts, core/objects/substitutes.ts,
+        render/substituteOverlay.ts, components/editor/TraceMiniBar.tsx, e2e
+        editor-cursors.spec.ts. Choices: a trace keeps ONE uniform scale (no
+        rx / ry on the item), so every handle scales it evenly and Shift is
+        free - W13's "Shift = keep aspect" is moot, and the picture can never
+        be squashed; a locked trace still SELECTS with the trace tool (so the
+        Lock switch is reachable) but shows no handles; Replace… arms the
+        asset browser's next pick rather than opening a second picker. Part 2
+        (selection across layers + snap guides, river re-edit) is session 5.
+        UI5-UI10 ❌ not started - sessions 5-9 of Plan/11's Sessions table.
 AU7  ✅ The rail was ~40 tools in one strip, taller than the window. DONE
         2026-11-30: Wonderdraft-style - the rail shows 13 categories
         (tools/toolCategories.ts, unit-tested: every tool in exactly one), the
@@ -561,8 +579,13 @@ ED4a ❌ Phase 4 follow-ups: (1) community masks with a separate image
         guide/object-edge snapping; nudges aren't merged (planned: Plan/11-ui-redesign.md §7, D11). ✅ DONE 2026-11-29
         (ED9): Esc cancels a drag (Editor.cancelObjectStroke); a live drag
         journals at most once a second.
-        (8) no "200 trees/s while dragging" perf spec; density not drawn
-        on the cursor (planned: Plan/11-ui-redesign.md §4 W14); no hold-still dabs. ✅ DONE 2026-11-29 (ED9): rbush
+        (8) no "200 trees/s while dragging" perf spec; no hold-still dabs.
+        ✅ DONE 2026-11-30 (UI4 / W14): the scatter cursor draws the anchors
+        ONE dab would place - core/scatter/scatterCursor.ts calls the very
+        `scatterDab` the stroke calls, so the dots are where the trees would
+        go, not an estimate. Recomputed only when the pointer crosses a
+        candidate cell or an option changes, capped at 200 dots, and it writes
+        nothing. ✅ DONE 2026-11-29 (ED9): rbush
         bulk-load for deltas >= 64. (9) editor-asset usage is local
         (localStorage) and placement doesn't count as use; ✅ catalogue
         gzipped (ED9); no pack-zip upload or anchor/rename
@@ -591,10 +614,14 @@ ED5a ❌ Phase 5 follow-ups: (1) PathRenderer never mixes styles in a chunk,
         (suspendVectorDrafts). (4) self-crossing territory outlines fill wrongly (earcut);
         a territory only hides lower ones on the SAME regions layer. (5)
         darkDot border is drawn as a coloured line with the WD black dots on
-        top - a guess, compare with Wonderdraft. (6) clicking near a selected
-        territory's border starts a new one; editing needs Ctrl+click select,
-        Alt+click inserts/deletes points; the draft area updates per click,
-        not per move (planned: Plan/11-ui-redesign.md §4 W12). (7) shape fill is plain tiling (no splat edge noise /
+        top - a guess, compare with Wonderdraft. (6) ✅ DONE 2026-11-30 (UI4
+        / W12, D10 = a): clicking INSIDE a territory selects it instead of
+        starting a new one, its vertices are square handles and its edge
+        midpoints are "+" handles (drag one to insert a point), Del or the
+        right-click menu removes the point under the cursor, and the draft's
+        area updates per pointer MOVE (one re-render a frame, counting the
+        rubber-band point). Ctrl+click or the panel's "+ New territory" starts
+        one inside another; Alt is only "no snapping" now. (7) shape fill is plain tiling (no splat edge noise /
         anti-repetition) and is not tinted by the fill colour; shapes have no
         perf spec past the vector one; the shape ghost draws on top of its
         layer while previewing; no point menu on polygon vertices (Ctrl+click
@@ -642,12 +669,22 @@ ED6a ❌ Phase 6 follow-ups: (1) semi-transparent outlines darken slightly
         whose font hasn't loaded doesn't draw (it lays out and hit-tests with
         stand-in metrics). (4) ✅ DONE 2026-11-29 (ED9): renderRegion
         suspends the in-place edit's draft and hidden ids. (5) label snapping
-        is square-grid only; double-click edit works from select / pan / label
-        tools only (planned: Plan/11-ui-redesign.md §7). ✅ DONE 2026-11-29 (ED9): the label ghost shows before a
+        is square-grid only. ✅ DONE 2026-11-30 (UI4): a double-click on a
+        label opens it for typing from EVERY tool, not just select / pan /
+        label - core/labels/labelDoubleClick.ts, run by render/CanvasInput.ts
+        before the tool sees the press, so the click that opens it does not
+        also paint or stamp. A tool mid-draft keeps its double-click (that is
+        how path / wall / river / territory / shape / measure finish): they
+        answer the new Tool.midDraft. ✅ DONE 2026-11-29 (ED9): the label ghost shows before a
         labels layer exists; the active preset (per mode) and the overlay
         tools' string choices survive a reload. (6) atlas maps have no campaign, so accepted names
-        are counted in localStorage only. (7) trace items have no on-canvas
-        handles (tool + panel only; planned: Plan/11-ui-redesign.md §4 W13); document/grid.ts cellName is unused
+        are counted in localStorage only. (7) ✅ DONE 2026-11-30 (UI4 / W13):
+        a selected trace image shows the cartography chrome - 8 scale handles
+        and a rotate knob (Shift: 15° steps) - plus a floating mini-bar under
+        it (opacity, blend, lock, above / below, remove). Every handle scales
+        it EVENLY, because a trace has one uniform `scale`: it can never be
+        squashed. A locked one shows no handles, so you can draw over it.
+        document/grid.ts cellName is unused
         outside its test. (8) canvas / unit changes refresh the overlay index
         from the renderer and commands, not from Editor.writeDoc. (9) ✅ DONE
         2026-11-29 (ED9): "include grid" is in the new export options dialog.
@@ -731,8 +768,15 @@ ED8a ❌ Phase 8 follow-ups: (1) ✅ DONE 2026-11-29 (ED9): useLeaveBlocker
         and link pin" is one step (History.pushFolded). (4) import: paths, boxes, scale bar, trace, water tint,
         custom-colour and rotated/mirrored stamps mapped from format notes
         only - needs a test map with each; grid enum + label size scale are
-        inferred; WD trace images are skipped; substituted stamps have a
-        per-map chip, not a per-stamp badge (planned: Plan/11-ui-redesign.md §4 W15); a substitute must share a name
+        inferred; WD trace images are skipped. ✅ DONE 2026-11-30 (UI4 /
+        W15): "Highlight substitutes on the map" in the import report puts an
+        amber badge on each substituted stamp (render/substituteOverlay.ts -
+        screen px on the stage, so it can never be exported), and selecting
+        one offers "⇄ Substituted for … · Replace… · Keep". Either answer is
+        ONE undo step and takes it off the report, so the count is the work
+        left; Replace arms the asset browser's next pick. The import already
+        recorded the object ids (convert.py), so no server change. Automation
+        wonderdraft.substitutes / wonderdraft.resolveSubstitute. A substitute must share a name
         token or category, else it stays a placeholder; the original file is
         asset_type 'other' (raw_data.kind 'wonderdraft_map'). (5) ✅ DONE
         2026-11-29 (ED9): the catalogue returns each credit; the asset browser
@@ -779,8 +823,11 @@ ED9a ❌ Phase 9 follow-ups: (1) ✅ DONE 2026-11-30 (UI3): hillshade (P2),
         bind to tools + page actions only (planned: Plan/11-ui-redesign.md §3.11). (3) print job is synchronous (no
         progress / cancel, fine to ~50 pages); PDF stored as asset_type
         'other' (a print type needs a CHECK migration). (4) custom brushes:
-        no pressure-driven tip, no tip-shaped cursor (planned: Plan/11-ui-redesign.md §4 W14), no
-        per-tool spacing.
+        no pressure-driven tip, no per-tool spacing. ✅ DONE 2026-11-30 (UI4 /
+        W14): the cursor is the TIP's shape - its 50 % alpha outline traced by
+        marching squares (core/paint/tipContour.ts) in unit coordinates, so
+        one cached contour serves every brush size, drawn at the true size and
+        the rotation the next dab would use.
         (5) 16K: no RAM warning (~1.5 GB during encode). (6) theme "Paths"
         group only sets the colour of NEW paths. (7) save as stamp can't
         replace the originals with the new stamp. (8) after a resize the

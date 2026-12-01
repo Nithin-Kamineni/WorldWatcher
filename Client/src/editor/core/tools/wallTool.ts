@@ -244,6 +244,7 @@ export function wallTool(): Tool {
         u.touch();
       }
     },
+    midDraft: (editor) => wallUi(editor).draft.length > 0,
   };
 }
 

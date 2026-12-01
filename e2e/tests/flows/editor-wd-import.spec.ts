@@ -105,6 +105,48 @@ test('wonderdraft import: dialog -> report -> editor renders the map; undo + rel
   // It actually drew: land and sea differ on screen.
   await page.screenshot({ path: 'results-d/wd-import-editor.png' });
 
+  // ---- Plan/11 UI4 (W15): the substituted stamps are findable, and settling one takes it off
+  // the report. The fixture may have none (every symbol matched), in which case the switch is
+  // disabled and says so - which is also the thing to prove.
+  await page.getByTestId('map-menu').click();
+  await page.getByTestId('map-menu-import-report').click();
+  const report = page.getByTestId('wd-import-report');
+  await expect(report).toBeVisible();
+  const left = report.getByTestId('wd-substitutes-left');
+  const switchInput = report.getByTestId('wd-highlight-substitutes').locator('input');
+  const subs = (await page.evaluate(() => window.worldwatcher!.automation!.command([{ name: 'wonderdraft.substitutes', args: {} }]))) as {
+    results: Array<{ result: { total: number; onMap: number; substitutes: Array<{ objectId: string; original: string }> } }>;
+  };
+  const info = subs.results[0].result;
+  if (info.total === 0) {
+    await expect(left).toHaveText('All settled.');
+    await expect(switchInput).toBeDisabled();
+    await page.getByRole('button', { name: 'Close' }).click();
+  } else {
+    await expect(left).toContainText(`${info.total} still to check`);
+    await switchInput.check();
+    expect(await page.evaluate(() => window.__wwEditor!.scene.app !== null)).toBe(true);
+    await page.getByRole('button', { name: 'Close' }).click();
+    // Keep one: the count falls by one, in a single undo step that undo puts back.
+    const victim = info.substitutes[0];
+    await page.evaluate((id) => window.worldwatcher!.automation!.command([{ name: 'wonderdraft.resolveSubstitute', args: { objectId: id } }]), victim.objectId);
+    await expect
+      .poll(async () => ((await page.evaluate(() => window.worldwatcher!.automation!.command([{ name: 'wonderdraft.substitutes', args: {} }]))) as typeof subs).results[0].result.total)
+      .toBe(info.total - 1);
+    await page.evaluate(() => window.worldwatcher!.automation!.command([{ name: 'history.undo' }]));
+    await expect
+      .poll(async () => ((await page.evaluate(() => window.worldwatcher!.automation!.command([{ name: 'wonderdraft.substitutes', args: {} }]))) as typeof subs).results[0].result.total)
+      .toBe(info.total);
+    // The selection card names the Wonderdraft texture it stood in for.
+    await page.evaluate((id) => {
+      const ed = window.__wwEditor!.editor;
+      ed.setTool('select');
+      return window.worldwatcher!.automation!.command([{ name: 'select.set', args: { ids: [id] } }]);
+    }, victim.objectId);
+    await expect(page.getByTestId('object-substituted')).toContainText('Substituted for');
+    await expect(page.getByTestId('object-substituted-keep')).toBeVisible();
+  }
+
   // An edit + undo leaves the imported document; a reload gives the same document.
   const imported = await docJson(page);
   const res = await page.evaluate(() => window.worldwatcher!.automation!.command([{ name: 'layer.add', args: { kind: 'stamps', name: 'Scratch' } }]));
