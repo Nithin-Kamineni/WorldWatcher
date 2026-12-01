@@ -52,6 +52,9 @@ import {
   updateStylePreview,
 } from '../../editor/core/objects/objectActions';
 import { objectSelection, selectedObjects } from '../../editor/core/objects/objectSelection';
+import { selectToolOptions } from '../../editor/core/tools/selectTool';
+import { selectedRiver } from '../../editor/core/tools/riverPick';
+import { RiverSelectionCard } from './RiverSelectionCard';
 import type { ObjectStylePatch } from '../../editor/core/objects/style';
 import type { AlignMode, OrderMode } from '../../editor/core/objects/transform';
 import { useEditorUiStore } from '../../store/useEditorUiStore';
@@ -87,18 +90,25 @@ export function ObjectPropertiesPanel() {
   useEffect(() => () => void endStylePreview(editor), [editor]);
   const sel = objectSelection(editor);
   const objs = selectedObjects(editor);
-  const o = editor.toolOptions(SELECT_TOOL_ID);
+  const o = selectToolOptions(editor);
   const layer = sel.layerId ? findLayer(editor.doc, sel.layerId) : editor.activeLayer;
+  // D11: a selection can span layers, and the card says so rather than naming one of them.
+  const layers = sel.layerCount;
+  const where = layers > 1 ? `${layers} layers` : (layer?.name ?? 'a stamps layer');
   const summary = objs.length
-    ? `${plural(objs.length)} on ${layer?.name ?? 'a stamps layer'}${objs.some((x) => x.group) ? ' · grouped' : ''}`
-    : `Nothing selected${layer?.kind === 'stamps' ? ` · Ctrl+A selects all on ${layer.name}` : ''}`;
+    ? `${plural(objs.length)} on ${where}${objs.some((x) => x.group) ? ' · grouped' : ''}`
+    : `Nothing selected${layer?.kind === 'stamps' ? ` · Ctrl+A selects all on ${o.allLayers ? 'every visible stamps layer' : layer.name}` : ''}`;
 
+  // Plan/11 UI4: V also picks up a placed river (core/tools/riverPick.ts); its card opens here,
+  // so a river reads the same whichever tool found it.
+  const river = selectedRiver(editor);
   return (
     <Box sx={{ mt: 1 }} data-testid="object-properties">
+      {river && <RiverSelectionCard />}
       {objs.length > 0 && <SelectionProperties editor={editor} objs={objs} summary={summary} />}
       <Stack direction="row" sx={{ alignItems: 'center', gap: 1, flexWrap: 'wrap' }}>
         <ToolField id="mode">
-          <ToggleButtonGroup size="small" exclusive value={(o.lasso ?? 0) >= 0.5 ? 'lasso' : 'box'} onChange={(_, v: string | null) => v && editor.setToolOptions(SELECT_TOOL_ID, { lasso: v === 'lasso' ? 1 : 0 })}>
+          <ToggleButtonGroup size="small" exclusive value={o.lasso ? 'lasso' : 'box'} onChange={(_, v: string | null) => v && editor.setToolOptions(SELECT_TOOL_ID, { lasso: v === 'lasso' ? 1 : 0 })}>
             <Tooltip title="Drag a box over empty space (Alt+drag still lassos)">
               <ToggleButton value="box" data-testid="select-mode-box" sx={{ px: 1, py: 0.25, textTransform: 'none', fontSize: 'caption.fontSize' }}>
                 Box
@@ -112,11 +122,20 @@ export function ObjectPropertiesPanel() {
           </ToggleButtonGroup>
         </ToolField>
         <ToolField id="allLayers">
-          <Tooltip title="Click picks from every visible stamps layer, not only the active one">
+          <Tooltip title="Pick and drag across every visible stamps layer, not only the active one - one drag, one undo step">
             <FormControlLabel
               sx={{ m: 0 }}
-              control={<Checkbox size="small" checked={(o.allLayers ?? 0) >= 0.5} onChange={(e) => editor.setToolOptions(SELECT_TOOL_ID, { allLayers: e.target.checked ? 1 : 0 })} slotProps={{ input: { 'aria-label': 'Pick from all stamps layers' } }} />}
+              control={<Checkbox size="small" data-testid="select-all-layers" checked={o.allLayers} onChange={(e) => editor.setToolOptions(SELECT_TOOL_ID, { allLayers: e.target.checked ? 1 : 0 })} slotProps={{ input: { 'aria-label': 'Pick from all stamps layers' } }} />}
               label={<Typography variant="caption">All layers</Typography>}
+            />
+          </Tooltip>
+        </ToolField>
+        <ToolField id="guides">
+          <Tooltip title="While you drag, line the selection up with what is around it and with the canvas - hold Alt to turn it off for one drag">
+            <FormControlLabel
+              sx={{ m: 0 }}
+              control={<Checkbox size="small" data-testid="select-guides" checked={o.guides} onChange={(e) => editor.setToolOptions(SELECT_TOOL_ID, { guides: e.target.checked ? 1 : 0 })} slotProps={{ input: { 'aria-label': 'Snap to guides while dragging' } }} />}
+              label={<Typography variant="caption">Guides</Typography>}
             />
           </Tooltip>
         </ToolField>

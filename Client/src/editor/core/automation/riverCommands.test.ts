@@ -11,7 +11,7 @@ import { syncCodec } from '../raster/codec';
 import { registerBuiltinTools } from '../tools/builtinTools';
 import { riverDraftOf } from '../tools/riverTool';
 import type { PointerSample } from '../tools/types';
-import { createAutomationRegistry, type AutomationHost } from './index';
+import { createAutomationRegistry, queryDocument, type AutomationHost } from './index';
 import type { CommandRegistry } from './registry';
 
 const api: ProjectApi = {
@@ -179,5 +179,54 @@ describe('river tool', () => {
     await editor.idle();
     expect(fresh().tileCount).toBe(0);
     expect(key('Escape')).toBe(false); // nothing to cancel: the page's hotkeys get it
+  });
+});
+
+describe('placed rivers (Plan/11 UI4)', () => {
+  const sum = () => fresh().checksum();
+  const batch = (cmds: Array<{ name: string; args?: unknown }>) => registry.runBatch(host, cmds);
+  const query = (select: string[]) => queryDocument(host, select);
+  const labels = () => {
+    const h = editor.history.snapshot();
+    return h.labels.slice(0, h.cursor);
+  };
+
+  it('river.add returns an id, river.list finds it, and the counts know', async () => {
+    const added = await run('river.add', { points: COURSE, seed: 11 });
+    expect(added.changed).toBe(true);
+    expect(typeof added.id).toBe('string');
+    const list = (await run('river.list')).rivers as Array<{ id: string; points: Array<{ x: number; y: number }>; seed: number }>;
+    expect(list).toHaveLength(1);
+    expect(list[0].id).toBe(added.id);
+    expect(list[0].points).toEqual(COURSE);
+    expect(list[0].seed).toBe(11);
+    expect(query(['counts']).counts).toMatchObject({ rivers: 1 });
+  });
+
+  it('river.update re-draws in one step and river.remove takes it away', async () => {
+    const added = await run('river.add', { points: COURSE, seed: 11, width: 24 });
+    const was = sum();
+    const before = labels().length;
+    const up = await run('river.update', { id: added.id, width: 48 });
+    expect(up.changed).toBe(true);
+    expect((up.river as { width: number }).width).toBe(48);
+    expect(sum()).not.toBe(was);
+    expect(labels().length).toBe(before + 1);
+    await editor.undo();
+    expect(sum()).toBe(was);
+    await editor.redo();
+
+    const gone = await run('river.remove', { id: added.id });
+    expect(gone).toMatchObject({ changed: true, remaining: 0 });
+    expect(sum()).toBe(0);
+  });
+
+  it('river.select shows one, and an unknown id is an error', async () => {
+    const added = await run('river.add', { points: COURSE });
+    expect((await run('river.select', { id: added.id })).selected).toBe(added.id);
+    expect((await run('river.select', {})).selected).toBeNull();
+    const bad = await batch([{ name: 'river.update', args: { id: 'rvnope', width: 20 } }]);
+    expect(bad.ok).toBe(false);
+    expect(bad.error).toMatch(/No placed river/);
   });
 });

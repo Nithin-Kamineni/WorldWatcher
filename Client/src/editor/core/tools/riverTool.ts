@@ -9,7 +9,9 @@
  * The draft lives beside the editor (riverDraftOf), never in React state: a pointer move bumps
  * its version and the overlay redraws on the next frame (S1). */
 import type { Editor } from '../Editor';
-import { addRiver, riverParamsFor, riverParamsFromOptions } from '../procgen/applyRiver';
+import { riverParamsFor, riverParamsFromOptions } from '../procgen/applyRiver';
+import { addRecordedRiver } from '../procgen/riverEdit';
+import { cancelRiverDrag, riverPointerDown, riverPointerMove, riverPointerUp, riverSelectionKey, riverUi, selectRiver } from './riverPick';
 import { landLayerId } from '../procgen/applyLandmass';
 import { RIVER_DEFAULTS, RIVER_LIMITS, type RiverPoint } from '../procgen/river';
 import type { PointerSample, Tool } from './types';
@@ -54,7 +56,9 @@ export function commitRiverDraft(editor: Editor): Promise<boolean> {
   // only) - say so, as the freshwater brush and the lake tool do.
   const land = landLayerId(editor);
   const onLand = !!land && pts.some((p) => editor.rasterFor(land).sample(p.x, p.y) >= 128);
-  return addRiver(editor, pts, currentRiverParams(editor, pts)).then((r) => {
+  // The river is NOT selected after laying: the DM usually lays several in a row, and the
+  // preview clearing is what says "that one is down". The panel says it can be clicked again.
+  return addRecordedRiver(editor, pts, currentRiverParams(editor, pts)).then((r) => {
     if (!onLand) editor.notify('Rivers only show on land - start the source on a landmass and run it to the coast.', 'info');
     return r.changed;
   });
@@ -82,7 +86,7 @@ export function riverTool(): Tool {
     label: 'River',
     hotkey: 'Shift+K',
     group: 'land',
-    hint: 'Click the source, then the course to the mouth. Enter or double-click lays it, Backspace undoes a point, Esc cancels.',
+    hint: 'Click the source, then the course to the mouth. Enter or double-click lays it, Backspace undoes a point, Esc cancels. Click a river you have already laid to move its points or change it.',
     cursor: 'crosshair',
     layerKinds: ['freshwater'],
     modes: ['atlas'],
@@ -104,6 +108,13 @@ export function riverTool(): Tool {
         void commitRiverDraft(editor);
         return;
       }
+      // With no draft going, a press on a river already laid picks it up instead of starting a
+      // new one (Plan/11 UI4): its handles move, its settings are in the panel.
+      if (!d.points.length && riverPointerDown(editor, s)) {
+        lastScreen = null;
+        return;
+      }
+      selectRiver(editor, null);
       d.points.push({ x: s.x, y: s.y });
       d.cursor = { x: s.x, y: s.y };
       d.version++;
@@ -111,10 +122,16 @@ export function riverTool(): Tool {
       editor.emit(); // per click, not per move: the options panel shows the point count
     },
     onHover: follow,
-    onMove: follow, // a click held and dragged still drags the rubber band
+    onMove(editor, s) {
+      if (riverPointerMove(editor, s)) return;
+      follow(editor, s); // a click held and dragged still drags the rubber band
+    },
+    onUp(editor) {
+      riverPointerUp(editor);
+    },
     onKey(editor, e) {
       const d = riverDraftOf(editor);
-      if (!d.points.length) return false;
+      if (!d.points.length) return riverSelectionKey(editor, e);
       if (e.key === 'Escape') {
         lastScreen = null;
         clearRiverDraft(editor);
@@ -138,11 +155,12 @@ export function riverTool(): Tool {
       return false;
     },
     onCancel(editor) {
-      // Switching tools drops a half-drawn river (nothing was written yet).
+      // Switching tools drops a half-drawn river (nothing was written yet) and any handle drag.
       lastScreen = null;
+      cancelRiverDrag(editor);
       clearRiverDraft(editor);
     },
-    midDraft: (editor) => riverDraftOf(editor).points.length > 0,
+    midDraft: (editor) => riverDraftOf(editor).points.length > 0 || !!riverUi(editor).drag,
   };
 }
 

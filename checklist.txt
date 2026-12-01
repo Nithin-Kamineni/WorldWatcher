@@ -230,7 +230,7 @@ AU8  ⚠️ Calm UI redesign of the atlas editor + Atlas page + Map chat (mock),
         works on stamps layers and says why elsewhere (Session 5 owns
         cross-layer selection); "Duplicate layer" is present but disabled, as
         §3.11 says.
-        UI4 ⚠️ part 1 DONE 2026-11-30 (session 4): the canvas tells you what
+        UI4 ✅ DONE (part 1 2026-11-30 session 4, part 2 2026-12-01 session 5): the canvas tells you what
         it will do. Click INSIDE a territory to edit it, with midpoint "+"
         handles and a live area (W12 / D10 = a); a double-click on a label
         opens it from EVERY tool unless that tool is mid-draft (ED6a 5, the
@@ -246,9 +246,30 @@ AU8  ⚠️ Calm UI redesign of the atlas editor + Atlas page + Map chat (mock),
         free - W13's "Shift = keep aspect" is moot, and the picture can never
         be squashed; a locked trace still SELECTS with the trace tool (so the
         Lock switch is reachable) but shows no handles; Replace… arms the
-        asset browser's next pick rather than opening a second picker. Part 2
-        (selection across layers + snap guides, river re-edit) is session 5.
-        UI5-UI10 ❌ not started - sessions 5-9 of Plan/11's Sessions table.
+        asset browser's next pick rather than opening a second picker.
+        Part 2 ✅ DONE 2026-12-01 (session 5): a selection SPANS stamps layers
+        (objectSelection.ts keeps ids per layer; "All layers" is the default on
+        atlas maps) and every action applies per layer in ONE undo step
+        (Editor.editObjectsAcross / beginObjectStrokeOn - a locked layer
+        anywhere refuses the whole thing rather than half-moving it); smart
+        guides line the dragged box's edges and centres up with the boxes
+        around it and with the canvas, drawn as 1 px magenta lines, Alt off
+        (core/objects/guides.ts, pure + unit-tested; candidates come from two
+        strips across the map, not a box round the selection); and a placed
+        river is re-editable (ED3a 5). New: core/objects/guides.ts,
+        core/tools/riverPick.ts, core/procgen/riverEdit.ts,
+        document/rivers.ts, components/editor/RiverSelectionCard.tsx, e2e
+        editor-guides.spec.ts. Choices: a group may span layers (one group id,
+        withGroups scans the other stamps layers only when something picked is
+        grouped); doc.rivers is a plain optional array, NOT a VectorCollection
+        (rivers live on a raster layer and are never drawn as vectors), omitted
+        when empty so older maps stay raster-only; a guide wins its axis over
+        the grid; re-drawing a river cannot bring back freshwater painted by
+        hand under its old course (the mask is one max-composited channel) and
+        the card says so. Editor.track() was added because an action that opens
+        its own history group must be inside idle()/undo()'s wait - undo simply
+        refuses while a group is open.
+        UI5-UI10 ❌ not started - sessions 6-9 of Plan/11's Sessions table.
 AU7  ✅ The rail was ~40 tools in one strip, taller than the window. DONE
         2026-11-30: Wonderdraft-style - the rail shows 13 categories
         (tools/toolCategories.ts, unit-tested: every tool in exactly one), the
@@ -530,10 +551,17 @@ ED3a ❌ Phase 3 follow-ups: (1) a water-target colour layer draws OVER the
         per-row menu (Replace / Move up / Move down / Remove); automation
         splat.removeMaterial / splat.moveMaterial; tests texturePaint.test.ts
         + e2e editor-phase3 (pixels, undo, reload) and
-        editor-layers-keyboard (the menu). (5) river parameters not
-        stored - no re-edit (doc.rivers; planned: Plan/11-ui-redesign.md §7,
-        built in UI4). ⚠️ UI2 2026-11-30: the river panel at least SAYS so now
-        instead of leaving the DM to find out.
+        editor-layers-keyboard (the menu). (5) ✅ DONE 2026-12-01 (UI4 part 2): a laid river is
+        remembered in doc.rivers (course + settings, omitted when empty so an
+        older map stays raster-only) and can be picked up with the river tool
+        or V - square handles on every point, Width / Meander / Roughness /
+        fade-in / taper in its card, Del to erase. A re-draw subtracts the old
+        river's own coverage, lays the new one and re-lays every other river
+        through those tiles, in ONE step (procgen/riverEdit.ts; riverEdit.test
+        pins that it lands byte-for-byte where a fresh lay would). Automation
+        river.list / update / remove / select; the raster goldens are
+        unchanged. Known loss: freshwater painted by hand under the old course
+        does not come back.
         (6) ✅ DONE 2026-11-29 (ED9): useBackBuffer only while an overlay /
         soft-light layer exists (blendModes.syncBackBuffer). (7) colour fill
         copies all land tiles (~8 MB at 8K) on the main thread before the
@@ -575,8 +603,11 @@ ED4a ❌ Phase 4 follow-ups: (1) community masks with a separate image
         (ED9): Tool.onLeave clears the stamp / scatter / label / pin / light
         ghosts. (5) shadow sits under the whole layer.
         (6) grade filterArea clips stamps overhanging the canvas edge.
-        (7) selection is one layer at a time; uniform scale only; no
-        guide/object-edge snapping; nudges aren't merged (planned: Plan/11-ui-redesign.md §7, D11). ✅ DONE 2026-11-29
+        (7) ✅ DONE 2026-12-01 (UI4 part 2, D11): a selection
+        spans stamps layers and one drag moves the lot as one undo step, and
+        smart guides snap its edges / centres to the objects around it and to
+        the canvas (Alt off). Still open from this item: scale is uniform only,
+        and nudges aren't merged. ✅ DONE 2026-11-29
         (ED9): Esc cancels a drag (Editor.cancelObjectStroke); a live drag
         journals at most once a second.
         (8) no "200 trees/s while dragging" perf spec; no hold-still dabs.

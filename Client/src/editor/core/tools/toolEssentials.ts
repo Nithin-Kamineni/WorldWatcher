@@ -16,7 +16,7 @@ export const TOOL_ESSENTIALS: Readonly<Record<string, readonly string[]>> = {
   // Navigation and selection
   pan: [],
   zoom: [],
-  select: ['mode', 'allLayers'],
+  select: ['mode', 'allLayers', 'guides'],
 
   // Phase 1 legacy R8 brush / eraser (hidden from the atlas rail by D7, still reachable by key)
   brush: ['size', 'hardness', 'strength'],

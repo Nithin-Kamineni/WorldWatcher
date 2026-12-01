@@ -24,8 +24,8 @@
       "hiddenOrClippedControls": 0,
       "scrollHeight": 28,
       "clientHeight": 28,
-      "textLength": 62,
-      "text": "UI Audit Continent Atlas map · Saved just now Map View Publish",
+      "textLength": 55,
+      "text": "UI Audit Continent Atlas map · Saving… Map View Publish",
       "controls": [
         {
           "tag": "button",
@@ -473,11 +473,11 @@
       "visibleControlGroups": 7,
       "visibleChips": 0,
       "chipText": [],
-      "hiddenOrClippedControls": 1,
+      "hiddenOrClippedControls": 2,
       "scrollHeight": 854,
       "clientHeight": 854,
-      "textLength": 332,
-      "text": "Tool Layers Style SELECT Select (V) Symbols Click a stamp to select it (Shift adds, Ctrl toggles) - on battlemaps walls, doors and lights too · drag a box, or Alt+drag a lasso · drag to move (Esc cancels), corners scale, top handle rotates · right-click for more Box Lasso All layers Nothing selected · Ctrl+A selects all on Symbols",
+      "textLength": 414,
+      "text": "Tool Layers Style SELECT Select (V) Symbols Click a stamp to select it (Shift adds, Ctrl toggles), across layers - on battlemaps walls, doors and lights too · drag a box, or Alt+drag a lasso · drag to move (Esc cancels), corners scale, top handle rotates · Alt turns guides and grid snapping off · right-click for more Box Lasso All layers Guides Nothing selected · Ctrl+A selects all on every visible stamps layer",
       "controls": [
         {
           "tag": "button",
@@ -582,7 +582,7 @@
           "pressed": "true",
           "box": {
             "x": 1416,
-            "y": 194,
+            "y": 206,
             "w": 24,
             "h": 17
           }
@@ -600,7 +600,7 @@
           "pressed": "false",
           "box": {
             "x": 1439,
-            "y": 194,
+            "y": 206,
             "w": 29,
             "h": 17
           }

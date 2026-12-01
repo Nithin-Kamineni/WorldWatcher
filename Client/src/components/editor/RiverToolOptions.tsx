@@ -6,6 +6,8 @@ import Switch from '@mui/material/Switch';
 import Tooltip from '@mui/material/Tooltip';
 import Typography from '@mui/material/Typography';
 import { RIVER_TOOL_ID, clearRiverDraft, commitRiverDraft, riverDraftOf } from '../../editor/core/tools/riverTool';
+import { selectedRiver } from '../../editor/core/tools/riverPick';
+import { RiverSelectionCard } from './RiverSelectionCard';
 // Side effect: big rivers rasterise in a worker from here on.
 import '../../editor/workers/riverWorker';
 import { su } from '../../theme/uiScale';
@@ -18,7 +20,10 @@ import { ToolField } from './ToolFields';
  *
  * Plan/11 UI2: Width / Meander / Roughness (the sliders EditorToolOptions draws) and the
  * Lay / Cancel pair ('commit') are the essentials; fade-in and tapering sit under More. The
- * draft hint and the "can't be edited yet" line (ED3a 5) are guidance, so they always show. */
+ * draft hint is guidance, so it always shows.
+ *
+ * Plan/11 UI4 (ED3a 5): with a PLACED river picked up, its own card opens above all of that
+ * (RiverSelectionCard) - what it was, and a re-draw of it. */
 export function RiverToolOptions() {
   const editor = useEditor();
   const o = editor.toolOptions(RIVER_TOOL_ID);
@@ -38,14 +43,22 @@ export function RiverToolOptions() {
       </Tooltip>
     </ToolField>
   );
+  const picked = selectedRiver(editor);
   return (
     <Box sx={{ mt: 1 }} data-testid="river-options">
+      {picked && <RiverSelectionCard />}
       <Stack spacing={0.25}>
         {toggle('fadeIn', 'Source fade-in', 'The river starts as a hairline and widens from its source')}
         {toggle('taper', 'Width tapering', 'Narrow at the source, full width at the mouth')}
       </Stack>
       <Typography variant="caption" color="text.secondary" component="div" sx={{ mt: 0.5 }}>
-        {n === 0 ? 'Click the source of the river' : n === 1 ? 'Now click its course toward the mouth' : `${n} points · Enter or double-click lays it · Backspace removes a point · Esc cancels`}
+        {n === 0
+          ? picked
+            ? 'Drag a handle to move the course · click elsewhere to start a new river'
+            : 'Click the source of the river · or click a river you have laid to change it'
+          : n === 1
+            ? 'Now click its course toward the mouth'
+            : `${n} points · Enter or double-click lays it · Backspace removes a point · Esc cancels`}
       </Typography>
       <ToolField id="commit">
         <Stack direction="row" spacing={0.5} sx={{ mt: 0.5 }}>
@@ -65,10 +78,6 @@ export function RiverToolOptions() {
           </Tooltip>
         </Stack>
       </ToolField>
-      {/* ED3a 5: say it plainly until a placed river becomes a selectable item (Plan/11 §7). */}
-      <Typography variant="caption" color="text.secondary" component="div" sx={{ mt: 0.75 }} data-testid="river-no-edit">
-        Rivers can&apos;t be edited after placing yet - undo (Ctrl+Z), or erase with the freshwater eraser (Shift+W).
-      </Typography>
     </Box>
   );
 }

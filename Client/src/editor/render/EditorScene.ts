@@ -1310,17 +1310,19 @@ export class EditorScene {
     }
   }
 
-  /** Phase 9 "Save as stamp" (core/objects/stampFromSelection.ts): ONLY the objects `ids` on stamps
-   * layer `layerId` - their art, recolours and shadows baked - on transparent, with no terrain,
-   * other layers, grid or grade/vignette. x / y / w / h are output px of the world at `scale`, like
+  /** Phase 9 "Save as stamp" (core/objects/stampFromSelection.ts): ONLY the selected objects -
+   * their art, recolours and shadows baked - on transparent, with no terrain, other layers, grid
+   * or grade/vignette. `selection` is ids per stamps layer, so a cross-layer selection (Plan/11
+   * UI4) saves as one stamp. x / y / w / h are output px of the world at `scale`, like
    * renderRegion. Everything it hides is put back before it returns. */
-  renderObjectsOnly(layerId: string, ids: ReadonlySet<string>, x: number, y: number, w: number, h: number, scale = 1): Uint8Array {
+  renderObjectsOnly(selection: ReadonlyMap<string, ReadonlySet<string>>, x: number, y: number, w: number, h: number, scale = 1): Uint8Array {
     const app = this.app;
     const world = this.world;
     const lookRoot = this.lookRoot;
     if (!app || !world || !lookRoot || this.stale) throw new Error('Graphics are restarting - try again in a moment.');
     this.objects.update();
-    const others = this.editor.objectsOf(layerId).filter((o) => !ids.has(o.id)).map((o) => o.id);
+    const others: string[] = [];
+    for (const [layerId, ids] of selection) for (const o of this.editor.objectsOf(layerId)) if (!ids.has(o.id)) others.push(o.id);
     this.objects.setHidden(others);
     this.objects.update();
     const hidden: Container[] = [];
@@ -1332,7 +1334,7 @@ export class EditorScene {
     };
     for (const c of world.children) if (c !== lookRoot) hide(c);
     for (const c of lookRoot.children) if (c !== this.objects.container) hide(c);
-    for (const l of allLayers(this.editor.doc)) if (l.id !== layerId) for (const c of this.objects.containersFor(l.id)) hide(c);
+    for (const l of allLayers(this.editor.doc)) if (!selection.has(l.id)) for (const c of this.objects.containersFor(l.id)) hide(c);
     const filters = lookRoot.filters;
     lookRoot.filters = null;
     const restoreObjects = this.objects.beginRegionRender(); // no ghost; shadows at 1:1

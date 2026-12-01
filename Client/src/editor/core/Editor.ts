@@ -40,9 +40,10 @@ const EMPTY_OBJECTS: readonly PlacedObject[] = Object.freeze([]);
 /** A live object stroke journals its net change at most this often (ED4a 7). */
 export const OBJECT_JOURNAL_FLUSH_MS = 1000;
 
-interface ObjectStrokeState {
+/** One layer's part of an object stroke. A stroke spans several of them when the selection does
+ * (Plan/11 UI4 / D11), and they seal as ONE undo step. */
+interface ObjectStrokeLayer {
   layerId: string;
-  label: string;
   before: readonly PlacedObject[];
   /** The stroke's net change so far (undo step). */
   put: Map<string, PlacedObject>;
@@ -50,6 +51,12 @@ interface ObjectStrokeState {
   /** The net change since the last journal flush. */
   jPut: Map<string, PlacedObject>;
   jRemove: Set<string>;
+}
+
+interface ObjectStrokeState {
+  label: string;
+  /** Insertion ordered; one entry for a plain single-layer stroke. */
+  layers: Map<string, ObjectStrokeLayer>;
   journaled: boolean;
   lastFlush: number;
   loud: boolean;
@@ -362,13 +369,26 @@ export class Editor implements EditorWrites {
    * `opts.loud` (a properties-panel slider preview, whose controls read the objects). Returns
    * false (notice) when the layer can't be edited. */
   beginObjectStroke(layerId: string, label: string, opts?: { loud?: boolean }): boolean {
+    return this.beginObjectStrokeOn([layerId], label, opts);
+  }
+
+  /** A stroke spanning several stamps layers (a cross-layer selection drag, Plan/11 UI4): every
+   * layer is checked first - one blocked layer refuses the whole stroke rather than half-moving
+   * the set - and the whole thing seals as ONE undo step (a CompositeCommand). */
+  beginObjectStrokeOn(layerIds: readonly string[], label: string, opts?: { loud?: boolean }): boolean {
     if (this.objectStroke) void this.endObjectStroke();
-    const blocked = this.objectEditBlocker(layerId);
-    if (blocked) {
-      this.notify(blocked, 'warning');
-      return false;
+    const ids = [...new Set(layerIds)];
+    if (!ids.length) return false;
+    for (const id of ids) {
+      const blocked = this.objectEditBlocker(id);
+      if (blocked) {
+        this.notify(blocked, 'warning');
+        return false;
+      }
     }
-    this.objectStroke = { layerId, label, before: this.doc.objects[layerId] ?? EMPTY_OBJECTS, put: new Map(), remove: new Set(), jPut: new Map(), jRemove: new Set(), journaled: false, lastFlush: Date.now(), loud: !!opts?.loud };
+    const layers = new Map<string, ObjectStrokeLayer>();
+    for (const id of ids) layers.set(id, { layerId: id, before: this.doc.objects[id] ?? EMPTY_OBJECTS, put: new Map(), remove: new Set(), jPut: new Map(), jRemove: new Set() });
+    this.objectStroke = { label, layers, journaled: false, lastFlush: Date.now(), loud: !!opts?.loud };
     return true;
   }
 
@@ -376,33 +396,50 @@ export class Editor implements EditorWrites {
     return !!this.objectStroke;
   }
 
+  /** The layers an open stroke covers (empty when none is open). */
+  get objectStrokeLayers(): string[] {
+    return this.objectStroke ? [...this.objectStroke.layers.keys()] : [];
+  }
+
   objectStrokeAdd(delta: ObjectDelta): void {
     const s = this.objectStroke;
     if (!s) return;
+    const first = s.layers.keys().next();
+    if (first.done) return;
+    this.objectStrokeAddOn(first.value, delta);
+  }
+
+  /** Apply part of a multi-layer stroke to one of its layers. */
+  objectStrokeAddOn(layerId: string, delta: ObjectDelta): void {
+    const s = this.objectStroke;
+    const part = s?.layers.get(layerId);
+    if (!s || !part) return;
     for (const o of delta.put) {
-      s.put.set(o.id, o);
-      s.remove.delete(o.id);
-      s.jPut.set(o.id, o);
-      s.jRemove.delete(o.id);
+      part.put.set(o.id, o);
+      part.remove.delete(o.id);
+      part.jPut.set(o.id, o);
+      part.jRemove.delete(o.id);
     }
     for (const id of delta.remove) {
-      s.put.delete(id);
-      s.remove.add(id);
-      s.jPut.delete(id);
-      s.jRemove.add(id);
+      part.put.delete(id);
+      part.remove.add(id);
+      part.jPut.delete(id);
+      part.jRemove.add(id);
     }
-    this.applyObjects(s.layerId, delta, false);
+    this.applyObjects(layerId, delta, false);
     if (Date.now() - s.lastFlush >= OBJECT_JOURNAL_FLUSH_MS) this.flushObjectJournal(s);
   }
 
-  /** Journal what the open stroke changed since the last flush, as one net delta. */
+  /** Journal what the open stroke changed since the last flush, one net delta per layer. */
   private flushObjectJournal(s: ObjectStrokeState): void {
     s.lastFlush = Date.now();
-    if (s.jPut.size === 0 && s.jRemove.size === 0) return;
-    void this.journal.append({ t: 'objects', layer: s.layerId, delta: { put: [...s.jPut.values()], remove: [...s.jRemove] } });
-    s.jPut = new Map();
-    s.jRemove = new Set();
-    s.journaled = true;
+    for (const part of s.layers.values()) {
+      if (part.jPut.size === 0 && part.jRemove.size === 0) continue;
+      void this.journal.append({ t: 'objects', layer: part.layerId, delta: { put: [...part.jPut.values()], remove: [...part.jRemove] } });
+      part.jPut = new Map();
+      part.jRemove = new Set();
+      s.journaled = true;
+    }
   }
 
   /** Seal the stroke as one undo step (nothing recorded if it changed nothing). */
@@ -411,12 +448,16 @@ export class Editor implements EditorWrites {
     if (!s) return Promise.resolve();
     this.flushObjectJournal(s);
     this.objectStroke = null;
-    const net: ObjectDelta = { put: [...s.put.values()], remove: [...s.remove] };
-    const cmd = ObjectCommand.fromState(label ?? s.label, s.layerId, s.before, net);
+    const text = label ?? s.label;
+    const cmds: ObjectCommand[] = [];
+    for (const part of s.layers.values()) {
+      const cmd = ObjectCommand.fromState(text, part.layerId, part.before, { put: [...part.put.values()], remove: [...part.remove] });
+      if (!cmd.empty) cmds.push(cmd);
+    }
     // The stroke's writes were quiet: tell React now (status, counts, history).
     this.emit();
-    if (cmd.empty) return Promise.resolve();
-    const push = this.history.push(cmd);
+    if (!cmds.length) return Promise.resolve();
+    const push = this.history.push(cmds.length === 1 ? cmds[0] : new CompositeCommand(text, cmds));
     this.commits = this.commits.then(() => push).catch(() => undefined);
     return push;
   }
@@ -428,8 +469,30 @@ export class Editor implements EditorWrites {
     if (!s) return;
     if (s.journaled) this.flushObjectJournal(s);
     this.objectStroke = null;
-    const net: ObjectDelta = { put: [...s.put.values()], remove: [...s.remove] };
-    this.applyObjects(s.layerId, ObjectCommand.fromState(s.label, s.layerId, s.before, net).inverse, s.journaled);
+    for (const part of s.layers.values()) {
+      const net: ObjectDelta = { put: [...part.put.values()], remove: [...part.remove] };
+      this.applyObjects(part.layerId, ObjectCommand.fromState(s.label, part.layerId, part.before, net).inverse, s.journaled);
+    }
+  }
+
+  /** Several stamps layers edited as ONE undo step (a cross-layer transform, delete, style...).
+   * Every layer is checked before anything applies. Resolves false (with a notice) when a layer
+   * refuses or nothing changes. */
+  editObjectsAcross(label: string, parts: ReadonlyArray<{ layerId: string; delta: ObjectDelta }>): Promise<boolean> {
+    const live = parts.filter((p) => p.delta.put.length || p.delta.remove.length);
+    if (!live.length) return Promise.resolve(false);
+    if (live.length === 1) return this.editObjects(live[0].layerId, label, live[0].delta);
+    if (this.objectStroke) void this.endObjectStroke();
+    for (const p of live) {
+      const blocked = this.objectEditBlocker(p.layerId);
+      if (blocked) {
+        this.notify(blocked, 'warning');
+        return Promise.resolve(false);
+      }
+    }
+    const cmds = live.map((p) => ObjectCommand.fromState(label, p.layerId, this.doc.objects[p.layerId], p.delta)).filter((c) => !c.empty);
+    if (!cmds.length) return Promise.resolve(false);
+    return this.run(cmds.length === 1 ? cmds[0] : new CompositeCommand(label, cmds)).then(() => true);
   }
 
   // ---------------------------------------------------------------------------- vector (Phase 5)
@@ -604,8 +667,17 @@ export class Editor implements EditorWrites {
     await this.history.redo(this);
   }
 
+  /** Keep an edit that spans several commands (a history group opened by an action, not by the
+   * automation batch runner) inside `idle()` and `undo()`'s wait: without this, `undo()` can run
+   * while the group is still open and be refused. Failures are the caller's to report. */
+  track(work: Promise<unknown>): void {
+    this.commits = this.commits.then(() => work.then(() => undefined)).catch(() => undefined);
+  }
+
   /** Every pending commit, journal append and history operation has landed. */
   async idle(): Promise<void> {
+    await this.commits;
+    // A tracked edit can queue more commits as it finishes (its doc patch), so settle twice.
     await this.commits;
     await this.history.idle();
     await this.journal.idle();

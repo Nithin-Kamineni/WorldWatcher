@@ -15,8 +15,15 @@
  *   page's Ctrl+G opens the landmass wizard), ] [ forward/backward, Shift+] / Shift+[ (or PgUp /
  *   PgDn) to front/back, Shift+H / Shift+V flip, , . rotate 15° (Shift 90°), Esc deselect.
  *
- * Selection is per stamps layer (objectSelection.ts). With the "All layers" option a click picks
- * the topmost object of any visible stamps layer and makes that layer active. No React. */
+ * Selection SPANS stamps layers (objectSelection.ts, Plan/11 UI4 / D11). With "All layers" on - the
+ * default on atlas maps - a click picks the topmost object of any visible stamps layer, and a
+ * marquee or lasso takes everything inside on all of them; Shift / Ctrl build the set across
+ * layers. One drag moves the whole set and seals as ONE undo step, however many layers it covers.
+ *
+ * Smart guides (objects/guides.ts): while a move drag runs, the set's edges and centres snap onto
+ * the ones around it and onto the canvas's edges and middle, drawn as 1 px magenta lines. Alt
+ * turns both them and grid snapping off (U11); the "Guides" option turns them off for good.
+ * No React. */
 import type { Editor } from '../Editor';
 import type { PlacedObject } from '../document/objects';
 import type { AABB, Pt } from '../objects/geometry';
@@ -31,24 +38,28 @@ import {
   nudgeSelection,
   nudgeStep,
   objectClipboard,
-  objectsInPolygon,
-  objectsInRect,
+  objectsInPolygonAcross,
+  objectsInRectAcross,
   orderSelection,
   pasteClipboard,
-  pickLayer,
+  pickableLayers,
   selectAll,
+  selectAllAcross,
   selectionBox,
   transformSelection,
   ungroupSelection,
 } from '../objects/objectActions';
-import { clearObjectSelection, objectSelection, selectedObjects, selectObjects } from '../objects/objectSelection';
-import { boxCentre, clampScaleFactor, moveObjects, rotateObjects, scaleObjects, snapAngle } from '../objects/transform';
+import { clearObjectSelection, objectSelection, selectedByLayer, selectObjects, selectObjectsAcross } from '../objects/objectSelection';
+import { boxCentre, clampScaleFactor, moveObjects, rotateObjects, scaleObjects, snapAngle, selectionBounds } from '../objects/transform';
+import { objectAABB } from '../objects/geometry';
+import { NO_GUIDES, snapToGuides, type GuideSnap } from '../objects/guides';
 import { gridActive, snapToGrid } from '../overlay/grid';
 import type { PointerSample, Tool } from './types';
 import { pickBattleItem } from '../battle/battlePick';
 import { LIGHT_TOOL_ID, selectLight, selectedLight } from '../battle/lightActions';
 import { wallSelectionKey } from '../battle/wallActions';
 import { selectWall, wallUi } from '../battle/wallUi';
+import { cancelRiverDrag, riverPointerDown, riverPointerMove, riverPointerUp, riverSelectionKey, selectRiver } from './riverPick';
 
 export { SELECT_TOOL_ID };
 
@@ -93,15 +104,33 @@ const cornerOf = (b: AABB, k: 'nw' | 'ne' | 'se' | 'sw'): Pt => ({ x: k === 'nw'
 
 type SelectMode = 'replace' | 'add' | 'toggle';
 
+/** The selection split by layer, snapshotted when a transform drag starts. */
+type Parts = Array<{ layerId: string; objs: PlacedObject[] }>;
+
 type Drag =
   | { kind: 'press'; start: PointerSample; layerId: string; clicked: PlacedObject; wasSelected: boolean; mod: boolean }
-  | { kind: 'move'; start: PointerSample; layerId: string; originals: PlacedObject[]; grabbed: PlacedObject; box: AABB }
-  | { kind: 'rotate'; start: PointerSample; layerId: string; originals: PlacedObject[]; box: AABB; pivot: Pt }
-  | { kind: 'scale'; start: PointerSample; layerId: string; originals: PlacedObject[]; box: AABB; pivot: Pt; handle: Pt }
-  | { kind: 'marquee'; start: PointerSample; layerId: string; mode: SelectMode }
-  | { kind: 'lasso'; start: PointerSample; layerId: string; mode: SelectMode; points: Pt[]; last: Pt };
+  | { kind: 'move'; start: PointerSample; parts: Parts; originals: PlacedObject[]; grabbed: PlacedObject; box: AABB }
+  | { kind: 'rotate'; start: PointerSample; parts: Parts; originals: PlacedObject[]; box: AABB; pivot: Pt }
+  | { kind: 'scale'; start: PointerSample; parts: Parts; originals: PlacedObject[]; box: AABB; pivot: Pt; handle: Pt }
+  | { kind: 'marquee'; start: PointerSample; layerIds: string[]; mode: SelectMode }
+  | { kind: 'lasso'; start: PointerSample; layerIds: string[]; mode: SelectMode; points: Pt[]; last: Pt };
 
 const plural = (n: number) => `${n} object${n === 1 ? '' : 's'}`;
+
+/** The select tool's three switches, with their defaults. The panel and the context menu read the
+ * same function the tool does, so "All layers" cannot mean one thing in two places.
+ *
+ * "All layers" defaults ON on atlas maps (D11): a world map's trees, towns and mountains live on
+ * different layers and the DM thinks of them as one picture. Battlemaps keep one layer. */
+export function selectToolOptions(editor: Editor): { lasso: boolean; allLayers: boolean; guides: boolean } {
+  const o = editor.toolOptions(SELECT_TOOL_ID);
+  return { lasso: (o.lasso ?? 0) >= 0.5, allLayers: (o.allLayers ?? (editor.doc.mode === 'atlas' ? 1 : 0)) >= 0.5, guides: (o.guides ?? 1) >= 0.5 };
+}
+
+/** How close an edge must come before a guide takes it, screen px. */
+const GUIDE_TOL_PX = 7;
+/** Boxes considered for guides in one frame (two strips across the map, nearest in each). */
+const GUIDE_MAX_CANDIDATES = 600;
 
 /** Drop a V-picked wall / door / light selection (a click on empty space or a stamp). */
 function clearBattleSelection(editor: Editor): void {
@@ -119,9 +148,32 @@ export function selectTool(): Tool {
 
   const raf = (cb: () => void): number | null => (typeof requestAnimationFrame === 'function' ? requestAnimationFrame(cb) : (cb(), null));
 
-  const options = (editor: Editor) => {
-    const o = editor.toolOptions(SELECT_TOOL_ID);
-    return { lasso: (o.lasso ?? 0) >= 0.5, allLayers: (o.allLayers ?? 0) >= 0.5 };
+  const options = selectToolOptions;
+
+  /** Where the set's box lands for a delta, with the boxes to line it up with.
+   *
+   * Candidates come from two STRIPS across the map, not a box around the selection: lining a town
+   * up with another town means sharing an x, and the other town is somewhere else entirely in y.
+   * The strips are the only thing that can match, so nothing else is looked at. */
+  const guideFor = (editor: Editor, d: Extract<Drag, { kind: 'move' }>, dx: number, dy: number): GuideSnap => {
+    const tol = GUIDE_TOL_PX / (editor.camera.zoom || 1);
+    const moved: AABB = { minX: d.box.minX + dx, minY: d.box.minY + dy, maxX: d.box.maxX + dx, maxY: d.box.maxY + dy };
+    const { width, height } = editor.doc.canvas;
+    const sel = objectSelection(editor);
+    const cand: AABB[] = [];
+    const seen = new Set<string>();
+    const sweep = (box: AABB) => {
+      for (const e of editor.objectIndex.search(box)) {
+        if (cand.length >= GUIDE_MAX_CANDIDATES) return;
+        if (sel.has(e.obj.id) || seen.has(e.obj.id)) continue;
+        seen.add(e.obj.id);
+        cand.push(objectAABB(e.obj, editor.assets.get(e.obj.asset)));
+      }
+    };
+    // A box's three x positions can only match something in this column, and its y the row.
+    sweep({ minX: moved.minX - tol, maxX: moved.maxX + tol, minY: 0, maxY: height });
+    sweep({ minX: 0, maxX: width, minY: moved.minY - tol, maxY: moved.maxY + tol });
+    return snapToGuides(moved, cand, editor.doc.canvas, tol);
   };
 
   /** Apply the latest pointer sample to the drag (once per frame). */
@@ -138,22 +190,31 @@ export function selectTool(): Tool {
         if (Math.abs(dx) >= Math.abs(dy)) dy = 0;
         else dx = 0;
       }
+      // Smart guides first (they are what the DM aimed at), then the grid for whichever axis no
+      // guide took. Alt turns both off (U11).
+      let guides = NO_GUIDES;
+      if (!s.alt && options(editor).guides) {
+        guides = guideFor(editor, drag, dx, dy);
+        if (!s.shift || dx !== 0) dx += guides.dx;
+        if (!s.shift || dy !== 0) dy += guides.dy;
+      }
       const grid = editor.doc.canvas.grid;
       if (!s.alt && gridActive(grid)) {
         // Snap the grabbed object's anchor to the grid: half cells on squares (centres and
         // lines), centres and corners on hexes (overlay/grid.ts).
         const g = drag.grabbed;
         const p = snapToGrid(grid, g.x + dx, g.y + dy, 'any');
-        if (!s.shift || dx !== 0) dx = p.x - g.x;
-        if (!s.shift || dy !== 0) dy = p.y - g.y;
+        if ((!s.shift || dx !== 0) && !guides.dx) dx = p.x - g.x;
+        if ((!s.shift || dy !== 0) && !guides.dy) dy = p.y - g.y;
       }
-      editor.objectStrokeAdd({ put: moveObjects(drag.originals, dx, dy), remove: [] });
+      for (const part of drag.parts) editor.objectStrokeAddOn(part.layerId, { put: moveObjects(part.objs, dx, dy), remove: [] });
       sel.gizmo = { kind: 'move', box: drag.box, pivot: boxCentre(drag.box), angle: 0, scale: 1, dx, dy };
+      sel.guides = guides.lines.length ? guides.lines : null;
     } else if (drag.kind === 'rotate') {
       const p = drag.pivot;
       let a = Math.atan2(s.y - p.y, s.x - p.x) - Math.atan2(drag.start.y - p.y, drag.start.x - p.x);
       if (s.shift) a = snapAngle(a, 15);
-      editor.objectStrokeAdd({ put: rotateObjects(drag.originals, a, p), remove: [] });
+      for (const part of drag.parts) editor.objectStrokeAddOn(part.layerId, { put: rotateObjects(part.objs, a, p), remove: [] });
       sel.gizmo = { kind: 'rotate', box: drag.box, pivot: p, angle: a, scale: 1, dx: 0, dy: 0 };
     } else if (drag.kind === 'scale') {
       const p = drag.pivot;
@@ -163,7 +224,7 @@ export function selectTool(): Tool {
       let k = ((s.x - p.x) * hx + (s.y - p.y) * hy) / len2;
       if (s.shift) k = Math.max(0.1, Math.round(k * 10) / 10);
       k = clampScaleFactor(drag.originals, k);
-      editor.objectStrokeAdd({ put: scaleObjects(drag.originals, k, p), remove: [] });
+      for (const part of drag.parts) editor.objectStrokeAddOn(part.layerId, { put: scaleObjects(part.objs, k, p), remove: [] });
       sel.gizmo = { kind: 'scale', box: drag.box, pivot: p, angle: 0, scale: k, dx: 0, dy: 0 };
     } else if (drag.kind === 'marquee') {
       sel.marquee = { x0: drag.start.x, y0: drag.start.y, x1: s.x, y1: s.y };
@@ -185,17 +246,18 @@ export function selectTool(): Tool {
   };
 
   const startTransform = (editor: Editor, kind: 'move' | 'rotate' | 'scale', s: PointerSample, extra: { handle?: 'nw' | 'ne' | 'se' | 'sw'; grabbed?: PlacedObject }): boolean => {
-    const sel = objectSelection(editor);
-    const originals = selectedObjects(editor);
-    const box = selectionBox(editor);
-    if (!sel.layerId || !originals.length || !box) return false;
+    const parts = selectedByLayer(editor);
+    const originals = parts.flatMap((p) => p.objs);
+    const box = selectionBounds(originals, (id) => editor.assets.get(id));
+    if (!parts.length || !originals.length || !box) return false;
     const verb = kind === 'move' ? 'Move' : kind === 'rotate' ? 'Rotate' : 'Scale';
-    if (!editor.beginObjectStroke(sel.layerId, `${verb} ${plural(originals.length)}`)) return false;
-    if (kind === 'move') drag = { kind, start: s, layerId: sel.layerId, originals, grabbed: extra.grabbed ?? originals[0], box };
-    else if (kind === 'rotate') drag = { kind, start: s, layerId: sel.layerId, originals, box, pivot: boxCentre(box) };
+    // One stroke over every layer the selection spans - one undo step for the whole set.
+    if (!editor.beginObjectStrokeOn(parts.map((p) => p.layerId), `${verb} ${plural(originals.length)}`)) return false;
+    if (kind === 'move') drag = { kind, start: s, parts, originals, grabbed: extra.grabbed ?? originals[0], box };
+    else if (kind === 'rotate') drag = { kind, start: s, parts, originals, box, pivot: boxCentre(box) };
     else {
       const h = extra.handle ?? 'se';
-      drag = { kind, start: s, layerId: sel.layerId, originals, box, pivot: cornerOf(box, OPPOSITE[h]), handle: cornerOf(box, h) };
+      drag = { kind, start: s, parts, originals, box, pivot: cornerOf(box, OPPOSITE[h]), handle: cornerOf(box, h) };
     }
     return true;
   };
@@ -208,6 +270,7 @@ export function selectTool(): Tool {
     const sel = objectSelection(editor);
     if (d.kind === 'move' || d.kind === 'rotate' || d.kind === 'scale') {
       sel.gizmo = null;
+      sel.guides = null;
       sel.touch();
       void editor.endObjectStroke();
       return;
@@ -228,7 +291,7 @@ export function selectTool(): Tool {
         return;
       }
       const box = { minX: Math.min(d.start.x, end.x), minY: Math.min(d.start.y, end.y), maxX: Math.max(d.start.x, end.x), maxY: Math.max(d.start.y, end.y) };
-      selectObjects(editor, d.layerId, objectsInRect(editor, d.layerId, box), d.mode);
+      pickAcross(editor, objectsInRectAcross(editor, d.layerIds, box), d.mode);
       return;
     }
     sel.lasso = null;
@@ -237,7 +300,16 @@ export function selectTool(): Tool {
       if (s && d.mode === 'replace') clearObjectSelection(editor);
       return;
     }
-    selectObjects(editor, d.layerId, objectsInPolygon(editor, d.layerId, d.points), d.mode);
+    pickAcross(editor, objectsInPolygonAcross(editor, d.layerIds, d.points), d.mode);
+  };
+
+  /** Apply a marquee / lasso result; `replace` with nothing inside clears the selection. */
+  const pickAcross = (editor: Editor, by: Map<string, Set<string>>, mode: SelectMode) => {
+    if (!by.size) {
+      if (mode === 'replace') clearObjectSelection(editor);
+      return;
+    }
+    selectObjectsAcross(editor, by, mode);
   };
 
   return {
@@ -245,7 +317,7 @@ export function selectTool(): Tool {
     label: 'Select',
     hotkey: 'V',
     group: 'navigate',
-    hint: 'Click a stamp to select it (Shift adds, Ctrl toggles) - on battlemaps walls, doors and lights too · drag a box, or Alt+drag a lasso · drag to move (Esc cancels), corners scale, top handle rotates · right-click for more',
+    hint: 'Click a stamp to select it (Shift adds, Ctrl toggles), across layers - on battlemaps walls, doors and lights too · drag a box, or Alt+drag a lasso · drag to move (Esc cancels), corners scale, top handle rotates · Alt turns guides and grid snapping off · right-click for more',
     cursor: 'default',
     layerKinds: ['stamps'],
     globe: true, // Plan/10 §4.6: select works on the globe (image px via the input projector)
@@ -279,33 +351,42 @@ export function selectTool(): Tool {
       }
       // 2. An object.
       const hit = hitObject(editor, s.x, s.y, { allLayers: opts.allLayers });
+      if (hit) selectRiver(editor, null);
       if (hit) {
         if (hit.layerId !== editor.activeLayerId) editor.setActiveLayer(hit.layerId);
         if (s.ctrl) {
           selectObjects(editor, hit.layerId, [hit.obj.id], 'toggle');
           return;
         }
-        const wasSelected = sel.layerId === hit.layerId && sel.has(hit.obj.id);
+        const wasSelected = sel.has(hit.obj.id);
         if (s.shift) selectObjects(editor, hit.layerId, [hit.obj.id], 'add');
         else if (!wasSelected) selectObjects(editor, hit.layerId, [hit.obj.id]);
         drag = { kind: 'press', start: s, layerId: hit.layerId, clicked: hit.obj, wasSelected, mod: s.shift };
         return;
       }
-      // 3. Empty space: marquee or lasso.
-      const layerId = pickLayer(editor);
-      if (!layerId) {
+      // 2b. A river laid earlier, or one of its handles (Plan/11 UI4): V picks it up and drags
+      // its points, the same code the river tool runs.
+      if (riverPointerDown(editor, s)) {
+        if (sel.active) clearObjectSelection(editor);
+        return;
+      }
+      selectRiver(editor, null);
+      // 3. Empty space: marquee or lasso, over every visible stamps layer when "All layers" is on.
+      const layerIds = pickableLayers(editor, opts.allLayers);
+      if (!layerIds.length) {
         if (editor.doc.mode !== 'battlemap') editor.notify('There are no stamps on this map yet - add a stamps layer and place some.', 'info');
         return;
       }
       const mode: SelectMode = s.shift ? 'add' : s.ctrl ? 'toggle' : 'replace';
-      if (s.alt || opts.lasso) drag = { kind: 'lasso', start: s, layerId, mode, points: [{ x: s.x, y: s.y }], last: { x: s.x, y: s.y } };
-      else drag = { kind: 'marquee', start: s, layerId, mode };
+      if (s.alt || opts.lasso) drag = { kind: 'lasso', start: s, layerIds, mode, points: [{ x: s.x, y: s.y }], last: { x: s.x, y: s.y } };
+      else drag = { kind: 'marquee', start: s, layerIds, mode };
     },
     onMove(editor, s) {
       if (delegate) {
         delegate.onMove?.(editor, s);
         return;
       }
+      if (riverPointerMove(editor, s)) return;
       if (!drag) return;
       if (drag.kind === 'press') {
         if (Math.hypot(s.sx - drag.start.sx, s.sy - drag.start.sy) < DRAG_PX) return;
@@ -324,6 +405,7 @@ export function selectTool(): Tool {
         d.onUp?.(editor, s);
         return;
       }
+      if (riverPointerUp(editor)) return;
       if (drag && drag.kind !== 'press') pending = s;
       finish(editor, s);
     },
@@ -333,11 +415,14 @@ export function selectTool(): Tool {
         delegate = null;
         d.onCancel?.(editor);
       }
+      cancelRiverDrag(editor);
       finish(editor, null);
     },
     onKey(editor, e) {
       // A wall / door / light picked with V: its tool's keys (Esc, Del, arrows, X / J, Ctrl+D).
       if (delegate) return delegate.onKey?.(editor, e) ?? false;
+      // A river picked with V: its keys (Esc deselects, Del erases it, Esc cancels a handle drag).
+      if (!drag && !objectSelection(editor).active && riverSelectionKey(editor, e)) return true;
       if (!drag && !objectSelection(editor).active && editor.doc.mode === 'battlemap') {
         if (wallUi(editor).selected) return wallSelectionKey(editor, e);
         if (selectedLight(editor)) return editor.tools.get(LIGHT_TOOL_ID)?.onKey?.(editor, e) ?? false;
@@ -355,6 +440,7 @@ export function selectTool(): Tool {
         sel.gizmo = null;
         sel.marquee = null;
         sel.lasso = null;
+        sel.guides = null;
         sel.touch();
         if (d.kind === 'move' || d.kind === 'rotate' || d.kind === 'scale') editor.cancelObjectStroke();
         return true;
@@ -365,7 +451,9 @@ export function selectTool(): Tool {
       const has = sel.active;
       if (e.ctrl) {
         if (lower === 'a') {
-          selectAll(editor);
+          const opts = options(editor);
+          if (opts.allLayers) selectAllAcross(editor, pickableLayers(editor, true));
+          else selectAll(editor);
           return true;
         }
         if (lower === 'v' && objectClipboard(editor)) {

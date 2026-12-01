@@ -10,7 +10,7 @@ import { allLayers, findLayer } from '../document/createDocument';
 import { compareDrawOrder, layerYSort, newObjectId, type PlacedObject } from '../document/objects';
 import type { Layer } from '../document/types';
 import type { AABB, Pt } from './geometry';
-import { clearObjectSelection, objectSelection, selectedObjects, selectObjects } from './objectSelection';
+import { clearObjectSelection, objectSelection, selectedByLayer, selectedObjects, selectObjects, selectObjectsAcross } from './objectSelection';
 import { applyStyle, type ObjectStylePatch } from './style';
 import { gridNudge } from '../overlay/grid';
 import {
@@ -91,9 +91,46 @@ export function objectsInPolygon(editor: Editor, layerId: string, poly: readonly
   return out;
 }
 
+/** The visible stamps layers a cross-layer gesture covers, top layer last. */
+export function pickableLayers(editor: Editor, allLayers: boolean, fallback = pickLayer(editor)): string[] {
+  if (!allLayers) return fallback ? [fallback] : [];
+  const open = stampsLayers(editor).filter((l) => l.visible && !l.locked);
+  return open.length ? open.map((l) => l.id) : fallback ? [fallback] : [];
+}
+
+/** Marquee / lasso over several layers at once (Plan/11 UI4): ids per layer, empty ones dropped. */
+export function objectsInRectAcross(editor: Editor, layerIds: readonly string[], box: AABB): Map<string, Set<string>> {
+  const out = new Map<string, Set<string>>();
+  for (const id of layerIds) {
+    const ids = objectsInRect(editor, id, box);
+    if (ids.length) out.set(id, new Set(ids));
+  }
+  return out;
+}
+
+export function objectsInPolygonAcross(editor: Editor, layerIds: readonly string[], poly: readonly Pt[]): Map<string, Set<string>> {
+  const out = new Map<string, Set<string>>();
+  for (const id of layerIds) {
+    const ids = objectsInPolygon(editor, id, poly);
+    if (ids.length) out.set(id, new Set(ids));
+  }
+  return out;
+}
+
 export function selectAll(editor: Editor, layerId = pickLayer(editor)): number {
   if (!layerId) return 0;
   return selectObjects(editor, layerId, editor.objectsOf(layerId).map((o) => o.id)).size;
+}
+
+/** Ctrl+A with "All layers" on: everything on every visible, unlocked stamps layer. */
+export function selectAllAcross(editor: Editor, layerIds: readonly string[]): number {
+  const by = new Map<string, Set<string>>();
+  for (const id of layerIds) {
+    const ids = editor.objectsOf(id).map((o) => o.id);
+    if (ids.length) by.set(id, new Set(ids));
+  }
+  if (!by.size) return selectAll(editor);
+  return selectObjectsAcross(editor, by).size;
 }
 
 /** The selection's box, image px. */
@@ -106,14 +143,44 @@ export function boxOf(editor: Editor, objs: readonly PlacedObject[]): AABB | nul
   return selectionBounds(objs, assetLookup(editor));
 }
 
-function needSelection(editor: Editor): { layerId: string; objs: PlacedObject[] } | null {
-  const s = objectSelection(editor);
-  const objs = selectedObjects(editor);
-  if (!s.layerId || !objs.length) {
+/** The selection, split by layer, with every object flattened. A selection may span stamps layers
+ * (Plan/11 UI4 / D11), so every action here applies PER LAYER inside one undo step. */
+export interface SelectionParts {
+  /** The primary layer - what a single-layer action (paste target, inherited shadow) means. */
+  layerId: string;
+  parts: Array<{ layerId: string; objs: PlacedObject[] }>;
+  objs: PlacedObject[];
+}
+
+function needSelection(editor: Editor): SelectionParts | null {
+  const parts = selectedByLayer(editor);
+  const objs = parts.flatMap((p) => p.objs);
+  if (!parts.length || !objs.length) {
     editor.notify('Nothing is selected - click a stamp with the select tool (V).', 'warning');
     return null;
   }
-  return { layerId: s.layerId, objs };
+  const primary = objectSelection(editor).layerId;
+  return { layerId: primary && parts.some((p) => p.layerId === primary) ? primary : parts[parts.length - 1].layerId, parts, objs };
+}
+
+/** Split a set of changed objects back onto the layers they came from (ids are unique). */
+function byLayer(sel: SelectionParts, changed: readonly PlacedObject[]): Array<{ layerId: string; delta: { put: PlacedObject[]; remove: string[] } }> {
+  const where = new Map<string, string>();
+  for (const p of sel.parts) for (const o of p.objs) where.set(o.id, p.layerId);
+  const out = new Map<string, PlacedObject[]>();
+  for (const p of sel.parts) out.set(p.layerId, []);
+  for (const o of changed) {
+    const lid = where.get(o.id) ?? sel.layerId;
+    const list = out.get(lid);
+    if (list) list.push(o);
+    else out.set(lid, [o]);
+  }
+  return [...out].map(([layerId, put]) => ({ layerId, delta: { put, remove: [] as string[] } }));
+}
+
+/** How many layers the selection spans - the selection card and the labels say so. */
+export function selectionLayerCount(editor: Editor): number {
+  return objectSelection(editor).layerCount;
 }
 
 // ------------------------------------------------------------------------------ transforms
@@ -147,13 +214,14 @@ export function transformLabel(spec: TransformSpec, n: number): string {
   return `${verbs.length === 1 ? verbs[0] : 'Transform'} ${plural(n)}`;
 }
 
-/** One-step transform of the selection (keyboard, panel, automation). */
+/** One-step transform of the selection (keyboard, panel, automation), across every layer it
+ * spans: the pivot is the WHOLE selection's box centre, so two layers turn as one set. */
 export function transformSelection(editor: Editor, spec: TransformSpec, label?: string): Promise<boolean> {
   const sel = needSelection(editor);
   if (!sel) return Promise.resolve(false);
   const pivot = spec.pivot ?? boxCentre(selectionBounds(sel.objs, assetLookup(editor))!);
   const put = transformSet(sel.objs, spec, pivot);
-  return editor.editObjects(sel.layerId, label ?? transformLabel(spec, put.length), { put, remove: [] });
+  return editor.editObjectsAcross(label ?? transformLabel(spec, put.length), byLayer(sel, put));
 }
 
 /** Arrow keys: 1 px, Shift 10 px, Ctrl one grid cell (Plan/06). */
@@ -180,23 +248,24 @@ export function alignSelection(editor: Editor, mode: AlignMode, to: 'selection' 
   if (!sel) return Promise.resolve(false);
   const target = to === 'canvas' ? { minX: 0, minY: 0, maxX: editor.doc.canvas.width, maxY: editor.doc.canvas.height } : undefined;
   const put = alignObjects(sel.objs, assetLookup(editor), mode, target);
-  return editor.editObjects(sel.layerId, `Align ${plural(sel.objs.length)} ${mode}`, { put, remove: [] });
+  return editor.editObjectsAcross(`Align ${plural(sel.objs.length)} ${mode}`, byLayer(sel, put));
 }
 
 export function distributeSelection(editor: Editor, axis: 'x' | 'y'): Promise<boolean> {
   const sel = needSelection(editor);
   if (!sel) return Promise.resolve(false);
   const put = distributeObjects(sel.objs, assetLookup(editor), axis);
-  return editor.editObjects(sel.layerId, `Distribute ${plural(sel.objs.length)} ${axis === 'x' ? 'horizontally' : 'vertically'}`, { put, remove: [] });
+  return editor.editObjectsAcross(`Distribute ${plural(sel.objs.length)} ${axis === 'x' ? 'horizontally' : 'vertically'}`, byLayer(sel, put));
 }
 
 const ORDER_LABEL: Record<OrderMode, string> = { forward: 'Bring forward', backward: 'Send backward', front: 'Bring to front', back: 'Send to back' };
 
+/** Draw order is per layer, so each layer's part is ordered against its OWN objects. */
 export function orderSelection(editor: Editor, mode: OrderMode): Promise<boolean> {
   const sel = needSelection(editor);
   if (!sel) return Promise.resolve(false);
-  const put = orderObjects(sel.objs, editor.objectsOf(sel.layerId), mode);
-  return editor.editObjects(sel.layerId, `${ORDER_LABEL[mode]} ${plural(sel.objs.length)}`, { put, remove: [] });
+  const parts = sel.parts.map((p) => ({ layerId: p.layerId, delta: { put: orderObjects(p.objs, editor.objectsOf(p.layerId), mode), remove: [] as string[] } }));
+  return editor.editObjectsAcross(`${ORDER_LABEL[mode]} ${plural(sel.objs.length)}`, parts);
 }
 
 // ------------------------------------------------------------------------------ group
@@ -208,8 +277,10 @@ export async function groupSelection(editor: Editor): Promise<string | null> {
     editor.notify('Select two or more objects to group them.', 'warning');
     return null;
   }
+  // One group id for the whole selection, even across layers: `withGroups` re-selects every
+  // member wherever it lives, so a mixed group of trees and towns picks up as one.
   const group = `g${newObjectId().slice(1)}`;
-  const ok = await editor.editObjects(sel.layerId, `Group ${plural(sel.objs.length)}`, { put: sel.objs.map((o) => ({ ...o, group })), remove: [] });
+  const ok = await editor.editObjectsAcross(`Group ${plural(sel.objs.length)}`, byLayer(sel, sel.objs.map((o) => ({ ...o, group }))));
   return ok ? group : null;
 }
 
@@ -225,7 +296,7 @@ export function ungroupSelection(editor: Editor): Promise<boolean> {
     editor.notify('Nothing selected is grouped.', 'info');
     return Promise.resolve(false);
   }
-  return editor.editObjects(sel.layerId, `Ungroup ${plural(put.length)}`, { put, remove: [] });
+  return editor.editObjectsAcross(`Ungroup ${plural(put.length)}`, byLayer(sel, put));
 }
 
 // ------------------------------------------------------------------------------ delete / copy
@@ -233,13 +304,16 @@ export function ungroupSelection(editor: Editor): Promise<boolean> {
 export async function deleteSelection(editor: Editor): Promise<number> {
   const sel = needSelection(editor);
   if (!sel) return 0;
-  const ok = await editor.editObjects(sel.layerId, `Delete ${plural(sel.objs.length)}`, { put: [], remove: sel.objs.map((o) => o.id) });
+  const ok = await editor.editObjectsAcross(`Delete ${plural(sel.objs.length)}`, sel.parts.map((p) => ({ layerId: p.layerId, delta: { put: [], remove: p.objs.map((o) => o.id) } })));
   if (ok) clearObjectSelection(editor);
   return ok ? sel.objs.length : 0;
 }
 
 interface ObjectClipboard {
+  /** The layer a single-layer paste lands on when nothing better is active. */
   layerId: string;
+  /** Per source layer, so a cross-layer copy pastes back onto the same layers. */
+  parts: Array<{ layerId: string; objects: PlacedObject[] }>;
   objects: PlacedObject[];
   pastes: number;
 }
@@ -254,14 +328,19 @@ export function objectClipboard(editor: Editor): { count: number } | null {
 export function copySelection(editor: Editor): number {
   const sel = needSelection(editor);
   if (!sel) return 0;
-  clipboards.set(editor, { layerId: sel.layerId, objects: sel.objs.map((o) => ({ ...o })), pastes: 0 });
+  clipboards.set(editor, {
+    layerId: sel.layerId,
+    parts: sel.parts.map((p) => ({ layerId: p.layerId, objects: p.objs.map((o) => ({ ...o })) })),
+    objects: sel.objs.map((o) => ({ ...o })),
+    pastes: 0,
+  });
   editor.emit();
   return sel.objs.length;
 }
 
-/** Fresh ids (and fresh group ids, so copies are their own groups), shifted by (dx, dy). */
-function cloneSet(objs: readonly PlacedObject[], dx: number, dy: number): PlacedObject[] {
-  const groups = new Map<string, string>();
+/** Fresh ids (and fresh group ids, so copies are their own groups), shifted by (dx, dy). Pass one
+ * `groups` map across layers so a group that spanned them stays one group. */
+function cloneSet(objs: readonly PlacedObject[], dx: number, dy: number, groups = new Map<string, string>()): PlacedObject[] {
   return objs.map((o) => {
     const n: PlacedObject = { ...o, id: newObjectId(), x: o.x + dx, y: o.y + dy };
     if (o.group) {
@@ -291,7 +370,8 @@ export async function pasteClipboard(editor: Editor, at?: Pt): Promise<string[]>
     return [];
   }
   const active = editor.activeLayer;
-  const layerId = active?.kind === 'stamps' ? active.id : clip.layerId;
+  const single = clip.parts.length < 2;
+  const fallback = single && active?.kind === 'stamps' ? active.id : clip.layerId;
   let dx: number;
   let dy: number;
   if (at) {
@@ -302,11 +382,17 @@ export async function pasteClipboard(editor: Editor, at?: Pt): Promise<string[]>
     clip.pastes++;
     dx = dy = copyOffset(editor) * clip.pastes;
   }
-  const put = cloneSet(clip.objects, dx, dy);
-  const ok = await editor.editObjects(layerId, `Paste ${plural(put.length)}`, { put, remove: [] });
+  // A cross-layer copy goes back onto its own layers (a layer since deleted falls back); a
+  // single-layer copy still follows the active layer, as it always has.
+  const groups = new Map<string, string>();
+  const parts = clip.parts.map((p) => {
+    const layerId = single ? fallback : findLayer(editor.doc, p.layerId) ? p.layerId : fallback;
+    return { layerId, put: cloneSet(p.objects, dx, dy, groups) };
+  });
+  const ok = await editor.editObjectsAcross(`Paste ${plural(clip.objects.length)}`, parts.map((p) => ({ layerId: p.layerId, delta: { put: p.put, remove: [] as string[] } })));
   if (!ok) return [];
-  selectObjects(editor, layerId, put.map((o) => o.id));
-  return put.map((o) => o.id);
+  selectObjectsAcross(editor, new Map(parts.map((p) => [p.layerId, new Set(p.put.map((o) => o.id))])));
+  return parts.flatMap((p) => p.put.map((o) => o.id));
 }
 
 /** Duplicate the selection in place, slightly offset; the copies become the selection. */
@@ -314,11 +400,12 @@ export async function duplicateSelection(editor: Editor, dx?: number, dy?: numbe
   const sel = needSelection(editor);
   if (!sel) return [];
   const off = copyOffset(editor);
-  const put = cloneSet(sel.objs, dx ?? off, dy ?? off);
-  const ok = await editor.editObjects(sel.layerId, `Duplicate ${plural(put.length)}`, { put, remove: [] });
+  const groups = new Map<string, string>();
+  const parts = sel.parts.map((p) => ({ layerId: p.layerId, put: cloneSet(p.objs, dx ?? off, dy ?? off, groups) }));
+  const ok = await editor.editObjectsAcross(`Duplicate ${plural(sel.objs.length)}`, parts.map((p) => ({ layerId: p.layerId, delta: { put: p.put, remove: [] as string[] } })));
   if (!ok) return [];
-  selectObjects(editor, sel.layerId, put.map((o) => o.id));
-  return put.map((o) => o.id);
+  selectObjectsAcross(editor, new Map(parts.map((p) => [p.layerId, new Set(p.put.map((o) => o.id))])));
+  return parts.flatMap((p) => p.put.map((o) => o.id));
 }
 
 // ------------------------------------------------------------------------------ style
@@ -329,16 +416,15 @@ export function styleSelection(editor: Editor, patch: ObjectStylePatch, label?: 
   if (!sel) return Promise.resolve(false);
   const put = sel.objs.map((o) => applyStyle(o, patch)).filter((n, i) => n !== sel.objs[i]);
   if (!put.length) return Promise.resolve(false);
-  return editor.editObjects(sel.layerId, label ?? `Restyle ${plural(sel.objs.length)}`, { put, remove: [] });
+  return editor.editObjectsAcross(label ?? `Restyle ${plural(sel.objs.length)}`, byLayer(sel, put));
 }
 
 /** A live preview (a slider being dragged, a colour picker open): `begin` snapshots the
  * selection and opens an object stroke; each `update` re-applies a patch to the SNAPSHOT (not
  * cumulatively) live; `commit` seals it as one undo step. */
 interface Preview {
-  layerId: string;
   label: string;
-  originals: PlacedObject[];
+  parts: Array<{ layerId: string; objs: PlacedObject[] }>;
 }
 const previews = new WeakMap<Editor, Preview>();
 
@@ -347,8 +433,8 @@ export function beginStylePreview(editor: Editor, label: string): boolean {
   const sel = needSelection(editor);
   if (!sel) return false;
   // Loud: the properties panel's controls read the objects back while the slider moves.
-  if (!editor.beginObjectStroke(sel.layerId, `${label} (${plural(sel.objs.length)})`, { loud: true })) return false;
-  previews.set(editor, { layerId: sel.layerId, label, originals: sel.objs });
+  if (!editor.beginObjectStrokeOn(sel.parts.map((p) => p.layerId), `${label} (${plural(sel.objs.length)})`, { loud: true })) return false;
+  previews.set(editor, { label, parts: sel.parts });
   return true;
 }
 
@@ -363,7 +449,7 @@ export function ensureStylePreview(editor: Editor, label: string): boolean {
 export function updateStylePreview(editor: Editor, patch: ObjectStylePatch): void {
   const p = previews.get(editor);
   if (!p || !editor.objectStroking) return;
-  editor.objectStrokeAdd({ put: p.originals.map((o) => applyStyle(o, patch)), remove: [] });
+  for (const part of p.parts) editor.objectStrokeAddOn(part.layerId, { put: part.objs.map((o) => applyStyle(o, patch)), remove: [] });
 }
 
 export function stylePreviewing(editor: Editor): boolean {

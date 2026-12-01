@@ -12,6 +12,7 @@ import type { PathItem, RegionItem, ShapeItem } from './vector';
 import type { LabelItem, LabelPreset } from './labels';
 import type { OverlayItem } from './overlays';
 import type { PinItem } from './pins';
+import type { RiverItem } from './rivers';
 import type { ThemeExtras } from '../theme/themeExtras';
 
 /** Bump when the shape changes, and teach `migrate()` the step (tested against fixtures). */
@@ -190,6 +191,11 @@ export interface MapProjectDoc {
   /** Phase 7: the battlemap's floors (one project -> several map_floors). Omitted = one implicit
    * floor (`docFloors`). Edited with writeDoc (`['floors']`). */
   floors?: FloorSpec[];
+  /** Plan/11 UI4 (document/rivers.ts, ED3a 5): what each laid river WAS - its course and settings -
+   * so it can be selected and re-drawn. The water itself is still raster, in the freshwater mask.
+   * NOT a vector collection; edited with writeDoc (`['rivers']`) inside the raster edit's history
+   * group. Omitted when empty, so an older map is simply raster-only. */
+  rivers?: RiverItem[];
   raster: RasterSpec;
   /** A detail map (Phase 8, core/atlas/detailRect.ts): the parent project and the crop, in the
    * PARENT's image px. The breadcrumb walks `map_projects.parent_project_id`; this is for

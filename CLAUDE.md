@@ -1020,6 +1020,50 @@ follow it where nothing is atlas-only (Plan/11 §3.12). Sessions 1 (UI0 + UI1) a
     never exported), and the selection card offers Replace… / Keep. Either is ONE undo step and
     removes the entry, so the count is the work left. Automation `wonderdraft.substitutes` /
     `wonderdraft.resolveSubstitute`.
+- **One selection, however many layers it is on** (UI4 part 2, D11 = a). `ObjectSelection` keeps ids
+  **per layer** (`objectSelection.ts`: `layerIds`, `idsOn`, `entries`, `setLayers`; `layerId` is now
+  only "the layer the last pick touched", and `ids` / `size` / `has` span the whole selection).
+  Shift / Ctrl build a set across stamps layers, and a marquee or lasso takes every visible one when
+  **"All layers"** is on - which is the **default on atlas maps** (battlemaps stay on one layer).
+  - **Every action applies per layer inside ONE undo step**: `Editor.editObjectsAcross(label, parts)`
+    (a `CompositeCommand`) and `Editor.beginObjectStrokeOn(layerIds, …)` / `objectStrokeAddOn`, which
+    generalised the one-layer object stroke. A locked or hidden layer anywhere in the set **refuses
+    the whole thing** rather than half-moving it.
+  - A **group may span layers** (grouping a cross-layer selection gives every member one group id),
+    so `withGroups` scans the other stamps layers - only when something picked is in a group.
+  - Copy / paste and duplicate keep each object on its own layer; `renderObjectsOnly` (Save as stamp)
+    takes ids **per layer**. The card reads "N objects on 3 layers"; `select.set` takes `allLayers`
+    and `select.get` reports `layers` and the live `guides`.
+- **Smart guides are a pure module** (`core/objects/guides.ts`, `guides.test.ts`): the dragged box's
+  left / centre / right and top / middle / bottom against the same edges of the boxes around it and
+  the canvas's own, nearest wins, ties prefer a centre over an edge and anything over the canvas.
+  **Every line at the winning delta is returned**, so a box that lines up three ways shows three
+  magenta lines (`objectSelectionOverlay.ts`, screen px). **Alt turns guides AND grid snapping off**
+  (U11); the "Guides" switch turns them off for good; a guide wins its axis over the grid.
+  **Candidates come from two strips across the map, not a box round the selection** - sharing an x
+  means the other town is somewhere else entirely in y - capped at 600 per drag.
+- **A placed river can be re-drawn** (ED3a 5). `doc.rivers` (`document/rivers.ts`) remembers each
+  river's course and settings; the water is still the one raster freshwater mask and the goldens are
+  untouched. **It is NOT a `VectorCollection`** - rivers live on a raster layer and are never drawn
+  as vectors - so it is a plain optional array edited with `Editor.patch`, **omitted when empty**, and
+  an older map simply has no key and stays raster-only.
+  - `procgen/riverEdit.ts` is the engine: `addRecordedRiver` (lay + record), `redrawRiver`,
+    `removeRiver`, `riverAt`. A re-draw subtracts the old river's own coverage from the mask, lays the
+    new one, and **re-lays every other river through those tiles** so a crossing river is not nicked -
+    all inside one `editRasterAsync` plus the doc patch, in one history group. Pinned by
+    `riverEdit.test.ts`: re-drawing lands byte-for-byte where laying that river fresh would.
+    **Hand-painted freshwater or a lake UNDER the old course does not come back** - the mask is one
+    max-composited channel. The card says so.
+  - An edit that spans several commands must go through **`Editor.track(promise)`**, or `idle()` and
+    `undo()` can run while its history group is still open - and `History.undo` simply refuses then.
+  - `core/tools/riverPick.ts` is the UI state and the pointer half, run by **both** the river tool
+    (Shift+K, when it has no draft) and the select tool (V, when the press hit no stamp): click a
+    river to pick it up, drag a square handle to move a point (nothing is written until pointer-up,
+    Esc puts it back), Del erases it. `RiverSelectionCard` shows Width / Meander / Roughness /
+    fade-in / taper + Re-draw / Erase, each one step; `riverOverlay.ts` draws the selected river.
+  - Automation: `river.add` now returns an `id`, plus `river.list` / `river.update` / `river.remove` /
+    `river.select`; `counts` gained `rivers`. UI2's `river-no-edit` line is gone - new testids
+    `river-selection`, `river-sel-*`, `select-all-layers`, `select-guides`.
 
 ### Art and the asset catalogue (ART, Plan/09)
 

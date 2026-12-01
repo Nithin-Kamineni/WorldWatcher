@@ -128,6 +128,9 @@ describe('select tool: transforms are one undo step', () => {
   });
 
   it('Shift locks the move to one axis; a grid snaps unless Alt', async () => {
+    // Guides off: this is about the axis lock and the grid, and the seeded stamps are close
+    // enough to each other to line up (that is its own test, below).
+    editor.setToolOptions('select', { guides: 0 });
     selectObjects(editor, layer, ['a']);
     editor.pointerDown(sample(100, 180));
     editor.pointerMove(sample(140, 190, { shift: true }));
@@ -278,6 +281,28 @@ describe('scale', () => {
     await editor.editObjects(layer, 'forest', { put, remove: [] });
     selectObjects(editor, layer, put.slice(0, 1000).map((o) => o.id));
     const first = obj('t0');
+    // Alt: the raw move, with smart guides and grid snapping out of the way (U11), so the
+    // assertion is about the drag maths. The guided cost is the next test.
+    const held = { alt: true };
+    editor.pointerDown(sample(first.x, first.y - 10, held));
+    const t0 = performance.now();
+    const N = 20;
+    for (let i = 1; i <= N; i++) editor.pointerMove(sample(first.x + i * 3, first.y - 10, held));
+    const per = (performance.now() - t0) / N;
+    editor.pointerUp(sample(first.x + N * 3, first.y - 10, held));
+    await editor.idle();
+    expect(obj('t999').x).toBe(put[999].x + N * 3);
+    expect(labels().at(-1)).toBe('Move 1000 objects');
+    // Generous for CI noise; measured ~3 ms per apply in node on the dev laptop (index + journal + doc).
+    expect(per).toBeLessThan(60);
+  });
+
+  it('smart guides cost a drag over a 50k forest no more than the drag itself', async () => {
+    const put: PlacedObject[] = [];
+    for (let i = 0; i < 50000; i++) put.push(stamp(`t${i}`, (i % 250) * 16, Math.floor(i / 250) * 16 + 64));
+    await editor.editObjects(layer, 'forest', { put, remove: [] });
+    selectObjects(editor, layer, put.slice(0, 1000).map((o) => o.id));
+    const first = obj('t0');
     editor.pointerDown(sample(first.x, first.y - 10));
     const t0 = performance.now();
     const N = 20;
@@ -285,9 +310,234 @@ describe('scale', () => {
     const per = (performance.now() - t0) / N;
     editor.pointerUp(sample(first.x + N * 3, first.y - 10));
     await editor.idle();
-    expect(obj('t999').x).toBe(put[999].x + N * 3);
     expect(labels().at(-1)).toBe('Move 1000 objects');
-    // Generous for CI noise; measured ~3 ms per apply in node on the dev laptop (index + journal + doc).
     expect(per).toBeLessThan(60);
+  });
+});
+
+describe('selection across layers (Plan/11 UI4, D11)', () => {
+  let other: string;
+  const at = (layerId: string, id: string) => editor.objectIndex.get(layerId, id)!;
+
+  beforeEach(async () => {
+    other = await editor.addLayer('stamps');
+    await editor.editObjects(other, 'seed 2', { put: [stamp('t1', 900, 200), stamp('t2', 1100, 200)], remove: [] });
+  });
+
+  it('add / toggle keep the other layer; replace drops it', () => {
+    selectObjects(editor, layer, ['a']);
+    selectObjects(editor, other, ['t1'], 'add');
+    const sel = objectSelection(editor);
+    expect(sel.size).toBe(2);
+    expect(sel.layerCount).toBe(2);
+    expect(sel.layerIds).toEqual([layer, other]);
+    expect(sel.idsOn(layer)).toEqual(new Set(['a']));
+    expect(sel.layerOf('t1')).toBe(other);
+    selectObjects(editor, other, ['t1'], 'toggle');
+    expect(sel.layerCount).toBe(1);
+    selectObjects(editor, other, ['t2']);
+    expect([sel.layerCount, sel.size]).toEqual([1, 1]);
+  });
+
+  it('a transform over two layers is ONE undo step and comes back whole', async () => {
+    selectObjects(editor, layer, ['a', 'b']);
+    selectObjects(editor, other, ['t1'], 'add');
+    const before = labels().length;
+    expect(await transformSelection(editor, { dx: 40, dy: -10 })).toBe(true);
+    expect(labels().length).toBe(before + 1);
+    expect(labels().at(-1)).toBe('Move 3 objects');
+    expect([at(layer, 'a').x, at(other, 't1').x]).toEqual([140, 940]);
+    expect(at(other, 't1').y).toBe(190);
+    await editor.undo();
+    expect([at(layer, 'a').x, at(other, 't1').x]).toEqual([100, 900]);
+    await editor.redo();
+    expect([at(layer, 'a').x, at(other, 't1').x]).toEqual([140, 940]);
+  });
+
+  it('rotates about the WHOLE set centre, not one layer', async () => {
+    selectObjects(editor, layer, ['a']);
+    selectObjects(editor, other, ['t2'], 'add');
+    const box = selectionBox(editor)!;
+    const cx = (box.minX + box.maxX) / 2;
+    await transformSelection(editor, { rotate: 180 });
+    // A half turn about the set's centre swaps the two anchors' x.
+    expect(at(layer, 'a').x).toBeCloseTo(2 * cx - 100, 6);
+    expect(at(other, 't2').x).toBeCloseTo(2 * cx - 1100, 6);
+  });
+
+  it('deletes across layers in one step', async () => {
+    selectObjects(editor, layer, ['a']);
+    selectObjects(editor, other, ['t1', 't2'], 'add');
+    const before = labels().length;
+    expect(await deleteSelection(editor)).toBe(3);
+    expect(labels().length).toBe(before + 1);
+    expect(editor.objectsOf(other)).toHaveLength(0);
+    expect(editor.objectsOf(layer)).toHaveLength(4);
+    await editor.undo();
+    expect(editor.objectsOf(other)).toHaveLength(2);
+    expect(editor.objectsOf(layer)).toHaveLength(5);
+  });
+
+  it('one locked layer refuses the whole transform - nothing half-moves', async () => {
+    selectObjects(editor, layer, ['a']);
+    selectObjects(editor, other, ['t1'], 'add');
+    await editor.setLayer(other, { locked: true });
+    expect(await transformSelection(editor, { dx: 40 })).toBe(false);
+    expect(editor.notice?.message).toMatch(/locked/);
+    expect([at(layer, 'a').x, at(other, 't1').x]).toEqual([100, 900]);
+  });
+
+  it('a mouse drag moves both layers as one step, and Esc puts them back', async () => {
+    // "All layers" is what lets the press land on a stamp of the layer that is not active.
+    editor.setToolOptions('select', { allLayers: 1 });
+    selectObjects(editor, layer, ['a']);
+    selectObjects(editor, other, ['t1'], 'add');
+    const held = { alt: true };
+    editor.pointerDown(sample(100, 180, held));
+    editor.pointerMove(sample(160, 180, held));
+    editor.pointerUp(sample(160, 180, held));
+    await editor.idle();
+    expect([at(layer, 'a').x, at(other, 't1').x]).toEqual([160, 960]);
+    expect(labels().at(-1)).toBe('Move 2 objects');
+    await editor.undo();
+    expect([at(layer, 'a').x, at(other, 't1').x]).toEqual([100, 900]);
+
+    // Esc mid-drag records nothing and restores both layers.
+    const steps = labels().length;
+    editor.pointerDown(sample(100, 180, held));
+    editor.pointerMove(sample(200, 180, held));
+    expect(key('Escape')).toBe(true);
+    await editor.idle();
+    expect([at(layer, 'a').x, at(other, 't1').x]).toEqual([100, 900]);
+    expect(labels().length).toBe(steps);
+  });
+
+  it('a group spans layers, and clicking one member picks up the rest', async () => {
+    selectObjects(editor, layer, ['a']);
+    selectObjects(editor, other, ['t1'], 'add');
+    expect(key('g', { ctrl: true })).toBe(true);
+    await editor.idle();
+    expect(labels().at(-1)).toBe('Group 2 objects');
+    const g = at(layer, 'a').group;
+    expect(g).toBeTruthy();
+    expect(at(other, 't1').group).toBe(g);
+    selectObjects(editor, layer, ['a']);
+    expect(objectSelection(editor).size).toBe(2);
+    expect(objectSelection(editor).layerCount).toBe(2);
+  });
+
+  it('duplicate across layers keeps each copy on its own layer, in one step', async () => {
+    selectObjects(editor, layer, ['a']);
+    selectObjects(editor, other, ['t1'], 'add');
+    const before = labels().length;
+    const ids = await duplicateSelection(editor, 10, 10);
+    expect(ids).toHaveLength(2);
+    expect(labels().length).toBe(before + 1);
+    expect(editor.objectsOf(layer)).toHaveLength(6);
+    expect(editor.objectsOf(other)).toHaveLength(3);
+    expect(objectSelection(editor).layerCount).toBe(2);
+  });
+
+  it('copy / paste across layers lands back on both layers', async () => {
+    selectObjects(editor, layer, ['a']);
+    selectObjects(editor, other, ['t1'], 'add');
+    expect(copySelection(editor)).toBe(2);
+    const put = await pasteClipboard(editor, { x: 2000, y: 2000 });
+    expect(put).toHaveLength(2);
+    expect(editor.objectsOf(layer)).toHaveLength(6);
+    expect(editor.objectsOf(other)).toHaveLength(3);
+    expect(labels().at(-1)).toBe('Paste 2 objects');
+  });
+
+  it('a style preview over two layers seals as one step', async () => {
+    selectObjects(editor, layer, ['a']);
+    selectObjects(editor, other, ['t1'], 'add');
+    const before = labels().length;
+    expect(beginStylePreview(editor, 'Hue')).toBe(true);
+    updateStylePreview(editor, { hsv: { h: 90, s: 1, v: 1 } });
+    await endStylePreview(editor);
+    expect(labels().length).toBe(before + 1);
+    expect(labels().at(-1)).toBe('Hue (2 objects)');
+    expect(at(other, 't1').hsv).toEqual({ h: 90, s: 1, v: 1 });
+    await editor.undo();
+    expect(at(other, 't1').hsv).toBeUndefined();
+    expect(at(layer, 'a').hsv).toBeUndefined();
+  });
+
+  it('a deleted layer drops out of the selection', async () => {
+    selectObjects(editor, layer, ['a']);
+    selectObjects(editor, other, ['t1', 't2'], 'add');
+    await editor.deleteLayer(other);
+    expect(objectSelection(editor).size).toBe(1);
+    expect(objectSelection(editor).layerCount).toBe(1);
+  });
+
+  it('styling a cross-layer selection is one step on both layers', async () => {
+    selectObjects(editor, layer, ['a']);
+    selectObjects(editor, other, ['t1'], 'add');
+    const before = labels().length;
+    expect(await styleSelection(editor, { tint: { colour: '#ff0000', amount: 0.5 } })).toBe(true);
+    expect(labels().length).toBe(before + 1);
+    expect(at(other, 't1').tint).toEqual({ colour: '#ff0000', amount: 0.5 });
+  });
+});
+
+describe('smart guides while dragging (Plan/11 UI4)', () => {
+  it('lines the dragged stamp up with its neighbour, and Alt leaves it where the pointer is', async () => {
+    // 'a' is at x 100 and 'b' at x 300, the same asset: landing 'a' 4 px short of 'b' lines up
+    // its left edge, centre and right edge at once.
+    selectObjects(editor, layer, ['a']);
+    editor.pointerDown(sample(100, 180));
+    editor.pointerMove(sample(296, 180));
+    editor.pointerUp(sample(296, 180));
+    await editor.idle();
+    expect(obj('a').x).toBe(300);
+    expect(objectSelection(editor).guides).toBeNull(); // cleared when the drag ends
+    await editor.undo();
+
+    editor.pointerDown(sample(100, 180, { alt: true }));
+    editor.pointerMove(sample(296, 180, { alt: true }));
+    editor.pointerUp(sample(296, 180, { alt: true }));
+    await editor.idle();
+    expect(obj('a').x).toBe(296);
+  });
+
+  it('the Guides switch turns it off', async () => {
+    editor.setToolOptions('select', { guides: 0 });
+    selectObjects(editor, layer, ['a']);
+    editor.pointerDown(sample(100, 180));
+    editor.pointerMove(sample(296, 180));
+    editor.pointerUp(sample(296, 180));
+    await editor.idle();
+    expect(obj('a').x).toBe(296);
+  });
+
+  it('publishes the lines it snapped to while the drag runs', () => {
+    selectObjects(editor, layer, ['a']);
+    editor.pointerDown(sample(100, 180));
+    editor.pointerMove(sample(296, 180));
+    const lines = objectSelection(editor).guides ?? [];
+    expect(lines.length).toBeGreaterThan(0);
+    // b's box is 268..332, so those are the x lines on offer. 'b' sits at the same y, so the
+    // y axis reports its (already exact) alignment too - that is the point of showing it.
+    expect(lines.filter((l) => l.axis === 'x').map((l) => l.at).sort((p, q) => p - q)).toEqual([268, 300, 332]);
+    editor.pointerUp(sample(296, 180));
+  });
+
+  it('a selection spanning layers snaps as one box', async () => {
+    const other = await editor.addLayer('stamps');
+    await editor.editObjects(other, 'seed 2', { put: [stamp('t1', 1000, 200)], remove: [] });
+    editor.setToolOptions('select', { allLayers: 1 });
+    selectObjects(editor, layer, ['a']);
+    selectObjects(editor, other, ['t1'], 'add');
+    // The set's box is 68..1032; dragging it 4 px short of lining its left edge up with 'c'
+    // (468..532) moves BOTH by the same snapped delta.
+    editor.pointerDown(sample(100, 180));
+    editor.pointerMove(sample(496, 180));
+    editor.pointerUp(sample(496, 180));
+    await editor.idle();
+    const dx = obj('a').x - 100;
+    expect(editor.objectIndex.get(other, 't1')!.x - 1000).toBe(dx);
+    expect(dx).toBe(400);
   });
 });

@@ -1,8 +1,14 @@
-/** Phase 3 river commands for the automation bridge: `river.add` calls the same `addRiver` the
- * river tool's Enter calls, so a river is one "River" undo step either way (inside a batch it
- * joins the batch's step); `river.preview` builds the same stroke without touching the map.
- * Pure: no React, no Pixi. */
-import { addRiver, riverParamsFor } from '../procgen/applyRiver';
+/** Phase 3 river commands for the automation bridge: `river.add` calls the same lay the river
+ * tool's Enter calls, so a river is one "River" undo step either way (inside a batch it joins the
+ * batch's step); `river.preview` builds the same stroke without touching the map.
+ *
+ * Plan/11 UI4 (ED3a 5): a laid river is remembered in `doc.rivers`, so `river.list`,
+ * `river.update` (move a point or change the bed - one "Re-draw river" step), `river.remove` and
+ * `river.select` can reach it afterwards. Pure: no React, no Pixi. */
+import { riverParamsFor } from '../procgen/applyRiver';
+import { addRecordedRiver, findRiver, redrawRiver, removeRiver, riversOf } from '../procgen/riverEdit';
+import { riverPoints } from '../document/rivers';
+import { selectRiver, selectedRiver } from '../tools/riverPick';
 import { buildRiverStroke, RIVER_DEFAULTS, RIVER_LIMITS, type RiverParams } from '../procgen/river';
 import { AutomationError, type AutomationContext, type CommandRegistry } from './registry';
 import { S } from './schema';
@@ -34,15 +40,15 @@ export function registerRiverCommands(r: CommandRegistry): void {
   r.register<RiverArgs>({
     name: 'river.add',
     description:
-      "River tool: lay a river through the points (source first, mouth last) into the map's freshwater mask, as one undo step (\"River\"). A smooth spline through the points, wandering up to `meander` px off it, tapering and fading in from the source by default (Wonderdraft's river). Returns the params and seed used, the river's length and the tiles it changed.",
+      "River tool: lay a river through the points (source first, mouth last) into the map's freshwater mask, as one undo step (\"River\"). A smooth spline through the points, wandering up to `meander` px off it, tapering and fading in from the source by default (Wonderdraft's river). Returns its id (river.update re-draws it later), the params and seed used, the river's length and the tiles it changed.",
     args: ARGS,
     run: async (ctx, a) => {
       requireAtlas(ctx);
       const ed = ctx.editor();
       const { points, ...p } = a;
-      const res = await addRiver(ed, points, p);
+      const res = await addRecordedRiver(ed, points, p);
       if (!res.changed && ed.notice && /locked|hidden|Still applying|two points|too short/.test(ed.notice.message)) throw new AutomationError(`river.add: ${ed.notice.message}`);
-      return { changed: res.changed, params: res.params, length: Math.round(res.length), samples: res.samples, tiles: res.tiles, worker: res.worker, ms: Math.round(res.ms) };
+      return { changed: res.changed, id: res.id, params: res.params, length: Math.round(res.length), samples: res.samples, tiles: res.tiles, worker: res.worker, ms: Math.round(res.ms) };
     },
   });
 
@@ -67,6 +73,85 @@ export function registerRiverCommands(r: CommandRegistry): void {
         widthAtSource: Math.round(st.hw[0] * 2 * 100) / 100,
         widthAtMouth: Math.round(st.hw[n - 1] * 2 * 100) / 100,
       };
+    },
+  });
+
+  const item = (id: string, ctx: AutomationContext) => {
+    const r = findRiver(ctx.editor(), id);
+    if (!r) throw new AutomationError(`No placed river "${id}". river.list gives the ids.`);
+    return r;
+  };
+  const described = (r: { id: string; points: number[]; width: number; roughness: number; meander: number; fadeIn: boolean; taper: boolean; seed: number }) => ({
+    id: r.id,
+    points: riverPoints(r),
+    width: r.width,
+    roughness: r.roughness,
+    meander: r.meander,
+    fadeIn: r.fadeIn,
+    taper: r.taper,
+    seed: r.seed,
+  });
+
+  r.register<Record<string, never>>({
+    name: 'river.list',
+    description: 'Every river laid on this map since they became re-editable, oldest first: { id, points, width, roughness, meander, fadeIn, taper, seed }. A map drawn before that has none, and its water is raster-only.',
+    args: S.obj({}),
+    run: (ctx) => ({ rivers: riversOf(ctx.editor()).map(described), selected: selectedRiver(ctx.editor())?.id ?? null }),
+  });
+
+  r.register<{ id: string } & Partial<RiverParams> & { points?: Array<{ x: number; y: number }> }>({
+    name: 'river.update',
+    description:
+      'Re-draw a placed river: move its course and / or change its bed. Its old water is taken back out of the freshwater mask, the new river laid, and any other river through the same tiles put back - ONE "Re-draw river" undo step. Freshwater painted by hand (or a lake) under the old course cannot come back; undo if that matters.',
+    args: S.obj(
+      {
+        id: S.str('From river.list, or river.add.'),
+        points: S.arr(vertex, 'A new course, source first. Omitted = keep it.', { minItems: 2, maxItems: 5000 }),
+        width: S.num('Width at the mouth, world px.', { minimum: RIVER_LIMITS.width.min, maximum: RIVER_LIMITS.width.max }),
+        roughness: S.num('0..1 ragged banks.', { minimum: 0, maximum: 1 }),
+        meander: S.num('World px off the course.', { minimum: 0, maximum: RIVER_LIMITS.meander.max }),
+        fadeIn: S.bool('Width ramps up from 0 at the source.'),
+        taper: S.bool('Narrow at the source, full width at the mouth.'),
+        seed: S.int('0..4294967295.', { minimum: 0, maximum: 4294967295 }),
+      },
+      ['id'],
+    ),
+    run: async (ctx, a) => {
+      requireAtlas(ctx);
+      const ed = ctx.editor();
+      const was = item(a.id, ctx);
+      const { id, points, ...p } = a;
+      const patch: Record<string, unknown> = { ...p };
+      if (points) patch.points = points.flatMap((q) => [q.x, q.y]);
+      const changed = await redrawRiver(ed, id, patch);
+      if (!changed && ed.notice && /locked|hidden|Still applying|two points|too short|no longer/.test(ed.notice.message)) throw new AutomationError(`river.update: ${ed.notice.message}`);
+      return { changed, was: described(was), river: described(findRiver(ed, id) ?? was) };
+    },
+  });
+
+  r.register<{ id: string }>({
+    name: 'river.remove',
+    description: 'Erase a placed river: its water comes out of the freshwater mask and its record goes, in ONE "Erase river" undo step. Other rivers through the same tiles are put back.',
+    args: S.obj({ id: S.str('From river.list.') }, ['id']),
+    run: async (ctx, a) => {
+      requireAtlas(ctx);
+      const ed = ctx.editor();
+      item(a.id, ctx);
+      const changed = await removeRiver(ed, a.id);
+      if (!changed && ed.notice && /locked|hidden|Still applying/.test(ed.notice.message)) throw new AutomationError(`river.remove: ${ed.notice.message}`);
+      return { changed, remaining: riversOf(ed).length };
+    },
+  });
+
+  r.register<{ id?: string | null }>({
+    name: 'river.select',
+    description: 'Show a placed river with its handles (as clicking it does), or deselect with no id. UI state, not an undo step.',
+    args: S.obj({ id: { type: ['string', 'null'], description: 'From river.list; null deselects.' } }),
+    run: (ctx, a) => {
+      const ed = ctx.editor();
+      if (a.id) item(a.id, ctx);
+      selectRiver(ed, a.id ?? null);
+      return { selected: selectedRiver(ed)?.id ?? null };
     },
   });
 }

@@ -89,6 +89,11 @@ export function buildDetailDocument(parent: MapProjectDoc, parentProjectId: stri
     walls: [],
     doors: [],
     lights: [],
+    // Plan/11 UI4: the parent's river RECORDS do not come along. A detail map's freshwater is a
+    // bilinear resample of the parent's mask, not a re-run of the generator, so a "re-draw" here
+    // would subtract coverage that is not quite what is on the map. The water is all there; it is
+    // simply raster-only on a detail map, as on any map made before rivers were recorded.
+    rivers: undefined,
     raster: { tileSize: parent.raster.tileSize, scale: parent.raster.scale, tiles: [] },
     parent: { projectId: parentProjectId, rect: { ...rect } },
   };

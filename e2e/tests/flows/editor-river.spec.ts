@@ -7,7 +7,10 @@ import { test, expect } from './scratch';
 /** Phase 3 river tool (Plan/07): a river drawn with the mouse (Shift+K, click points,
  * double-click), then rivers through the automation bridge (a map-long one goes through the river
  * worker) -> undo -> redo -> reload, and both the freshwater mask bytes and the rendered map match
- * (no channel off by more than 2, <= 0.01% of pixels off at all). Writes go to a scratch world.
+ * (no channel off by more than 2, <= 0.01% of pixels off at all). Plan/11 UI4 adds the other
+ * half: a laid river is recorded in `doc.rivers`, so river.list / river.update / river.select
+ * can pick it up again, a re-draw is one step, and the record survives a reload.
+ * Writes go to a scratch world.
  * Helpers are the freshwater flow's (each spec file stands alone). */
 
 type Batch = { ok: boolean; steps: number; error?: string; results: Array<{ name: string; ok: boolean; result?: any; error?: string }> };
@@ -193,12 +196,36 @@ test('river: mouse + automation -> undo -> redo -> reload, mask and pixels match
   expect(await freshSum(page)).toBe(third);
   await run(page, [{ name: 'history.undo' }]);
 
+  // Plan/11 UI4 (ED3a 5): a laid river is remembered, so it can be picked up and re-drawn.
+  const listed = (await run(page, [{ name: 'river.list' }])).results[0].result.rivers as Array<{ id: string; width: number }>;
+  expect(listed.length).toBeGreaterThan(0);
+  const target = listed[0];
+  const beforeRedraw = await freshSum(page);
+  const up = await run(page, [{ name: 'river.update', args: { id: target.id, width: target.width + 20 } }]);
+  expect(up.results[0].result).toMatchObject({ changed: true });
+  expect(await freshSum(page)).not.toBe(beforeRedraw);
+  // The whole re-draw is ONE step: a single undo puts the old river back, bytes for bytes.
+  const h = (await query(page, ['history'])).history as { labels: string[]; cursor: number };
+  expect(h.labels[h.cursor - 1]).toContain('Re-draw river');
+  await run(page, [{ name: 'history.undo' }]);
+  expect(await freshSum(page)).toBe(beforeRedraw);
+
+  // Clicking it with the river tool shows its card, and Esc puts it down again.
+  await page.keyboard.press('Shift+K');
+  await run(page, [{ name: 'river.select', args: { id: target.id } }]);
+  await expect(page.getByTestId('river-selection')).toBeVisible();
+  await expect(page.getByTestId('river-sel-width')).toBeVisible();
+  await run(page, [{ name: 'river.select', args: {} }]);
+  await expect(page.getByTestId('river-selection')).toHaveCount(0);
+
   const saved = await run(page, [{ name: 'project.save' }]);
   expect(saved.results[0].result).toMatchObject({ saved: true });
   await page.reload();
   await bridge(page);
   await expect.poll(async () => (await query(page, ['editorOpen'])).editorOpen, { timeout: 30_000 }).toBe(true);
   expect(await freshSum(page)).toBe(laid);
+  // The record survives the reload too, so a river is still editable in the next session.
+  expect(((await run(page, [{ name: 'river.list' }])).results[0].result.rivers as unknown[]).length).toBeGreaterThan(0);
   await run(page, [{ name: 'camera.fit', args: {} }]);
   await expectSameImage(page, 'reload', withRivers.png, (await settledCanvas(page)).png);
 });

@@ -15,6 +15,7 @@
  *
  * Pure: no DOM, no Pixi. The editor side (`resizeCommand.ts`) records it as one undo step. */
 import { tileKey } from '../../../engine/maskTiles';
+import type { RiverItem } from '../document/rivers';
 import { resampleTiles } from '../atlas/detailResample';
 import { MAX_CANVAS, MIN_CANVAS } from '../document/createDocument';
 import type { PlacedObject } from '../document/objects';
@@ -124,6 +125,16 @@ function touches(p: ResizePlan, b: { x0: number; y0: number; x1: number; y1: num
 }
 
 const sz = (p: ResizePlan, v: number) => r3(v * p.s);
+
+/** A recorded river (document/rivers.ts) under the plan, or null when its course leaves the
+ * canvas entirely. Its water is remapped with the freshwater tiles like any other raster, so this
+ * only has to keep the RECORD honest - a re-draw erases where the river actually is. */
+export function mapRiver(p: ResizePlan, r: RiverItem): RiverItem | null {
+  const points = mapFlat(p, r.points);
+  const b = flatBounds(points);
+  if (!p.scaleContent && !touches(p, b, (r.width * p.s) / 2 + r.meander * p.s)) return null;
+  return { ...r, points, width: sz(p, r.width), meander: sz(p, r.meander) };
+}
 
 // ------------------------------------------------------------------------------ objects
 

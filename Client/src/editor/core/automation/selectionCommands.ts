@@ -12,17 +12,18 @@ import {
   distributeSelection,
   duplicateSelection,
   groupSelection,
-  objectsInPolygon,
-  objectsInRect,
+  objectsInPolygonAcross,
+  objectsInRectAcross,
   orderSelection,
   pickLayer,
+  pickableLayers,
   selectionBox,
   styleSelection,
   transformSelection,
   ungroupSelection,
   type TransformSpec,
 } from '../objects/objectActions';
-import { clearObjectSelection, objectSelection, selectObjects } from '../objects/objectSelection';
+import { clearObjectSelection, objectSelection, selectObjectsAcross } from '../objects/objectSelection';
 import type { ObjectStylePatch } from '../objects/style';
 import { ALIGN_MODES, ORDER_MODES, type AlignMode, type OrderMode } from '../objects/transform';
 import { AutomationError, type AutomationContext, type CommandRegistry } from './registry';
@@ -41,10 +42,14 @@ function summary(ed: Editor) {
   const ids = [...s.ids];
   return {
     layerId: s.layerId,
+    /** Every layer the selection spans, with its share (Plan/11 UI4 / D11). */
+    layers: s.entries().map(([layerId, set]) => ({ layerId, count: set.size })),
     count: ids.length,
     ids: ids.slice(0, MAX_IDS),
     truncated: ids.length > MAX_IDS,
     bounds: b ? { x: b.minX, y: b.minY, width: b.maxX - b.minX, height: b.maxY - b.minY } : null,
+    /** Smart guides the drag in progress is snapped to right now (empty at rest). */
+    guides: (s.guides ?? []).map((g) => ({ axis: g.axis, at: g.at, kind: g.kind })),
   };
 }
 
@@ -61,6 +66,7 @@ function refused(ed: Editor, ok: boolean, what: string): void {
 
 interface SelectArgs {
   layerId?: string;
+  allLayers?: boolean;
   ids?: string[];
   bbox?: { x: number; y: number; width: number; height: number };
   polygon?: Array<{ x: number; y: number }>;
@@ -81,9 +87,10 @@ export function registerSelectionCommands(r: CommandRegistry): void {
   r.register<SelectArgs>({
     name: 'select.set',
     description:
-      'Select placed objects on one stamps layer (default: the active stamps layer) - by ids, by a world-px bbox, by a polygon (lasso), or all. Box and polygon pick objects whose rect centre is inside. Selecting a group member selects its whole group. mode: replace (default) / add / toggle / subtract. UI state, not an undo step. Returns { layerId, count, ids, bounds }.',
+      'Select placed objects - by ids, by a world-px bbox, by a polygon (lasso), or all. Default: the active stamps layer; allLayers covers every visible, unlocked stamps layer, and ids may then name objects on any of them (a selection can span layers). Box and polygon pick objects whose rect centre is inside. Selecting a group member selects its whole group. mode: replace (default) / add / toggle / subtract. UI state, not an undo step. Returns { layerId, layers, count, ids, bounds }.',
     args: S.obj({
-      layerId: S.str('A stamps layer id.'),
+      layerId: S.str('A stamps layer id. Leave it out with allLayers.'),
+      allLayers: S.bool('Every visible, unlocked stamps layer.'),
       ids: S.arr(S.str(), 'Object ids.', { maxItems: 200000 }),
       bbox: S.obj({ x: S.num(), y: S.num(), width: S.num('', { minimum: 0 }), height: S.num('', { minimum: 0 }) }, ['x', 'y', 'width', 'height'], 'World px rectangle.'),
       polygon: S.arr(pt, 'Lasso polygon, world px.', { minItems: 3, maxItems: 20000 }),
@@ -92,28 +99,39 @@ export function registerSelectionCommands(r: CommandRegistry): void {
     }),
     run: (ctx, a) => {
       const ed = ctx.editor();
-      const layerId = a.layerId ?? pickLayer(ed);
-      const layer = layerId ? findLayer(ed.doc, layerId) : undefined;
-      if (!layer || layer.kind !== 'stamps') throw new AutomationError(a.layerId ? `"${a.layerId}" is not a stamps layer.` : 'This map has no stamps layer.');
+      if (a.layerId && a.allLayers) throw new AutomationError('Give layerId or allLayers, not both.');
+      const layerIds = a.allLayers ? pickableLayers(ed, true) : [a.layerId ?? pickLayer(ed)].filter((id): id is string => !!id);
+      const layers = layerIds.map((id) => findLayer(ed.doc, id)).filter((l) => !!l);
+      if (!layers.length || layers.some((l) => l.kind !== 'stamps')) throw new AutomationError(a.layerId ? `"${a.layerId}" is not a stamps layer.` : 'This map has no stamps layer.');
       const picks = [a.ids !== undefined, !!a.bbox, !!a.polygon, !!a.all].filter(Boolean).length;
       if (picks !== 1) throw new AutomationError('Give exactly one of ids, bbox, polygon or all.');
-      let ids: string[];
-      if (a.all) ids = ed.objectsOf(layer.id).map((o) => o.id);
-      else if (a.bbox) ids = objectsInRect(ed, layer.id, { minX: a.bbox.x, minY: a.bbox.y, maxX: a.bbox.x + a.bbox.width, maxY: a.bbox.y + a.bbox.height });
-      else if (a.polygon) ids = objectsInPolygon(ed, layer.id, a.polygon);
+      let by: Map<string, Set<string>>;
+      if (a.all) by = new Map(layers.map((l) => [l.id, new Set(ed.objectsOf(l.id).map((o) => o.id))]).filter(([, s]) => (s as Set<string>).size) as Array<[string, Set<string>]>);
+      else if (a.bbox) by = objectsInRectAcross(ed, layerIds, { minX: a.bbox.x, minY: a.bbox.y, maxX: a.bbox.x + a.bbox.width, maxY: a.bbox.y + a.bbox.height });
+      else if (a.polygon) by = objectsInPolygonAcross(ed, layerIds, a.polygon);
       else {
-        const missing = a.ids!.filter((id) => !ed.objectIndex.get(layer.id, id));
-        if (missing.length) throw new AutomationError(`No such object on "${layer.name}": ${missing.slice(0, 10).join(', ')}${missing.length > 10 ? ', ...' : ''}`);
-        ids = a.ids!;
+        by = new Map();
+        const missing: string[] = [];
+        for (const id of a.ids!) {
+          const where = layerIds.find((l) => ed.objectIndex.get(l, id));
+          if (!where) {
+            missing.push(id);
+            continue;
+          }
+          let set = by.get(where);
+          if (!set) by.set(where, (set = new Set()));
+          set.add(id);
+        }
+        if (missing.length) throw new AutomationError(`No such object on ${layers.map((l) => `"${l.name}"`).join(', ')}: ${missing.slice(0, 10).join(', ')}${missing.length > 10 ? ', ...' : ''}`);
       }
-      selectObjects(ed, layer.id, ids, a.mode ?? 'replace');
+      selectObjectsAcross(ed, by, a.mode ?? 'replace');
       return summary(ed);
     },
   });
 
   r.register<Record<string, never>>({
     name: 'select.get',
-    description: 'The current object selection: { layerId, count, ids (first 2000), truncated, bounds (world px) }.',
+    description: 'The current object selection: { layerId, layers (per stamps layer), count, ids (first 2000), truncated, bounds (world px), guides (the smart guides a drag is snapped to right now) }.',
     args: S.obj({}),
     run: (ctx) => summary(ctx.editor()),
   });

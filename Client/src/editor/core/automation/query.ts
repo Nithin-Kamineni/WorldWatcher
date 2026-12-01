@@ -100,6 +100,7 @@ function section(editor: Editor, key: DocumentKey, host: AutomationHost): unknow
         pins: doc.pins.length,
         walls: doc.walls.length,
         doors: doc.doors.length,
+        rivers: (doc.rivers ?? []).length,
         objects: Object.values(doc.objects).reduce((s, a) => s + a.length, 0),
       };
   }

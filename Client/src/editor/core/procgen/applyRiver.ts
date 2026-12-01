@@ -8,9 +8,9 @@
  * frame (charter S2). Both paths run `buildRiverStroke` + `runRiverJob`, so the bytes are the
  * same either way. Tiles are written with `replaceTile` (captured), never putTile/setTile.
  *
- * Raster-only, like Wonderdraft: the river's parameters are not kept in the document (a laid
- * river is erased with the freshwater eraser or undone, not re-edited). Pure: no React, no Pixi,
- * no DOM. */
+ * This file lays the WATER and nothing else. Since Plan/11 UI4 a river also records what it was
+ * in `doc.rivers`, so it can be selected and re-drawn - that is procgen/riverEdit.ts, which wraps
+ * this in the same history group. Pure: no React, no Pixi, no DOM. */
 import { ensureFreshwaterLayer } from '../document/freshwater';
 import type { Editor } from '../Editor';
 import { SYNC_MAX_AREA } from '../tools/lassoActions';
@@ -58,6 +58,11 @@ let runner: RiverRunner | null = null;
 /** Install where big rivers are laid (the browser's river worker). null = main thread. */
 export function setRiverRunner(r: RiverRunner | null): void {
   runner = r;
+}
+
+/** Where to build and rasterise rivers right now: the worker in the browser, else right here. */
+export function riverRunner(): RiverRunner {
+  return runner ?? syncRiverRunner;
 }
 
 export interface RiverResult {

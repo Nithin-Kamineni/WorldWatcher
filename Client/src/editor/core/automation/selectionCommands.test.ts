@@ -167,3 +167,54 @@ describe('selection commands', () => {
     expect(res.error).toMatch(/locked/);
   });
 });
+
+describe('selection across layers (Plan/11 UI4, D11)', () => {
+  let other: string;
+
+  beforeEach(async () => {
+    other = await editor.addLayer('stamps');
+    await editor.editObjects(other, 'Place 2', { put: [{ id: 'x1', asset: 'tree', x: 140, y: 140 }, { id: 'x2', asset: 'tree', x: 3400, y: 3400 }], remove: [] });
+  });
+
+  it('allLayers selects over every stamps layer and reports the split', async () => {
+    const sel = await run('select.set', { allLayers: true, bbox: { x: 80, y: 40, width: 400, height: 400 } });
+    const layers = sel.layers as Array<{ layerId: string; count: number }>;
+    expect(layers.map((l) => l.layerId).sort()).toEqual([layer, other].sort());
+    expect(layers.find((l) => l.layerId === other)!.count).toBe(1);
+    expect(sel.count).toBe(layers.reduce((n, l) => n + l.count, 0));
+  });
+
+  it('ids may name objects on any layer with allLayers, and one missing id is an error', async () => {
+    const sel = await run('select.set', { allLayers: true, ids: ['t0', 'x1'] });
+    expect(sel.count).toBe(2);
+    expect((sel.layers as unknown[]).length).toBe(2);
+    const bad = await batch([{ name: 'select.set', args: { allLayers: true, ids: ['t0', 'nope'] } }]);
+    expect(bad.ok).toBe(false);
+    expect(bad.error).toMatch(/No such object/);
+  });
+
+  it('layerId and allLayers together are refused', async () => {
+    const res = await batch([{ name: 'select.set', args: { layerId: layer, allLayers: true, all: true } }]);
+    expect(res.ok).toBe(false);
+    expect(res.error).toMatch(/not both/);
+  });
+
+  it('a cross-layer transform is ONE undo step', async () => {
+    await run('select.set', { allLayers: true, ids: ['t0', 'x1'] });
+    const before = labels().length;
+    const res = await run('transform.apply', { dx: 25 });
+    expect(res.changed).toBe(true);
+    expect(labels().length).toBe(before + 1);
+    expect(labels().at(-1)).toBe('Move 2 objects (via automation)');
+    expect(obj('t0').x).toBe(125);
+    expect(editor.objectIndex.get(other, 'x1')!.x).toBe(165);
+    await editor.undo();
+    expect(obj('t0').x).toBe(100);
+    expect(editor.objectIndex.get(other, 'x1')!.x).toBe(140);
+  });
+
+  it('without allLayers it still means one layer', async () => {
+    const sel = await run('select.set', { all: true });
+    expect((sel.layers as unknown[]).length).toBe(1);
+  });
+});

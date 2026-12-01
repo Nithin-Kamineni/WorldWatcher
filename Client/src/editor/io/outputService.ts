@@ -176,14 +176,14 @@ async function encodePng(rgba: Uint8Array, w: number, h: number): Promise<Blob> 
 export async function saveSelectionAsStamp(editor: Editor, opts: { name: string; category: string }): Promise<{ asset: EditorAssetInfo; anchor: { x: number; y: number } }> {
   const scene = activeScene(editor);
   const sel = objectSelection(editor);
-  if (!sel.layerId || !sel.size) throw new AutomationError('Select the objects to save first (V, then click or drag).');
+  if (!sel.size) throw new AutomationError('Select the objects to save first (V, then click or drag).');
   const box = selectionBox(editor);
   if (!box) throw new AutomationError('The selection has no size.');
   const catalog = editor.assets as { upload?: (f: File, o: object) => Promise<EditorAssetInfo> };
   if (typeof catalog.upload !== 'function') throw new AutomationError('This editor cannot upload stamps.');
   await scene.objects.settled();
   const r = stampRenderRect(box);
-  const px = scene.renderObjectsOnly(sel.layerId, new Set(sel.ids), r.x, r.y, r.w, r.h, r.scale);
+  const px = scene.renderObjectsOnly(new Map(sel.entries().map(([layerId, ids]) => [layerId, new Set(ids)])), r.x, r.y, r.w, r.h, r.scale);
   const trim = trimRect(px, r.w, r.h);
   if (!trim) throw new AutomationError('Nothing visible to save (has the objects art loaded?).');
   const png = await encodePng(cropRgba(px, r.w, trim), trim.w, trim.h);

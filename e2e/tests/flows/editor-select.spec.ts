@@ -102,6 +102,16 @@ test('select: marquee, drag-move, rotate handle, undo, recolour a custom-colour 
   expect([...(marqueed.ids as string[])].sort()).toEqual([...expected].sort());
   await expect(page.getByTestId('object-selection-summary')).toContainText(`${expected.length} object`);
 
+  // Plan/11 UI4 (D11): a second stamps layer joins the selection, and the card says how many
+  // layers it spans rather than naming one of them.
+  const second = (await one(page, 'objects.layer.add', { name: 'E2E Towns' })).layerId as string;
+  const townId = (await one(page, 'stamp.place', { asset: plain!.id, x: 3400, y: 400, layer: second })).id as string;
+  const spanning = await one(page, 'select.set', { allLayers: true, ids: [...expected, townId] });
+  expect((spanning.layers as Array<{ layerId: string }>).length).toBe(2);
+  await expect(page.getByTestId('object-selection-summary')).toContainText('2 layers');
+  await one(page, 'select.set', { layerId, ids: expected });
+  await expect(page.getByTestId('object-selection-summary')).not.toContainText('2 layers');
+
   // Drag one selected stamp: the whole set moves, one "Move N objects" step.
   const grab = await objectCentre(page, expected[0]);
   await one(page, 'select.set', { ids: expected });

@@ -22,7 +22,7 @@ import { allLayers } from '../document/createDocument';
 import { rasterOwner } from '../document/rasterIds';
 import type { CanvasSpec } from '../document/types';
 import { VECTOR_COLLECTIONS, type VectorCollection, type VectorItem } from '../document/vector';
-import { isIdentity, mapCanvasSpec, mapObject, mapParentRect, mapVectorItem, shiftTiles, type ResizePlan } from './resize';
+import { isIdentity, mapCanvasSpec, mapObject, mapParentRect, mapRiver, mapVectorItem, shiftTiles, type ResizePlan } from './resize';
 
 export interface ResizeOutcome {
   width: number;
@@ -133,6 +133,15 @@ export async function applyResize(editor: Editor, plan: ResizePlan, label: strin
       res.moved += put.length;
       res.removed += remove.length;
       await editor.run(VectorCommand.fromState(label, coll, items, { put, remove }));
+    }
+    // 5b. Recorded rivers (Plan/11 UI4): their water moved with the freshwater tiles in step 3,
+    // so the record has to move with it or a later re-draw would erase the wrong place.
+    const rivers = editor.doc.rivers ?? [];
+    if (rivers.length) {
+      const kept = rivers.map((r) => mapRiver(plan, r)).filter((r) => !!r);
+      res.moved += kept.length;
+      res.removed += rivers.length - kept.length;
+      await editor.patch(label, [{ path: ['rivers'], value: kept.length ? kept : undefined }]);
     }
     // 6. The caller's extras (same step).
     if (extras.inGroup) await extras.inGroup(editor);

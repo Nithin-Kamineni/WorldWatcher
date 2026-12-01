@@ -19,6 +19,7 @@ import {
   ungroupSelection,
 } from '../../editor/core/objects/objectActions';
 import { objectSelection, selectedObjects, selectObjects } from '../../editor/core/objects/objectSelection';
+import { selectToolOptions } from '../../editor/core/tools/selectTool';
 import { pickBattleItem } from '../../editor/core/battle/battlePick';
 import { useEditor } from './EditorContext';
 import { openSaveStampDialog, SaveStampDialog } from './SaveStampDialog';
@@ -49,13 +50,12 @@ export function ObjectContextMenu() {
       const canvas = e.target as HTMLCanvasElement;
       const r = canvas.getBoundingClientRect();
       const world = editor.camera.screenToWorld({ x: e.clientX - r.left, y: e.clientY - r.top });
-      const opts = editor.toolOptions(SELECT_TOOL_ID);
       // ED7a 1: a wall / door / light under the pointer gets its own menu (Wall / LightContextMenu).
       if (pickBattleItem(editor, world.x, world.y)) return;
-      const hit = hitObject(editor, world.x, world.y, { allLayers: (opts.allLayers ?? 0) >= 0.5 });
+      const hit = hitObject(editor, world.x, world.y, { allLayers: selectToolOptions(editor).allLayers });
       if (hit) {
         const sel = objectSelection(editor);
-        if (!(sel.layerId === hit.layerId && sel.has(hit.obj.id))) {
+        if (!sel.has(hit.obj.id)) {
           if (hit.layerId !== editor.activeLayerId) editor.setActiveLayer(hit.layerId);
           selectObjects(editor, hit.layerId, [hit.obj.id]);
         }

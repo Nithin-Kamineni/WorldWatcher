@@ -14,6 +14,8 @@ import { rotatePoint, selectionBounds } from '../core/objects/transform';
 import { GIZMO_PAD_PX, HANDLE_PX, SELECT_TOOL_ID, gizmoLayout } from '../core/tools/selectTool';
 
 const ACCENT = 0x4fc3f7;
+/** Smart guides (Plan/11 UI4): the one colour nothing else on the canvas uses. */
+const GUIDE = 0xff2fd0;
 /** Past this many selected objects only the box is drawn, not every outline. */
 const MAX_OUTLINES = 1500;
 
@@ -87,6 +89,18 @@ export class ObjectSelectionOverlay {
             for (const p of [nw, ne, se, sw]) g.rect(p.x - h, p.y - h, h * 2, h * 2).fill({ color: 0xffffff }).stroke({ width: 1, color: 0x000000 });
           }
         }
+      }
+    }
+
+    // Smart guides: 1 px magenta through everything that shares the line, a little past both ends
+    // so the alignment reads at a glance.
+    if (sel.guides) {
+      for (const l of sel.guides) {
+        const pad = 8 / (ed.camera.zoom || 1);
+        const a = this.toScreen(l.axis === 'x' ? { x: l.at, y: l.from - pad } : { x: l.from - pad, y: l.at });
+        const b = this.toScreen(l.axis === 'x' ? { x: l.at, y: l.to + pad } : { x: l.to + pad, y: l.at });
+        g.moveTo(a.x, a.y).lineTo(b.x, b.y).stroke({ width: 3, color: 0x000000, alpha: 0.35 });
+        g.moveTo(a.x, a.y).lineTo(b.x, b.y).stroke({ width: 1, color: GUIDE, alpha: 1 });
       }
     }
 

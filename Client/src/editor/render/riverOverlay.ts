@@ -6,6 +6,11 @@
  * rebuilt only when the draft or the river options change, and re-projected only when the view
  * moves; the polylines are thinned to ~2 screen px per vertex. Reads the editor; never writes it.
  *
+ * Since Plan/11 UI4 it also draws the PLACED river that is selected (document/rivers.ts): the
+ * same banks and centreline, with a square handle on every point of its course - the source
+ * bigger - so it is clear what a drag will move. Dragging one shows the course it would become,
+ * live; nothing is written until pointer-up (core/tools/riverPick.ts).
+ *
  * Two instances (Plan/10 GLB-S3): the flat one on the flat stage and one the Globe view owns,
  * which projects through the globe (`globeOverlayView`; the far side is left out). Each draws only
  * while its view shows. On the globe the course is unwrapped the way `applyRiver` lays it on a
@@ -16,6 +21,9 @@ import type { Editor } from '../core/Editor';
 import { courseLength } from '../core/procgen/applyRiver';
 import { buildRiverStroke, meanderWavelength, riverBanks, unwrapRiverPoints, type RiverStroke } from '../core/procgen/river';
 import { RIVER_TOOL_ID, currentRiverParams, riverDraftOf } from '../core/tools/riverTool';
+import { RIVER_HANDLE_PX, riverCourseFor, riverUi, selectedRiver } from '../core/tools/riverPick';
+import { riverItemParams } from '../core/document/rivers';
+import { SELECT_TOOL_ID } from '../core/tools/selectTool';
 import { globeShown } from '../core/globe/globeState';
 import { flatOverlayView, globeOverlayView, projectRuns, type OverlayView } from '../core/globe/overlayView';
 
@@ -42,13 +50,28 @@ export class RiverOverlay {
     return this.shown && !!this.stroke;
   }
 
+  /** The course to draw now: the draft being clicked, or the selected placed river. `identity`
+   * is what the stroke cache compares - a value that changes exactly when the course does. */
+  private subject(): { points: Array<{ x: number; y: number }>; params: ReturnType<typeof currentRiverParams>; placed: boolean; version: number; identity: unknown } | null {
+    const ed = this.editor;
+    const d = riverDraftOf(ed);
+    if (ed.activeToolId === RIVER_TOOL_ID && d.points.length) {
+      return { points: d.cursor ? [...d.points, d.cursor] : d.points, params: currentRiverParams(ed, d.points), placed: false, version: d.version, identity: ed.options[RIVER_TOOL_ID] };
+    }
+    if (ed.activeToolId !== RIVER_TOOL_ID && ed.activeToolId !== SELECT_TOOL_ID) return null;
+    const item = selectedRiver(ed);
+    if (!item) return null;
+    // The item object is replaced whenever the river is re-drawn, and the UI version moves on
+    // every pointer sample of a handle drag - between them they cover every change.
+    return { points: riverCourseFor(ed, item), params: riverItemParams(item), placed: true, version: riverUi(ed).version, identity: item };
+  }
+
   /** Per frame. */
   update(): void {
     const ed = this.editor;
-    const d = riverDraftOf(ed);
     const mine = (this.view === 'globe') === globeShown(ed);
-    const active = ed.activeToolId === RIVER_TOOL_ID && d.points.length > 0 && mine;
-    if (!active) {
+    const subject = mine ? this.subject() : null;
+    if (!subject) {
       if (this.shown) {
         this.g.clear();
         this.shown = false;
@@ -58,29 +81,29 @@ export class RiverOverlay {
       return;
     }
     const v = this.view === 'globe' ? globeOverlayView(ed) : flatOverlayView(ed);
-    const opts = ed.options[RIVER_TOOL_ID];
-    if (d.version === this.lastDraft && v.key === this.lastView && opts === this.lastOptions && this.shown) return;
+    // A placed river's look comes from its stored item, not the tool's sliders.
+    const opts = subject.identity;
+    if (subject.version === this.lastDraft && v.key === this.lastView && opts === this.lastOptions && this.shown) return;
     const zoomStep = Math.round(Math.log2(v.scale) * 2);
-    if (d.version !== this.lastDraft || opts !== this.lastOptions || zoomStep !== this.lastZoomStep) {
+    if (subject.version !== this.lastDraft || opts !== this.lastOptions || zoomStep !== this.lastZoomStep) {
       this.lastZoomStep = zoomStep;
-      let pts = d.cursor ? [...d.points, d.cursor] : d.points;
+      let pts = subject.points;
       if (v.globe) pts = unwrapRiverPoints(pts, ed.doc.canvas.width);
-      const params = currentRiverParams(ed, d.points);
+      const params = subject.params;
       // Coarser where it can't be seen: ~2 screen px per sample, at most ~4000 samples, never
       // coarser than the meander's finest wiggle.
       const spacing = Math.max(2, Math.min(2 / v.scale, meanderWavelength(params.meander, params.width) / 12), courseLength(pts) / 4000);
       this.stroke = pts.length >= 2 ? buildRiverStroke(pts, params, spacing) : null;
     }
-    this.lastDraft = d.version;
+    this.lastDraft = subject.version;
     this.lastView = v.key;
     this.lastOptions = opts;
-    this.draw(v);
+    this.draw(v, subject.points, subject.placed);
     this.shown = true;
   }
 
-  private draw(v: OverlayView): void {
+  private draw(v: OverlayView, points: Array<{ x: number; y: number }>, placed: boolean): void {
     const g = this.g;
-    const d = riverDraftOf(this.editor);
     const W = this.editor.doc.canvas.width;
     g.clear();
     const st = this.stroke;
@@ -111,12 +134,17 @@ export class RiverOverlay {
       line(centre);
       g.stroke({ width: 1, color: 0xffffff, alpha: 0.95 });
     }
-    // The clicked points: the source bigger, so it reads as "starts here".
-    const pts = v.globe ? unwrapRiverPoints(d.points, W) : d.points;
+    // The clicked points: the source bigger, so it reads as "starts here". A placed river draws
+    // them as square HANDLES - the same shape every other draggable point in the editor has.
+    const course = placed ? points : points.slice(0, points.length - (riverDraftOf(this.editor).cursor ? 1 : 0));
+    const pts = v.globe ? unwrapRiverPoints(course, W) : course;
     pts.forEach((p, i) => {
       const s = v.project(p.x, p.y);
       if (!s) return;
-      g.circle(s.x, s.y, i === 0 ? 5 : 3.5).fill({ color: i === 0 ? 0x4fc3f7 : 0xffffff, alpha: 0.95 }).stroke({ width: 1, color: 0x000000 });
+      const r = i === 0 ? RIVER_HANDLE_PX : RIVER_HANDLE_PX - 2;
+      const fill = i === 0 ? 0x4fc3f7 : 0xffffff;
+      if (placed) g.rect(s.x - r, s.y - r, r * 2, r * 2).fill({ color: fill, alpha: 0.95 }).stroke({ width: 1, color: 0x000000 });
+      else g.circle(s.x, s.y, i === 0 ? 5 : 3.5).fill({ color: fill, alpha: 0.95 }).stroke({ width: 1, color: 0x000000 });
     });
   }
 
