@@ -42,9 +42,9 @@ import type { MapChatPlan, StoredChatMessage } from './mapChatProtocol';
 
 export const CHAT_MONO = 'ui-monospace, SFMono-Regular, Consolas, monospace';
 
-type Tone = 'primary' | 'info' | 'success' | 'error' | 'warning';
+export type Tone = 'primary' | 'info' | 'success' | 'error' | 'warning';
 
-function Card({ tone, title, aside, children, testid, state }: { tone: Tone; title: ReactNode; aside?: ReactNode; children: ReactNode; testid: string; state?: string }) {
+export function Card({ tone, title, aside, children, testid, state }: { tone: Tone; title: ReactNode; aside?: ReactNode; children: ReactNode; testid: string; state?: string }) {
   return (
     <Box
       data-testid={testid}
@@ -69,7 +69,7 @@ function Card({ tone, title, aside, children, testid, state }: { tone: Tone; tit
   );
 }
 
-function Mono({ children, title }: { children: ReactNode; title?: string }) {
+export function Mono({ children, title }: { children: ReactNode; title?: string }) {
   return (
     <Box component="span" title={title} sx={{ fontFamily: CHAT_MONO, fontSize: su(11), color: 'text.secondary', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
       {children}

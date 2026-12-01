@@ -31,12 +31,14 @@ export const CHAT_VOCABULARY: readonly string[] = [
   'canvas.makeGlobeReady',
   // relief and water
   'elevation.generate',
+  'elevation.fromImage',
   'elevation.display',
   'lake.add',
   'river.add',
   'freshwater.paint',
   // ground
   'colour.addLayer',
+  'colour.fromImage',
   'colour.fill',
   'colour.paint',
   'layer.add',
@@ -125,6 +127,8 @@ export const isReadOnlyQuery = (name: string): boolean => READ_ONLY_QUERIES.incl
 const NOTES: Record<string, string> = {
   'look.set': 'Override look keys of the current theme (e.g. waterColour, landColour, coastStyle, depthBands 0..1). theme.list shows themes.',
   'land.fromImage': 'Land mask from an image URL (white = land), e.g. what sketch_to_land returns. replace / add / subtract.',
+  'elevation.fromImage': "Grey height map from an image URL (white = high), e.g. a script's output; grey -> height linearly. replace / add / subtract.",
+  'colour.fromImage': "RGB(A) picture from an image URL onto a colour layer (made if missing), e.g. a script's biome map. over / replace, alpha.",
   'canvas.makeGlobeReady': 'BARRIER: pads the map to 2:1 and makes it a globe. Put it ALONE in the FIRST step.',
   'asset.pick': 'Choose the stamps (ids from asset_search / asset.search) that stamp.place and scatter.fill use next.',
   'scatter.fill': 'Fill a region with the picked stamps (forests, mountains) at a density. region land / polygon / selection.',

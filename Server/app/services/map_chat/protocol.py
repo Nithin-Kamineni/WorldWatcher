@@ -77,6 +77,55 @@ class PlanOutcome(TypedDict):
     steps: List[int]
 
 
+class MapChatOptions(TypedDict):
+    """UI10: per-chat switches. generators = Claude may write and run its own Python scripts in the
+    chat's scratch folder (every run asked first unless allowPython)."""
+    generators: bool
+    allowPython: bool
+
+
+DEFAULT_CHAT_OPTIONS: MapChatOptions = {"generators": False, "allowPython": False}
+
+
+class ScriptOutput(TypedDict):
+    name: str
+    url: str  # /api/map-chat/masks/<chat>/<file>
+    width: int
+    height: int
+
+
+ScriptRunStatus = Literal["asking", "running", "ok", "failed", "denied", "timeout", "blocked"]
+SCRIPT_RUN_STATUSES = ("asking", "running", "ok", "failed", "denied", "timeout", "blocked")
+
+
+class _ScriptRunBase(TypedDict):
+    runId: str
+    script: str
+    command: str
+    status: str
+
+
+class ScriptRun(_ScriptRunBase, total=False):
+    exitCode: Optional[int]
+    ms: int
+    output: str  # last ~40 lines of stdout + stderr, <= 4000 chars
+    outputs: List[ScriptOutput]
+    generator: str  # a saved generator's slug (no Allow / Deny is asked for those)
+    blocked: str  # what the sandbox refused
+
+
+class SavedGenerator(TypedDict):
+    slug: str
+    name: str
+    description: str
+    script: str
+    files: List[str]  # the entry script first
+    createdAt: str
+
+
+PERMISSION_DECISIONS = ("allow", "deny", "allow-always")
+
+
 class StoredImageRef(TypedDict):
     id: str
     name: str
@@ -92,6 +141,7 @@ class _StoredChatMessageBase(TypedDict):
 class StoredChatMessage(_StoredChatMessageBase, total=False):
     images: List[StoredImageRef]
     plan: MapChatPlan
+    runs: List[ScriptRun]  # assistant (UI10): the scripts run during this turn, in order
     outcome: Optional[PlanOutcome]
 
 
@@ -103,7 +153,7 @@ class ChatSummaryRow(TypedDict):
     appliedPlans: int
 
 
-class StoredChat(TypedDict):
+class _StoredChatBase(TypedDict):
     id: str
     projectId: str
     title: str
@@ -112,12 +162,17 @@ class StoredChat(TypedDict):
     updatedAt: str
 
 
+class StoredChat(_StoredChatBase, total=False):
+    options: MapChatOptions  # UI10 (absent = DEFAULT_CHAT_OPTIONS)
+
+
 # ------------------------------------------------------------------ editor -> backend
 
 SCOPES = ("map", "visible", "selection")
 
 CLIENT_TYPES = (
     "hello", "status", "send", "stop", "query_result", "new_chat", "open_chat", "list_chats", "delete_chat", "record",
+    "set_options",  # UI10 {chatId, options: Partial<MapChatOptions>}
 )
 
 # ------------------------------------------------------------------ backend -> editor
@@ -125,6 +180,9 @@ CLIENT_TYPES = (
 SERVER_TYPES = (
     "status", "chat", "chats", "user_message", "thinking", "assistant_text", "plan", "query", "validate",
     "assistant_message", "turn_error", "turn_done",
+    # UI10: permission {requestId, chatId, run, code, codeTruncated} (answered by query_result
+    # {result: {decision}}, 300 s = denied), script_run {chatId, run}, options {chatId, options}.
+    "permission", "script_run", "options",
 )
 
 

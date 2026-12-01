@@ -8,7 +8,8 @@ replay) or through ``POST /api/map-chat/tool``, which finds the turn by its per-
 ``LIVE_TURNS``.
 
 A fresh chat has an id from the start (a uuid the client sees in ``chat``) but no row until its
-first ``send``, so opening the dock never writes anything.
+first ``send``, so opening the dock never writes anything. Its switches (UI10 ``set_options``) are
+kept on the connection until then and written with the row.
 """
 from __future__ import annotations
 
@@ -25,10 +26,10 @@ from sqlalchemy import delete, func, select
 from app.core.database import AsyncSessionLocal
 from app.models.map_chat import MapChatSession
 from app.models.map_projects import MapProject
-from app.services.map_chat import cli, storage
+from app.services.map_chat import cli, generators, storage
 from app.services.map_chat import status as status_mod
 from app.services.map_chat.protocol import PLAN_ACTIONS, SCOPES
-from app.services.map_chat.tools import run_tool
+from app.services.map_chat.tools import normalize_options, run_tool
 
 TITLE_CHARS = 48
 MAX_TEXT_CHARS = 8000
@@ -70,14 +71,21 @@ async def db_session():
 # ------------------------------------------------------------------ store
 
 
-def stored_chat(row: Optional[MapChatSession], *, chat_id: Optional[str] = None, project_id: Optional[str] = None) -> dict:
+def stored_chat(
+    row: Optional[MapChatSession], *, chat_id: Optional[str] = None, project_id: Optional[str] = None,
+    options: Optional[dict] = None,
+) -> dict:
     if row is None:
         now = _now()
-        return {"id": chat_id or "", "projectId": project_id or "", "title": "", "messages": [], "createdAt": now, "updatedAt": now}
+        return {
+            "id": chat_id or "", "projectId": project_id or "", "title": "", "options": normalize_options(options),
+            "messages": [], "createdAt": now, "updatedAt": now,
+        }
     return {
         "id": str(row.id),
         "projectId": str(row.project_id),
         "title": row.title or "",
+        "options": normalize_options(row.options),
         "messages": list(row.messages or []),
         "createdAt": _iso(row.created_at),
         "updatedAt": _iso(row.updated_at),
@@ -123,11 +131,13 @@ async def list_chats(project_id: uuid.UUID) -> List[dict]:
     return [summary_row(r) for r in rows]
 
 
-async def ensure_chat(chat_id: uuid.UUID, project_id: uuid.UUID, title: str) -> MapChatSession:
+async def ensure_chat(chat_id: uuid.UUID, project_id: uuid.UUID, title: str, options: Optional[dict] = None) -> MapChatSession:
     async with db_session() as db:
         row = await db.get(MapChatSession, chat_id)
         if row is None:
-            row = MapChatSession(id=chat_id, project_id=project_id, title=title[:TITLE_CHARS], messages=[])
+            row = MapChatSession(
+                id=chat_id, project_id=project_id, title=title[:TITLE_CHARS], messages=[], options=normalize_options(options)
+            )
             db.add(row)
             await db.commit()
             await db.refresh(row)
@@ -211,9 +221,35 @@ class Turn:
         self.invalid_plan: Optional[dict] = None
         self.runner: Optional[cli.Runner] = None
         self.stopped = False
+        #: UI10: the script runs of this turn (stored on the assistant message) and their processes.
+        self.runs: List[dict] = []
+        self.procs: List[Any] = []
 
     async def send(self, msg: dict) -> None:
         await self.conn.send(msg)
+
+    async def get_options(self) -> dict:
+        if self.conn is None:
+            return normalize_options(None)
+        return await self.conn.chat_options(self.chat_id)
+
+    async def set_options(self, patch: dict) -> Optional[dict]:
+        if self.conn is None:
+            return None
+        return await self.conn.apply_options(self.chat_id, patch)
+
+    def on_process_start(self, proc) -> None:
+        """Called from the sandbox's thread once a script's process exists: Stop kills it."""
+        self.procs.append(proc)
+        if self.stopped:
+            cli._kill_tree(proc)
+
+    def kill_processes(self) -> None:
+        for proc in list(self.procs):
+            try:
+                cli._kill_tree(proc)
+            except Exception:  # noqa: BLE001 - best effort
+                pass
 
     async def ask(self, kind: str, payload: dict, timeout: float) -> Tuple[bool, Any, Optional[str]]:
         if self.stopped:
@@ -236,6 +272,8 @@ class ChatConnection:
         self.project_id = project_id
         self.tool_url = tool_url
         self.chat_id: str = str(uuid.uuid4())  # the open chat; no row until its first send
+        #: UI10: the switches of the open chat while it has no row yet (written at its first send).
+        self.pending_options: dict = normalize_options(None)
         self._send_lock = asyncio.Lock()
         self._pending: Dict[str, asyncio.Future] = {}
         self.turn: Optional[Turn] = None
@@ -281,7 +319,37 @@ class ChatConnection:
     async def _send_chat(self, row: Optional[MapChatSession]) -> None:
         if row is not None:
             self.chat_id = str(row.id)
+        self.pending_options = normalize_options(None)
         await self.send({"type": "chat", "chat": stored_chat(row, chat_id=self.chat_id, project_id=str(self.project_id))})
+
+    # -------------------------------------------------- options (UI10)
+
+    async def chat_options(self, chat_id: str) -> dict:
+        row = await get_chat(chat_id)
+        if row is not None:
+            return normalize_options(row.options)
+        return normalize_options(self.pending_options if chat_id == self.chat_id else None)
+
+    async def apply_options(self, chat_id: str, patch: Any) -> Optional[dict]:
+        """Merges a Partial<MapChatOptions> into the chat's switches (its row, or the pending ones
+        of the open chat with no row yet) and tells the editor. None = not this connection's chat."""
+        clean = {}
+        if isinstance(patch, dict):
+            clean = {k: v for k, v in patch.items() if k in ("generators", "allowPython") and isinstance(v, bool)}
+        cid = _uuid(chat_id)
+        if cid is None:
+            return None
+        row = await get_chat(cid, self.project_id)
+        if row is not None:
+            merged = {**normalize_options(row.options), **clean}
+            await update_chat(cid, lambda r: setattr(r, "options", merged))
+        elif str(cid) == self.chat_id:
+            merged = {**normalize_options(self.pending_options), **clean}
+            self.pending_options = merged
+        else:
+            return None
+        await self.send({"type": "options", "chatId": str(cid), "options": merged})
+        return merged
 
     def _turn_error(self, chat_id: str, message: str, status: Optional[dict] = None) -> dict:
         msg = {"type": "turn_error", "chatId": chat_id, "message": message}
@@ -325,6 +393,9 @@ class ChatConnection:
             await self._delete(msg)
         elif t == "record":
             await self._record(msg)
+        elif t == "set_options":
+            if await self.apply_options(str(msg.get("chatId") or self.chat_id), msg.get("options")) is None:
+                await self.send(self._turn_error(str(msg.get("chatId") or ""), "That chat no longer exists."))
 
     def _busy(self) -> bool:
         return self.task is not None and not self.task.done()
@@ -397,8 +468,12 @@ class ChatConnection:
                 await self.send(self._turn_error(chat_key, st["message"], st))
                 return
 
-        row = await ensure_chat(cid, self.project_id, _title_of(text or "Picture"))
+        row = await ensure_chat(
+            cid, self.project_id, _title_of(text or "Picture"), self.pending_options if str(cid) == self.chat_id else None
+        )
         self.chat_id = str(row.id)
+        self.pending_options = normalize_options(None)
+        options = normalize_options(row.options)
         try:
             stored = await asyncio.to_thread(storage.store_images, self.chat_id, images)
         except (storage.StorageError, ValueError) as exc:
@@ -424,6 +499,11 @@ class ChatConnection:
             token="",
             model=model,
             resume_session_id=row.claude_session_id if row else None,
+            generators=options["generators"],
+            generators_list=[
+                {"slug": g["slug"], "name": g["name"], "description": g["description"]}
+                for g in await asyncio.to_thread(generators.list_generators)
+            ],
         )
         turn = Turn(self, self.chat_id)
         turn.runner = runner
@@ -469,6 +549,8 @@ class ChatConnection:
             plan = turn.plan or turn.invalid_plan
             if plan:
                 reply["plan"] = plan
+            if turn.runs:
+                reply["runs"] = [dict(r) for r in turn.runs]
             await append_message(cid, reply, claude_session_id=out.session_id, model=model)
             await self.send({"type": "assistant_message", "chatId": chat_id, "message": reply})
             await self.send({"type": "turn_done", "chatId": chat_id})
@@ -489,6 +571,7 @@ class ChatConnection:
         if turn.runner is not None:
             await asyncio.to_thread(turn.runner.stop)
         self._fail_pending(why)
+        await asyncio.to_thread(turn.kill_processes)
 
     async def close(self) -> None:
         self.closed = True

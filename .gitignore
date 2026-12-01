@@ -47,3 +47,5 @@ Database/backups/
 
 # Map chat (Plan/11 UI9): per-chat attachments, masks and turn files - personal, deleted with the chat.
 Server/data/map_chat/
+# Saved map chat generators (Plan/11 UI10): scripts the DM kept with "Save as a generator".
+Server/data/map_generators/

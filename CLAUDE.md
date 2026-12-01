@@ -1114,7 +1114,7 @@ follow it where nothing is atlas-only (Plan/11 §3.12). Sessions 1-8 (UI0-UI9) d
   `services/map_chat/`). **One turn = one `claude -p` process speaking stream-json directly** (`cli.py`)
   - the Python Agent SDK needs 3.10+ and the backend venv is 3.9, so we speak the protocol the SDK
   wraps. Built-in tools off (`--tools ""`), `--strict-mcp-config` + `--setting-sources ""`: Claude can
-  only call the six WorldWatcher tools, served by the stdlib-only stdio MCP server `mcp_server.py`,
+  only call WorldWatcher's tools (six in UI9; see "Claude's own generators" below), served by the stdlib-only stdio MCP server `mcp_server.py`,
   which relays to `POST /api/map-chat/tool` (loopback, per-turn token) -> `tools.py` (`propose_plan`,
   `editor_query`, `sketch_to_land` (OpenCV -> a mask served from `/api/map-chat/masks/...`, used by
   `land.fromImage`), `reference_to_regions`, `place_names`, `pick_assets`). `ANTHROPIC_API_KEY` is
@@ -1139,6 +1139,35 @@ follow it where nothing is atlas-only (Plan/11 §3.12). Sessions 1-8 (UI0-UI9) d
     Claude look"), `doc.query` (`automation/chatCommands.ts`).
   - Tooltips on plan-step buttons are `disableInteractive`: the re-roll confirm opens right under
     its button and an interactive tooltip ate the click.
+- **Claude's own generators** (UI10, Session 9, option 4 / D21). Off by default, per chat: the dock's
+  ⋯ "Advanced: let Claude write generators" sets `map_chat_sessions.options` `{generators,
+  allowPython}` (alembic `f2b7d4a9c1e6`; WS `set_options` / `options`; a fresh chat holds them on the
+  connection until its first send). Since UI10 the always-on tools are SEVEN (`run_generator` joined);
+  `write_file` / `run_script` are in `--allowedTools` and the MCP list (`WW_MAP_CHAT_GENERATORS=1`)
+  only while the switch is on. `SYSTEM_PROMPT` stays byte-stable - the per-turn `[Generators]` /
+  `[Saved generators]` lines go in `user_text()`.
+  - **Every run is asked first** unless "Allow python in this chat": the server sends `script_run`
+    (asking) + `permission`, the editor answers `query_result {decision: allow | deny |
+    allow-always}`; deny, silence (5 min) or Stop = **the process never starts**. Only `python <file>.py`
+    in the chat's `work/` folder can run - no shell.
+  - **The sandbox is an in-process audit hook, not an OS jail** (`sandbox.py` + stdlib
+    `sandbox_boot.py`, `python -I`, scrubbed env, timeout -> taskkill tree): writes only inside
+    `work/`, reads only there + the Python install + the chat's pictures (so not `Server/.env` or the
+    turn token), no sockets / processes / ctypes / winreg. numpy, cv2 and Pillow are imported BEFORE
+    the hook (their imports need ctypes + `add_dll_directory`); cv2's C++ file I/O raises no audit
+    event, so `imwrite` / `imread` & co are wrapped with the same path checks. A refusal prints
+    `WW-SANDBOX-BLOCKED:` and the run is `blocked`. Its limits are in the docstring - don't widen it.
+  - **Results are plan steps**: PNGs the script wrote are copied to `masks/gen-<n>-<stem>.png` and
+    Claude proposes `land.fromImage` / `elevation.fromImage` (grey = height, linear at the defaults)
+    / `colour.fromImage` (RGB onto a colour layer, `alpha`, `target`) with the url - so they untick
+    and re-roll like any step. Claude never gets the image back (tokens).
+  - **Save as a generator** (run card) -> `POST /api/map-chat/generators`: the script + the other
+    text files of `work/` copied to `Server/data/map_generators/<slug>/` (git-ignored, global,
+    `WW_MAP_GENERATORS_DIR`), listed / deleted in Settings › Map chat. `run_generator` runs one in a
+    fresh `work/_gen-<slug>-<n>/` **without asking** (the DM kept it) but in the same sandbox.
+  - Tests: `test_map_chat_generators.py` (writes outside / reads outside / network / denied never runs,
+    replay `generator_turn.jsonl` - `ReplayRunner` substitutes `{{chatId}}`),
+    `editor-chat-generators.spec.ts` (recorded WS; `UI_CHAT_SHOTS_DIR` writes gen-01..04 shots).
 - **The Activity log is real** (ED1ba 5): `editor/core/automation/activityLog.ts`, a ring buffer
   per editor (WeakMap, 100 batches, args capped) written by **`CommandRegistry.runBatch`**, so the
   bridge, the palette, template recipes and later the chat can't forget to log. A batch follows an

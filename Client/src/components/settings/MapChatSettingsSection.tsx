@@ -5,14 +5,18 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import Autocomplete from '@mui/material/Autocomplete';
 import Box from '@mui/material/Box';
 import Button from '@mui/material/Button';
+import IconButton from '@mui/material/IconButton';
+import Tooltip from '@mui/material/Tooltip';
 import Stack from '@mui/material/Stack';
 import TextField from '@mui/material/TextField';
 import Typography from '@mui/material/Typography';
 import { alpha, type Theme } from '@mui/material/styles';
 import AutoAwesomeIcon from '@mui/icons-material/AutoAwesome';
 import RefreshIcon from '@mui/icons-material/Refresh';
-import { getMapChatStatus } from '../../api/resources/mapChat';
-import type { MapChatStatus } from '../editor/chat/mapChatProtocol';
+import DeleteOutlineIcon from '@mui/icons-material/DeleteOutlineOutlined';
+import TerminalIcon from '@mui/icons-material/Terminal';
+import { deleteMapChatGenerator, getMapChatStatus, listMapChatGenerators } from '../../api/resources/mapChat';
+import type { MapChatStatus, SavedGenerator } from '../editor/chat/mapChatProtocol';
 import { useEditorUiStore } from '../../store/useEditorUiStore';
 import { su } from '../../theme/uiScale';
 
@@ -144,6 +148,8 @@ export function MapChatSettingsSection({ focus = false }: { focus?: boolean }) {
         )}
       />
 
+      <SavedGenerators />
+
       <Box>
         <Typography variant="body2" sx={{ fontWeight: 600, mb: 0.25 }}>
           What is sent
@@ -158,5 +164,85 @@ export function MapChatSettingsSection({ focus = false }: { focus?: boolean }) {
         </Typography>
       </Box>
     </Stack>
+  );
+}
+
+/** UI10: scripts kept with "Save as a generator" in a map chat - WorldWatcher tools Claude can run
+ * without writing code. Delete asks first. */
+function SavedGenerators() {
+  const [list, setList] = useState<SavedGenerator[] | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  useEffect(() => {
+    let alive = true;
+    listMapChatGenerators()
+      .then((g) => alive && setList(g))
+      .catch((e: unknown) => alive && setError(e instanceof Error ? e.message : String(e)));
+    return () => {
+      alive = false;
+    };
+  }, []);
+  const remove = async (g: SavedGenerator) => {
+    if (!window.confirm(`Delete the generator "${g.name}"? Its files go too; maps made with it are not changed.`)) return;
+    try {
+      await deleteMapChatGenerator(g.slug);
+      setList((l) => (l ?? []).filter((x) => x.slug !== g.slug));
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    }
+  };
+  return (
+    <Box data-testid="map-chat-generators">
+      <Typography variant="body2" sx={{ fontWeight: 600, mb: 0.5 }}>
+        Saved generators
+      </Typography>
+      {error && (
+        <Typography variant="body2" color="error">
+          {error}
+        </Typography>
+      )}
+      {!list && !error && (
+        <Typography variant="body2" color="text.secondary">
+          Loading…
+        </Typography>
+      )}
+      {list && !list.length && (
+        <Typography variant="body2" color="text.secondary" data-testid="map-chat-generators-empty">
+          Scripts you keep with 'Save as a generator' in a map chat appear here. Claude can run them without writing code.
+        </Typography>
+      )}
+      {!!list?.length && (
+        <Stack spacing={0.75}>
+          {list.map((g) => (
+            <Stack
+              key={g.slug}
+              direction="row"
+              spacing={1}
+              data-testid="map-chat-generator"
+              sx={{ alignItems: 'flex-start', px: 1.25, py: 0.75, borderRadius: 1.5, border: 1, borderColor: 'divider' }}
+            >
+              <TerminalIcon fontSize="small" sx={{ mt: 0.25, color: 'text.secondary' }} />
+              <Box sx={{ flex: 1, minWidth: 0 }}>
+                <Typography variant="body2" sx={{ fontWeight: 600 }}>
+                  {g.name}
+                </Typography>
+                {g.description && (
+                  <Typography variant="body2" color="text.secondary">
+                    {g.description}
+                  </Typography>
+                )}
+                <Typography noWrap title={g.files.join(', ')} sx={{ fontSize: su(12), color: 'text.secondary', fontFamily: 'ui-monospace, SFMono-Regular, Consolas, monospace' }}>
+                  {(g.files.length ? g.files : [g.script]).join(' · ')}
+                </Typography>
+              </Box>
+              <Tooltip title={`Delete ${g.name}`}>
+                <IconButton size="small" aria-label={`Delete ${g.name}`} data-testid="map-chat-generator-delete" onClick={() => void remove(g)}>
+                  <DeleteOutlineIcon fontSize="small" />
+                </IconButton>
+              </Tooltip>
+            </Stack>
+          ))}
+        </Stack>
+      )}
+    </Box>
   );
 }

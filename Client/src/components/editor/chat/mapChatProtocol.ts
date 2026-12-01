@@ -52,6 +52,58 @@ export interface PlanStep {
   note?: string;
 }
 
+/** Plan/11 UI10 (option 4, D21): per-chat switches. `generators` = Claude may write and run its own
+ * Python scripts in the chat's scratch folder (every run asked first, unless `allowPython`). */
+export interface MapChatOptions {
+  generators: boolean;
+  /** "Allow python in this chat": runs stop asking (still sandboxed in the scratch folder). */
+  allowPython: boolean;
+}
+
+export const DEFAULT_CHAT_OPTIONS: MapChatOptions = { generators: false, allowPython: false };
+
+/** An image a script wrote (a PNG in the scratch folder), served for `land.fromImage` & co. */
+export interface ScriptOutput {
+  name: string;
+  /** `/api/map-chat/masks/<chat>/<file>` - put it in a `land.fromImage` / `elevation.fromImage` step. */
+  url: string;
+  width: number;
+  height: number;
+}
+
+export type ScriptRunStatus = 'asking' | 'running' | 'ok' | 'failed' | 'denied' | 'timeout' | 'blocked';
+
+/** One run of a script Claude wrote (or of a saved generator), shown as a card in the chat. */
+export interface ScriptRun {
+  runId: string;
+  /** The file in the scratch folder (`gen_rivers.py`). */
+  script: string;
+  /** What the DM was asked to allow: `python gen_rivers.py --seed 3`. */
+  command: string;
+  status: ScriptRunStatus;
+  exitCode?: number | null;
+  ms?: number;
+  /** The last lines the script printed (stdout + stderr), trimmed. */
+  output?: string;
+  outputs?: ScriptOutput[];
+  /** Set when the run was a saved generator (its slug); no Allow / Deny is asked for those. */
+  generator?: string;
+  /** The sandbox refused something (a write outside the folder, the network...): what. */
+  blocked?: string;
+}
+
+/** A script kept with "Save as a generator" - a WorldWatcher tool Claude can run without writing code. */
+export interface SavedGenerator {
+  slug: string;
+  name: string;
+  description: string;
+  /** The entry script's file name. */
+  script: string;
+  /** Every file kept with it (the entry script first). */
+  files: string[];
+  createdAt: string;
+}
+
 export interface MapChatPlan {
   /** Server-assigned, unique per chat. */
   planId: string;
@@ -68,6 +120,8 @@ export interface StoredChatMessage {
   images?: Array<{ id: string; name: string; role: string }>;
   /** assistant: the plan it proposed, if any. */
   plan?: MapChatPlan;
+  /** assistant (UI10): the scripts run during this turn, in order. */
+  runs?: ScriptRun[];
   /** What the DM did with that plan (sent back with `record`): kept / discarded and which steps. */
   outcome?: { planId: string; action: 'kept' | 'kept-separate' | 'discarded'; steps: number[] } | null;
 }
@@ -84,6 +138,8 @@ export interface StoredChat {
   id: string;
   projectId: string;
   title: string;
+  /** UI10: absent on a server older than UI10 = DEFAULT_CHAT_OPTIONS. */
+  options?: MapChatOptions;
   messages: StoredChatMessage[];
   createdAt: string;
   updatedAt: string;
@@ -119,7 +175,12 @@ export type ClientMessage =
   | { type: 'list_chats' }
   | { type: 'delete_chat'; chatId: string }
   /** What the DM did with a plan, stored on that assistant message. */
-  | { type: 'record'; chatId: string; planId: string; action: 'kept' | 'kept-separate' | 'discarded'; steps: number[] };
+  | { type: 'record'; chatId: string; planId: string; action: 'kept' | 'kept-separate' | 'discarded'; steps: number[] }
+  /** UI10: change the open chat's switches (a chat with no row yet keeps them until its first send). */
+  | { type: 'set_options'; chatId: string; options: Partial<MapChatOptions> };
+
+/** UI10: the answer to a `permission` request, sent as `query_result.result`. */
+export type PermissionDecision = 'allow' | 'deny' | 'allow-always';
 
 // ------------------------------------------------------------------ backend -> editor
 
@@ -142,6 +203,14 @@ export type ServerMessage =
    * result; `validate` = check a plan's commands (`registry.check`), result = string[] of problems. */
   | { type: 'query'; requestId: string; name: string; args: Record<string, unknown> }
   | { type: 'validate'; requestId: string; plan: MapChatPlan }
+  /** UI10: Claude wants to run a script. Ask the DM (Allow / Deny / Allow python in this chat) and
+   * answer with `query_result {ok: true, result: {decision}}`. Nothing runs until then; no answer
+   * within 5 minutes = denied. `code` is the script (at most 20k chars, `codeTruncated` if more). */
+  | { type: 'permission'; requestId: string; chatId: string; run: ScriptRun; code: string; codeTruncated: boolean }
+  /** UI10: a script run started / changed / finished (same runId = replace the card). */
+  | { type: 'script_run'; chatId: string; run: ScriptRun }
+  /** UI10: the chat's switches as stored (after set_options, or the backend turned allowPython on). */
+  | { type: 'options'; chatId: string; options: MapChatOptions }
   /** The turn ended: the assistant message as stored. */
   | { type: 'assistant_message'; chatId: string; message: StoredChatMessage }
   /** The turn ended without a reply (stopped / failed). `status` set when it was a setup problem. */

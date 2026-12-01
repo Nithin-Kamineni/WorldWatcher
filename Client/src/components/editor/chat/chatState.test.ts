@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { fitWithin, stripDataUrl, wireTypeFor } from './chatImages';
 import { initialChatState, reduceChat, stepRangeText, type ChatLiveState } from './chatState';
-import type { MapChatPlan, ServerMessage, StoredChat } from './mapChatProtocol';
+import type { MapChatPlan, ScriptRun, ServerMessage, StoredChat } from './mapChatProtocol';
 
 const at = '2026-12-01T10:00:00Z';
 const chat = (id: string, messages: StoredChat['messages'] = []): StoredChat => ({ id, projectId: 'p1', title: 'Volcanic north', messages, createdAt: at, updatedAt: at });
@@ -63,6 +63,63 @@ describe('map chat state (Plan/11 UI9)', () => {
     const q: ServerMessage = { type: 'query', requestId: 'r1', name: 'label.list', args: {} };
     expect(reduceChat(s, q)).toBe(s);
     expect(reduceChat(s, { type: 'chats', chats: [] }).chats).toEqual([]);
+  });
+
+  it('UI10 generators: options from the chat / the server / optimistic; permission until answered and replaced by its run', () => {
+    const run1: ScriptRun = { runId: 'r1', script: 'gen_rivers.py', command: 'python gen_rivers.py --seed 3', status: 'asking' };
+    const s0 = run([{ type: 'chat', chat: chat('c1') }]);
+    expect(s0.options).toEqual({ generators: false, allowPython: false });
+    const s1 = reduceChat(s0, { type: '$options', options: { generators: true } });
+    expect(s1.options).toEqual({ generators: true, allowPython: false });
+    // the same chat again without options keeps the optimistic switch; the server's word wins
+    expect(reduceChat(s1, { type: 'chat', chat: chat('c1') }).options.generators).toBe(true);
+    expect(reduceChat(s1, { type: 'options', chatId: 'c1', options: { generators: true, allowPython: true } }).options.allowPython).toBe(true);
+    expect(reduceChat(s1, { type: 'options', chatId: 'other', options: { generators: false, allowPython: false } })).toBe(s1);
+    // another chat brings its own
+    expect(reduceChat(s1, { type: 'chat', chat: chat('c2') }).options.generators).toBe(false);
+    expect(reduceChat(s1, { type: 'chat', chat: { ...chat('c2'), options: { generators: true, allowPython: true } } }).options).toEqual({ generators: true, allowPython: true });
+
+    const s2 = run([{ type: '$sending', chatId: 'c1' }, { type: 'permission', requestId: 'q9', chatId: 'c1', run: run1, code: 'print(1)', codeTruncated: false }], s1);
+    expect(s2.permission).toMatchObject({ requestId: 'q9', code: 'print(1)', run: { runId: 'r1' } });
+    const s3 = reduceChat(s2, { type: '$answered', requestId: 'q9', decision: 'allow' });
+    expect(s3.permission?.answer).toBe('allow');
+    expect(reduceChat(s2, { type: '$answered', requestId: 'nope', decision: 'deny' })).toBe(s2);
+    // the run's card replaces it; updates with the same runId replace the card
+    const s4 = reduceChat(s3, { type: 'script_run', chatId: 'c1', run: { ...run1, status: 'running' } });
+    expect(s4.permission).toBeNull();
+    expect(s4.turn?.runs).toEqual([{ ...run1, status: 'running' }]);
+    const s5 = run(
+      [
+        { type: 'thinking', chatId: 'c1', text: 'Planning…' },
+        { type: 'script_run', chatId: 'c1', run: { ...run1, status: 'ok', ms: 120 } },
+        { type: 'assistant_text', chatId: 'c1', text: 'Done' },
+        { type: 'plan', chatId: 'c1', plan },
+      ],
+      s4,
+    );
+    expect(s5.turn?.runs).toHaveLength(1);
+    expect(s5.turn?.runs?.[0].status).toBe('ok');
+    // the stored message's runs are the truth
+    const stored: ScriptRun = { ...run1, status: 'ok', ms: 118, outputs: [{ name: 'land.png', url: '/api/map-chat/masks/c1/land.png', width: 64, height: 64 }] };
+    const s6 = reduceChat(s5, { type: 'assistant_message', chatId: 'c1', message: { role: 'assistant', text: 'Done', at, plan, runs: [stored] } });
+    expect(s6.turn).toBeNull();
+    expect(s6.chat!.messages.at(-1)!.runs).toEqual([stored]);
+    // a late update lands on the stored message
+    const s7 = reduceChat(s6, { type: 'script_run', chatId: 'c1', run: { ...stored, output: 'tail' } });
+    expect(s7.chat!.messages.at(-1)!.runs![0].output).toBe('tail');
+    // no turn and no message: ignored
+    expect(reduceChat(s6, { type: 'script_run', chatId: 'c1', run: { ...run1, runId: 'zz' } })).toBe(s6);
+  });
+
+  it('UI10: a pending permission ends with the turn, an error, a dropped socket or another chat', () => {
+    const run1: ScriptRun = { runId: 'r1', script: 'a.py', command: 'python a.py', status: 'asking' };
+    const s = run([{ type: 'chat', chat: chat('c1') }, { type: '$sending', chatId: 'c1' }, { type: 'permission', requestId: 'q1', chatId: 'c1', run: run1, code: '', codeTruncated: false }]);
+    expect(s.permission).not.toBeNull();
+    expect(reduceChat(s, { type: '$closed' }).permission).toBeNull();
+    expect(reduceChat(s, { type: 'turn_done', chatId: 'c1' }).permission).toBeNull();
+    expect(reduceChat(s, { type: 'turn_error', chatId: 'c1', message: 'x' }).permission).toBeNull();
+    expect(reduceChat(s, { type: 'chat', chat: chat('c2') }).permission).toBeNull();
+    expect(reduceChat(s, { type: 'chat', chat: chat('c1') }).permission).not.toBeNull();
   });
 
   it('step ranges read like the plan card says them', () => {

@@ -139,6 +139,49 @@ describe('ChatSession (Plan/11 §5.2-5.3)', () => {
   });
 });
 
+describe('ChatSession generators (Plan/11 UI10)', () => {
+  it('setOptions sends set_options optimistically; refused without a chat or a socket', () => {
+    const t = liveSession();
+    expect(t.session.setOptions({ generators: true })).toBe(false); // not open
+    t.open();
+    expect(t.session.setOptions({ generators: true })).toBe(false); // no chat yet
+    t.server({ type: 'chat', chat: { id: 'c1', projectId: 'p', title: 't', messages: [], createdAt: '', updatedAt: '' } });
+    expect(t.session.setOptions({ generators: true })).toBe(true);
+    expect(t.sent.at(-1)).toEqual({ type: 'set_options', chatId: 'c1', options: { generators: true } });
+    expect(t.session.live.options).toEqual({ generators: true, allowPython: false });
+    t.server({ type: 'options', chatId: 'c1', options: { generators: true, allowPython: false } });
+    expect(t.session.live.options.generators).toBe(true);
+  });
+
+  it('answerPermission sends the decision once; allow-always turns allowPython on; a dropped socket clears it', () => {
+    const t = liveSession();
+    t.open();
+    t.server({ type: 'chat', chat: { id: 'c1', projectId: 'p', title: 't', messages: [], createdAt: '', updatedAt: '' } });
+    const run = { runId: 'r1', script: 'gen.py', command: 'python gen.py', status: 'asking' as const };
+    t.server({ type: 'permission', requestId: 'perm1', chatId: 'c1', run, code: 'print(1)', codeTruncated: false });
+    expect(t.session.live.permission?.requestId).toBe('perm1');
+    expect(t.session.answerPermission('other', 'allow')).toBe(false);
+    expect(t.session.answerPermission('perm1', 'deny')).toBe(true);
+    expect(t.sent.at(-1)).toEqual({ type: 'query_result', requestId: 'perm1', ok: true, result: { decision: 'deny' } });
+    expect(t.session.live.permission?.answer).toBe('deny');
+    expect(t.session.answerPermission('perm1', 'allow')).toBe(false); // answered already
+    t.server({ type: 'script_run', chatId: 'c1', run: { ...run, status: 'denied' } });
+    expect(t.session.live.permission).toBeNull();
+
+    t.server({ type: 'permission', requestId: 'perm2', chatId: 'c1', run: { ...run, runId: 'r2' }, code: '', codeTruncated: false });
+    expect(t.session.answerPermission('perm2', 'allow-always')).toBe(true);
+    expect(t.sent.at(-1)).toMatchObject({ result: { decision: 'allow-always' } });
+    expect(t.session.live.options.allowPython).toBe(true);
+
+    t.server({ type: 'permission', requestId: 'perm3', chatId: 'c1', run: { ...run, runId: 'r3' }, code: '', codeTruncated: false });
+    t.session.disconnect();
+    expect(t.session.live.permission).toBeNull();
+
+    t.session.markSaved('r1', 'Rivers');
+    expect(t.session.savedRuns.get('r1')).toBe('Rivers');
+  });
+});
+
 const PLAN: MapChatPlan = {
   planId: 'pl1',
   title: 'Two steps',

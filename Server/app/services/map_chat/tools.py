@@ -24,7 +24,7 @@ from typing import Any, Awaitable, Callable, Dict, List, Optional, Protocol, Tup
 
 import numpy as np
 
-from app.services.map_chat import storage
+from app.services.map_chat import generators, sandbox, storage
 
 EDITOR_TIMEOUT_S = 20.0
 MAX_PLAN_STEPS = 40
@@ -33,7 +33,12 @@ MAX_QUERY_TEXT = 12000
 MASK_MAX_EDGE = 2048
 REGION_MAX_POINTS = 48
 NAME_KINDS = ("country", "region", "settlement", "building", "tavern", "dungeon", "water", "terrain", "person")
-TOOL_NAMES = ("propose_plan", "editor_query", "sketch_to_land", "reference_to_regions", "place_names", "pick_assets")
+#: Always offered (``run_generator`` runs a script the DM saved - no code is written).
+TOOL_NAMES = (
+    "propose_plan", "editor_query", "sketch_to_land", "reference_to_regions", "place_names", "pick_assets", "run_generator",
+)
+#: Offered only when the chat's ``generators`` switch is on (UI10).
+GENERATOR_TOOL_NAMES = ("write_file", "run_script")
 
 #: The thinking line the editor shows while a tool runs.
 THINKING = {
@@ -43,6 +48,9 @@ THINKING = {
     "reference_to_regions": "Reading the reference map…",
     "place_names": "Rolling names…",
     "pick_assets": "Choosing stamps…",
+    "write_file": "Writing a generator…",
+    "run_script": "Running a generator…",
+    "run_generator": "Running a saved generator…",
 }
 
 
@@ -594,6 +602,310 @@ async def pick_assets(ctx: ToolContext, args: dict) -> dict:
     return json_result({"results": found})
 
 
+# ------------------------------------------------------------------ Claude's own generators (UI10)
+#
+# write_file / run_script exist only while the chat's `generators` switch is on; run_script asks
+# the DM first (a `permission` request the editor answers allow / deny / allow-always) unless the
+# chat's `allowPython` is on. A denied, unanswered or stopped ask NEVER starts a process. Runs go
+# through sandbox.py; the PNGs a run wrote are copied to masks/ as gen-<n>-<stem>.png and handed
+# back as URLs (never as image content - that would cost tokens). run_generator runs a script the
+# DM saved (generators.py) without asking, in a fresh copy.
+#
+# The context may provide (all optional, so a bare FakeCtx works): get_options() / options,
+# set_options(patch), runs (a list the turn stores on the assistant message) and
+# on_process_start(proc) (the turn kills it on Stop).
+
+PERMISSION_TIMEOUT_S = 300.0
+RUN_TIMEOUT_DEFAULT_S = 60
+RUN_TIMEOUT_MAX_S = 300
+MAX_CODE_CHARS = 20000
+MAX_SCRIPT_ARGS = 32
+MAX_ARG_CHARS = 500
+MAX_RUN_OUTPUTS = 12
+MAX_RUN_OUTPUT_BYTES = 64 * 1024 * 1024
+DEFAULT_OPTIONS = {"generators": False, "allowPython": False}
+_PNG_SIG = b"\x89PNG\r\n\x1a\n"
+_STEM_RE = re.compile(r"[^A-Za-z0-9_-]+")
+_PICTURE_RE = re.compile(r"^img\d+\.(png|jpg|webp)$")
+_GENERATORS_OFF = (
+    "Writing and running your own scripts is off in this chat (the DM can turn it on under the chat's "
+    "Advanced options). Use the built-in commands, or run_generator for a generator the DM saved."
+)
+
+
+def normalize_options(raw: Any) -> dict:
+    raw = raw if isinstance(raw, dict) else {}
+    return {"generators": bool(raw.get("generators")), "allowPython": bool(raw.get("allowPython"))}
+
+
+async def _options(ctx: ToolContext) -> dict:
+    fn = getattr(ctx, "get_options", None)
+    if fn is not None:
+        return normalize_options(await fn())
+    return normalize_options(getattr(ctx, "options", None))
+
+
+async def _allow_python(ctx: ToolContext) -> None:
+    fn = getattr(ctx, "set_options", None)
+    if fn is not None:
+        await fn({"allowPython": True})
+        return
+    opts = normalize_options(getattr(ctx, "options", None))
+    opts["allowPython"] = True
+    try:
+        ctx.options = opts  # type: ignore[attr-defined]
+    except AttributeError:
+        pass
+
+
+async def _emit_run(ctx: ToolContext, run: dict) -> None:
+    snap = {**run, **({"outputs": [dict(o) for o in run["outputs"]]} if "outputs" in run else {})}
+    runs = getattr(ctx, "runs", None)
+    if isinstance(runs, list):
+        for i, r in enumerate(runs):
+            if r.get("runId") == snap["runId"]:
+                runs[i] = snap
+                break
+        else:
+            runs.append(snap)
+    await ctx.send({"type": "script_run", "chatId": ctx.chat_id, "run": snap})
+
+
+def _next_run_number(chat_id: str) -> int:
+    """The chat's run counter (kept beside work/, where no script can touch it)."""
+    f = storage.chat_dir(chat_id, create=True) / ".run_counter"
+    try:
+        n = int(f.read_text(encoding="ascii").strip() or 0)
+    except (OSError, ValueError):
+        n = 0
+    n += 1
+    f.write_text(str(n), encoding="ascii")
+    return n
+
+
+def _script_args(raw: Any) -> List[str]:
+    if raw is None:
+        return []
+    if not isinstance(raw, list):
+        raise ToolError("args must be a list of strings.")
+    if len(raw) > MAX_SCRIPT_ARGS:
+        raise ToolError(f"At most {MAX_SCRIPT_ARGS} args.")
+    out = []
+    for a in raw:
+        if isinstance(a, bool) or not isinstance(a, (str, int, float)):
+            raise ToolError("args must be strings (or numbers).")
+        s = str(a)
+        if len(s) > MAX_ARG_CHARS or "\x00" in s:
+            raise ToolError(f"Each arg must be under {MAX_ARG_CHARS} characters.")
+        out.append(s)
+    return out
+
+
+def _run_timeout(raw: Any) -> int:
+    if raw is None:
+        return RUN_TIMEOUT_DEFAULT_S
+    try:
+        v = int(raw)
+    except (TypeError, ValueError):
+        raise ToolError("timeout_s must be an integer (seconds).") from None
+    return max(1, min(RUN_TIMEOUT_MAX_S, v))
+
+
+def _command(script: str, argv: List[str]) -> str:
+    import subprocess  # noqa: PLC0415
+
+    return "python " + subprocess.list2cmdline([script, *argv])
+
+
+def _png_size(path) -> Optional[Tuple[int, int]]:
+    try:
+        with open(path, "rb") as fh:
+            head = fh.read(24)
+    except OSError:
+        return None
+    if len(head) < 24 or not head.startswith(_PNG_SIG) or head[12:16] != b"IHDR":
+        return None
+    return int.from_bytes(head[16:20], "big"), int.from_bytes(head[20:24], "big")
+
+
+def _png_snapshot(workdir) -> Dict[str, Tuple[int, int]]:
+    import os  # noqa: PLC0415
+
+    snap: Dict[str, Tuple[int, int]] = {}
+    for dirpath, dirnames, filenames in os.walk(workdir):
+        dirnames[:] = [d for d in dirnames if d != "_tmp"]
+        for fn in filenames:
+            if fn.lower().endswith(".png"):
+                p = os.path.join(dirpath, fn)
+                try:
+                    st = os.stat(p)
+                except OSError:
+                    continue
+                snap[os.path.relpath(p, workdir).replace("\\", "/")] = (st.st_mtime_ns, st.st_size)
+    return snap
+
+
+def _collect_outputs(chat_id: str, workdir, before: Dict[str, Tuple[int, int]], n: int) -> List[dict]:
+    """Copies every PNG the run wrote or changed into masks/ as gen-<n>-<stem>.png."""
+    import shutil  # noqa: PLC0415
+    from pathlib import Path  # noqa: PLC0415
+
+    after = _png_snapshot(workdir)
+    changed = sorted(k for k, v in after.items() if before.get(k) != v)
+    masks = storage.masks_dir(chat_id, create=True)
+    out: List[dict] = []
+    used = set()
+    for rel in changed:
+        if len(out) >= MAX_RUN_OUTPUTS:
+            break
+        p = Path(workdir) / rel
+        try:
+            if p.stat().st_size > MAX_RUN_OUTPUT_BYTES:
+                continue
+        except OSError:
+            continue
+        size = _png_size(p)
+        if not size:
+            continue
+        stem = _STEM_RE.sub("-", Path(rel).stem).strip("-")[:40] or "image"
+        name = f"gen-{n}-{stem}.png"
+        i = 2
+        while name in used:
+            name = f"gen-{n}-{stem}-{i}.png"
+            i += 1
+        used.add(name)
+        shutil.copyfile(p, masks / name)
+        out.append({"name": rel, "url": f"/api/map-chat/masks/{chat_id}/{name}", "width": size[0], "height": size[1]})
+    return out
+
+
+def _picture_files(chat_id: str) -> list:
+    try:
+        d = storage.chat_dir(chat_id)
+    except ValueError:
+        return []
+    if not d.is_dir():
+        return []
+    return [f for f in d.iterdir() if f.is_file() and _PICTURE_RE.match(f.name)]
+
+
+async def _execute(ctx: ToolContext, run: dict, workdir, script: str, argv: List[str], timeout_s: int, n: int) -> dict:
+    run["status"] = "running"
+    await _emit_run(ctx, run)
+    before = await asyncio.to_thread(_png_snapshot, workdir)
+    res = await asyncio.to_thread(
+        sandbox.run_python, workdir, script, argv, timeout_s, _picture_files(ctx.chat_id), getattr(ctx, "on_process_start", None)
+    )
+    outputs = await asyncio.to_thread(_collect_outputs, ctx.chat_id, workdir, before, n)
+    if res.timed_out:
+        status = "timeout"
+    elif res.blocked:
+        status = "blocked"
+    elif res.exit_code == 0:
+        status = "ok"
+    else:
+        status = "failed"
+    run.update({"status": status, "exitCode": res.exit_code, "ms": res.ms, "output": res.tail(), "outputs": outputs})
+    if res.blocked:
+        run["blocked"] = res.blocked[0]
+    await _emit_run(ctx, run)
+    body: dict = {"status": status, "exitCode": res.exit_code, "ms": res.ms, "output": run["output"], "outputs": outputs}
+    if res.blocked:
+        body["blocked"] = res.blocked
+        body["hint"] = (
+            "The sandbox refused that. A script may only write inside its own folder, read that folder and the "
+            "chat's pictures, and has no network, no processes and no ctypes."
+        )
+    elif status == "timeout":
+        body["hint"] = f"Stopped after {timeout_s} s. Make it faster (smaller arrays, vectorised numpy) or pass a larger timeout_s (max {RUN_TIMEOUT_MAX_S})."
+    elif outputs:
+        body["hint"] = (
+            "Use an output's url in a propose_plan step: land.fromImage {url} (white = land), elevation.fromImage {url} "
+            "(white = high) or colour.fromImage {url}. The DM can untick or re-roll that step."
+        )
+    elif status == "ok":
+        body["hint"] = "The script wrote no PNG. Write masks with cv2.imwrite('name.png', array) at the canvas size (or its aspect)."
+    return text_result(json.dumps(body, ensure_ascii=False), status != "ok")
+
+
+async def write_file(ctx: ToolContext, args: dict) -> dict:
+    if not (await _options(ctx))["generators"]:
+        return text_result(_GENERATORS_OFF, True)
+    name = args.get("name")
+    content = args.get("content")
+    if not generators.plain_name(name):
+        return text_result("name must be a plain file name ending in .py, .json, .txt or .csv (no folders, no '..').", True)
+    if not isinstance(content, str):
+        return text_result("content must be a string.", True)
+    data = content.encode("utf-8")
+    if len(data) > generators.MAX_FILE_BYTES:
+        return text_result(f"Too big: at most {generators.MAX_FILE_BYTES // 1024} kB per file.", True)
+    work = generators.work_dir(ctx.chat_id, create=True)
+    target = work / name
+    if not target.exists():
+        count = sum(1 for f in work.iterdir() if f.is_file() and generators.plain_name(f.name))
+        if count >= generators.MAX_FILES:
+            return text_result(f"The scratch folder already holds {generators.MAX_FILES} files; overwrite one instead.", True)
+    await asyncio.to_thread(target.write_bytes, data)
+    return json_result({"written": name, "bytes": len(data), "hint": "run_script {script} runs a .py here; the DM is asked first."})
+
+
+async def run_script(ctx: ToolContext, args: dict) -> dict:
+    opts = await _options(ctx)
+    if not opts["generators"]:
+        return text_result(_GENERATORS_OFF, True)
+    script = args.get("script")
+    if not generators.plain_name(script, (".py",)):
+        return text_result("script must be a plain .py file name in the scratch folder (write_file it first).", True)
+    work = generators.work_dir(ctx.chat_id, create=True)
+    path = work / script
+    if not path.is_file():
+        return text_result(f"No {script} in the scratch folder - write_file it first.", True)
+    argv = _script_args(args.get("args"))
+    timeout_s = _run_timeout(args.get("timeout_s"))
+    code = path.read_text(encoding="utf-8", errors="replace")
+    run: dict = {"runId": f"run-{uuid.uuid4().hex[:10]}", "script": script, "command": _command(script, argv), "status": "asking"}
+    if not opts["allowPython"]:
+        await _emit_run(ctx, run)
+        ok, result, error = await ctx.ask("permission", {
+            "chatId": ctx.chat_id,
+            "run": dict(run),
+            "code": code[:MAX_CODE_CHARS],
+            "codeTruncated": len(code) > MAX_CODE_CHARS,
+        }, PERMISSION_TIMEOUT_S)
+        decision = result.get("decision") if ok and isinstance(result, dict) else None
+        if decision not in ("allow", "allow-always"):
+            run["status"] = "denied"
+            await _emit_run(ctx, run)
+            why = "The DM denied it" if ok else f"No answer ({error or 'timed out'}), so it was treated as denied"
+            return text_result(
+                f"{why}: `{run['command']}` did NOT run. Do not retry the same command - continue without it, "
+                "or say in your reply what it would have done so the DM can decide.", True,
+            )
+        if decision == "allow-always":
+            await _allow_python(ctx)
+    n = await asyncio.to_thread(_next_run_number, ctx.chat_id)
+    return await _execute(ctx, run, work, script, argv, timeout_s, n)
+
+
+async def run_generator(ctx: ToolContext, args: dict) -> dict:
+    name = str(args.get("name") or "").strip()
+    gen = await asyncio.to_thread(generators.find, name)
+    if gen is None:
+        saved = [g["slug"] for g in await asyncio.to_thread(generators.list_generators)]
+        return text_result(f"No saved generator {name!r}. Saved: {', '.join(saved) if saved else 'none yet'}.", True)
+    argv = _script_args(args.get("args"))
+    timeout_s = _run_timeout(args.get("timeout_s"))
+    n = await asyncio.to_thread(_next_run_number, ctx.chat_id)
+    workdir = generators.work_dir(ctx.chat_id, create=True) / f"_gen-{gen['slug']}-{n}"
+    await asyncio.to_thread(generators.copy_into, gen, workdir)
+    run = {
+        "runId": f"run-{uuid.uuid4().hex[:10]}", "script": gen["script"], "command": _command(gen["script"], argv),
+        "status": "running", "generator": gen["slug"],
+    }
+    return await _execute(ctx, run, workdir, gen["script"], argv, timeout_s, n)
+
+
 # ------------------------------------------------------------------ dispatch
 
 _TOOLS: Dict[str, Callable[[ToolContext, dict], Awaitable[dict]]] = {
@@ -603,6 +915,9 @@ _TOOLS: Dict[str, Callable[[ToolContext, dict], Awaitable[dict]]] = {
     "reference_to_regions": reference_to_regions,
     "place_names": place_names,
     "pick_assets": pick_assets,
+    "write_file": write_file,
+    "run_script": run_script,
+    "run_generator": run_generator,
 }
 
 

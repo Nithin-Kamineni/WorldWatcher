@@ -6,7 +6,8 @@ import type { MapProjectDoc } from '../document/types';
 import { MemoryJournalStore } from '../io/journal';
 import { syncCodec } from '../raster/codec';
 import { registerBuiltinTools } from '../tools/builtinTools';
-import { rasterizeImageMask, type GrayImage } from './chatCommands';
+import { ELEVATION_LAYER_ID } from '../document/elevation';
+import { combineHeights, compositeOver, rasterizeImageMask, rasterizeImageRgba, type GrayImage, type RgbaImage } from './chatCommands';
 import { createAutomationRegistry, type AutomationHost } from './index';
 import type { CommandRegistry } from './registry';
 
@@ -21,6 +22,7 @@ let editor: Editor;
 let registry: CommandRegistry;
 let host: AutomationHost;
 const images = new Map<string, GrayImage>();
+const rgbaImages = new Map<string, RgbaImage>();
 let shots: number[] = [];
 
 async function open(doc: MapProjectDoc): Promise<Editor> {
@@ -47,6 +49,10 @@ beforeEach(async () => {
   images.clear();
   images.set('/api/left', image(64, 32, (x) => x < 32));
   images.set('/api/all', image(8, 8, () => true));
+  // a left-to-right grey ramp 0..255 (256 x 4)
+  images.set('/api/ramp', { width: 256, height: 4, data: Uint8Array.from({ length: 1024 }, (_, i) => i % 256) });
+  // left half opaque red, right half fully transparent
+  rgbaImages.set('/api/red-left', { width: 4, height: 2, data: Uint8Array.from([255, 0, 0, 255, 255, 0, 0, 255, 0, 0, 255, 0, 0, 0, 255, 0, 255, 0, 0, 255, 255, 0, 0, 255, 0, 0, 255, 0, 0, 0, 255, 0]) });
   host = {
     editor: () => editor,
     viewSize: () => ({ width: 800, height: 600 }),
@@ -61,6 +67,11 @@ beforeEach(async () => {
     },
     loadImageMask: async (url) => {
       const img = images.get(url);
+      if (!img) throw new Error('404');
+      return img;
+    },
+    loadImageRgba: async (url) => {
+      const img = rgbaImages.get(url);
       if (!img) throw new Error('404');
       return img;
     },
@@ -148,5 +159,86 @@ describe('view.screenshot and doc.query', () => {
     const out = await run('doc.query', { select: ['canvas', 'counts'] });
     expect(Object.keys(out)).toEqual(['canvas', 'counts']);
     expect(out.canvas).toMatchObject({ width: 2048, height: 1024 });
+  });
+});
+
+describe('elevation.fromImage (UI10)', () => {
+  const elev = () => editor.raster.get(ELEVATION_LAYER_ID)!;
+  const h = (wx: number, wy: number) => elev().readRegion(Math.floor(wx * elev().scale), Math.floor(wy * elev().scale), 1, 1)[0];
+
+  it('the defaults map grey to height linearly (the ramp is the identity)', () => {
+    const img: GrayImage = { width: 256, height: 1, data: Uint8Array.from({ length: 256 }, (_, i) => i) };
+    const out = rasterizeImageMask(img, { x: 0, y: 0, width: 256, height: 1 }, 1, 0, 0, 256, 1, { threshold: 128, softness: 255 });
+    expect([...out]).toEqual([...img.data]);
+  });
+
+  it('makes the elevation layer, writes heights as ONE undo step; add / subtract saturate', async () => {
+    expect(editor.doc.groups.flatMap((g) => g.layers).some((l) => l.kind === 'elevation')).toBe(false);
+    const out = await run('elevation.fromImage', { url: '/api/ramp' });
+    expect(out).toMatchObject({ applied: true, mode: 'replace', layerId: ELEVATION_LAYER_ID });
+    // world x maps to grey x * 256 / 2048
+    expect(Math.abs(h(1024, 500) - 128)).toBeLessThanOrEqual(2);
+    expect(h(4, 500)).toBeLessThanOrEqual(2);
+    expect(h(2044, 500)).toBeGreaterThanOrEqual(253);
+    expect(editor.history.snapshot().labels).toEqual(['Elevation from image (via automation)']);
+    await run('elevation.fromImage', { url: '/api/ramp', mode: 'add' });
+    expect(h(2044, 500)).toBe(255);
+    expect(Math.abs(h(512, 500) - 128)).toBeLessThanOrEqual(3);
+    await run('elevation.fromImage', { url: '/api/all', mode: 'subtract', rect: { x: 0, y: 0, width: 1024, height: 1024 } });
+    expect(h(512, 500)).toBe(0);
+    expect(h(2044, 500)).toBe(255);
+    await editor.undo();
+    await editor.undo();
+    await editor.undo();
+    expect(elev().tileCount).toBe(0);
+    expect(combineHeights(Uint8Array.from([200, 10]), Uint8Array.from([100, 30]), 'add')).toEqual(Uint8Array.from([255, 40]));
+    expect(combineHeights(Uint8Array.from([200, 10]), Uint8Array.from([100, 30]), 'subtract')).toEqual(Uint8Array.from([100, 0]));
+  });
+
+  it('refuses battlemaps', async () => {
+    editor = await open(createDocument({ mode: 'battlemap', width: 1024, height: 1024 }));
+    const r = await registry.runBatch(host, [{ name: 'elevation.fromImage', args: { url: '/api/ramp' } }]);
+    expect(r.error).toMatch(/atlas maps only/);
+  });
+});
+
+describe('colour.fromImage (UI10)', () => {
+  it('premultiplies, keeps the picture transparency, fades with alpha; over composites', () => {
+    const img: RgbaImage = { width: 2, height: 1, data: Uint8Array.from([255, 0, 0, 255, 0, 255, 0, 0]) };
+    const out = rasterizeImageRgba(img, { x: 0, y: 0, width: 2, height: 1 }, 1, 0, 0, 2, 1);
+    expect([...out]).toEqual([255, 0, 0, 255, 0, 0, 0, 0]);
+    const half = rasterizeImageRgba(img, { x: 0, y: 0, width: 2, height: 1 }, 1, 0, 0, 2, 1, 0.5);
+    expect([...half.subarray(0, 4)]).toEqual([128, 0, 0, 128]);
+    // a transparent green px next to red must not bleed green in (premultiplied bilinear)
+    const mid = rasterizeImageRgba(img, { x: 0, y: 0, width: 2, height: 1 }, 2, 1, 0, 2, 1);
+    for (let i = 0; i < mid.length; i += 4) expect(mid[i + 1]).toBe(0);
+    expect([...compositeOver(Uint8Array.from([0, 0, 200, 200]), Uint8Array.from([128, 0, 0, 128]))]).toEqual([128, 0, 100, 228]);
+  });
+
+  it('paints the existing colour layer by default; a named target without one makes a layer', async () => {
+    const colourLayers = () => editor.doc.groups.flatMap((g) => g.layers).filter((l) => l.kind === 'colourPaint');
+    const n0 = colourLayers().length;
+    expect(n0).toBeGreaterThan(0); // a new atlas map starts with "Ground colour" (RGBA, land)
+    const first = await run('colour.fromImage', { url: '/api/red-left', alpha: 0.5 });
+    expect(colourLayers().length).toBe(n0);
+    expect(first.layerId).toBe(colourLayers()[0].id);
+    const out = await run('colour.fromImage', { url: '/api/red-left', target: 'all' });
+    expect(colourLayers().length).toBe(n0 + 1);
+    expect(out).toMatchObject({ applied: true, mode: 'over' });
+    const id = out.layerId as string;
+    const layer = editor.doc.groups.flatMap((g) => g.layers).find((l) => l.id === id)!;
+    expect(layer.kind).toBe('colourPaint');
+    expect(layer.params).toMatchObject({ format: 'rgba', target: 'all' });
+    const store = editor.raster.get(id)!;
+    const px = (wx: number, wy: number) => [...store.readRegion(Math.floor(wx * store.scale), Math.floor(wy * store.scale), 1, 1)];
+    expect(px(200, 500)).toEqual([255, 0, 0, 255]);
+    expect(px(1800, 500)).toEqual([0, 0, 0, 0]);
+    const labels = editor.history.snapshot().labels;
+    expect(labels[labels.length - 1]).toBe('Colour from image (via automation)');
+    // a bad URL leaves no new layer
+    const before = editor.doc.groups.flatMap((g) => g.layers).length;
+    const r = await registry.runBatch(host, [{ name: 'colour.fromImage', args: { url: '/api/missing', layerId: undefined } }]);
+    expect(r.ok).toBe(false);
+    expect(editor.doc.groups.flatMap((g) => g.layers).length).toBe(before);
   });
 });

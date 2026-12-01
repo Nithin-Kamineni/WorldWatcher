@@ -18,7 +18,8 @@ import urllib.request
 
 SERVER_NAME = "ww"
 SERVER_VERSION = "1.0.0"
-CALL_TIMEOUT_S = 180
+#: run_script may wait up to 5 min for the DM's answer and then run up to 5 min (UI10).
+CALL_TIMEOUT_S = 660
 
 _STR = {"type": "string"}
 _INT = {"type": "integer"}
@@ -130,7 +131,69 @@ TOOLS = [
             "required": ["terms"],
         },
     },
+    {
+        "name": "run_generator",
+        "description": (
+            "Run a generator the DM saved (listed under [Saved generators] in the message) in a sandbox - no code to "
+            "write, nothing asked. Returns JSON {status, exitCode, ms, output, outputs:[{name,url,width,height}]}: put "
+            "an output url in a propose_plan step - land.fromImage {url} (white = land), elevation.fromImage {url} "
+            "(white = high) or colour.fromImage {url}."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "name": {"type": "string", "description": "The saved generator's slug (or name)."},
+                "args": {"type": "array", "items": _STR, "maxItems": 32},
+                "timeout_s": {"type": "integer", "minimum": 1, "maximum": 300},
+            },
+            "required": ["name"],
+        },
+    },
 ]
+
+#: UI10: offered only when the chat's generators switch is on (WW_MAP_CHAT_GENERATORS=1).
+GENERATOR_TOOLS = [
+    {
+        "name": "write_file",
+        "description": (
+            "Write a text file (.py, .json, .txt or .csv; a plain name, no folders; <= 200 kB) into this chat's "
+            "scratch folder, for run_script. Overwrites a file of the same name."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": {"name": _STR, "content": _STR},
+            "required": ["name", "content"],
+        },
+    },
+    {
+        "name": "run_script",
+        "description": (
+            "Run `python <script> [args]` (a .py you wrote with write_file) in a sandbox: cwd = the scratch folder, "
+            "writes only inside it, reads only it and the chat's attached pictures (one folder up: ../img1.png), "
+            "no network, no processes. numpy and opencv-python are installed. "
+            "The DM is asked to allow every run first; if denied it did not run - do not retry the same thing. "
+            "Write PNG masks (e.g. cv2.imwrite('land.png', mask)) at the canvas size; they come back as "
+            "outputs:[{name,url,width,height}] - never as pixels. Put an output url in a propose_plan step: "
+            "land.fromImage {url} (white = land), elevation.fromImage {url} (white = high) or colour.fromImage {url}."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "script": _STR,
+                "args": {"type": "array", "items": _STR, "maxItems": 32},
+                "timeout_s": {"type": "integer", "minimum": 1, "maximum": 300, "description": "Default 60."},
+            },
+            "required": ["script"],
+        },
+    },
+]
+
+
+def advertised_tools():
+    """TOOLS, plus write_file / run_script when the chat's generators switch is on."""
+    if os.environ.get("WW_MAP_CHAT_GENERATORS", "") == "1":
+        return TOOLS + GENERATOR_TOOLS
+    return TOOLS
 
 
 def _log(msg):
@@ -193,11 +256,11 @@ def handle(msg):
             },
         }
     if method == "tools/list":
-        return {"jsonrpc": "2.0", "id": mid, "result": {"tools": TOOLS}}
+        return {"jsonrpc": "2.0", "id": mid, "result": {"tools": advertised_tools()}}
     if method == "tools/call":
         params = msg.get("params") or {}
         name = params.get("name")
-        if name not in {t["name"] for t in TOOLS}:
+        if name not in {t["name"] for t in advertised_tools()}:
             return {"jsonrpc": "2.0", "id": mid, "result": {"content": [{"type": "text", "text": f"Unknown tool {name!r}."}], "isError": True}}
         return {"jsonrpc": "2.0", "id": mid, "result": _call_backend(name, params.get("arguments") or {})}
     if method == "ping":

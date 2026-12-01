@@ -1,10 +1,17 @@
-"""Map chat (Plan/11 UI9): status, stored chats, sketch masks, the tool relay and the WebSocket.
+"""Map chat (Plan/11 UI9 + UI10): status, stored chats, masks, saved generators, the tool relay and
+the WebSocket.
 
 REST (under /api):
   GET    /map-chat/status[?refresh=1]              is Claude Code usable (MapChatStatus)
   GET    /map-chat/projects/{project_id}/chats     ChatSummaryRow[] (newest first)
   DELETE /map-chat/chats/{chat_id}                 the row and its folder
-  GET    /map-chat/masks/{chat_id}/{file}          a sketch_to_land mask (PNG, 255 = land)
+  GET    /map-chat/masks/{chat_id}/{file}          a sketch_to_land mask (PNG, 255 = land) or a script's
+                                                   output (gen-<n>-<stem>.png, UI10)
+  GET    /map-chat/generators                      SavedGenerator[] (UI10 "Save as a generator"), by name
+  POST   /map-chat/generators                      {chatId, script, name, description, replace?} -> SavedGenerator
+                                                   (404 no such chat / script in its scratch folder,
+                                                   409 the name's slug exists and not replace, 400 bad name)
+  DELETE /map-chat/generators/{slug}               204 / 404
   POST   /map-chat/tool                            INTERNAL: the MCP server's relay (loopback + turn token)
 
 WebSocket: /ws/map-chat/{project_id} - every ClientMessage / ServerMessage of
@@ -17,10 +24,14 @@ import json
 import os
 import uuid
 
+from typing import Optional
+
 from fastapi import APIRouter, HTTPException, Request, WebSocket, WebSocketDisconnect
 from fastapi.responses import FileResponse, Response
+from pydantic import BaseModel
 
 from app.core.config import settings
+from app.services.map_chat import generators as generators_mod
 from app.services.map_chat import session as chat_session
 from app.services.map_chat import status as status_mod
 from app.services.map_chat import storage
@@ -57,6 +68,42 @@ async def get_mask(chat_id: uuid.UUID, file_name: str):
     if path is None:
         raise HTTPException(status_code=404, detail="Mask not found")
     return FileResponse(str(path), media_type="image/png", headers={"Cache-Control": "private, max-age=86400"})
+
+
+class SaveGeneratorBody(BaseModel):
+    chatId: uuid.UUID
+    script: str
+    name: str
+    description: str = ""
+    replace: Optional[bool] = False
+
+
+@router.get("/generators")
+async def list_generators():
+    return await asyncio.to_thread(generators_mod.list_generators)
+
+
+@router.post("/generators", status_code=201)
+async def save_generator(body: SaveGeneratorBody):
+    if await chat_session.get_chat(body.chatId) is None:
+        raise HTTPException(status_code=404, detail="Chat not found")
+    try:
+        return await asyncio.to_thread(
+            generators_mod.save, str(body.chatId), body.script, body.name, body.description, bool(body.replace)
+        )
+    except generators_mod.GeneratorNotFound as exc:
+        raise HTTPException(status_code=404, detail=str(exc) or "Script not found") from None
+    except generators_mod.GeneratorExists as exc:
+        raise HTTPException(status_code=409, detail=f"A generator called {exc} already exists") from None
+    except generators_mod.GeneratorError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from None
+
+
+@router.delete("/generators/{slug}", status_code=204)
+async def delete_generator(slug: str):
+    if not await asyncio.to_thread(generators_mod.delete, slug):
+        raise HTTPException(status_code=404, detail="Generator not found")
+    return Response(status_code=204)
 
 
 @router.post("/tool")

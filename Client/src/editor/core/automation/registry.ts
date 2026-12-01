@@ -146,6 +146,9 @@ export interface AutomationHost {
    * http(s) URL or a data: URL) and return it as a grayscale mask, one byte per px (0..255, the
    * red channel). */
   loadImageMask?(url: string): Promise<{ width: number; height: number; data: Uint8Array }>;
+  /** Plan/11 UI10 (`colour.fromImage`): the same fetch, as straight (not premultiplied) RGBA, 4
+   * bytes per px. */
+  loadImageRgba?(url: string): Promise<{ width: number; height: number; data: Uint8Array | Uint8ClampedArray }>;
   /** Plan/11 UI9 (`view.screenshot`, "Let Claude look"): the whole open map rendered so its long
    * edge is `size` px, as a PNG (base64, no data: prefix). */
   screenshot?(size: number): Promise<{ mediaType: 'image/png'; data: string; width: number; height: number }>;

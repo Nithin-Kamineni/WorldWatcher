@@ -12,7 +12,7 @@ import type { ActivitySourceKind } from '../../../editor/core/automation/activit
 import { PlanPreview, type PlanRunner, type PreviewStatus } from '../../../editor/core/chat/planPreview';
 import { setChatPreviewBar } from './chatPreviewBus';
 import { initialChatState, reduceChat, type ChatLiveState, type ChatLocalEvent } from './chatState';
-import type { ClientMessage, MapChatPlan, ServerMessage, WireImage } from './mapChatProtocol';
+import type { ClientMessage, MapChatOptions, MapChatPlan, PermissionDecision, ServerMessage, WireImage } from './mapChatProtocol';
 
 /** 'view' = a "Let Claude look" render of the map (no role chips; it is what it is). */
 export type AttachmentRole = 'sketch' | 'reference' | 'mood' | 'view';
@@ -401,6 +401,36 @@ export class ChatSession {
 
   deleteChat(chatId: string): void {
     if (this.sendMsg({ type: 'delete_chat', chatId })) this.sendMsg({ type: 'list_chats' });
+  }
+
+  // ------------------------------------------------------------------ generators (UI10)
+
+  /** Change the open chat's switches (optimistic; the server answers with `options`). False when
+   * there is no chat or no socket - nothing changes then. */
+  setOptions(options: Partial<MapChatOptions>): boolean {
+    const chatId = this.live.chat?.id;
+    if (!chatId || !this.sendMsg({ type: 'set_options', chatId, options })) return false;
+    this.dispatch({ type: '$options', options });
+    return true;
+  }
+
+  /** Allow / Deny / "Allow python in this chat" for a pending script run. Nothing runs before this. */
+  answerPermission(requestId: string, decision: PermissionDecision): boolean {
+    const p = this.live.permission;
+    if (!p || p.requestId !== requestId || p.answer) return false;
+    if (!this.sendMsg({ type: 'query_result', requestId, ok: true, result: { decision } })) return false;
+    this.dispatch({ type: '$answered', requestId, decision });
+    if (decision === 'allow-always') this.dispatch({ type: '$options', options: { allowPython: true } });
+    return true;
+  }
+
+  /** Runs kept with "Save as a generator" in this tab: runId -> the generator's name. */
+  readonly savedRuns = new Map<string, string>();
+
+  /** A run was saved as a generator: its card says "Saved as <name>". */
+  markSaved(runId: string, name: string): void {
+    this.savedRuns.set(runId, name);
+    this.changed();
   }
 
   /** "Let Claude look": attach one small render of the map (role 'view'). */

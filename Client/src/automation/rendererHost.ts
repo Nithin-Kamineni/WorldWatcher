@@ -372,6 +372,14 @@ class BrowserAutomationHost implements AutomationHost {
   /** Plan/11 UI9 `land.fromImage`: fetch a picture (an `/api/...` path against the API base,
    * http(s) or data:) and return its red channel, one byte per px. */
   async loadImageMask(url: string): Promise<{ width: number; height: number; data: Uint8Array }> {
+    const { width, height, data: rgba } = await this.loadImageRgba(url);
+    const data = new Uint8Array(width * height);
+    for (let i = 0; i < data.length; i++) data[i] = rgba[i * 4];
+    return { width, height, data };
+  }
+
+  /** Plan/11 UI10 `colour.fromImage`: the same fetch, as straight RGBA (getImageData). */
+  async loadImageRgba(url: string): Promise<{ width: number; height: number; data: Uint8ClampedArray }> {
     const src = url.startsWith('/api/') ? apiUrl(url.slice(4)) : url;
     const res = await fetch(src);
     if (!res.ok) throw new AutomationError(`Could not fetch the image (HTTP ${res.status}).`);
@@ -387,10 +395,7 @@ class BrowserAutomationHost implements AutomationHost {
       const ctx = canvas.getContext('2d');
       if (!ctx) throw new AutomationError('Could not decode the image (no 2D canvas).');
       ctx.drawImage(bmp, 0, 0);
-      const rgba = ctx.getImageData(0, 0, width, height).data;
-      const data = new Uint8Array(width * height);
-      for (let i = 0; i < data.length; i++) data[i] = rgba[i * 4];
-      return { width, height, data };
+      return { width, height, data: ctx.getImageData(0, 0, width, height).data };
     } finally {
       bmp.close();
     }

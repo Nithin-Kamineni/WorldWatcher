@@ -11,7 +11,8 @@ stream-json protocol directly - the same protocol the SDK wraps:
 stdin gets ONE user message (images as base64 blocks, then the text) and is closed; stdout is a
 JSON line per event (system/init, rate_limit_event, assistant, user tool results, result). The
 working folder is the chat's folder, so ``--resume`` finds the session next turn. No built-in
-tools, no settings, no other MCP servers: Claude can only call WorldWatcher's six tools.
+tools, no settings, no other MCP servers: Claude can only call WorldWatcher's tools (seven, plus
+write_file / run_script when the chat's generators switch is on - Plan/11 UI10).
 
 ``Runner`` is the seam: ``ProcessRunner`` spawns the CLI (Popen + reader threads, because uvicorn
 on Windows may run a SelectorEventLoop that cannot spawn asyncio subprocesses), ``ReplayRunner``
@@ -32,10 +33,14 @@ from typing import Any, AsyncIterator, Awaitable, Callable, List, Optional
 
 from app.services.map_chat import status as status_mod
 from app.services.map_chat.storage import StoredImage
-from app.services.map_chat.tools import THINKING, TOOL_NAMES, bare_name
+from app.services.map_chat.tools import GENERATOR_TOOL_NAMES, THINKING, TOOL_NAMES, bare_name
 
 MCP_SERVER_NAME = "ww"
 ALLOWED_TOOLS = [f"mcp__{MCP_SERVER_NAME}__{t}" for t in TOOL_NAMES]
+#: UI10: added only when the chat's `generators` switch is on.
+GENERATOR_ALLOWED_TOOLS = [f"mcp__{MCP_SERVER_NAME}__{t}" for t in GENERATOR_TOOL_NAMES]
+#: Claude Code's own MCP call timeout (ms): a run_script may wait 5 min for the DM, then run 5 min.
+MCP_TOOL_TIMEOUT_MS = "720000"
 MCP_SERVER_SCRIPT = Path(__file__).with_name("mcp_server.py")
 
 SYSTEM_PROMPT = """You plan maps for a Dungeon Master inside WorldWatcher's map editor.
@@ -69,6 +74,10 @@ class TurnRequest:
     token: str
     model: Optional[str] = None
     resume_session_id: Optional[str] = None
+    #: UI10: the chat's `generators` switch (write_file / run_script offered) and the saved
+    #: generators ({slug, name, description}) - both go in the user message, never the system prompt.
+    generators: bool = False
+    generators_list: List[dict] = field(default_factory=list)
 
 
 @dataclass
@@ -101,6 +110,17 @@ def user_text(req: TurnRequest) -> str:
         lines.append("[Map]\n" + req.summary.strip())
     if req.images:
         lines.append("[Pictures] " + "; ".join(f"{i.id} = {i.role} '{i.name}'" for i in req.images))
+    if req.generators:
+        lines.append(
+            "[Generators] on: you may write_file a Python script (numpy and opencv-python are available, Pillow if "
+            "installed - check) into the scratch folder and run_script it; it may only write in its own folder, has "
+            "no network; write PNG masks the size of the canvas; every run is asked first. Then use an output url in "
+            "a land.fromImage / elevation.fromImage / colour.fromImage step."
+        )
+    if req.generators_list:
+        lines.append("[Saved generators] (run_generator name) " + "; ".join(
+            f"{g.get('slug')} - {g.get('description') or g.get('name') or ''}".rstrip(" -") for g in req.generators_list
+        ))
     lines.append("")
     lines.append(req.text)
     return "\n".join(lines)
@@ -131,11 +151,18 @@ def write_turn_files(req: TurnRequest) -> tuple:
                 "type": "stdio",
                 "command": sys.executable,
                 "args": ["-u", str(MCP_SERVER_SCRIPT)],
-                "env": {"WW_MAP_CHAT_URL": req.tool_url, "WW_MAP_CHAT_TOKEN": req.token, "WW_MAP_CHAT_ID": req.chat_id},
+                "env": {
+                    "WW_MAP_CHAT_URL": req.tool_url, "WW_MAP_CHAT_TOKEN": req.token, "WW_MAP_CHAT_ID": req.chat_id,
+                    "WW_MAP_CHAT_GENERATORS": "1" if req.generators else "0",
+                },
             }
         }
     }, indent=2), encoding="utf-8")
     return sys_path, mcp_path
+
+
+def allowed_tools(generators: bool) -> List[str]:
+    return [*ALLOWED_TOOLS, *(GENERATOR_ALLOWED_TOOLS if generators else [])]
 
 
 def build_argv(claude: List[str], req: TurnRequest, sys_path: Path, mcp_path: Path) -> List[str]:
@@ -144,7 +171,7 @@ def build_argv(claude: List[str], req: TurnRequest, sys_path: Path, mcp_path: Pa
         "--input-format", "stream-json", "--output-format", "stream-json", "--verbose",
         "--tools", "",
         "--strict-mcp-config", "--mcp-config", str(mcp_path),
-        "--allowedTools", *ALLOWED_TOOLS,
+        "--allowedTools", *allowed_tools(req.generators),
         "--setting-sources", "",
         "--disable-slash-commands",
         "--system-prompt-file", str(sys_path),
@@ -204,7 +231,7 @@ class ProcessRunner(Runner):
         queue: asyncio.Queue = asyncio.Queue()
         try:
             self.proc = subprocess.Popen(
-                argv, cwd=str(req.workdir), env=status_mod.clean_env(),
+                argv, cwd=str(req.workdir), env={**status_mod.clean_env(), "MCP_TOOL_TIMEOUT": MCP_TOOL_TIMEOUT_MS},
                 stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                 creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0) if sys.platform == "win32" else 0,
             )
@@ -260,7 +287,8 @@ class ProcessRunner(Runner):
 
 
 class ReplayRunner(Runner):
-    """Replays a recorded stdout stream (.jsonl, one event per line). ``delay`` between lines."""
+    """Replays a recorded stdout stream (.jsonl, one event per line). ``delay`` between lines;
+    ``{{chatId}}`` in a line is replaced by the chat's id."""
 
     inline_tools = True
 
@@ -280,7 +308,9 @@ class ReplayRunner(Runner):
                 continue
             if self.delay:
                 await asyncio.sleep(self.delay)
-            obj = json.loads(line)
+            # A recording can't know the chat it is replayed into: {{chatId}} stands for it (UI10:
+            # a plan step that loads a script's output names /api/map-chat/masks/<chat>/...).
+            obj = json.loads(line.replace("{{chatId}}", req.chat_id))
             if isinstance(obj, dict):
                 yield obj
 

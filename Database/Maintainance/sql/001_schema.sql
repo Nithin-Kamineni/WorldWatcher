@@ -1719,6 +1719,8 @@ CREATE TABLE IF NOT EXISTS map_chat_sessions (
   updated_at        TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 CREATE INDEX IF NOT EXISTS ix_map_chat_sessions_project_id ON map_chat_sessions (project_id, updated_at DESC);
+-- Plan/11 UI10 (alembic f2b7d4a9c1e6): the chat's switches {generators, allowPython}.
+ALTER TABLE map_chat_sessions ADD COLUMN IF NOT EXISTS options JSONB NOT NULL DEFAULT '{}'::jsonb;
 
 CREATE TABLE IF NOT EXISTS asset_tile_pyramids (
   asset_id  UUID    NOT NULL PRIMARY KEY REFERENCES assets (id) ON DELETE CASCADE,

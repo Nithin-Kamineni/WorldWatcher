@@ -292,7 +292,8 @@ def test_disabled_and_argv(monkeypatch, tmp_path):
     assert argv[argv.index("--tools") + 1] == "" and "--strict-mcp-config" in argv
     assert argv[argv.index("--model") + 1] == "haiku" and argv[argv.index("--resume") + 1] == "sess-1"
     allowed = argv[argv.index("--allowedTools") + 1: argv.index("--setting-sources")]
-    assert allowed == cli.ALLOWED_TOOLS and len(allowed) == 6
+    # Six UI9 tools + run_generator (UI10); write_file / run_script only with the generators switch on.
+    assert allowed == cli.ALLOWED_TOOLS and len(allowed) == 7 and "mcp__ww__run_script" not in allowed
     cfg = json.loads(mcp_path.read_text(encoding="utf-8"))["mcpServers"]["ww"]
     assert cfg["env"]["WW_MAP_CHAT_TOKEN"] == "t" and cfg["args"][-1].endswith("mcp_server.py")
     assert "landmass.generate {seed}" in sys_path.read_text(encoding="utf-8")

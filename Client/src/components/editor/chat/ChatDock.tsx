@@ -21,6 +21,7 @@ import ListItemIcon from '@mui/material/ListItemIcon';
 import ListItemText from '@mui/material/ListItemText';
 import Menu from '@mui/material/Menu';
 import MenuItem from '@mui/material/MenuItem';
+import Switch from '@mui/material/Switch';
 import Tab from '@mui/material/Tab';
 import Tabs from '@mui/material/Tabs';
 import Tooltip from '@mui/material/Tooltip';
@@ -33,6 +34,8 @@ import CloseIcon from '@mui/icons-material/Close';
 import DeleteOutlineIcon from '@mui/icons-material/DeleteOutlineOutlined';
 import HistoryIcon from '@mui/icons-material/History';
 import MoreHorizIcon from '@mui/icons-material/MoreHoriz';
+import ReplayIcon from '@mui/icons-material/Replay';
+import TerminalIcon from '@mui/icons-material/Terminal';
 import SettingsOutlinedIcon from '@mui/icons-material/SettingsOutlined';
 import type { Editor } from '../../../editor/core/Editor';
 import { keyFromEvent } from '../../../editor/core/keymap/keys';
@@ -47,6 +50,7 @@ import { editorKeyBlocked, editorKeyIndex, inOpenModal, useEditorKeymap, withKey
 import { MenuKey, MenuSection } from '../MenuBits';
 import { ActivityPanel } from './ActivityPanel';
 import { AssistantBubble, PlanCard, ThinkingBubble, UserBubble } from './ChatCards';
+import { PermissionCard, RunCard } from './ScriptCards';
 import { ChatComposer } from './ChatComposer';
 import { CHAT_LAYOUT_LABELS, closeChat, leaveFullScreenChat, showChatAs, toggleChat } from './chatDockState';
 import { LOOK_EDGE, shrinkForWire } from './chatImages';
@@ -133,6 +137,7 @@ function ChatHeader({ layout, session }: { layout: ChatLayout; session: ChatSess
   const close = () => setAnchor(null);
   const connected = session.live.connection === 'open';
   const chats = session.live.chats;
+  const options = session.live.options;
   return (
     <Box sx={{ height: CHAT_HEADER_HEIGHT, flex: '0 0 auto', display: 'flex', alignItems: 'center', gap: 0.5, pl: 1.25, pr: 0.5, borderBottom: 1, borderColor: 'editor.chromeBorder' }}>
       <AutoAwesomeIcon sx={{ fontSize: su(16), color: 'primary.main', flex: '0 0 auto' }} />
@@ -188,6 +193,42 @@ function ChatHeader({ layout, session }: { layout: ChatLayout; session: ChatSess
           </ListItemIcon>
           <ListItemText primary="Chat history" secondary="This map's conversations" />
         </MenuItem>
+        <MenuSection label="Advanced" />
+        <MenuItem
+          data-testid="chat-generators-toggle"
+          role="menuitemcheckbox"
+          aria-checked={options.generators}
+          disabled={!connected || !session.live.chat}
+          onClick={() => {
+            close();
+            session.setTab('chat');
+            session.setOptions(options.generators ? { generators: false, allowPython: false } : { generators: true });
+          }}
+          sx={{ alignItems: 'flex-start' }}
+        >
+          <ListItemIcon sx={{ mt: 0.25 }}>
+            <Switch size="small" checked={options.generators} tabIndex={-1} sx={{ ml: -1 }} slotProps={{ input: { 'aria-hidden': true } }} />
+          </ListItemIcon>
+          <ListItemText
+            primary="Advanced: let Claude write generators"
+            secondary="Uses more of your Claude plan · every run is asked first · scratch folder only"
+            slotProps={{ secondary: { sx: { whiteSpace: 'normal', maxWidth: 260 } } }}
+          />
+        </MenuItem>
+        {options.generators && options.allowPython && (
+          <MenuItem
+            data-testid="chat-generators-ask-again"
+            onClick={() => {
+              close();
+              session.setOptions({ allowPython: false });
+            }}
+          >
+            <ListItemIcon>
+              <ReplayIcon fontSize="small" />
+            </ListItemIcon>
+            <ListItemText primary="Ask before each run again" secondary="Python is allowed in this chat right now" />
+          </MenuItem>
+        )}
         <MenuSection label="Show chat as" />
         {CHAT_LAYOUTS.map((l) => (
           <MenuItem
@@ -407,17 +448,63 @@ function Conversation({ session }: { session: ChatSession }) {
           <UserBubble key={i} message={m} thumbs={session.thumbs} />
         ) : (
           <Box key={i} sx={{ display: 'flex', flexDirection: 'column', gap: 0.75 }}>
+            {m.runs?.map((r) => <RunCard key={r.runId} run={r} session={session} />)}
             {m.text && <AssistantBubble text={m.text} />}
             {m.plan && <PlanCard plan={m.plan} outcome={m.outcome} session={session} />}
           </Box>
         ),
       )}
-      {turn && <ThinkingBubble line={turn.plan ? `Checking the plan “${turn.plan.title}”…` : turn.thinking} text={turn.text} onStop={() => session.stop()} />}
+      {turn?.runs?.map((r) => <RunCard key={r.runId} run={r} session={session} />)}
+      {session.live.permission && <PermissionCard key={session.live.permission.requestId} permission={session.live.permission} session={session} />}
+      {turn && <ThinkingBubble line={session.live.permission && !session.live.permission.answer ? 'Waiting for you to allow or deny the script…' : turn.plan ? `Checking the plan “${turn.plan.title}”…` : turn.thinking} text={turn.text} onStop={() => session.stop()} />}
       {turnError && (
         <Typography data-testid="chat-turn-error" sx={{ fontSize: su(12), color: 'warning.main', px: 0.5 }}>
           {turnError}
         </Typography>
       )}
+    </Box>
+  );
+}
+
+/** UI10: a calm line above the composer while Claude may write generators; a click offers Off. */
+function GeneratorsLine({ session }: { session: ChatSession }) {
+  const [anchor, setAnchor] = useState<HTMLElement | null>(null);
+  const { generators, allowPython } = session.live.options;
+  if (!generators) return null;
+  return (
+    <Box sx={{ flex: '0 0 auto', px: 1.25, pt: 0.5, display: 'flex' }}>
+      <Tooltip disableInteractive title="Claude may write and run Python scripts in this chat's scratch folder. Click to turn it off.">
+        <Chip
+          size="small"
+          variant="outlined"
+          icon={<TerminalIcon sx={{ fontSize: `${su(14)}px !important` }} />}
+          label={allowPython ? 'Generators on · python allowed' : 'Generators on · every run asked'}
+          data-testid="chat-generators-on"
+          onClick={(e) => setAnchor(e.currentTarget)}
+          sx={{ fontSize: su(11), height: su(22), color: 'text.secondary', borderColor: 'editor.chromeBorder' }}
+        />
+      </Tooltip>
+      <Menu anchorEl={anchor} open={!!anchor} onClose={() => setAnchor(null)} slotProps={{ paper: { sx: { minWidth: 220 } } }}>
+        <MenuItem
+          data-testid="chat-generators-off"
+          onClick={() => {
+            setAnchor(null);
+            session.setOptions({ generators: false, allowPython: false });
+          }}
+        >
+          <ListItemText primary="Turn generators off" secondary="Claude goes back to the editor's own tools" />
+        </MenuItem>
+        {allowPython && (
+          <MenuItem
+            onClick={() => {
+              setAnchor(null);
+              session.setOptions({ allowPython: false });
+            }}
+          >
+            <ListItemText primary="Ask before each run again" />
+          </MenuItem>
+        )}
+      </Menu>
     </Box>
   );
 }
@@ -488,6 +575,7 @@ export function ChatDock({ layout }: { layout: ChatLayout }) {
         <>
           <ChatNotice session={session} />
           <Conversation session={session} />
+          <GeneratorsLine session={session} />
           <ChatComposer session={session} />
         </>
       ) : (
