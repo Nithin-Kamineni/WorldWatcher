@@ -3,6 +3,7 @@
  * the wheel zooms to the cursor. Every OS sample is delivered (getCoalescedEvents, U1). */
 import type { Editor } from '../core/Editor';
 import { labelDoubleClickPress, type LabelPress } from '../core/labels/labelDoubleClick';
+import { mapPick, mapPickPress } from '../core/tools/mapPick';
 import type { PointerSample } from '../core/tools/types';
 import type { EditorScene } from './EditorScene';
 
@@ -62,8 +63,11 @@ export function attachCanvasInput(canvas: HTMLCanvasElement, editor: Editor, sce
   const cursor = () => {
     const tool = editor.activeTool;
     const pr = proj();
+    const picking = !!mapPick(editor);
     canvas.style.cursor = panning
       ? 'grabbing'
+      : picking && !space
+        ? 'crosshair'
       : space || tool?.cursor === 'grab' || pr.leftNavigates?.()
         ? 'grab'
         : tool?.cursor === 'zoom'
@@ -73,7 +77,7 @@ export function attachCanvasInput(canvas: HTMLCanvasElement, editor: Editor, sce
             : tool?.cursor === 'crosshair'
               ? 'crosshair'
               : 'default';
-    const brush = tool?.cursor === 'brush' && hover && !panning && !space ? hover : null;
+    const brush = tool?.cursor === 'brush' && hover && !panning && !space && !picking ? hover : null;
     // W14's cursors are drawn from the point in IMAGE px (the tip's rotation and the scatter's
     // candidates are both hashed from where the dab would land), so hand it over as well.
     if (brush && pr.brushCursor) scene.drawCursor(brush, editor.toolOptions().size / 2, pr.toWorld(brush));
@@ -107,6 +111,11 @@ export function attachCanvasInput(canvas: HTMLCanvasElement, editor: Editor, sce
       e.preventDefault();
       panning = local(e);
     } else if (e.button === 0 && s) {
+      // Plan/11 UI6: the palette's "Pick on the map…" takes the click before any tool.
+      if (mapPickPress(editor, s)) {
+        cursor();
+        return;
+      }
       // ED6a 5: a double-click on a label opens it for typing from any tool, before the tool
       // sees the press - so the click that opens it does not also paint or stamp.
       const lbl = labelDoubleClickPress(editor, s, labelDown);
@@ -135,7 +144,7 @@ export function attachCanvasInput(canvas: HTMLCanvasElement, editor: Editor, sce
         lastSample = s;
         editor.pointerMove(s);
       }
-    } else if (!space && editor.activeTool?.onHover) {
+    } else if (!space && editor.activeTool?.onHover && !mapPick(editor)) {
       const s = toSample(e);
       if (s) {
         hoverOff = false;

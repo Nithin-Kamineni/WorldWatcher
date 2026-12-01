@@ -89,3 +89,7 @@ export const EDITOR_CANVAS_CHROME_GAP = su(8);
  * it from su(320) to su(240): it shares the bottom-right column with the cluster and the
  * progress cards now, and at su(320) that column ate the corner of the map. */
 export const EDITOR_MINIMAP_SIZE = su(240);
+/** Plan/11 UI5 (W7): the asset browser drawer, anchored to the inspector's left edge. The
+ * bottom-right canvas chrome steps left by this much while it is open, so the drawer never sits
+ * under the view cluster. */
+export const EDITOR_ASSET_DRAWER_WIDTH = su(540);

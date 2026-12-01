@@ -118,4 +118,42 @@ describe('asset automation commands', () => {
     expect(res2.ok).toBe(false);
     expect(res2.error).toMatch(/cannot store favourites/);
   });
+
+  it('asset.rename / setCategory / setAnchor / delete edit only your own uploads (Plan/11 UI5)', async () => {
+    const stored: EditorAssetInfo[] = ROWS.map((r) => ({ ...r }));
+    const at = (id: string) => stored.findIndex((r) => r.id === id);
+    const fake: EditorAssetsApi = {
+      listAll: async (kind) => stored.filter((r) => r.kind === kind),
+      byIds: async (ids) => stored.filter((r) => ids.includes(r.id)),
+      setFavorite: async (id) => stored[at(id)],
+      upload: async () => {
+        throw new Error('n/a');
+      },
+      update: async (id, p) => {
+        const i = at(id);
+        stored[i] = { ...stored[i], ...(p.name ? { name: p.name } : {}), ...(p.category ? { category: p.category } : {}), anchorX: p.anchorX ?? stored[i].anchorX, anchorY: p.anchorY ?? stored[i].anchorY };
+        return stored[i];
+      },
+      remove: async (id) => {
+        stored.splice(at(id), 1);
+        return { id, mode: 'hard' as const, usedBy: 0 };
+      },
+      rescanPacks: async () => ({ ok: true, root: null, inserted: 0, updated: 0, unchanged: 0, pruned: 0, problems: [] }),
+    };
+    editor.assets = new ApiAssetCatalog(fake);
+    const names = registry.schema().map((c) => c.name);
+    for (const n of ['asset.rename', 'asset.setAnchor', 'asset.setCategory', 'asset.delete']) expect(names).toContain(n);
+    expect((await run('asset.rename', { id: 'my_oak', name: 'My oak' })).name).toBe('My oak');
+    expect((await run('asset.setCategory', { id: 'my_oak', category: 'Nature' })).category).toBe('nature');
+    const anchored = await run('asset.setAnchor', { id: 'my_oak', x: 0.5, y: 1 });
+    expect([anchored.anchorX, anchored.anchorY]).toEqual([0.5, 1]);
+    const bad = await registry.runBatch(host, [{ name: 'asset.rename', args: { id: 'wd_oak', name: 'x' } }]);
+    expect(bad.ok).toBe(false);
+    expect(bad.error).toMatch(/not one of your uploads/);
+    editor.palette.set(['my_oak', 'wd_oak']);
+    const del = await run('asset.delete', { id: 'my_oak' });
+    expect(del).toMatchObject({ id: 'my_oak', mode: 'hard', message: 'Deleted "My oak".' });
+    expect(editor.palette.assets).toEqual(['wd_oak']);
+    expect(editor.history.canUndo).toBe(false); // the library is global: no undo step
+  });
 });

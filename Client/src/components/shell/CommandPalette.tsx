@@ -11,6 +11,8 @@ import List from '@mui/material/List';
 import ListItemButton from '@mui/material/ListItemButton';
 import ListItemText from '@mui/material/ListItemText';
 import ListSubheader from '@mui/material/ListSubheader';
+import Menu from '@mui/material/Menu';
+import MenuItem from '@mui/material/MenuItem';
 import Typography from '@mui/material/Typography';
 import SearchIcon from '@mui/icons-material/Search';
 import { useShellStore } from '../../store/useShellStore';
@@ -83,6 +85,8 @@ interface PaletteEntry {
   /** Set for an entity hit, so a page's `entityActions` can add a row for it. */
   entity?: PaletteEntityRef;
   onSelect: () => void;
+  /** Right-click / Ctrl+Enter (a page's row: the editor's "Assign key…"). */
+  secondary?: { label: string; onSelect: () => void };
 }
 
 /** What the palette is showing in a popup after you picked an entity - so a lookup from the
@@ -154,6 +158,8 @@ export function CommandPalette({ worldId, campaignId }: CommandPaletteProps) {
   const [remote, setRemote] = useState<RemoteHits>(EMPTY_REMOTE);
   const [remoteLoading, setRemoteLoading] = useState(false);
   const rowRefs = useRef(new Map<number, HTMLDivElement>());
+  /** The row whose right-click menu is open. */
+  const [rowMenu, setRowMenu] = useState<{ x: number; y: number; entry: PaletteEntry } | null>(null);
 
   // Global Ctrl/Cmd+K
   useEffect(() => {
@@ -307,6 +313,15 @@ export function CommandPalette({ worldId, campaignId }: CommandPaletteProps) {
             close();
             cmd.onSelect();
           },
+          secondary: cmd.secondary
+            ? {
+                label: cmd.secondary.label,
+                onSelect: () => {
+                  close();
+                  cmd.secondary!.onSelect();
+                },
+              }
+            : undefined,
         }),
       ),
     );
@@ -603,6 +618,10 @@ export function CommandPalette({ worldId, campaignId }: CommandPaletteProps) {
     if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
       e.preventDefault();
       setActiveIndex((i) => wrapIndex(i, e.key === 'ArrowDown' ? 1 : -1, flat.length));
+    } else if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
+      // Ctrl+Enter: the row's second action (Plan/11 UI6 "Assign key…"), when it has one.
+      e.preventDefault();
+      flat[activeIndex]?.secondary?.onSelect();
     } else if (e.key === 'Enter') {
       e.preventDefault();
       flat[activeIndex]?.onSelect();
@@ -654,6 +673,13 @@ export function CommandPalette({ worldId, campaignId }: CommandPaletteProps) {
                     if (index !== activeIndex) setActiveIndex(index);
                   }}
                   onClick={entry.onSelect}
+                  onContextMenu={(e) => {
+                    if (!entry.secondary) return;
+                    e.preventDefault();
+                    setActiveIndex(index);
+                    setRowMenu({ x: e.clientX, y: e.clientY, entry });
+                  }}
+                  data-has-secondary={entry.secondary ? 'true' : undefined}
                 >
                   <ListItemText primary={entry.label} secondary={entry.sublabel} />
                 </ListItemButton>
@@ -668,9 +694,28 @@ export function CommandPalette({ worldId, campaignId }: CommandPaletteProps) {
         </Box>
         <Box sx={{ px: 2, py: 0.75, borderTop: 1, borderColor: 'divider' }}>
           <Typography variant="caption" color="text.secondary">
-            ↑↓ to move · Enter to open · Esc to close
+            ↑↓ to move · Enter to open{flat[activeIndex]?.secondary ? ` · Ctrl+Enter or right-click: ${flat[activeIndex]!.secondary!.label}` : ''} · Esc to close
           </Typography>
         </Box>
+        <Menu
+          open={!!rowMenu}
+          onClose={() => setRowMenu(null)}
+          anchorReference="anchorPosition"
+          anchorPosition={rowMenu ? { top: rowMenu.y, left: rowMenu.x } : undefined}
+          data-testid="palette-row-menu"
+        >
+          <MenuItem
+            dense
+            data-testid="palette-row-secondary"
+            onClick={() => {
+              const entry = rowMenu?.entry;
+              setRowMenu(null);
+              entry?.secondary?.onSelect();
+            }}
+          >
+            {rowMenu?.entry.secondary?.label}
+          </MenuItem>
+        </Menu>
       </Dialog>
 
       <CreatureStatBlockDialog

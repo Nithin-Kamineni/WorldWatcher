@@ -34,6 +34,7 @@ import { useEditorKeymap, withKey } from './editorKeymap';
 import { GlobeViewSwitch } from './GlobeChrome';
 import { UnexploredPreviewButton } from './UnexploredControls';
 import { LightingPreviewButton } from './EditorUxHost';
+import { TOUR_TARGETS } from './tourTargets';
 
 /** One button in the cluster. su(32) square, quiet until hovered. */
 function ClusterButton({ label, testId, onClick, onContextMenu, selected, children }: { label: string; testId?: string; onClick: () => void; onContextMenu?: (e: React.MouseEvent) => void; selected?: boolean; children: React.ReactNode }) {
@@ -212,6 +213,7 @@ export function EditorViewCluster({ run }: { run: (binding: string) => void }) {
   return (
     <Box
       data-testid="editor-view-cluster"
+      data-tour={TOUR_TARGETS.viewCluster}
       sx={{
         display: 'flex',
         alignItems: 'center',

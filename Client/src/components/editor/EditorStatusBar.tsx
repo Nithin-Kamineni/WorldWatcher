@@ -13,6 +13,7 @@ import { useShellStore } from '../../store/useShellStore';
 import { GlobeStatusReadout } from './GlobeChrome';
 import { EditorHelpButton } from './EditorUxHost';
 import { useEditor, useEditorVersion } from './EditorContext';
+import { TOUR_TARGETS } from './tourTargets';
 
 /** Status bar (Plan/06 §1, trimmed by Plan/11 §3.8). What it says is: where the map is, where the
  * pointer is, anything wrong right now - and the two ways to find anything, Ctrl+K and `?`.
@@ -100,6 +101,7 @@ export function EditorStatusBar({ governorLabel }: { governorLabel: string | nul
           size="small"
           onClick={() => openPalette()}
           data-testid="editor-palette-button"
+          data-tour={TOUR_TARGETS.palette}
           startIcon={<SearchIcon sx={{ fontSize: su(14) }} />}
           sx={{ minWidth: 0, py: 0, px: 0.75, fontSize: su(12), fontWeight: 400, textTransform: 'none', color: 'text.secondary', '& .MuiButton-startIcon': { mr: 0.5 } }}
         >

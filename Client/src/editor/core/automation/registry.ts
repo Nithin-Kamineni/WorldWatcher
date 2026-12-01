@@ -196,7 +196,17 @@ export interface AutomationCommand<A = never> {
   barrier?: boolean;
   /** Needs an open editor. Default true. */
   needsEditor?: boolean;
+  /** Plan/11 UI6 (ED9a 2): a question the command palette asks INSIDE the palette before running
+   * ("This resets 4 custom keys."), or null to run straight away. UI only - `runBatch` never asks,
+   * so the automation bridge is never blocked by it. */
+  confirm?: (args: A, editor: Editor | null, env: ConfirmEnv) => string | null;
   run(ctx: AutomationContext, args: A): unknown;
+}
+
+/** What a `confirm` may read besides the editor (the app's preferences). */
+export interface ConfirmEnv {
+  /** The hotkey overrides, binding id -> per-mode keys (useEditorUiStore). */
+  keymap?(): Record<string, unknown>;
 }
 
 export interface CommandCall {
@@ -249,6 +259,18 @@ export class CommandRegistry {
 
   get names(): string[] {
     return [...this.commands.keys()];
+  }
+
+  /** The palette's confirm question for this call, or null (no `confirm`, or it has nothing to
+   * ask). A throwing `confirm` asks nothing - the command's own errors still apply. */
+  confirmFor(name: string, args: unknown, editor: Editor | null, env: ConfirmEnv = {}): string | null {
+    const cmd = this.commands.get(name);
+    if (!cmd?.confirm) return null;
+    try {
+      return cmd.confirm(args ?? {}, editor, env);
+    } catch {
+      return null;
+    }
   }
 
   /** `GET /automation/schema`. */

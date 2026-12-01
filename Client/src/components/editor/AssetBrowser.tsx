@@ -1,39 +1,58 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import Alert from '@mui/material/Alert';
+import Badge from '@mui/material/Badge';
 import Box from '@mui/material/Box';
+import Button from '@mui/material/Button';
 import Chip from '@mui/material/Chip';
 import CircularProgress from '@mui/material/CircularProgress';
+import Divider from '@mui/material/Divider';
+import FormControlLabel from '@mui/material/FormControlLabel';
 import IconButton from '@mui/material/IconButton';
+import InputAdornment from '@mui/material/InputAdornment';
+import ListItemIcon from '@mui/material/ListItemIcon';
+import ListItemText from '@mui/material/ListItemText';
+import Menu from '@mui/material/Menu';
+import MenuItem from '@mui/material/MenuItem';
+import Popover from '@mui/material/Popover';
 import Stack from '@mui/material/Stack';
+import Switch from '@mui/material/Switch';
+import TextField from '@mui/material/TextField';
 import ToggleButton from '@mui/material/ToggleButton';
 import ToggleButtonGroup from '@mui/material/ToggleButtonGroup';
 import Tooltip from '@mui/material/Tooltip';
 import Typography from '@mui/material/Typography';
+import type { Theme } from '@mui/material/styles';
+import ArrowDropDownIcon from '@mui/icons-material/ArrowDropDown';
+import BookmarksOutlinedIcon from '@mui/icons-material/BookmarksOutlined';
 import CloseIcon from '@mui/icons-material/Close';
 import DeleteOutlineIcon from '@mui/icons-material/DeleteOutlined';
+import DriveFolderUploadIcon from '@mui/icons-material/DriveFolderUpload';
+import EditOutlinedIcon from '@mui/icons-material/EditOutlined';
+import FilterListIcon from '@mui/icons-material/FilterList';
+import FolderZipOutlinedIcon from '@mui/icons-material/FolderZipOutlined';
+import GpsFixedIcon from '@mui/icons-material/GpsFixed';
+import LabelOutlinedIcon from '@mui/icons-material/LabelOutlined';
+import MoreHorizIcon from '@mui/icons-material/MoreHoriz';
 import RefreshIcon from '@mui/icons-material/Refresh';
+import SearchIcon from '@mui/icons-material/Search';
 import StarIcon from '@mui/icons-material/Star';
 import StarBorderIcon from '@mui/icons-material/StarBorder';
 import UploadFileIcon from '@mui/icons-material/UploadFile';
-import ArrowDropDownIcon from '@mui/icons-material/ArrowDropDown';
-import BookmarksOutlinedIcon from '@mui/icons-material/BookmarksOutlined';
-import Divider from '@mui/material/Divider';
-import Menu from '@mui/material/Menu';
-import MenuItem from '@mui/material/MenuItem';
-import DriveFolderUploadIcon from '@mui/icons-material/DriveFolderUpload';
 import { BROWSE_PAGE, ItemsBrowseSection } from '../play/items/ItemsBrowseSection';
-import { ItemsSearchFilterBar, type FilterGroupDef } from '../play/items/ItemsSearchFilterBar';
+import { FilterGroupSection, type FilterGroupDef } from '../play/items/ItemsSearchFilterBar';
 import { ApiAssetCatalog, catalogFacets, isSearchable, searchCatalog, type AssetFacetSet } from '../../editor/core/assets/catalog';
 import type { AssetFilters } from '../../editor/core/assets/priority';
 import { artStyleLabel, mapArtStyles, styleChipOrder } from '../../editor/core/assets/styles';
 import { parsePropAssetId } from '../../editor/core/assets/generatedPropIds';
+import { deleteMessage, deleteUpload, renameUpload, setUploadAnchor, setUploadCategory } from '../../editor/core/assets/libraryActions';
 import { mapKinds, mapKindsOf, suggestedTerms, type SavedAssetFilter } from '../../editor/core/assets/suggest';
 import { propThumbUrl } from '../../editor/workers/propsClient';
 import type { AssetSourceKind, EditorAssetInfo } from '../../editor/core/assets/types';
 import type { Editor } from '../../editor/core/Editor';
 import { replaceSubstitute, substituteUi } from '../../editor/core/objects/substitutes';
-import { ASSET_THUMB_SIZES, useAssetBrowserStore, type AssetThumbSize } from '../../store/useAssetBrowserStore';
+import { ASSET_THUMB_SIZES, useAssetBrowserStore, type AssetBrowserView, type AssetThumbSize } from '../../store/useAssetBrowserStore';
 import { useEditorAssetUsageStore } from '../../store/useEditorAssetUsageStore';
+import { EDITOR_ASSET_DRAWER_WIDTH } from '../../theme/layout';
 import { thinScrollbarSx } from '../../theme/scrollbarSx';
 import { su } from '../../theme/uiScale';
 import { useEditor } from './EditorContext';
@@ -41,10 +60,11 @@ import { planPackUpload, type PackFile } from '../../editor/core/assets/packUplo
 import { filesFromDrop, filesFromInput } from './packDrop';
 import { STAMP_TOOL_ID } from '../../editor/core/tools/stampTool';
 import { AREA_FILL_TOOL_ID, SCATTER_TOOL_ID } from '../../editor/core/tools/scatterTool';
+import { AssetLibraryDialogs, type LibraryDialogKind } from './AssetLibraryDialogs';
+import { checkerboardSx as CHECKERBOARD_SX } from '../../theme/checkerboardSx';
 
 const STAMP_PALETTE_TOOLS = new Set([STAMP_TOOL_ID, SCATTER_TOOL_ID, AREA_FILL_TOOL_ID]);
 
-const ASSET_BROWSER_WIDTH = su(540);
 const SOURCE_LABELS: Record<AssetSourceKind, string> = {
   artpack: 'Art packs (FA)',
   symbols: 'Ink symbols (KMA, Sanson, Kenney)',
@@ -60,9 +80,14 @@ const MAX_TAG_OPTIONS = 80;
 const FETCH_PAGE = 120;
 const SEARCH_DEBOUNCE_MS = 150;
 const EMPTY_FACETS: AssetFacetSet = { total: 0, sources: [], categories: [], packs: [], styles: [], sets: [], tags: [] };
+const ZIP = /\.zip$/i;
 
 type FilterKey = 'source' | 'category' | 'pack' | 'set' | 'tag';
 const NO_FILTERS: Record<FilterKey, string[]> = { source: [], category: [], pack: [], set: [], tag: [] };
+
+/** Small chips of the header rows (Style, Suggested). */
+const ROW_CHIP_SX = { height: su(22), fontSize: su(11) } as const;
+const VIEW_BTN_SX = { py: 0.25, px: 1, fontSize: su(12) } as const;
 
 /** Editor tools that place from the palette: opening one with nothing picked opens the browser. */
 function placesStamps(editor: Editor): boolean {
@@ -70,11 +95,13 @@ function placesStamps(editor: Editor): boolean {
   return !!t && t.group === 'objects' && !/eras|select|transform/i.test(t.id);
 }
 
-/** The asset browser drawer (Phase 4; Plan/06 §1, hotkey A): search, source / category / pack /
- * set / tag filters, favourites, recent, a paged thumbnail grid ranked by source priority then
- * usefulness (editor/core/assets/priority.ts). Click picks one stamp into the palette the stamp
- * and scatter tools place from; Ctrl/Shift-click adds or removes one for a mix. Drop PNG/WebP
- * files on it (or use Upload) to add them to the global custom library. */
+/** The asset browser (Phase 4; Plan/06 §1, hotkey A; Plan/11 UI5 / W7): a drawer anchored to the
+ * inspector's left edge. Header = search + Filters ▾ (source / category / pack / set / tags with
+ * counts, in one popover), Style, Suggested, and the [All] [★] [Recent] [Mine] tabs + density.
+ * A paged thumbnail grid ranked by source priority then usefulness (editor/core/assets/priority.ts).
+ * Click picks one stamp into the palette the stamp and scatter tools place from; Ctrl/Shift-click
+ * adds or removes one for a mix. Upload ▾ (files / folder / pack .zip, or drop them) adds to the
+ * global custom library; on your own uploads a tile's ⋯ renames, re-anchors, re-files or deletes. */
 export function AssetBrowser() {
   const editor = useEditor();
   const open = useAssetBrowserStore((s) => s.open);
@@ -122,8 +149,11 @@ function AssetBrowserDrawer({ editor }: { editor: Editor }) {
   const [busy, setBusy] = useState<string | null>(null);
   const [message, setMessage] = useState<{ text: string; severity: 'success' | 'error' | 'info' } | null>(null);
   const [dragging, setDragging] = useState(false);
+  // Bumped after an edit to your uploads: the page is refetched (a rename can move a tile).
+  const [refresh, setRefresh] = useState(0);
   const fileRef = useRef<HTMLInputElement | null>(null);
   const folderRef = useRef<HTMLInputElement | null>(null);
+  const zipRef = useRef<HTMLInputElement | null>(null);
   // React has no prop for it: a folder picker ("your PNG packs", Plan/05 §4.3).
   useEffect(() => {
     folderRef.current?.setAttribute('webkitdirectory', '');
@@ -135,21 +165,23 @@ function AssetBrowserDrawer({ editor }: { editor: Editor }) {
   }, [query]);
   useEffect(() => setLimit(BROWSE_PAGE), [debounced, filters, view, styleSel]);
 
+  const mine = view === 'mine';
   const baseFilters: AssetFilters = useMemo(
     () => ({
       kind: 'stamp',
-      sources: filters.source,
+      // Mine = your uploads (source kind 'custom'); the other source chips don't apply there.
+      sources: mine ? ['custom'] : filters.source,
       categories: filters.category,
       packs: filters.pack,
       sets: filters.set,
       tags: filters.tag,
-      // Favourites and Recent are the user's own picks: every style.
+      // Favourites, Recent and Mine are the user's own picks: every style.
       styles: view === 'all' ? styles : undefined,
       includeHidden: showHidden,
       favoritesOnly: view === 'favorites',
       ids: view === 'recent' ? recent : undefined,
     }),
-    [filters, view, recent, styles, showHidden],
+    [filters, view, mine, recent, styles, showHidden],
   );
 
   // Plan/09 §5.6: one ranked page at a time from the server; more as the grid scrolls.
@@ -160,7 +192,7 @@ function AssetBrowserDrawer({ editor }: { editor: Editor }) {
   const [fetchError, setFetchError] = useState<string | null>(null);
   const filtersRef = useRef(baseFilters);
   filtersRef.current = baseFilters;
-  const queryKey = JSON.stringify([baseFilters, debounced, mode, styles]);
+  const queryKey = JSON.stringify([baseFilters, debounced, mode, styles, refresh]);
   // Usage only re-ranks inside a page: read at fetch time, so picking a stamp (which records a
   // use) doesn't refetch and reshuffle the grid under the cursor.
   const usageRef = useRef(usage);
@@ -202,23 +234,24 @@ function AssetBrowserDrawer({ editor }: { editor: Editor }) {
     return () => {
       live = false;
     };
-  }, [catalog, baseFilters, debounced]);
+  }, [catalog, baseFilters, debounced, refresh]);
 
   useEffect(() => {
     if (!isSearchable(catalog)) return;
     let live = true;
-    catalogFacets(catalog, { kind: 'stamp' })
+    catalogFacets(catalog, mine ? { kind: 'stamp', sources: ['custom'] } : { kind: 'stamp' })
       .then((f) => live && setGrandTotal(f.total))
       .catch(() => {});
     return () => {
       live = false;
     };
-  }, [catalog, version]);
+  }, [catalog, version, mine]);
 
-  // Rows from the catalogue (so a favourite toggled elsewhere shows at once).
+  // Rows from the catalogue (so a favourite toggled elsewhere shows at once). A deleted upload a
+  // map still places stays in the catalogue (so the map draws it) but leaves the grid.
   const ranked = useMemo(
     () => {
-      const rows = result.ids.map((id) => catalog.get(id)).filter((a): a is EditorAssetInfo => !!a);
+      const rows = result.ids.map((id) => catalog.get(id)).filter((a): a is EditorAssetInfo => !!a && !a.deleted);
       if (view !== 'recent' || debounced) return rows;
       // Recent is an order of its own: most recently picked first.
       const at = new Map(recent.map((id, i) => [id, i]));
@@ -227,23 +260,39 @@ function AssetBrowserDrawer({ editor }: { editor: Editor }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps -- `version` is the catalogue's change counter
     [result.ids, catalog, version, view, debounced, recent],
   );
-  const matched = result.key === queryKey ? result.total : ranked.length;
+  const matched = result.key === queryKey ? result.total - (result.ids.length - ranked.length) : ranked.length;
 
   // Grow the server pages with the grid.
   useEffect(() => {
     if (limit > result.ids.length && !result.done && !loading && result.key === queryKey) void fetchPage(queryKey, result.ids.length);
   }, [limit, result, loading, fetchPage, queryKey]);
 
+  // ---- Filters ▾ (Plan/11 W7): every facet group in one popover, with the same counts.
+  const subFacets = useMemo(() => facets.tags.filter((t) => t.value.startsWith('sub:')).slice(0, 16), [facets.tags]);
   const groups: FilterGroupDef[] = useMemo(() => {
     const opts = (list: { value: string; count: number }[], label: (v: string) => string = (v) => v) => list.map((f) => ({ value: f.value, label: `${label(f.value)} (${f.count})` }));
     return [
-      { key: 'source', label: 'Source', options: opts(facets.sources, (v) => SOURCE_LABELS[v as AssetSourceKind] ?? v) },
+      // The `sub:` facets: what the current results are made of (table, barrel, tree...).
+      { key: 'kind', label: 'Kind', options: opts(subFacets, (v) => v.slice(4).replace(/[-_]+/g, ' ')) },
+      ...(mine ? [] : [{ key: 'source', label: 'Source', options: opts(facets.sources, (v) => SOURCE_LABELS[v as AssetSourceKind] ?? v) }]),
       { key: 'category', label: 'Category', options: opts(facets.categories) },
       { key: 'pack', label: 'Pack', options: opts(facets.packs) },
       { key: 'set', label: 'Set', options: opts(facets.sets, (v) => v.replace(/^_+/, '').replace(/[_-]+/g, ' ')) },
-      { key: 'tag', label: 'Tags', options: opts(facets.tags.slice(0, MAX_TAG_OPTIONS)) },
+      { key: 'tag', label: 'Tags', options: opts(facets.tags.filter((t) => !t.value.startsWith('sub:')).slice(0, MAX_TAG_OPTIONS)) },
     ];
-  }, [facets]);
+  }, [facets, subFacets, mine]);
+  const toggleFilter = useCallback((key: string, value: string) => {
+    const k: FilterKey = key === 'kind' ? 'tag' : (key as FilterKey);
+    setFilters((f) => {
+      const cur = f[k] ?? [];
+      const next = { ...f, [k]: cur.includes(value) ? cur.filter((v) => v !== value) : [...cur, value] };
+      // Sets and tags are scoped by source/category/pack: drop ones that no longer apply.
+      if (k !== 'set' && k !== 'tag') return { ...next, set: [], tag: [] };
+      return next;
+    });
+  }, []);
+  const activeFilterCount = (mine ? 0 : filters.source.length) + filters.category.length + filters.pack.length + filters.set.length + filters.tag.length + (showHidden ? 1 : 0);
+  const [filtersAnchor, setFiltersAnchor] = useState<HTMLElement | null>(null);
 
   const styleCounts = useMemo(() => new Map(facets.styles.map((f) => [f.value, f.count])), [facets.styles]);
   const styleChips = useMemo(() => styleChipOrder(mode, facets.styles.map((f) => f.value)).filter((id) => styleCounts.has(id) || styles.includes(id)), [mode, facets.styles, styleCounts, styles]);
@@ -276,10 +325,6 @@ function AssetBrowserDrawer({ editor }: { editor: Editor }) {
     [editor],
   );
 
-  // The `sub:` facet row: what the current results are made of (table, barrel, tree...).
-  const subFacets = useMemo(() => facets.tags.filter((t) => t.value.startsWith('sub:')).slice(0, 16), [facets.tags]);
-  const toggleTag = useCallback((tag: string) => setFilters((f) => ({ ...f, tag: f.tag.includes(tag) ? f.tag.filter((t) => t !== tag) : [...f.tag, tag] })), []);
-
   // Saved filter sets ("palettes"), per mode.
   const savedFilters = useAssetBrowserStore((s) => s.savedFilters);
   const mineSaved = useMemo(() => savedFilters.filter((f) => f.mode === mode), [savedFilters, mode]);
@@ -290,12 +335,15 @@ function AssetBrowserDrawer({ editor }: { editor: Editor }) {
     useAssetBrowserStore.getState().saveFilter({ name: name.trim(), mode, styles: styleSel, filters, query });
     setMessage({ text: `Saved "${name.trim()}".`, severity: 'success' });
   }, [debounced, filters, mode, styleSel, query]);
-  const applySaved = useCallback((f: SavedAssetFilter) => {
-    setFilters({ ...NO_FILTERS, ...f.filters });
-    setStyleSel(f.styles);
-    setQuery(f.query);
-    setView('all');
-  }, [setView]);
+  const applySaved = useCallback(
+    (f: SavedAssetFilter) => {
+      setFilters({ ...NO_FILTERS, ...f.filters });
+      setStyleSel(f.styles);
+      setQuery(f.query);
+      setView('all');
+    },
+    [setView],
+  );
 
   const picked = useMemo(() => new Set(editor.palette.assets), [editor.palette, paletteVersion]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -329,27 +377,96 @@ function AssetBrowserDrawer({ editor }: { editor: Editor }) {
     [api],
   );
 
-  const remove = useCallback(
-    (a: EditorAssetInfo) => {
-      if (!api || !window.confirm(`Delete "${a.name}" from your uploads? Maps that use it will show a placeholder.`)) return;
-      api
-        .remove(a.id)
-        .then(() => {
-          if (editor.palette.assets.includes(a.id)) editor.palette.toggle(a.id);
-          useEditorAssetUsageStore.getState().forget(a.id);
-        })
-        .catch((e: unknown) => setMessage({ text: `Could not delete: ${errorText(e)}`, severity: 'error' }));
+  // ---- Mine: a tile's ⋯ (Plan/11 UI5, ED4a 9). The work is libraryActions.ts.
+  const [tileMenu, setTileMenu] = useState<{ el: HTMLElement; asset: EditorAssetInfo } | null>(null);
+  const [dialog, setDialog] = useState<{ kind: LibraryDialogKind; asset: EditorAssetInfo } | null>(null);
+  const openDialog = (kind: LibraryDialogKind) => {
+    if (tileMenu) setDialog({ kind, asset: tileMenu.asset });
+    setTileMenu(null);
+  };
+  const onRename = useCallback(
+    async (a: EditorAssetInfo, name: string) => {
+      if (!api) return;
+      await renameUpload(api, a.id, name);
+      setRefresh((n) => n + 1);
+      setMessage({ text: `Renamed to "${name}".`, severity: 'success' });
+    },
+    [api],
+  );
+  const onAnchor = useCallback(
+    async (a: EditorAssetInfo, x: number, y: number) => {
+      if (!api) return;
+      await setUploadAnchor(api, a.id, x, y, (id) => editor.objectIndex.refreshAsset(id));
+      setMessage({ text: `Anchor of "${a.name}" set - stamps already placed move with it.`, severity: 'success' });
+    },
+    [api, editor],
+  );
+  const onCategory = useCallback(
+    async (a: EditorAssetInfo, category: string) => {
+      if (!api) return;
+      const row = await setUploadCategory(api, a.id, category);
+      setRefresh((n) => n + 1);
+      setMessage({ text: `"${row.name}" is in ${row.category ?? category} now.`, severity: 'success' });
+    },
+    [api],
+  );
+  const onDelete = useCallback(
+    async (a: EditorAssetInfo) => {
+      if (!api) return;
+      const res = await deleteUpload(api, a.id);
+      if (editor.palette.assets.includes(a.id)) editor.palette.toggle(a.id);
+      useEditorAssetUsageStore.getState().forget(a.id);
+      setRefresh((n) => n + 1);
+      setMessage({ text: deleteMessage(a.name, res), severity: res.mode === 'soft' ? 'info' : 'success' });
+    },
+    [api, editor],
+  );
+  const openTileMenu = useCallback((a: EditorAssetInfo, el: HTMLElement) => setTileMenu({ el, asset: a }), []);
+
+  // ---- Upload ▾: files or whole folders (a folder becomes a pack - its name - with categories
+  // guessed from the folder / file names, editor/core/assets/packUpload.ts), or a .zip pack that
+  // the server unpacks with the same guess.
+  const uploadZips = useCallback(
+    async (zips: File[]) => {
+      if (!api || !zips.length) return;
+      const added: EditorAssetInfo[] = [];
+      const notes: string[] = [];
+      let failed = 0;
+      for (const zip of zips) {
+        setBusy(`Unpacking ${zip.name}…`);
+        try {
+          const r = await api.uploadPack(zip);
+          added.push(...r.items);
+          failed += r.failed.length;
+          notes.push(`${r.items.length} to "${r.pack}"${r.skipped.length ? `, ${r.skipped.length} other file${r.skipped.length === 1 ? '' : 's'} skipped` : ''}${r.failed.length ? `, ${r.failed.length} failed (${r.failed.slice(0, 3).map((f) => `${f.path}: ${f.detail}`).join('; ')})` : ''}`);
+        } catch (e) {
+          failed++;
+          notes.push(`${zip.name}: ${errorText(e)}`);
+        }
+      }
+      setBusy(null);
+      if (added.length) {
+        editor.palette.set(added.map((a) => a.id));
+        useEditorAssetUsageStore.getState().recordUses(added.map((a) => a.id));
+      }
+      setRefresh((n) => n + 1);
+      setMessage({
+        text: `${added.length} stamp${added.length === 1 ? '' : 's'} added to your uploads and picked: ${notes.join(' · ')}.`,
+        severity: failed && !added.length ? 'error' : failed ? 'info' : 'success',
+      });
     },
     [api, editor],
   );
 
-  // Files or whole folders: a folder becomes a pack (its name) with categories guessed from the
-  // folder / file names (editor/core/assets/packUpload.ts).
   const upload = useCallback(
-    async (files: PackFile[]) => {
+    async (all: PackFile[]) => {
       if (!api) return;
+      const zips = all.filter((f) => ZIP.test(f.path)).map((f) => f.file);
+      const files = all.filter((f) => !ZIP.test(f.path));
+      if (zips.length) await uploadZips(zips);
+      if (!files.length) return;
       const { uploads: ok, skipped } = planPackUpload(files.filter((f) => !/(^|[\\/])\./.test(f.path))); // no dotfiles (._x.png, .DS_Store)
-      if (skipped.length && !ok.length) setMessage({ text: 'Only PNG and WebP images can be stamps.', severity: 'error' });
+      if (skipped.length && !ok.length) setMessage({ text: 'Only PNG and WebP images (or a .zip of them) can be stamps.', severity: 'error' });
       if (!ok.length) return;
       const added: EditorAssetInfo[] = [];
       const failed: string[] = [];
@@ -366,13 +483,14 @@ function AssetBrowserDrawer({ editor }: { editor: Editor }) {
         editor.palette.set(added.map((a) => a.id));
         useEditorAssetUsageStore.getState().recordUses(added.map((a) => a.id));
       }
+      setRefresh((n) => n + 1);
       setMessage(
         failed.length
           ? { text: `${added.length} added; ${failed.length} failed - ${failed.join('; ')}`, severity: 'error' }
           : { text: `${added.length} stamp${added.length === 1 ? '' : 's'} added to your uploads and picked${skipped.length ? ` (${skipped.length} other file${skipped.length === 1 ? '' : 's'} skipped)` : ''}.`, severity: 'success' },
       );
     },
-    [api, editor],
+    [api, editor, uploadZips],
   );
 
   const rescan = useCallback(async () => {
@@ -393,14 +511,21 @@ function AssetBrowserDrawer({ editor }: { editor: Editor }) {
       setBusy(null);
     }
   }, [api]);
+  const [uploadMenu, setUploadMenu] = useState<HTMLElement | null>(null);
+  const runUpload = (fn: () => void) => {
+    setUploadMenu(null);
+    fn();
+  };
 
   const narrowed = !!debounced || view !== 'all' || styles.length > 0 || Object.values(filters).some((v) => v.length > 0);
   const cell = thumbSize;
   const thumbParam = thumbSize > 96 ? 192 : 96;
+  const emptyLabel = loading ? 'Loading the catalogue…' : mine ? 'No uploads yet - use Upload ▾ below, or drop PNG / WebP files or a .zip here.' : 'No stamps yet - drop PNG / WebP files here.';
 
   return (
     <Box
       data-testid="asset-browser"
+      data-anchor="inspector"
       onDragOver={(e) => {
         if (api && e.dataTransfer.types.includes('Files')) {
           e.preventDefault();
@@ -417,31 +542,35 @@ function AssetBrowserDrawer({ editor }: { editor: Editor }) {
         void filesFromDrop(e.dataTransfer).then(upload);
       }}
       sx={{
+        // Plan/11 W7: a drawer out of the inspector's left edge - the canvas's right edge is the
+        // inspector's left - in the chrome surface, so it reads as part of the inspector, not as
+        // a card over the map. EditorCanvasChrome steps left by the same width while it is open.
         position: 'absolute',
         top: 0,
         right: 0,
         bottom: 0,
-        width: ASSET_BROWSER_WIDTH,
+        width: EDITOR_ASSET_DRAWER_WIDTH,
         maxWidth: '100%',
         zIndex: 5,
         display: 'flex',
         flexDirection: 'column',
-        bgcolor: 'background.paper',
+        bgcolor: 'editor.chrome',
         borderLeft: 1,
-        borderColor: 'divider',
-        boxShadow: 6,
+        borderColor: 'editor.chromeBorder',
+        boxShadow: (t) => t.palette.editor.glassShadow,
+        clipPath: 'inset(0 0 0 -40px)', // the shadow falls on the map only, not over the inspector
+        animation: 'assetDrawerIn 160ms ease-out',
+        '@keyframes assetDrawerIn': { from: { opacity: 0, transform: `translateX(${su(24)}px)` }, to: { opacity: 1, transform: 'none' } },
         outline: dragging ? '2px dashed' : 'none',
         outlineColor: 'primary.main',
         outlineOffset: -4,
       }}
     >
-      <Stack direction="row" spacing={1} sx={{ alignItems: 'center', px: 1.5, pt: 1 }}>
-        <Typography variant="subtitle2" sx={{ flex: 1 }}>
+      <Stack direction="row" spacing={1} sx={{ alignItems: 'center', px: 1.5, pt: 1, pb: 0.25 }}>
+        <Typography variant="subtitle2" sx={{ flex: 1, fontWeight: 600 }}>
           Assets
         </Typography>
-        {picked.size > 0 && (
-          <Chip size="small" label={`${picked.size} picked`} onDelete={() => editor.palette.set([])} data-testid="asset-picked-count" />
-        )}
+        {picked.size > 0 && <Chip size="small" label={`${picked.size} picked`} onDelete={() => editor.palette.set([])} data-testid="asset-picked-count" />}
         <Tooltip title="Close (A)">
           <IconButton size="small" onClick={() => setOpen(false)} aria-label="Close asset browser">
             <CloseIcon fontSize="small" />
@@ -449,48 +578,409 @@ function AssetBrowserDrawer({ editor }: { editor: Editor }) {
         </Tooltip>
       </Stack>
 
-      <ItemsSearchFilterBar
-        search={query}
-        onSearchChange={setQuery}
-        searchPlaceholder="Search stamps…"
-        groups={groups}
-        selected={filters}
-        onToggle={(key, value) =>
-          setFilters((f) => {
-            const cur = f[key as FilterKey] ?? [];
-            const next = { ...f, [key]: cur.includes(value) ? cur.filter((v) => v !== value) : [...cur, value] };
-            // Sets and tags are scoped by source/category/pack: drop ones that no longer apply.
-            if (key !== 'set' && key !== 'tag') return { ...next, set: [], tag: [] };
-            return next;
-          })
-        }
-        onClear={() => setFilters(NO_FILTERS)}
-        trailing={
-          api && (
-            <>
-              <Tooltip title="Upload PNG / WebP stamps (or drop files here)">
-                <IconButton size="small" onClick={() => fileRef.current?.click()} disabled={!!busy} aria-label="Upload stamps">
-                  <UploadFileIcon fontSize="small" />
-                </IconButton>
-              </Tooltip>
-              <Tooltip title="Upload a folder as one of your PNG packs (categories guessed from folder and file names)">
-                <IconButton size="small" onClick={() => folderRef.current?.click()} disabled={!!busy} aria-label="Upload a folder" data-testid="asset-upload-folder">
-                  <DriveFolderUploadIcon fontSize="small" />
-                </IconButton>
-              </Tooltip>
-              <Tooltip title="Rescan Wonderdraft packs (%APPDATA%\Wonderdraft\assets)">
-                <IconButton size="small" onClick={() => void rescan()} disabled={!!busy} aria-label="Rescan Wonderdraft packs">
-                  <RefreshIcon fontSize="small" />
-                </IconButton>
-              </Tooltip>
-            </>
-          )
-        }
+      {/* Row 1: search + Filters ▾ */}
+      <Stack direction="row" spacing={0.75} sx={{ alignItems: 'center', px: 1.5, py: 0.75 }}>
+        <TextField
+          size="small"
+          fullWidth
+          placeholder="Search stamps…"
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+          slotProps={{
+            input: {
+              startAdornment: (
+                <InputAdornment position="start">
+                  <SearchIcon fontSize="small" />
+                </InputAdornment>
+              ),
+              ...(query
+                ? {
+                    endAdornment: (
+                      <InputAdornment position="end">
+                        <IconButton size="small" aria-label="Clear search" onClick={() => setQuery('')} edge="end">
+                          <CloseIcon sx={{ fontSize: su(16) }} />
+                        </IconButton>
+                      </InputAdornment>
+                    ),
+                  }
+                : {}),
+            },
+          }}
+        />
+        <Badge color="primary" badgeContent={activeFilterCount} invisible={!activeFilterCount} overlap="rectangular">
+          <Button
+            size="small"
+            variant={activeFilterCount ? 'contained' : 'outlined'}
+            color={activeFilterCount ? 'primary' : 'inherit'}
+            disableElevation
+            startIcon={<FilterListIcon fontSize="small" />}
+            endIcon={<ArrowDropDownIcon />}
+            onClick={(e) => setFiltersAnchor(e.currentTarget)}
+            aria-haspopup="dialog"
+            aria-expanded={!!filtersAnchor}
+            data-testid="asset-filters"
+            sx={{ whiteSpace: 'nowrap', flex: '0 0 auto', height: su(40), textTransform: 'none', borderColor: activeFilterCount ? undefined : 'divider' }}
+          >
+            Filters
+          </Button>
+        </Badge>
+      </Stack>
+      <Popover
+        open={!!filtersAnchor}
+        anchorEl={filtersAnchor}
+        onClose={() => setFiltersAnchor(null)}
+        anchorOrigin={{ vertical: 'bottom', horizontal: 'right' }}
+        transformOrigin={{ vertical: 'top', horizontal: 'right' }}
+        slotProps={{
+          paper: {
+            'data-testid': 'asset-filters-popover',
+            sx: {
+              width: su(400),
+              maxHeight: `min(${su(560)}px, 70vh)`,
+              display: 'flex',
+              flexDirection: 'column',
+              bgcolor: 'editor.glass',
+              backdropFilter: (t: Theme) => t.palette.editor.glassBlur,
+              border: 1,
+              borderColor: 'editor.glassBorder',
+              boxShadow: (t: Theme) => t.palette.editor.glassShadow,
+            },
+          } as object,
+        }}
+      >
+        <Stack direction="row" spacing={0.5} sx={{ alignItems: 'center', px: 1.5, pt: 1, pb: 0.5 }}>
+          <Typography variant="subtitle2" sx={{ flex: 1 }}>
+            Filters
+          </Typography>
+          <Tooltip title="Saved filter sets">
+            <IconButton size="small" onClick={(e) => setSavedMenu(e.currentTarget)} aria-label="Saved filter sets" data-testid="asset-saved-filters">
+              <BookmarksOutlinedIcon fontSize="small" />
+            </IconButton>
+          </Tooltip>
+          <Button
+            size="small"
+            onClick={() => {
+              setFilters(NO_FILTERS);
+              setShowHidden(false);
+            }}
+            disabled={!activeFilterCount}
+            data-testid="asset-filters-clear"
+            sx={{ textTransform: 'none' }}
+          >
+            Clear all
+          </Button>
+        </Stack>
+        <Divider />
+        <Box sx={{ px: 1.5, pt: 1.25, overflowY: 'auto', ...thinScrollbarSx }}>
+          {groups.map((g) => (
+            <FilterGroupSection key={g.key} group={g} selected={g.key === 'kind' ? filters.tag : filters[g.key as FilterKey]} onToggle={(v) => toggleFilter(g.key, v)} testIdPrefix="asset-filter" />
+          ))}
+          {groups.every((g) => g.options.length === 0) && (
+            <Typography variant="body2" color="text.secondary" sx={{ pb: 1.5 }}>
+              Nothing to narrow down here.
+            </Typography>
+          )}
+        </Box>
+        <Divider />
+        <FormControlLabel
+          sx={{ px: 1.5, py: 0.5, mr: 0 }}
+          control={<Switch size="small" checked={showHidden} onChange={(e) => setShowHidden(e.target.checked)} data-testid="asset-show-hidden" />}
+          label={<Typography variant="body2">Show content hidden by default (horror / gore)</Typography>}
+        />
+      </Popover>
+      <Menu anchorEl={savedMenu} open={!!savedMenu} onClose={() => setSavedMenu(null)}>
+        {mineSaved.map((f) => (
+          <MenuItem
+            key={f.id}
+            onClick={() => {
+              applySaved(f);
+              setSavedMenu(null);
+              setFiltersAnchor(null);
+            }}
+            data-testid="asset-saved-filter"
+            sx={{ fontSize: su(13), gap: 1 }}
+          >
+            <Box sx={{ flex: 1 }}>{f.name}</Box>
+            <IconButton
+              size="small"
+              aria-label={`Delete ${f.name}`}
+              onClick={(e) => {
+                e.stopPropagation();
+                useAssetBrowserStore.getState().deleteFilter(f.id);
+              }}
+              sx={{ p: 0.25 }}
+            >
+              <CloseIcon sx={{ fontSize: su(14) }} />
+            </IconButton>
+          </MenuItem>
+        ))}
+        {mineSaved.length > 0 && <Divider />}
+        <MenuItem
+          onClick={() => {
+            setSavedMenu(null);
+            saveCurrentFilter();
+          }}
+          sx={{ fontSize: su(13) }}
+        >
+          Save the current filter…
+        </MenuItem>
+      </Menu>
+
+      {/* Row 2: Style */}
+      <Stack direction="row" sx={{ alignItems: 'center', flexWrap: 'wrap', gap: 0.5, px: 1.5, pb: 0.5 }} data-testid="asset-style-chips">
+        <Typography variant="caption" color="text.secondary" sx={{ mr: 0.5, minWidth: su(64) }}>
+          Style
+        </Typography>
+        <Chip
+          size="small"
+          label="All styles"
+          variant={styles.length === 0 ? 'filled' : 'outlined'}
+          color={styles.length === 0 ? 'primary' : 'default'}
+          onClick={() => setStyleSel(styles.length === 0 ? null : [])}
+          data-testid="asset-style-all"
+          sx={ROW_CHIP_SX}
+        />
+        {styleChips.map((id) => {
+          const on = styles.includes(id);
+          return (
+            <Chip
+              key={id}
+              size="small"
+              label={`${artStyleLabel(id)}${styleCounts.has(id) ? ` (${styleCounts.get(id)})` : ''}`}
+              variant={on ? 'filled' : 'outlined'}
+              color={on ? 'primary' : 'default'}
+              onClick={() => toggleStyle(id)}
+              data-testid="asset-style-chip"
+              data-style={id}
+              sx={ROW_CHIP_SX}
+            />
+          );
+        })}
+        {!styleIsMap && styles.length > 0 && (
+          <Tooltip title="Make these the map's art style (what the browser shows first next time)">
+            <Chip size="small" variant="outlined" label="Save as map style" onClick={saveMapStyle} data-testid="asset-style-save" sx={ROW_CHIP_SX} />
+          </Tooltip>
+        )}
+      </Stack>
+
+      {/* Row 3: Suggested */}
+      <Stack direction="row" sx={{ alignItems: 'center', flexWrap: 'wrap', gap: 0.5, px: 1.5, pb: 0.75 }} data-testid="asset-suggested">
+        <Typography variant="caption" color="text.secondary" sx={{ mr: 0.5, minWidth: su(64) }}>
+          Suggested
+        </Typography>
+        <Tooltip title="What is this map? Sets the suggestions">
+          <Chip
+            size="small"
+            variant="outlined"
+            label={mapKindsOf({ mode, mapTags }).map((k) => k.label).join(' + ') || 'What is this map?'}
+            onClick={(e) => setKindMenu(e.currentTarget)}
+            onDelete={(e) => setKindMenu((e.currentTarget as HTMLElement).parentElement)}
+            deleteIcon={<ArrowDropDownIcon />}
+            data-testid="asset-map-kind"
+            sx={{ ...ROW_CHIP_SX, fontWeight: 600 }}
+          />
+        </Tooltip>
+        <Menu anchorEl={kindMenu} open={!!kindMenu} onClose={() => setKindMenu(null)}>
+          {kinds.map((k) => (
+            <MenuItem key={k.tag} onClick={() => toggleMapKind(k.tag)} selected={(mapTags ?? []).includes(k.tag)} data-testid="asset-map-kind-item" data-tag={k.tag} sx={{ fontSize: su(13) }}>
+              {(mapTags ?? []).includes(k.tag) ? '✓ ' : ''}
+              {k.label}
+            </MenuItem>
+          ))}
+        </Menu>
+        {suggestions.map((t) => (
+          <Chip
+            key={t}
+            size="small"
+            label={t}
+            variant={debounced === t ? 'filled' : 'outlined'}
+            color={debounced === t ? 'secondary' : 'default'}
+            onClick={() => setQuery(query === t ? '' : t)}
+            data-testid="asset-suggestion"
+            sx={ROW_CHIP_SX}
+          />
+        ))}
+      </Stack>
+
+      {/* Row 4: [All] [★] [Recent] [Mine] + density */}
+      <Stack direction="row" spacing={1} sx={{ alignItems: 'center', px: 1.5, pb: 0.75, borderBottom: 1, borderColor: 'editor.chromeBorder' }}>
+        <ToggleButtonGroup size="small" exclusive value={view} onChange={(_, v: AssetBrowserView | null) => v && setView(v)} aria-label="Which stamps">
+          <ToggleButton value="all" sx={VIEW_BTN_SX} data-testid="asset-view-all">
+            All
+          </ToggleButton>
+          <ToggleButton value="favorites" sx={VIEW_BTN_SX} data-testid="asset-view-favorites" aria-label="Favourites">
+            <Tooltip title="Favourites">
+              <span>★</span>
+            </Tooltip>
+          </ToggleButton>
+          <ToggleButton value="recent" sx={VIEW_BTN_SX} data-testid="asset-view-recent">
+            Recent
+          </ToggleButton>
+          <ToggleButton value="mine" sx={VIEW_BTN_SX} data-testid="asset-view-mine">
+            Mine
+          </ToggleButton>
+        </ToggleButtonGroup>
+        <Box sx={{ flex: 1 }} />
+        <ToggleButtonGroup size="small" exclusive value={thumbSize} onChange={(_, v: AssetThumbSize | null) => v && setThumbSize(v)} aria-label="Thumbnail size">
+          {ASSET_THUMB_SIZES.map((s, i) => (
+            <Tooltip key={s} title={`${s} px tiles`}>
+              <ToggleButton value={s} sx={{ py: 0.25, px: 0.75 }} aria-label={`${s} px tiles`}>
+                <DensityGlyph n={3 - i} />
+              </ToggleButton>
+            </Tooltip>
+          ))}
+        </ToggleButtonGroup>
+      </Stack>
+
+      {(busy || message || fetchError) && (
+        <Box sx={{ px: 1.5, pt: 0.75 }}>
+          {busy && (
+            <Alert severity="info" icon={<CircularProgress size={su(16)} />}>
+              {busy}
+            </Alert>
+          )}
+          {!busy && message && (
+            <Alert severity={message.severity} onClose={() => setMessage(null)} data-testid="asset-message">
+              {message.text}
+            </Alert>
+          )}
+          {!busy && !message && fetchError && <Alert severity="error">Could not load the catalogue: {fetchError}</Alert>}
+        </Box>
+      )}
+
+      <Box sx={{ flex: 1, minHeight: 0, overflowY: 'auto', px: 1, pb: 1, ...thinScrollbarSx }}>
+        <ItemsBrowseSection
+          matched={matched}
+          total={Math.max(grandTotal, matched)}
+          narrowed={narrowed}
+          noun={mine ? 'uploads' : 'stamps'}
+          emptyLabel={emptyLabel}
+          limit={limit}
+          onShowMore={() => setLimit((l) => l + BROWSE_PAGE)}
+        >
+          <Box sx={{ display: 'grid', gridTemplateColumns: `repeat(auto-fill, minmax(${su(cell)}px, 1fr))`, gap: `${su(6)}px`, mt: 0.5 }} data-testid="asset-grid">
+            {ranked.slice(0, limit).map((a) => (
+              <AssetTile
+                key={a.id}
+                asset={a}
+                size={cell}
+                thumbParam={thumbParam}
+                picked={picked.has(a.id)}
+                onPick={pick}
+                onFavorite={api ? toggleFavorite : undefined}
+                onMenu={api && a.sourceKind === 'custom' ? openTileMenu : undefined}
+              />
+            ))}
+          </Box>
+        </ItemsBrowseSection>
+      </Box>
+      <Menu
+        anchorEl={tileMenu?.el ?? null}
+        open={!!tileMenu}
+        onClose={() => setTileMenu(null)}
+        anchorOrigin={{ vertical: 'bottom', horizontal: 'right' }}
+        transformOrigin={{ vertical: 'top', horizontal: 'right' }}
+        slotProps={{ paper: { 'data-testid': 'asset-tile-menu-list' } as object }}
+      >
+        <MenuItem onClick={() => openDialog('rename')} data-testid="asset-menu-rename" dense>
+          <ListItemIcon>
+            <EditOutlinedIcon fontSize="small" />
+          </ListItemIcon>
+          <ListItemText>Rename…</ListItemText>
+        </MenuItem>
+        <MenuItem onClick={() => openDialog('anchor')} data-testid="asset-menu-anchor" dense>
+          <ListItemIcon>
+            <GpsFixedIcon fontSize="small" />
+          </ListItemIcon>
+          <ListItemText>Set anchor…</ListItemText>
+        </MenuItem>
+        <MenuItem onClick={() => openDialog('category')} data-testid="asset-menu-category" dense>
+          <ListItemIcon>
+            <LabelOutlinedIcon fontSize="small" />
+          </ListItemIcon>
+          <ListItemText>Category…</ListItemText>
+        </MenuItem>
+        <Divider />
+        <MenuItem onClick={() => openDialog('delete')} data-testid="asset-menu-delete" dense sx={{ color: 'error.main' }}>
+          <ListItemIcon sx={{ color: 'inherit' }}>
+            <DeleteOutlineIcon fontSize="small" />
+          </ListItemIcon>
+          <ListItemText>Delete</ListItemText>
+        </MenuItem>
+      </Menu>
+      <AssetLibraryDialogs
+        kind={dialog?.kind ?? null}
+        asset={dialog?.asset ?? null}
+        knownCategories={facets.categories.map((c) => c.value)}
+        onClose={() => setDialog(null)}
+        onRename={onRename}
+        onAnchor={onAnchor}
+        onCategory={onCategory}
+        onDelete={onDelete}
       />
+
+      {/* Footer: Upload ▾ (files · folder · pack .zip) and the hint line. */}
+      <Stack direction="row" spacing={1} sx={{ alignItems: 'center', px: 1.5, py: 0.75, borderTop: 1, borderColor: 'editor.chromeBorder' }}>
+        {api && (
+          <>
+            <Button
+              size="small"
+              variant="outlined"
+              color="inherit"
+              startIcon={<UploadFileIcon fontSize="small" />}
+              endIcon={<ArrowDropDownIcon />}
+              onClick={(e) => setUploadMenu(e.currentTarget)}
+              disabled={!!busy}
+              aria-haspopup="menu"
+              data-testid="asset-upload-menu"
+              sx={{ textTransform: 'none', flex: '0 0 auto', borderColor: 'divider' }}
+            >
+              Upload
+            </Button>
+            <Menu
+              anchorEl={uploadMenu}
+              open={!!uploadMenu}
+              onClose={() => setUploadMenu(null)}
+              anchorOrigin={{ vertical: 'top', horizontal: 'left' }}
+              transformOrigin={{ vertical: 'bottom', horizontal: 'left' }}
+            >
+              <MenuItem dense onClick={() => runUpload(() => fileRef.current?.click())} aria-label="Upload stamps" data-testid="asset-upload-files">
+                <ListItemIcon>
+                  <UploadFileIcon fontSize="small" />
+                </ListItemIcon>
+                <ListItemText secondary="PNG or WebP">Files…</ListItemText>
+              </MenuItem>
+              <MenuItem dense onClick={() => runUpload(() => folderRef.current?.click())} aria-label="Upload a folder" data-testid="asset-upload-folder">
+                <ListItemIcon>
+                  <DriveFolderUploadIcon fontSize="small" />
+                </ListItemIcon>
+                <ListItemText secondary="One of your packs; categories guessed from the names">Folder…</ListItemText>
+              </MenuItem>
+              <MenuItem dense onClick={() => runUpload(() => zipRef.current?.click())} aria-label="Upload a pack (.zip)" data-testid="asset-upload-zip">
+                <ListItemIcon>
+                  <FolderZipOutlinedIcon fontSize="small" />
+                </ListItemIcon>
+                <ListItemText secondary="Unpacked on the server, same category guess">Pack (.zip)…</ListItemText>
+              </MenuItem>
+              <Divider />
+              <MenuItem dense onClick={() => runUpload(() => void rescan())} aria-label="Rescan Wonderdraft packs" data-testid="asset-rescan-packs">
+                <ListItemIcon>
+                  <RefreshIcon fontSize="small" />
+                </ListItemIcon>
+                <ListItemText secondary="%APPDATA%\Wonderdraft\assets">Rescan Wonderdraft packs</ListItemText>
+              </MenuItem>
+            </Menu>
+          </>
+        )}
+        <Typography variant="caption" color="text.secondary" sx={{ flex: 1, minWidth: 0, lineHeight: 1.35 }}>
+          Click to pick · Ctrl/Shift-click for a mix · ★ to favourite{mine ? ' · ⋯ to rename, re-anchor or delete' : ''}
+          {ranked.slice(0, limit).some((a) => a.credit) && ' · credited art (hover for the credit)'}
+        </Typography>
+      </Stack>
       <input
         ref={fileRef}
         type="file"
-        accept=".png,.webp,image/png,image/webp"
+        accept=".png,.webp,.zip,image/png,image/webp,application/zip"
         multiple
         hidden
         data-testid="asset-upload-input"
@@ -512,215 +1002,33 @@ function AssetBrowserDrawer({ editor }: { editor: Editor }) {
           void upload(files);
         }}
       />
+      <input
+        ref={zipRef}
+        type="file"
+        accept=".zip,application/zip"
+        multiple
+        hidden
+        data-testid="asset-upload-zip-input"
+        onChange={(e) => {
+          const files = [...(e.target.files ?? [])];
+          e.target.value = '';
+          void uploadZips(files);
+        }}
+      />
+    </Box>
+  );
+}
 
-      <Stack direction="row" spacing={1} sx={{ alignItems: 'center', px: 1.5, pb: 0.5 }}>
-        <ToggleButtonGroup size="small" exclusive value={view} onChange={(_, v) => v && setView(v)}>
-          <ToggleButton value="all" sx={{ py: 0.25, px: 1, fontSize: su(12) }}>
-            All
-          </ToggleButton>
-          <ToggleButton value="favorites" sx={{ py: 0.25, px: 1, fontSize: su(12) }} data-testid="asset-view-favorites">
-            ★ Favourites
-          </ToggleButton>
-          <ToggleButton value="recent" sx={{ py: 0.25, px: 1, fontSize: su(12) }}>
-            Recent
-          </ToggleButton>
-        </ToggleButtonGroup>
-        <Box sx={{ flex: 1 }} />
-        <Tooltip title="Saved filter sets">
-          <IconButton size="small" onClick={(e) => setSavedMenu(e.currentTarget)} aria-label="Saved filter sets" data-testid="asset-saved-filters">
-            <BookmarksOutlinedIcon fontSize="small" />
-          </IconButton>
-        </Tooltip>
-        <Menu anchorEl={savedMenu} open={!!savedMenu} onClose={() => setSavedMenu(null)}>
-          {mineSaved.map((f) => (
-            <MenuItem
-              key={f.id}
-              onClick={() => {
-                applySaved(f);
-                setSavedMenu(null);
-              }}
-              data-testid="asset-saved-filter"
-              sx={{ fontSize: su(13), gap: 1 }}
-            >
-              <Box sx={{ flex: 1 }}>{f.name}</Box>
-              <IconButton
-                size="small"
-                aria-label={`Delete ${f.name}`}
-                onClick={(e) => {
-                  e.stopPropagation();
-                  useAssetBrowserStore.getState().deleteFilter(f.id);
-                }}
-                sx={{ p: 0.25 }}
-              >
-                <CloseIcon sx={{ fontSize: su(14) }} />
-              </IconButton>
-            </MenuItem>
-          ))}
-          {mineSaved.length > 0 && <Divider />}
-          <MenuItem
-            onClick={() => {
-              setSavedMenu(null);
-              saveCurrentFilter();
-            }}
-            sx={{ fontSize: su(13) }}
-          >
-            Save the current filter…
-          </MenuItem>
-        </Menu>
-        <ToggleButtonGroup size="small" exclusive value={thumbSize} onChange={(_, v: AssetThumbSize | null) => v && setThumbSize(v)} aria-label="Thumbnail size">
-          {ASSET_THUMB_SIZES.map((s) => (
-            <ToggleButton key={s} value={s} sx={{ py: 0.25, px: 0.75, fontSize: su(11) }}>
-              {s}
-            </ToggleButton>
-          ))}
-        </ToggleButtonGroup>
-      </Stack>
-
-      <Stack direction="row" sx={{ alignItems: 'center', flexWrap: 'wrap', gap: 0.5, px: 1.5, pb: 0.5 }} data-testid="asset-style-chips">
-        <Typography variant="caption" color="text.secondary" sx={{ mr: 0.5 }}>
-          Style
-        </Typography>
-        <Chip
-          size="small"
-          label="All styles"
-          variant={styles.length === 0 ? 'filled' : 'outlined'}
-          color={styles.length === 0 ? 'primary' : 'default'}
-          onClick={() => setStyleSel(styles.length === 0 ? null : [])}
-          data-testid="asset-style-all"
-          sx={{ height: su(22), fontSize: su(11) }}
-        />
-        {styleChips.map((id) => {
-          const on = styles.includes(id);
-          return (
-            <Chip
-              key={id}
-              size="small"
-              label={`${artStyleLabel(id)}${styleCounts.has(id) ? ` (${styleCounts.get(id)})` : ''}`}
-              variant={on ? 'filled' : 'outlined'}
-              color={on ? 'primary' : 'default'}
-              onClick={() => toggleStyle(id)}
-              data-testid="asset-style-chip"
-              data-style={id}
-              sx={{ height: su(22), fontSize: su(11) }}
-            />
-          );
-        })}
-        {!styleIsMap && styles.length > 0 && (
-          <Tooltip title="Make these the map's art style (what the browser shows first next time)">
-            <Chip size="small" variant="outlined" label="Save as map style" onClick={saveMapStyle} data-testid="asset-style-save" sx={{ height: su(22), fontSize: su(11) }} />
-          </Tooltip>
-        )}
-        <Tooltip title="Show content hidden by default (horror / gore art)">
-          <Chip
-            size="small"
-            variant={showHidden ? 'filled' : 'outlined'}
-            label="Gore"
-            onClick={() => setShowHidden((v) => !v)}
-            sx={{ height: su(22), fontSize: su(11), ml: 'auto' }}
-          />
-        </Tooltip>
-      </Stack>
-
-      <Stack direction="row" sx={{ alignItems: 'center', flexWrap: 'wrap', gap: 0.5, px: 1.5, pb: 0.5 }} data-testid="asset-suggested">
-        <Tooltip title="What is this map? Sets the suggestions">
-          <Chip
-            size="small"
-            variant="outlined"
-            label={mapKindsOf({ mode, mapTags }).map((k) => k.label).join(' + ') || 'What is this map?'}
-            onClick={(e) => setKindMenu(e.currentTarget)}
-            onDelete={(e) => setKindMenu((e.currentTarget as HTMLElement).parentElement)}
-            deleteIcon={<ArrowDropDownIcon />}
-            data-testid="asset-map-kind"
-            sx={{ height: su(22), fontSize: su(11), fontWeight: 600 }}
-          />
-        </Tooltip>
-        <Menu anchorEl={kindMenu} open={!!kindMenu} onClose={() => setKindMenu(null)}>
-          {kinds.map((k) => (
-            <MenuItem key={k.tag} onClick={() => toggleMapKind(k.tag)} selected={(mapTags ?? []).includes(k.tag)} data-testid="asset-map-kind-item" data-tag={k.tag} sx={{ fontSize: su(13) }}>
-              {(mapTags ?? []).includes(k.tag) ? '✓ ' : ''}
-              {k.label}
-            </MenuItem>
-          ))}
-        </Menu>
-        {suggestions.map((t) => (
-          <Chip
-            key={t}
-            size="small"
-            label={t}
-            variant={debounced === t ? 'filled' : 'outlined'}
-            color={debounced === t ? 'secondary' : 'default'}
-            onClick={() => setQuery(query === t ? '' : t)}
-            data-testid="asset-suggestion"
-            sx={{ height: su(22), fontSize: su(11) }}
-          />
-        ))}
-      </Stack>
-
-      {subFacets.length > 0 && (
-        <Stack direction="row" sx={{ alignItems: 'center', flexWrap: 'wrap', gap: 0.5, px: 1.5, pb: 0.5 }} data-testid="asset-sub-facets">
-          <Typography variant="caption" color="text.secondary" sx={{ mr: 0.5 }}>
-            Kind
-          </Typography>
-          {subFacets.map((f) => {
-            const on = filters.tag.includes(f.value);
-            return (
-              <Chip
-                key={f.value}
-                size="small"
-                label={`${f.value.slice(4).replace(/[-_]+/g, ' ')} (${f.count})`}
-                variant={on ? 'filled' : 'outlined'}
-                color={on ? 'primary' : 'default'}
-                onClick={() => toggleTag(f.value)}
-                data-testid="asset-sub-chip"
-                sx={{ height: su(20), fontSize: su(10.5) }}
-              />
-            );
-          })}
-        </Stack>
-      )}
-
-      {(busy || message || fetchError) && (
-        <Box sx={{ px: 1.5, pb: 0.5 }}>
-          {busy && <Alert severity="info">{busy}</Alert>}
-          {!busy && message && (
-            <Alert severity={message.severity} onClose={() => setMessage(null)}>
-              {message.text}
-            </Alert>
-          )}
-          {!busy && !message && fetchError && <Alert severity="error">Could not load the catalogue: {fetchError}</Alert>}
-        </Box>
-      )}
-
-      <Box sx={{ flex: 1, minHeight: 0, overflowY: 'auto', px: 1, pb: 1, ...thinScrollbarSx }}>
-        <ItemsBrowseSection
-          matched={matched}
-          total={Math.max(grandTotal, matched)}
-          narrowed={narrowed}
-          noun="stamps"
-          emptyLabel={loading ? 'Loading the catalogue…' : 'No stamps yet - drop PNG / WebP files here.'}
-          limit={limit}
-          onShowMore={() => setLimit((l) => l + BROWSE_PAGE)}
-        >
-          <Box sx={{ display: 'grid', gridTemplateColumns: `repeat(auto-fill, minmax(${su(cell)}px, 1fr))`, gap: su(6), mt: 0.5 }} data-testid="asset-grid">
-            {ranked.slice(0, limit).map((a) => (
-              <AssetTile
-                key={a.id}
-                asset={a}
-                size={cell}
-                thumbParam={thumbParam}
-                picked={picked.has(a.id)}
-                onPick={pick}
-                onFavorite={api ? toggleFavorite : undefined}
-                onDelete={api && a.sourceKind === 'custom' ? remove : undefined}
-              />
-            ))}
-          </Box>
-        </ItemsBrowseSection>
-      </Box>
-      <Typography variant="caption" color="text.secondary" sx={{ px: 1.5, py: 0.5, borderTop: 1, borderColor: 'divider' }}>
-        Click to pick · Ctrl/Shift-click to build a mix · ★ to favourite
-        {ranked.slice(0, limit).some((a) => a.credit) && ' · credited art (hover for the credit; exports can add the credit line)'}
-      </Typography>
+/** The density toggle's glyph: n×n small squares (3 = the smallest tiles). */
+function DensityGlyph({ n }: { n: number }) {
+  const s = su(14);
+  const gap = 1.5;
+  const cell = (s - gap * (n - 1)) / n;
+  return (
+    <Box component="svg" viewBox={`0 0 ${s} ${s}`} sx={{ width: s, height: s, display: 'block' }} aria-hidden>
+      {Array.from({ length: n * n }, (_, i) => (
+        <rect key={i} x={(i % n) * (cell + gap)} y={Math.floor(i / n) * (cell + gap)} width={cell} height={cell} rx={0.8} fill="currentColor" />
+      ))}
     </Box>
   );
 }
@@ -732,7 +1040,7 @@ function AssetTile({
   picked,
   onPick,
   onFavorite,
-  onDelete,
+  onMenu,
 }: {
   asset: EditorAssetInfo;
   size: number;
@@ -740,7 +1048,8 @@ function AssetTile({
   picked: boolean;
   onPick: (a: EditorAssetInfo, multi: boolean) => void;
   onFavorite?: (a: EditorAssetInfo) => void;
-  onDelete?: (a: EditorAssetInfo) => void;
+  /** Your own uploads: the ⋯ menu (Rename… · Set anchor… · Category… · Delete). */
+  onMenu?: (a: EditorAssetInfo, el: HTMLElement) => void;
 }) {
   const label = asset.name.replace(/[_-]+/g, ' ');
   return (
@@ -753,6 +1062,14 @@ function AssetTile({
       title={`${label} - ${asset.set ?? ''} (${asset.pack ?? asset.source})${asset.footprint ? ` · ${asset.footprint} squares` : ''}${asset.credit ? `
 ${asset.credit} (exports can carry the credit line)` : ''}`}
       onClick={(e) => onPick(asset, e.ctrlKey || e.metaKey || e.shiftKey)}
+      onContextMenu={
+        onMenu
+          ? (e) => {
+              e.preventDefault();
+              onMenu(asset, e.currentTarget);
+            }
+          : undefined
+      }
       onKeyDown={(e) => {
         if (e.key === 'Enter' || e.key === ' ') {
           e.preventDefault();
@@ -766,41 +1083,23 @@ ${asset.credit} (exports can carry the credit line)` : ''}`}
         border: 2,
         borderColor: picked ? 'primary.main' : 'transparent',
         bgcolor: picked ? 'action.selected' : 'action.hover',
-        '&:hover .asset-tile-actions': { opacity: 1 },
+        transition: 'border-color 120ms, background-color 120ms',
+        '&:hover': { borderColor: picked ? 'primary.main' : 'divider' },
+        '&:hover .asset-tile-actions, &:focus-within .asset-tile-actions': { opacity: 1 },
         '&:focus-visible': { outline: '2px solid', outlineColor: 'primary.main' },
       }}
     >
-      <Box
-        sx={{
-          height: su(size),
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'center',
-          // Checkerboard so white and transparent stamps are both visible.
-          backgroundImage: 'linear-gradient(45deg, rgba(128,128,128,.15) 25%, transparent 25%, transparent 75%, rgba(128,128,128,.15) 75%), linear-gradient(45deg, rgba(128,128,128,.15) 25%, transparent 25%, transparent 75%, rgba(128,128,128,.15) 75%)',
-          backgroundSize: `${su(16)}px ${su(16)}px`,
-          backgroundPosition: `0 0, ${su(8)}px ${su(8)}px`,
-        }}
-      >
+      <Box sx={{ height: su(size), display: 'flex', alignItems: 'center', justifyContent: 'center', borderRadius: '4px 4px 0 0', ...CHECKERBOARD_SX }}>
         <AssetThumb asset={asset} label={label} thumbParam={thumbParam} />
       </Box>
       <Typography variant="caption" noWrap sx={{ display: 'block', px: 0.5, fontSize: su(11), lineHeight: 1.6 }}>
         {label}
       </Typography>
-      <Stack className="asset-tile-actions" direction="row" sx={{ position: 'absolute', top: 0, right: 0, opacity: asset.isFavorite ? 1 : 0, transition: 'opacity 120ms' }}>
-        {onDelete && (
-          <IconButton
-            size="small"
-            aria-label={`Delete ${label}`}
-            onClick={(e) => {
-              e.stopPropagation();
-              onDelete(asset);
-            }}
-            sx={{ p: 0.25 }}
-          >
-            <DeleteOutlineIcon sx={{ fontSize: su(16) }} />
-          </IconButton>
-        )}
+      <Stack
+        className="asset-tile-actions"
+        direction="row"
+        sx={{ position: 'absolute', top: 2, right: 2, opacity: asset.isFavorite ? 1 : 0, transition: 'opacity 120ms', bgcolor: 'editor.glass', borderRadius: 1 }}
+      >
         {onFavorite && (
           <IconButton
             size="small"
@@ -813,6 +1112,21 @@ ${asset.credit} (exports can carry the credit line)` : ''}`}
             sx={{ p: 0.25, color: asset.isFavorite ? 'warning.main' : undefined }}
           >
             {asset.isFavorite ? <StarIcon sx={{ fontSize: su(16) }} /> : <StarBorderIcon sx={{ fontSize: su(16) }} />}
+          </IconButton>
+        )}
+        {onMenu && (
+          <IconButton
+            size="small"
+            aria-label={`More for ${label}`}
+            aria-haspopup="menu"
+            data-testid="asset-tile-menu"
+            onClick={(e) => {
+              e.stopPropagation();
+              onMenu(asset, e.currentTarget);
+            }}
+            sx={{ p: 0.25 }}
+          >
+            <MoreHorizIcon sx={{ fontSize: su(16) }} />
           </IconButton>
         )}
       </Stack>

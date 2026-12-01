@@ -36,6 +36,7 @@ import re
 import subprocess
 import sys
 import uuid
+from datetime import datetime, timezone
 from dataclasses import dataclass, field, replace
 from typing import Annotated, Any, Literal, Optional
 
@@ -53,6 +54,7 @@ from app.models.map_projects import EditorAsset
 from app.schemas.editor_assets import (
     AtlasImage,
     BrushParams,
+    EditorAssetDeleteResult,
     EditorAssetFacets,
     EditorAssetIds,
     EditorAssetPage,
@@ -60,8 +62,11 @@ from app.schemas.editor_assets import (
     EditorAssetUpdate,
     FacetCount,
     PackRescanResult,
+    PackUploadFailure,
+    PackUploadResult,
     SingleImage,
 )
+from app.services.pack_upload import plan_pack_upload, zip_entry_paths
 
 router = APIRouter(prefix="/editor-assets", tags=["editor"])
 
@@ -78,6 +83,9 @@ SOURCE_RANK: dict[str, dict[str, int]] = {
     "battlemap": {"artpack": 0, "community": 1, "custom": 2, "generated": 3, "symbols": 4, "wonderdraft": 5, "bank": 6},
 }
 GORE_TAG = "content:gore"
+#: Plan/11 UI5: a deleted upload some map still uses keeps its row under this kind (soft delete),
+#: so `/batch` resolves it and every kind-filtered list skips it.
+DELETED_KIND = "deleted"
 
 
 def source_kind(source: str) -> str:
@@ -217,8 +225,10 @@ def to_read(row: EditorAsset) -> EditorAssetRead:
         mask, mask_source = image, "self"
     atlas = raw.get("atlas") if isinstance(raw.get("atlas"), dict) else None
     radius = (frame or {}).get("radius", raw.get("radius"))
+    deleted = row.kind == DELETED_KIND
+    kind = str(raw.get("deletedKind") or "stamp") if deleted else row.kind
     return EditorAssetRead(
-        id=row.id, source=row.source, kind=row.kind, pack=row.pack, set_name=row.set_name,
+        id=row.id, source=row.source, kind=kind, deleted=deleted, pack=row.pack, set_name=row.set_name,
         atlas_set=(atlas or {}).get("set"), category=row.category, name=row.name,
         tags=list(row.tags or []), width=row.width or 0, height=row.height or 0,
         anchor_x=0.5 if row.anchor_x is None else row.anchor_x,
@@ -305,6 +315,8 @@ def _common_conditions(f: _Filters) -> list:
     conds: list = []
     if f.kind:
         conds.append(EditorAsset.kind.in_(_csv(f.kind)))
+    else:
+        conds.append(EditorAsset.kind != DELETED_KIND)
     if not f.include_hidden and GORE_TAG not in f.tags:
         conds.append(~EditorAsset.tags.overlap(cast([GORE_TAG], ARRAY(Text))))
     if f.favorites is not None:
@@ -634,10 +646,22 @@ async def update_editor_asset(asset_id: uuid.UUID, payload: EditorAssetUpdate, d
         # Phase 9: an upload becomes a brush tip (kept out of the stamp browser by its kind).
         row.kind = "brush"
         row.raw_data = {**(row.raw_data if isinstance(row.raw_data, dict) else {}), "brush": brush}
+    category = data.pop("category", None)
     for k, v in data.items():
         if k == "tags" and v is not None:
             v = _clean_tags(v)
+        if k == "name" and v is not None:
+            v = v.strip()[:200] or row.name
         setattr(row, k, v)
+    if category is not None:
+        # Plan/11 UI5 "Category…": an upload's category is also its set and one of its tags
+        # (upload_custom_asset), so the facets and the per-category ranking move with it.
+        old = (row.category or "").strip().lower()
+        cat = category.strip().lower()[:64] or "custom"
+        tags = [t for t in (row.tags or []) if t != old or t == "custom"]
+        row.tags = _clean_tags([*tags, cat])
+        row.category = cat
+        row.set_name = cat
     await db.commit()
     await db.refresh(row)
     return to_read(row)
@@ -671,6 +695,78 @@ def _measure(content: bytes) -> tuple[int, int, bool]:
         return im.width, im.height, im.mode in ("RGBA", "LA", "PA") or "transparency" in im.info
 
 
+class _UploadError(Exception):
+    """One image refused by `_store_custom_image` (status + detail, like an HTTPException)."""
+
+    def __init__(self, status: int, detail: str):
+        super().__init__(detail)
+        self.status = status
+        self.detail = detail
+
+
+async def _store_custom_image(
+    db: AsyncSession, content: bytes, filename: str, *, name: Optional[str], category: Optional[str],
+    pack: Optional[str], tags: Optional[str], anchor_x: float = 0.5, anchor_y: float = 0.5,
+    kind: str = "stamp", brush: Optional[dict] = None,
+) -> EditorAsset:
+    """Validate one PNG/WebP and add it to the custom library (flushed, not committed). The same
+    bytes already uploaded as this kind return the existing row. Shared by `/upload` and
+    `/upload-pack`, so a zipped pack is held to exactly the single-file rules."""
+    max_bytes = UPLOAD_MAX_MB * 1024 * 1024
+    if not content:
+        raise _UploadError(400, "Uploaded file is empty")
+    if len(content) > max_bytes:
+        raise _UploadError(413, f"File exceeds {UPLOAD_MAX_MB} MB")
+    fmt = _sniff(content[:16])
+    if fmt is None:
+        raise _UploadError(415, "Stamps must be PNG or WebP")
+    ext = os.path.splitext(filename or "")[1].lower()
+    if ext and ext != f".{fmt}":
+        raise _UploadError(415, f"File extension '{ext}' does not match its {fmt.upper()} content")
+    try:
+        width, height, _alpha = await run_in_threadpool(_measure, content)
+    except Exception as exc:  # noqa: BLE001
+        raise _UploadError(415, f"Image does not decode: {exc}") from exc
+    if width < 1 or height < 1 or width > UPLOAD_MAX_SIDE or height > UPLOAD_MAX_SIDE:
+        raise _UploadError(400, f"Stamps must be 1-{UPLOAD_MAX_SIDE} px on each side (got {width}x{height})")
+
+    sha = hashlib.sha256(content).hexdigest()
+    asset = (await db.execute(select(Asset).where(Asset.sha256 == sha))).scalar_one_or_none()
+    if asset is not None:
+        # A soft-deleted row has kind 'deleted', so re-uploading its bytes makes a fresh row.
+        existing = (await db.execute(
+            select(EditorAsset).where(and_(EditorAsset.asset_id == asset.id, EditorAsset.source == "custom", EditorAsset.kind == kind))
+        )).scalars().first()
+        if existing is not None:
+            return existing
+    else:
+        storage_path = f"uploads/editor_asset/{sha}.{fmt}"
+        full = _safe(storage_path)
+        os.makedirs(os.path.dirname(full), exist_ok=True)
+        with open(full, "wb") as fh:
+            fh.write(content)
+        asset = Asset(filename=filename or f"{sha}.{fmt}", storage_path=storage_path, asset_type="editor_asset",
+                      mime_type=f"image/{fmt}", width=width, height=height, file_size=len(content), sha256=sha,
+                      source="custom")
+        db.add(asset)
+        await db.flush()
+
+    stem = os.path.splitext(os.path.basename(filename or ""))[0] or "stamp"
+    clean_name = (name or stem).strip()[:200] or "stamp"
+    cat = (category or "custom").strip().lower()[:64] or "custom"
+    pack_name = (pack or "").strip()[:80] or "custom"
+    tag_list = _clean_tags([*(tags or "").split(","), "custom", cat, *([pack_name] if pack_name != "custom" else [])])
+    row = EditorAsset(
+        source="custom", kind=kind, pack=pack_name, set_name=cat, category=cat, name=clean_name, tags=tag_list,
+        asset_id=asset.id, width=width, height=height, anchor_x=anchor_x, anchor_y=anchor_y, default_scale=1.0,
+        paintable=False, custom_colours=0, campaign_id=None, is_favorite=False,
+        raw_data={"filename": filename, "sha256": sha, "format": fmt, **({"brush": brush} if brush else {})},
+    )
+    db.add(row)
+    await db.flush()
+    return row
+
+
 @router.post("/upload", response_model=EditorAssetRead, status_code=201)
 async def upload_custom_asset(
     file: UploadFile = File(...),
@@ -693,70 +789,164 @@ async def upload_custom_asset(
     if file.size is not None and file.size > max_bytes:
         raise HTTPException(status_code=413, detail=f"File exceeds {UPLOAD_MAX_MB} MB")
     content = await file.read(max_bytes + 1)
-    if not content:
-        raise HTTPException(status_code=400, detail="Uploaded file is empty")
-    if len(content) > max_bytes:
-        raise HTTPException(status_code=413, detail=f"File exceeds {UPLOAD_MAX_MB} MB")
-    fmt = _sniff(content[:16])
-    if fmt is None:
-        raise HTTPException(status_code=415, detail="Stamps must be PNG or WebP")
-    ext = os.path.splitext(file.filename or "")[1].lower()
-    if ext and ext != f".{fmt}":
-        raise HTTPException(status_code=415, detail=f"File extension '{ext}' does not match its {fmt.upper()} content")
     try:
-        width, height, _alpha = await run_in_threadpool(_measure, content)
-    except Exception as exc:  # noqa: BLE001
-        raise HTTPException(status_code=415, detail=f"Image does not decode: {exc}") from exc
-    if width < 1 or height < 1 or width > UPLOAD_MAX_SIDE or height > UPLOAD_MAX_SIDE:
-        raise HTTPException(status_code=400, detail=f"Stamps must be 1-{UPLOAD_MAX_SIDE} px on each side (got {width}x{height})")
-
-    sha = hashlib.sha256(content).hexdigest()
-    asset = (await db.execute(select(Asset).where(Asset.sha256 == sha))).scalar_one_or_none()
-    if asset is not None:
-        existing = (await db.execute(
-            select(EditorAsset).where(and_(EditorAsset.asset_id == asset.id, EditorAsset.source == "custom", EditorAsset.kind == kind))
-        )).scalars().first()
-        if existing is not None:
-            return to_read(existing)
-    else:
-        storage_path = f"uploads/editor_asset/{sha}.{fmt}"
-        full = _safe(storage_path)
-        os.makedirs(os.path.dirname(full), exist_ok=True)
-        with open(full, "wb") as fh:
-            fh.write(content)
-        asset = Asset(filename=file.filename or f"{sha}.{fmt}", storage_path=storage_path, asset_type="editor_asset",
-                      mime_type=f"image/{fmt}", width=width, height=height, file_size=len(content), sha256=sha,
-                      source="custom")
-        db.add(asset)
-        await db.flush()
-
-    stem = os.path.splitext(os.path.basename(file.filename or ""))[0] or "stamp"
-    clean_name = (name or stem).strip()[:200] or "stamp"
-    cat = (category or "custom").strip().lower()[:64] or "custom"
-    pack_name = (pack or "").strip()[:80] or "custom"
-    tag_list = _clean_tags([*(tags or "").split(","), "custom", cat, *([pack_name] if pack_name != "custom" else [])])
-    row = EditorAsset(
-        source="custom", kind=kind, pack=pack_name, set_name=cat, category=cat, name=clean_name, tags=tag_list,
-        asset_id=asset.id, width=width, height=height, anchor_x=anchor_x, anchor_y=anchor_y, default_scale=1.0,
-        paintable=False, custom_colours=0, campaign_id=None, is_favorite=False,
-        raw_data={"filename": file.filename, "sha256": sha, "format": fmt,
-                  **({"brush": {"spacing": spacing, "scatter": scatter, "rotationJitter": rotation_jitter}} if kind == "brush" else {})},
-    )
-    db.add(row)
+        row = await _store_custom_image(
+            db, content, file.filename or "", name=name, category=category, pack=pack, tags=tags,
+            anchor_x=anchor_x, anchor_y=anchor_y, kind=kind,
+            brush={"spacing": spacing, "scatter": scatter, "rotationJitter": rotation_jitter} if kind == "brush" else None,
+        )
+    except _UploadError as exc:
+        raise HTTPException(status_code=exc.status, detail=exc.detail) from exc
     await db.commit()
     await db.refresh(row)
     return to_read(row)
 
 
-@router.delete("/{asset_id}", status_code=204)
+# ------------------------------------------------------------------------------ zip packs (Plan/11 UI5)
+
+#: The whole .zip as uploaded.
+PACK_ZIP_MAX_MB = 200
+#: Entries in the central directory (directories and skipped files count too).
+PACK_MAX_ENTRIES = 2000
+#: Sum of the image entries' uncompressed sizes.
+PACK_MAX_TOTAL_BYTES = 1024 * 1024 * 1024
+#: An entry this compressed (uncompressed / compressed) and bigger than PACK_BOMB_MIN_BYTES is
+#: taken for a zip bomb and the whole zip is refused. Real PNG / WebP barely compress at all.
+PACK_BOMB_RATIO = 200
+PACK_BOMB_MIN_BYTES = 1024 * 1024
+
+_DRIVE = re.compile(r"^[A-Za-z]:")
+
+
+def _unsafe_entry(name: str) -> bool:
+    n = name.replace("\\", "/")
+    return n.startswith("/") or bool(_DRIVE.match(n)) or any(p == ".." for p in n.split("/"))
+
+
+def _ignored_entry(name: str) -> bool:
+    """Directories, dotfiles (``._x.png``, ``.DS_Store``) and macOS resource forks: dropped
+    silently, as the client drops dotfiles from a folder upload."""
+    n = name.replace("\\", "/")
+    parts = [p for p in n.split("/") if p]
+    return n.endswith("/") or not parts or parts[0] == "__MACOSX" or any(p.startswith(".") for p in parts)
+
+
+@router.post("/upload-pack", response_model=PackUploadResult, status_code=201)
+async def upload_custom_pack(
+    file: UploadFile = File(...),
+    pack: Optional[str] = Query(default=None, max_length=80, description="Pack name; default the zip's top folder or its file name"),
+    tags: Optional[str] = Query(default=None, description="comma-separated, added to every stamp"),
+    db: AsyncSession = Depends(get_db),
+):
+    """Upload a .zip of PNG / WebP stamps as one of your packs (ED4a 9). Unpacked in memory, never
+    onto disk by entry name; each image gets the same checks and the same category guess
+    (services/pack_upload.py == the client's packUpload.ts) as a folder upload. A bad image is
+    listed in ``failed``; a bad ZIP (traversal, too many entries, a bomb, not a zip) is a 4xx."""
+    import zipfile
+
+    max_zip = PACK_ZIP_MAX_MB * 1024 * 1024
+    if file.size is not None and file.size > max_zip:
+        raise HTTPException(status_code=413, detail=f"Pack exceeds {PACK_ZIP_MAX_MB} MB")
+    body = await file.read(max_zip + 1)
+    if len(body) > max_zip:
+        raise HTTPException(status_code=413, detail=f"Pack exceeds {PACK_ZIP_MAX_MB} MB")
+    try:
+        zf = zipfile.ZipFile(io.BytesIO(body))
+        infos = zf.infolist()
+    except (zipfile.BadZipFile, ValueError, OSError) as exc:
+        raise HTTPException(status_code=400, detail=f"Not a readable .zip file: {exc}") from exc
+    if len(infos) > PACK_MAX_ENTRIES:
+        raise HTTPException(status_code=400, detail=f"A pack can hold at most {PACK_MAX_ENTRIES} files (this one has {len(infos)})")
+    for info in infos:
+        if _unsafe_entry(info.filename):
+            raise HTTPException(status_code=400, detail=f"Unsafe path in the zip: {info.filename!r}")
+        if info.file_size > PACK_BOMB_MIN_BYTES and info.file_size > PACK_BOMB_RATIO * max(info.compress_size, 1):
+            raise HTTPException(status_code=400, detail=f"Refusing a likely zip bomb ({info.filename!r} expands {info.file_size // max(info.compress_size, 1)}x)")
+
+    kept = [i for i in infos if not i.is_dir() and not _ignored_entry(i.filename)]
+    by_name = {i.filename: i for i in kept}
+    stem = os.path.splitext(os.path.basename(file.filename or ""))[0] or "pack"
+    paths = zip_entry_paths(list(by_name), stem)
+    entry_of = {p: n for n, p in paths.items()}
+    plan, skipped = plan_pack_upload(list(paths.values()))
+    total = sum(by_name[entry_of[u["path"]]].file_size for u in plan)
+    if total > PACK_MAX_TOTAL_BYTES:
+        raise HTTPException(status_code=413, detail=f"Pack expands to more than {PACK_MAX_TOTAL_BYTES // (1024 * 1024)} MB")
+
+    override = (pack or "").strip()[:80] or None
+    max_entry = UPLOAD_MAX_MB * 1024 * 1024
+    items: list[EditorAsset] = []
+    failed: list[PackUploadFailure] = []
+    read_total = 0
+    for u in plan:
+        info = by_name[entry_of[u["path"]]]
+        if info.flag_bits & 0x1:
+            failed.append(PackUploadFailure(path=u["path"], detail="Encrypted entries are not supported"))
+            continue
+        if info.file_size > max_entry:
+            failed.append(PackUploadFailure(path=u["path"], detail=f"File exceeds {UPLOAD_MAX_MB} MB"))
+            continue
+        try:
+            with zf.open(info) as fh:
+                content = fh.read(max_entry + 1)  # bounded: a lying header cannot blow memory
+        except (zipfile.BadZipFile, RuntimeError, OSError, ValueError, NotImplementedError) as exc:
+            failed.append(PackUploadFailure(path=u["path"], detail=f"Could not read it from the zip: {exc}"))
+            continue
+        read_total += len(content)
+        if read_total > PACK_MAX_TOTAL_BYTES:
+            raise HTTPException(status_code=413, detail=f"Pack expands to more than {PACK_MAX_TOTAL_BYTES // (1024 * 1024)} MB")
+        try:
+            async with db.begin_nested():
+                row = await _store_custom_image(
+                    db, content, os.path.basename(u["path"]), name=u["name"], category=u["category"],
+                    pack=override or u["pack"], tags=tags,
+                )
+        except _UploadError as exc:
+            failed.append(PackUploadFailure(path=u["path"], detail=exc.detail))
+            continue
+        if all(r.id != row.id for r in items):
+            items.append(row)
+    await db.commit()
+    for r in items:
+        await db.refresh(r)
+    pack_name = override or (plan[0]["pack"] if plan and plan[0]["pack"] else stem)
+    return PackUploadResult(pack=pack_name, items=[to_read(r) for r in items], skipped=skipped, failed=failed)
+
+
+# ------------------------------------------------------------------------------ delete
+
+async def _project_references(db: AsyncSession, asset_id: uuid.UUID) -> int:
+    """How many map projects, snapshots and templates mention this asset id anywhere in their
+    document (placed objects, palettes, scatter settings...). A text scan - a delete is rare."""
+    needle = f"%{asset_id}%"
+    return int((await db.execute(text(
+        "SELECT (SELECT count(*) FROM map_projects WHERE document::text LIKE :n)"
+        " + (SELECT count(*) FROM map_project_snapshots WHERE document::text LIKE :n)"
+        " + (SELECT count(*) FROM map_project_templates WHERE document::text LIKE :n)"
+    ), {"n": needle})).scalar_one())
+
+
+@router.delete("/{asset_id}", response_model=EditorAssetDeleteResult)
 async def delete_custom_asset(asset_id: uuid.UUID, db: AsyncSession = Depends(get_db)):
-    """Delete one of the user's uploads (and its image when nothing else uses it). Maps that
-    placed it keep the object; the renderer draws a placeholder for an unknown asset."""
+    """Delete one of the user's uploads (Plan/11 UI5). If any map project, snapshot or template
+    still mentions it, it is SOFT-deleted (kind 'deleted': hidden from every list, still resolved
+    by `/batch`, image kept) so those maps keep drawing it; otherwise the row, its image (when
+    nothing else uses it) and its thumbnails go. Deleting a soft-deleted row re-checks."""
     row = await db.get(EditorAsset, asset_id)
     if row is None:
         raise HTTPException(status_code=404, detail="Editor asset not found")
     if row.source != "custom":
         raise HTTPException(status_code=400, detail="Only your own uploads can be deleted")
+    used_by = await _project_references(db, asset_id)
+    if used_by > 0:
+        if row.kind != DELETED_KIND:
+            raw = dict(row.raw_data) if isinstance(row.raw_data, dict) else {}
+            raw["deletedKind"] = row.kind
+            raw["deletedAt"] = datetime.now(timezone.utc).isoformat()
+            row.raw_data = raw
+            row.kind = DELETED_KIND
+            await db.commit()
+        return EditorAssetDeleteResult(id=asset_id, mode="soft", used_by=used_by)
     image_id = row.asset_id
     await db.delete(row)
     await db.commit()
@@ -775,6 +965,7 @@ async def delete_custom_asset(asset_id: uuid.UUID, db: AsyncSession = Depends(ge
                 await db.rollback()
                 storage_path = None
     await run_in_threadpool(_remove_files, asset_id, storage_path)
+    return EditorAssetDeleteResult(id=asset_id, mode="hard", used_by=0)
 
 
 def _remove_files(row_id: uuid.UUID, storage_path: Optional[str]) -> None:

@@ -110,5 +110,38 @@ describe('useEditorUiStore - legacy records', () => {
     expect(u.inspectorTabByMode).toEqual({ atlas: 'style' });
     expect(u.toolMoreOpen).toEqual({ label: true, stamp: false });
     expect(u.styleSection).toBeNull();
+    // No command keys in any record before UI6.
+    expect(u.commandKeys).toEqual({});
+
+    // Plan/11 UI6 (still v3, additive): keys for palette commands. Junk entries go, and so does
+    // an entry whose binding has no key in the stored keymap.
+    storage.setItem(
+      'worldwatcher-editor-ui',
+      JSON.stringify({
+        version: 3,
+        state: {
+          keymap: { 'cmd.grid.toggle': { both: 'Ctrl+Alt+G' }, 'cmd.layer.delete': { both: 'Ctrl+Alt+D' } },
+          commandKeys: {
+            'cmd.grid.toggle': { name: 'grid.toggle', args: {}, label: 'Grid: toggle' },
+            'cmd.layer.delete': { name: 'layer.delete', args: { layerId: '$active' }, label: 'Layer: delete', summary: 'Layer: the active layer' },
+            'cmd.label.delete': { name: 'label.delete', args: { ids: '$selection' }, label: 'Label: delete' }, // no key bound
+            'cmd.wrong': { name: 'other.name', args: {} }, // id and name disagree
+            'tool.door': { name: 'door' }, // not a command binding
+          },
+        },
+      }),
+    );
+    await useEditorUiStore.persist.rehydrate();
+    const c = useEditorUiStore.getState();
+    expect(Object.keys(c.commandKeys).sort()).toEqual(['cmd.grid.toggle', 'cmd.layer.delete']);
+    expect(c.commandKeys['cmd.layer.delete']).toEqual({ name: 'layer.delete', args: { layerId: '$active' }, label: 'Layer: delete', summary: 'Layer: the active layer' });
+    // Resetting every key takes the command keys with it, and that persists.
+    c.setKeymap({});
+    expect(useEditorUiStore.getState().commandKeys).toEqual({});
+    expect(JSON.parse(storage.getItem('worldwatcher-editor-ui')!).state.commandKeys).toEqual({});
+    // Assigning writes the entry and its key together.
+    c.setCommandKey('cmd.grid.toggle', { name: 'grid.toggle', args: {}, label: 'Grid: toggle' }, { 'cmd.grid.toggle': { both: 'Ctrl+Alt+G' } });
+    expect(useEditorUiStore.getState().commandKeys['cmd.grid.toggle'].name).toBe('grid.toggle');
+    expect(useEditorUiStore.getState().keymap).toEqual({ 'cmd.grid.toggle': { both: 'Ctrl+Alt+G' } });
   });
 });

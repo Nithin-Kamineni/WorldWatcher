@@ -12,6 +12,7 @@ import { toggleAssetBrowser } from '../../store/useAssetBrowserStore';
 import { useEditorUiStore } from '../../store/useEditorUiStore';
 import { useEditorChromeStore } from '../../store/useEditorChromeStore';
 import { startEditorTour } from './editorTour';
+import { runCommandBinding } from './paletteRun';
 
 export interface EditorActionContext {
   editor: Editor;
@@ -35,6 +36,8 @@ export function pickTool(editor: Editor, id: string): boolean {
 export function runEditorAction(id: string, ctx: EditorActionContext): boolean {
   const { editor } = ctx;
   if (id.startsWith('tool.')) return pickTool(editor, id.slice(5));
+  // Plan/11 UI6: a key assigned to a palette command runs it the palette's way (one undo step).
+  if (id.startsWith('cmd.')) return runCommandBinding(editor, id);
   const view = () => ctx.viewSize();
   switch (id) {
     case SMART_BRUSH_ID:

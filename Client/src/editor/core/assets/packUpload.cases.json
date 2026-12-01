@@ -1,0 +1,73 @@
+{
+  "_doc": "The category guess for your own PNG packs, run by BOTH sides: packUpload.test.ts (the folder upload, client) and Server/tests/test_pack_upload.py (the .zip upload, services/pack_upload.py). `keywords` pins the keyword table itself. Change one side, change both.",
+  "keywords": [
+    ["floors", ["floor", "tile", "ground", "flagstone", "plank", "carpet", "rug", "texture"]],
+    ["walls", ["wall", "pillar", "column", "fence", "palisade"]],
+    ["doors", ["door", "gate", "portal", "window", "portcullis"]],
+    ["furniture", ["furniture", "table", "chair", "bed", "bench", "shelf", "shelve", "bookcase", "bookshelf", "cabinet", "desk", "throne", "stool", "wardrobe", "dresser", "couch", "sofa"]],
+    ["containers", ["container", "barrel", "crate", "chest", "sack", "box", "urn", "jar", "basket", "keg", "coffin"]],
+    ["lighting", ["light", "lighting", "torch", "candle", "lamp", "lantern", "brazier", "campfire", "chandelier", "sconce"]],
+    ["nature", ["nature", "tree", "bush", "shrub", "plant", "flower", "grass", "fern", "mushroom", "vegetation", "foliage", "vine", "log", "stump"]],
+    ["rocks", ["rock", "stone", "boulder", "rubble", "debris", "cliff", "crystal"]],
+    ["water", ["water", "pond", "puddle", "river", "fountain", "lake"]],
+    ["structures", ["structure", "stair", "staircase", "ladder", "bridge", "statue", "altar", "well", "tent"]],
+    ["clutter", ["clutter", "book", "bottle", "food", "tool", "weapon", "armour", "armor", "bone", "skull", "scroll", "potion", "coin", "treasure", "blood"]],
+    ["props", ["prop", "object", "decor", "decoration", "misc", "item"]]
+  ],
+  "nameWords": [
+    { "name": "Oak_TableLarge-02", "expect": ["oak", "table", "large"] },
+    { "name": "woodenChestOpen", "expect": ["wooden", "chest", "open"] },
+    { "name": "  ", "expect": [] }
+  ],
+  "categoryOfName": [
+    { "name": "Barrels", "expect": "containers" },
+    { "name": "wooden_doors", "expect": "doors" },
+    { "name": "Bookshelves", "expect": "furniture" },
+    { "name": "stone floor tiles", "expect": "floors" },
+    { "name": "Torches", "expect": "lighting" },
+    { "name": "xyz", "expect": null },
+    { "name": "Shelves", "expect": "furniture" },
+    { "name": "Bushes", "expect": "nature" },
+    { "name": "Boxes", "expect": "containers" },
+    { "name": "Statuaries", "expect": null },
+    { "name": "Lilies", "expect": null },
+    { "name": "Bodies", "expect": null },
+    { "name": "Stairs", "expect": "structures" },
+    { "name": "woodenChestOpen", "expect": "containers" },
+    { "name": "Glass", "expect": null },
+    { "name": "Bench", "expect": "furniture" }
+  ],
+  "guessCategory": [
+    { "path": "Dungeon/Furniture/oak_table.png", "expect": "furniture" },
+    { "path": "Dungeon/Furniture/barrel.png", "expect": "furniture" },
+    { "path": "Dungeon/Misc stuff 2/barrel.png", "expect": "props" },
+    { "path": "Dungeon/Set 2/barrel.png", "expect": "containers" },
+    { "path": "Trees/Set 2/thing.png", "expect": "nature" },
+    { "path": "Pack/Set/thing.png", "expect": "custom" },
+    { "path": "torch.webp", "expect": "lighting" },
+    { "path": "Pack\\Lights\\thing.png", "expect": "lighting" },
+    { "path": "Pack//Rocks///boulderBig.webp", "expect": "rocks" },
+    { "path": "Pack/Set/woodenChestOpen.png", "expect": "containers" },
+    { "path": "Ponds and Lakes/x.png", "expect": "water" }
+  ],
+  "plan": [
+    {
+      "paths": ["Dungeon props/Furniture/table.png", "Dungeon props/readme.txt", "Dungeon props/Lights/candle_lit.webp", "crate.png", "photo.jpg"],
+      "uploads": [
+        { "path": "crate.png", "pack": null, "category": "containers", "name": "crate" },
+        { "path": "Dungeon props/Furniture/table.png", "pack": "Dungeon props", "category": "furniture", "name": "table" },
+        { "path": "Dungeon props/Lights/candle_lit.webp", "pack": "Dungeon props", "category": "lighting", "name": "candle_lit" }
+      ],
+      "skipped": ["Dungeon props/readme.txt", "photo.jpg"]
+    },
+    {
+      "paths": ["Pack/b.PNG", "Pack/a.WebP", "Pack/c.gif", "Pack/.png"],
+      "uploads": [
+        { "path": "Pack/.png", "pack": "Pack", "category": "custom", "name": "stamp" },
+        { "path": "Pack/a.WebP", "pack": "Pack", "category": "custom", "name": "a" },
+        { "path": "Pack/b.PNG", "pack": "Pack", "category": "custom", "name": "b" }
+      ],
+      "skipped": ["Pack/c.gif"]
+    }
+  ]
+}

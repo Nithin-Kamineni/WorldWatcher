@@ -13,7 +13,7 @@ import {
   findLayer,
 } from '../document/createDocument';
 import { RASTER_KINDS, type BlendMode, type Layer, type LayerGroup, type LayerKind, type MapMode, type UnitName } from '../document/types';
-import { showAllLayers, showOnlyLayer } from '../document/layerTree';
+import { layerItemCount, showAllLayers, showOnlyLayer } from '../document/layerTree';
 import { layersOnActiveFloor } from '../battle/floors';
 import type { Path } from '../commands/commands';
 import type { PointerSample } from '../tools/types';
@@ -215,6 +215,13 @@ export function registerEditorCommands(r: CommandRegistry): void {
     name: 'layer.delete',
     description: 'Delete a layer and its pixels (undoable). The land layer cannot be deleted.',
     args: S.obj({ layerId }, ['layerId']),
+    // Plan/11 UI6: the palette asks first, like the Layers tab's Del does.
+    confirm: (a, ed) => {
+      const layer = ed ? findLayer(ed.doc, a.layerId) : undefined;
+      if (!layer || !ed) return null;
+      const n = layerItemCount(ed.doc, layer);
+      return `Delete the layer "${layer.name}"${n ? ` and the ${n} item${n === 1 ? '' : 's'} on it` : ' and everything painted on it'}? Ctrl+Z brings it back.`;
+    },
     run: async (ctx, a) => {
       const layer = layerOrThrow(ctx, a.layerId);
       if (layer.kind === 'land') throw new AutomationError('The land layer cannot be deleted - erase it instead.');

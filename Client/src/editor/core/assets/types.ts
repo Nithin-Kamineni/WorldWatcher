@@ -93,6 +93,8 @@ export interface EditorAssetInfo {
   noShadow?: boolean;
   /** Phase 9 custom brush tips (kind 'brush'): stroke settings. */
   brush?: { spacing: number; scatter: number; rotationJitter: number } | null;
+  /** Plan/11 UI5: a deleted upload that a map still places (kept so it keeps drawing). */
+  deleted?: boolean;
 }
 
 export interface AssetCatalog {

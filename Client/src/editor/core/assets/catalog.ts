@@ -32,6 +32,31 @@ export interface UploadOptions {
   anchorY?: number;
 }
 
+/** Plan/11 UI5: what the Mine tab may change on one of your uploads. */
+export interface AssetUpdate {
+  name?: string;
+  category?: string;
+  anchorX?: number;
+  anchorY?: number;
+  tags?: string[];
+}
+
+/** DELETE answer: 'soft' = a map, snapshot or template still uses it, so the row is kept (maps keep
+ * drawing it) but it is gone from the browser; 'hard' = row, image and file are gone. */
+export interface AssetRemoveResult {
+  id: string;
+  mode: 'hard' | 'soft';
+  usedBy: number;
+}
+
+/** A .zip pack unpacked server-side (same category guess as a folder upload, packUpload.ts). */
+export interface PackUploadSummary {
+  pack: string;
+  items: EditorAssetInfo[];
+  skipped: string[];
+  failed: Array<{ path: string; detail: string }>;
+}
+
 export interface PackRescanSummary {
   ok: boolean;
   root: string | null;
@@ -77,8 +102,13 @@ export interface EditorAssetsApi {
   byIds(ids: readonly string[]): Promise<EditorAssetInfo[]>;
   setFavorite(id: string, isFavorite: boolean): Promise<EditorAssetInfo>;
   upload(file: File, opts?: UploadOptions): Promise<EditorAssetInfo>;
-  remove(id: string): Promise<void>;
+  /** Resolves to the server's answer (older fakes resolve to nothing = hard). */
+  remove(id: string): Promise<AssetRemoveResult | void>;
   rescanPacks(): Promise<PackRescanSummary>;
+  /** Plan/11 UI5: rename / re-anchor / re-categorise one of your uploads. */
+  update?(id: string, patch: AssetUpdate): Promise<EditorAssetInfo>;
+  /** Plan/11 UI5: upload a .zip pack. */
+  uploadPack?(file: File, opts?: { pack?: string }): Promise<PackUploadSummary>;
 }
 
 /** What the browser and `asset.*` automation need beyond `AssetCatalog`. `StaticAssetCatalog`
@@ -87,6 +117,9 @@ export interface SearchableAssetCatalog extends AssetCatalog {
   all(): EditorAssetInfo[];
   loadAll?(): Promise<void>;
   setFavorite?(id: string, isFavorite: boolean): Promise<EditorAssetInfo | undefined>;
+  /** Plan/11 UI5: edits to your own uploads (the Mine tab, `asset.rename` & co). */
+  update?(id: string, patch: AssetUpdate): Promise<EditorAssetInfo>;
+  remove?(id: string): Promise<AssetRemoveResult>;
   /** The usefulness signals ranking blends in (EditorPage wires the usage store). */
   rankSignals?(): AssetRankSignals;
   /** Plan/09 §5.6: one ranked page (from the server; rows land in the catalogue). */
@@ -373,12 +406,39 @@ export class ApiAssetCatalog implements SearchableAssetCatalog {
     return row;
   }
 
-  async remove(id: string): Promise<void> {
-    await this.api.remove(id);
+  /** Plan/11 UI5: rename / re-anchor / re-categorise an upload; every view sees the new row. */
+  async update(id: string, patch: AssetUpdate): Promise<EditorAssetInfo> {
+    if (!this.api.update) throw new Error('This catalogue cannot edit uploads.');
+    const row = await this.api.update(id, patch);
     this.invalidatePages();
-    this.byId.delete(id);
-    this.missing.add(id);
+    this.put([row]);
+    return row;
+  }
+
+  /** A soft delete (the upload is still on a map) keeps the row so `get` still resolves it and the
+   * map keeps drawing it; the server already leaves it out of every search. */
+  async remove(id: string): Promise<AssetRemoveResult> {
+    const res = (await this.api.remove(id)) || { id, mode: 'hard' as const, usedBy: 0 };
+    this.invalidatePages();
+    const row = this.byId.get(id);
+    if (res.mode === 'soft') {
+      if (row) this.byId.set(id, { ...row, deleted: true });
+    } else {
+      this.byId.delete(id);
+      this.missing.add(id);
+    }
     this.changed();
+    return res;
+  }
+
+  /** Plan/11 UI5: a .zip pack, unpacked server-side. */
+  async uploadPack(file: File, opts?: { pack?: string }): Promise<PackUploadSummary> {
+    if (!this.api.uploadPack) throw new Error('This catalogue cannot take pack uploads.');
+    const res = await this.api.uploadPack(file, opts);
+    this.invalidatePages();
+    for (const r of res.items) this.missing.delete(r.id);
+    this.put(res.items);
+    return res;
   }
 
   /** Re-import community packs, then reload (the whole catalogue only when it isn't paged). */

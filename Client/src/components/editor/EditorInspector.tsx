@@ -10,11 +10,12 @@ import { useEditor } from './EditorContext';
 import { EditorToolOptions } from './EditorToolOptions';
 import { EditorLayerPanel } from './EditorLayerPanel';
 import { StylePanel } from './StylePanel';
+import { TOUR_TARGETS } from './tourTargets';
 
 const TABS: ReadonlyArray<{ id: InspectorTab; label: string; tour?: string }> = [
-  { id: 'tool', label: 'Tool' },
-  { id: 'layers', label: 'Layers', tour: 'layer-panel' },
-  { id: 'style', label: 'Style' },
+  { id: 'tool', label: 'Tool', tour: TOUR_TARGETS.toolTab },
+  { id: 'layers', label: 'Layers', tour: TOUR_TARGETS.layersTab },
+  { id: 'style', label: 'Style', tour: TOUR_TARGETS.styleTab },
 ];
 
 /** Plan/11 UI2 §3.4: the right panel is three tabs instead of four stacked, always-open panels.

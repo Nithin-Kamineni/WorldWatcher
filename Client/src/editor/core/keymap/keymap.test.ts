@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { keyFromEvent, normalizeKey, reservedReason } from './keys';
 import { clashMessage, effectiveKey, isCustomised, keyIndex, listBindings, resetBinding, sanitizeKeymap, setBinding, type BindingDef, type KeymapOverrides } from './keymap';
-import { ACTION_BINDINGS, SMART_BRUSH_ID, editorBindings, toolKey } from './bindings';
+import { ACTION_BINDINGS, COMMANDS_GROUP, SMART_BRUSH_ID, commandBindingId, editorBindings, pruneCommandKeys, sanitizeCommandKeys, toolKey, type CommandKeys } from './bindings';
 import type { Tool } from '../tools/types';
 
 const ev = (key: string, mods: { ctrl?: boolean; shift?: boolean; alt?: boolean; meta?: boolean } = {}) => ({ key, ctrlKey: !!mods.ctrl, metaKey: !!mods.meta, shiftKey: !!mods.shift, altKey: !!mods.alt });
@@ -163,5 +163,51 @@ describe('keymap', () => {
     expect(door).toMatchObject({ atlas: null, battlemap: 'Q', customised: true });
     const _typed: BindingDef = def('tool.select');
     expect(_typed.group).toBe('Navigate');
+  });
+});
+
+describe('keys for palette commands (Plan/11 UI6, cmd.*)', () => {
+  const keys: CommandKeys = { 'cmd.grid.toggle': { name: 'grid.toggle', args: {}, label: 'Grid: toggle' }, 'cmd.layer.delete': { name: 'layer.delete', args: { layerId: '$active' }, label: 'Layer: delete', summary: 'Layer: the active layer' } };
+  const all = editorBindings(TOOLS, keys);
+
+  it('are bindings like any other: Commands group, no default key, both modes', () => {
+    const d = all.find((x) => x.id === commandBindingId('layer.delete'))!;
+    expect(d).toMatchObject({ group: COMMANDS_GROUP, label: 'Layer: delete', hint: 'Layer: the active layer', defaults: {}, modes: ['atlas', 'battlemap'] });
+    expect(all.slice(-2).map((x) => x.id)).toEqual(['cmd.grid.toggle', 'cmd.layer.delete']);
+    expect(editorBindings(TOOLS).some((x) => x.id.startsWith('cmd.'))).toBe(false);
+  });
+
+  it('the same clash / swap rules', () => {
+    const set = setBinding(all, {}, 'cmd.grid.toggle', 'Ctrl+Alt+1', 'both');
+    expect(set.ok).toBe(true);
+    if (!set.ok) return;
+    expect(set.overrides).toEqual({ 'cmd.grid.toggle': { both: 'Ctrl+Alt+1' } });
+    expect(keyIndex(all, set.overrides, 'atlas').get('Ctrl+Alt+1')).toBe('cmd.grid.toggle');
+    // W is the wall tool on battlemaps: a clash names it, swap gives the wall the command's old key (none).
+    const clash = setBinding(all, set.overrides, 'cmd.layer.delete', 'W', 'both');
+    expect(clash.ok).toBe(false);
+    if (clash.ok || clash.reason !== 'clash') throw new Error('expected a clash');
+    expect(clash.message).toBe('W is Freshwater brush in atlas maps and Wall in battlemaps');
+    const swap = setBinding(all, set.overrides, 'cmd.layer.delete', 'W', 'both', { swap: true });
+    expect(swap.ok && effectiveKey(def('tool.wall'), swap.overrides, 'battlemap')).toBe('');
+    // A swap in one mode leaves the command its key in the other (so it stays), and the swapped
+    // mode gets the tool's old key.
+    const back = setBinding(all, set.overrides, 'tool.wall', 'Ctrl+Alt+1', 'battlemap', { swap: true });
+    expect(back.ok).toBe(true);
+    if (back.ok) {
+      expect(Object.keys(pruneCommandKeys(keys, back.overrides))).toEqual(['cmd.grid.toggle']);
+      expect(back.overrides['cmd.grid.toggle']).toEqual({ atlas: 'Ctrl+Alt+1', battlemap: 'W' });
+    }
+    // Browser keys are refused for commands too.
+    expect(setBinding(all, {}, 'cmd.grid.toggle', 'Ctrl+W', 'both')).toMatchObject({ ok: false, reason: 'reserved' });
+  });
+
+  it('prune and sanitise', () => {
+    expect(pruneCommandKeys(keys, { 'cmd.grid.toggle': { both: 'Ctrl+Alt+1' } })).toEqual({ 'cmd.grid.toggle': keys['cmd.grid.toggle'] });
+    expect(pruneCommandKeys(keys, { 'cmd.grid.toggle': { both: '' } })).toEqual({});
+    const same = { 'cmd.grid.toggle': { both: 'Ctrl+Alt+1' }, 'cmd.layer.delete': { atlas: 'Ctrl+Alt+2' } };
+    expect(pruneCommandKeys(keys, same)).toBe(keys); // unchanged = same object (no store write)
+    expect(sanitizeCommandKeys({ 'cmd.a.b': { name: 'a.b', args: [], label: '' }, 'cmd.x': { name: 'y' }, junk: 1 })).toEqual({ 'cmd.a.b': { name: 'a.b', args: {}, label: 'a.b' } });
+    expect(sanitizeCommandKeys(null)).toEqual({});
   });
 });

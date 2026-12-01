@@ -58,8 +58,8 @@ export const ACTION_BINDINGS: readonly BindingDef[] = [
 ];
 
 /** Every binding for these tools, smart brush keys first, then tools (rail order as given), then
- * the page actions. */
-export function editorBindings(tools: Iterable<ToolLike>): BindingDef[] {
+ * the page actions, then the keys assigned to palette commands (`cmd.*`, UI6). */
+export function editorBindings(tools: Iterable<ToolLike>, commandKeys: CommandKeys = {}): BindingDef[] {
   const list = [...tools];
   const toolDefs: BindingDef[] = [];
   const smartModes = (ids: Set<string>): KeyMode[] => KEY_MODES.filter((m) => list.some((t) => ids.has(t.id) && (!t.modes || t.modes.includes(m))));
@@ -77,7 +77,7 @@ export function editorBindings(tools: Iterable<ToolLike>): BindingDef[] {
     if (!smart) for (const m of modes) defaults[m] = toolHotkey(t, m);
     toolDefs.push({ id: toolBindingId(t.id), label: t.label, hint: t.hint, group: GROUP_TITLE[t.group] ?? 'Tools', defaults, modes });
   }
-  return [...toolDefs, ...ACTION_BINDINGS];
+  return [...toolDefs, ...ACTION_BINDINGS, ...commandBindingDefs(commandKeys)];
 }
 
 /** The key shown for a tool (tooltips, status bar, palette): its own binding, else - for a brush
@@ -110,3 +110,64 @@ export const FIXED_KEYS: ReadonlyArray<{ keys: string; label: string }> = [
   { keys: 'Alt+PageUp / PageDown', label: 'Previous / next floor (battlemaps)' },
   { keys: PALETTE_KEY, label: 'Command palette' },
 ];
+
+// ------------------------------------------------------------------------------ command keys
+
+/** Plan/11 UI6 (ED9a 2): a key for ANY palette command. The binding id is `cmd.<registry name>`;
+ * the arguments it runs with were frozen from the palette's form (picker sentinels kept, so "the
+ * selection" stays the selection). Stored beside the keymap (useEditorUiStore.commandKeys). */
+export const COMMAND_BINDING_PREFIX = 'cmd.';
+export const commandBindingId = (name: string) => `${COMMAND_BINDING_PREFIX}${name}`;
+export const isCommandBinding = (id: string) => id.startsWith(COMMAND_BINDING_PREFIX);
+export const commandOfBinding = (id: string) => id.slice(COMMAND_BINDING_PREFIX.length);
+
+export interface CommandKey {
+  /** Registry command name. */
+  name: string;
+  /** Frozen arguments (sentinels allowed). */
+  args: Record<string, unknown>;
+  /** The palette row's title, for the `?` sheet. */
+  label: string;
+  /** "Layer: the active layer" - what the frozen arguments are. */
+  summary?: string;
+}
+
+/** binding id (`cmd.<name>`) -> what it runs. */
+export type CommandKeys = Record<string, CommandKey>;
+
+export const COMMANDS_GROUP = 'Commands';
+
+/** The `?` sheet / resolver rows for the command keys: no default key (the key lives in the
+ * keymap overrides like any remap), both map modes. */
+export function commandBindingDefs(keys: CommandKeys): BindingDef[] {
+  return Object.entries(keys).map(([id, k]) => ({ id, label: k.label, hint: k.summary || undefined, group: COMMANDS_GROUP, defaults: {}, modes: BOTH }));
+}
+
+/** A stored command-keys record as read back: junk dropped (hand-edited / older records must
+ * never break the editor). */
+export function sanitizeCommandKeys(raw: unknown): CommandKeys {
+  const out: CommandKeys = {};
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return out;
+  for (const [id, rec] of Object.entries(raw as Record<string, unknown>)) {
+    if (!isCommandBinding(id) || !rec || typeof rec !== 'object' || Array.isArray(rec)) continue;
+    const r = rec as Record<string, unknown>;
+    if (typeof r.name !== 'string' || commandBindingId(r.name) !== id) continue;
+    const args = r.args && typeof r.args === 'object' && !Array.isArray(r.args) ? (r.args as Record<string, unknown>) : {};
+    out[id] = { name: r.name, args, label: typeof r.label === 'string' && r.label ? r.label : r.name, ...(typeof r.summary === 'string' && r.summary ? { summary: r.summary } : {}) };
+  }
+  return out;
+}
+
+/** A command key whose binding has no key any more (reset, unbound, swapped away) is gone: the
+ * keymap is the truth for keys, this map only says what a `cmd.*` key runs. */
+export function pruneCommandKeys(keys: CommandKeys, overrides: KeymapOverrides): CommandKeys {
+  let changed = false;
+  const out: CommandKeys = {};
+  for (const [id, k] of Object.entries(keys)) {
+    const o = overrides[id];
+    const bound = !!o && Object.values(o).some((v) => typeof v === 'string' && v !== '');
+    if (bound) out[id] = k;
+    else changed = true;
+  }
+  return changed ? out : keys;
+}

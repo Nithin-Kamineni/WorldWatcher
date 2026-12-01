@@ -84,7 +84,8 @@ export const apiPatch = <T>(path: string, body: unknown) => request<T>('PATCH', 
 
 export const apiPut = <T>(path: string, body: unknown) => request<T>('PUT', path, { body });
 
-export const apiDelete = (path: string) => request<void>('DELETE', path);
+/** `T` for the few DELETEs that answer with a body (e.g. /editor-assets/{id}). */
+export const apiDelete = <T = void>(path: string) => request<T>('DELETE', path);
 
 /** Multipart upload (used only for POST /assets/upload). */
 export async function apiUpload<T>(path: string, file: File, fields: QueryParams = {}): Promise<T> {

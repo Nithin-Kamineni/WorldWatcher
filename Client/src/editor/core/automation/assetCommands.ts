@@ -7,6 +7,7 @@ import { catalogFacets, isSearchable, searchCatalog, type SearchableAssetCatalog
 import { ART_STYLES, mapArtStyles } from '../assets/styles';
 import { mapKinds, mapKindsOf, suggestedTerms } from '../assets/suggest';
 import type { EditorAssetInfo } from '../assets/types';
+import { LibraryError, deleteMessage, deleteUpload, renameUpload, setUploadAnchor, setUploadCategory } from '../assets/libraryActions';
 import { AutomationError, type AutomationContext, type CommandRegistry } from './registry';
 import { S } from './schema';
 
@@ -51,7 +52,19 @@ export function assetRow(a: EditorAssetInfo) {
     paintable: a.paintable,
     customColours: a.customColours,
     isFavorite: a.isFavorite,
+    anchorX: a.anchorX,
+    anchorY: a.anchorY,
   };
+}
+
+/** Library errors are the user's to read, not a crash. */
+async function library<T>(fn: () => Promise<T>): Promise<T> {
+  try {
+    return await fn();
+  } catch (e) {
+    if (e instanceof LibraryError) throw new AutomationError(e.message);
+    throw e;
+  }
 }
 
 function paletteState(ctx: AutomationContext) {
@@ -128,6 +141,52 @@ export function registerAssetCommands(registry: CommandRegistry): void {
       if (!c.get(a.id)) throw new AutomationError(`Unknown asset id: ${a.id}`);
       const row = await c.setFavorite(a.id, a.favorite ?? true);
       return assetRow(row ?? c.get(a.id)!);
+    },
+  });
+
+  // Plan/11 UI5 (ED4a 9): the Mine tab's tile menu - your own uploads only (sourceKind 'custom';
+  // find them with asset.search sources:["custom"]). Global library: no undo step.
+  registry.register<{ id: string; name: string }>({
+    name: 'asset.rename',
+    description: 'Rename one of your uploads (source "custom"; find them with asset.search sources:["custom"]). Not an undo step - the library is global.',
+    args: S.obj({ id: S.str('Asset id of your upload.'), name: S.str('New name (1-200 characters).') }, ['id', 'name']),
+    async run(ctx, a) {
+      return assetRow(await library(() => renameUpload(catalog(ctx), a.id, a.name)));
+    },
+  });
+
+  registry.register<{ id: string; x: number; y: number }>({
+    name: 'asset.setAnchor',
+    description:
+      'Set the placement point of one of your uploads as a fraction of its width / height (0,0 top left; 0.5,1 bottom centre - trees and buildings stand on it). Stamps already placed move with it. Not an undo step.',
+    args: S.obj({ id: S.str('Asset id of your upload.'), x: S.num('0..1 across.', { minimum: 0, maximum: 1 }), y: S.num('0..1 down.', { minimum: 0, maximum: 1 }) }, ['id', 'x', 'y']),
+    async run(ctx, a) {
+      const ed = ctx.editor();
+      return assetRow(await library(() => setUploadAnchor(catalog(ctx), a.id, a.x, a.y, (id) => ed.objectIndex.refreshAsset(id))));
+    },
+  });
+
+  registry.register<{ id: string; category: string }>({
+    name: 'asset.setCategory',
+    description: 'Move one of your uploads to another category (floors, walls, doors, furniture, containers, lighting, nature, rocks, water, structures, clutter, props, custom - or your own word). Not an undo step.',
+    args: S.obj({ id: S.str('Asset id of your upload.'), category: S.str('Category (lower-cased, <= 64 characters).') }, ['id', 'category']),
+    async run(ctx, a) {
+      return assetRow(await library(() => setUploadCategory(catalog(ctx), a.id, a.category)));
+    },
+  });
+
+  registry.register<{ id: string }>({
+    name: 'asset.delete',
+    description:
+      'Delete one of your uploads. If a map, snapshot or template still places it, it only leaves the browser (mode "soft") and those maps keep drawing it; otherwise it is gone (mode "hard"). Returns { id, mode, usedBy, message }.',
+    args: S.obj({ id: S.str('Asset id of your upload.') }, ['id']),
+    async run(ctx, a) {
+      const ed = ctx.editor();
+      const c = catalog(ctx);
+      const name = c.get(a.id)?.name ?? a.id;
+      const res = await library(() => deleteUpload(c, a.id));
+      if (ed.palette.assets.includes(a.id)) ed.palette.toggle(a.id);
+      return { ...res, message: deleteMessage(name, res) };
     },
   });
 

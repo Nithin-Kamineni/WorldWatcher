@@ -9,7 +9,9 @@ import { normalizeSavedFilter, type SavedAssetFilter } from '../editor/core/asse
 
 export const ASSET_THUMB_SIZES = [96, 128, 160] as const;
 export type AssetThumbSize = (typeof ASSET_THUMB_SIZES)[number];
-export type AssetBrowserView = 'all' | 'favorites' | 'recent';
+/** 'mine' (Plan/11 UI5): your own uploads, where a tile's â‹¯ renames / re-anchors / deletes. */
+export type AssetBrowserView = 'all' | 'favorites' | 'recent' | 'mine';
+const VIEWS: readonly AssetBrowserView[] = ['all', 'favorites', 'recent', 'mine'];
 
 interface AssetBrowserState {
   open: boolean;
@@ -53,7 +55,7 @@ export const useAssetBrowserStore = create<AssetBrowserState>()(
         return {
           ...current,
           thumbSize: (ASSET_THUMB_SIZES as readonly number[]).includes(p.thumbSize as number) ? (p.thumbSize as AssetThumbSize) : current.thumbSize,
-          view: p.view === 'favorites' || p.view === 'recent' || p.view === 'all' ? p.view : current.view,
+          view: VIEWS.includes(p.view as AssetBrowserView) ? (p.view as AssetBrowserView) : current.view,
           // A record from before saved filters existed has none (and bad entries are dropped).
           savedFilters: Array.isArray(p.savedFilters) ? p.savedFilters.map(normalizeSavedFilter).filter((x): x is SavedAssetFilter => !!x) : [],
         };

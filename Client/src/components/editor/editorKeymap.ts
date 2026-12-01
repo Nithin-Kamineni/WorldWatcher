@@ -5,19 +5,22 @@
  * everywhere at once. */
 import { useMemo } from 'react';
 import type { Editor } from '../../editor/core/Editor';
-import { editorBindings, toolKey as resolveToolKey } from '../../editor/core/keymap/bindings';
+import { editorBindings, toolKey as resolveToolKey, type CommandKeys } from '../../editor/core/keymap/bindings';
 import { effectiveKey, keyIndex, type BindingDef, type KeyMode, type KeymapOverrides } from '../../editor/core/keymap/keymap';
 import { useEditorUiStore } from '../../store/useEditorUiStore';
 import { useEditor } from './EditorContext';
 
-const defsCache = new WeakMap<Editor, { tools: number; defs: BindingDef[] }>();
+const defsCache = new WeakMap<Editor, { tools: number; commandKeys: CommandKeys; defs: BindingDef[] }>();
 
-/** Every binding for this editor's tools (cached; tools register once, at open). */
+/** Every binding for this editor's tools, plus the keys assigned to palette commands (`cmd.*`,
+ * Plan/11 UI6). Cached; tools register once, at open, and the command keys change only when one
+ * is assigned or removed. */
 export function editorBindingDefs(editor: Editor): BindingDef[] {
+  const commandKeys = useEditorUiStore.getState().commandKeys;
   const hit = defsCache.get(editor);
-  if (hit && hit.tools === editor.tools.size) return hit.defs;
-  const defs = editorBindings(editor.tools.values());
-  defsCache.set(editor, { tools: editor.tools.size, defs });
+  if (hit && hit.tools === editor.tools.size && hit.commandKeys === commandKeys) return hit.defs;
+  const defs = editorBindings(editor.tools.values(), commandKeys);
+  defsCache.set(editor, { tools: editor.tools.size, commandKeys, defs });
   return defs;
 }
 
@@ -48,6 +51,8 @@ export interface EditorKeymap {
 export function useEditorKeymap(): EditorKeymap {
   const editor = useEditor();
   const overrides = useEditorUiStore((s) => s.keymap);
+  // Subscribed so an assigned command key re-renders its readers (the `?` sheet's Commands).
+  useEditorUiStore((s) => s.commandKeys);
   const mode = editor.doc.mode;
   const defs = editorBindingDefs(editor);
   return useMemo(() => {

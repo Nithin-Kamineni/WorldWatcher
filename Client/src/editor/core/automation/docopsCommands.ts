@@ -115,6 +115,8 @@ export function registerDocopsCommands(r: CommandRegistry): void {
       'Restore the open map to a snapshot: saves first, the server keeps the current state as an automatic "Before restoring …" snapshot, then the editor reloads the restored document and tiles. Not an undo step (undo history starts fresh); restore the automatic snapshot to go back. Returns { revision }.',
     args: S.obj({ id: S.str('Snapshot id (snapshot.list).', { minLength: 1 }) }, ['id']),
     barrier: true,
+    confirm: () =>
+      'Restore this snapshot? The map goes back to it and the undo history starts fresh - an automatic "Before restoring" snapshot keeps the map as it is now.',
     run: async (ctx, a) => need(ctx, 'restoreSnapshot')(ctx.editor(), a.id),
   });
 

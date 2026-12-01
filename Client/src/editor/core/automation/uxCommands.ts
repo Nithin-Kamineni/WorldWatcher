@@ -3,7 +3,7 @@
  * the graphics-consent dialog (ED1ba 7: a navigation that would otherwise wait 90 s on it).
  * None of these change the document, so none records an undo step. The UI state itself lives in
  * the app (useEditorUiStore, the palette, the tour) and comes in through `AutomationHost.ux`. */
-import { editorBindings, toolBindingId } from '../keymap/bindings';
+import { editorBindings, toolBindingId, type CommandKeys } from '../keymap/bindings';
 import { listBindings, resetBinding, setBinding, type BindingMode, type KeymapOverrides } from '../keymap/keymap';
 import { AutomationError, type AutomationContext, type CommandRegistry } from './registry';
 import { S } from './schema';
@@ -11,6 +11,9 @@ import { S } from './schema';
 export interface UxHost {
   keymap(): KeymapOverrides;
   setKeymap(next: KeymapOverrides): void;
+  /** Plan/11 UI6: keys assigned to palette commands (`cmd.<name>` -> what it runs), so hotkey.list
+   * shows them and hotkey.set / hotkey.reset treat them like any binding. */
+  commandKeys?(): CommandKeys;
   /** Open the command palette (Ctrl+K), optionally with a query typed in. */
   openPalette(query?: string): void;
   /** Start the editor tour; false when no editor is on screen. */
@@ -27,7 +30,13 @@ function ux(ctx: AutomationContext): UxHost {
 }
 
 function defsFor(ctx: AutomationContext) {
-  return editorBindings(ctx.editor().tools.values());
+  return editorBindings(ctx.editor().tools.values(), ctx.host.ux?.commandKeys?.() ?? {});
+}
+
+/** How many keys "Reset all hotkeys" would put back (each customised binding, command keys
+ * included). */
+export function customKeyCount(keymap: Record<string, unknown>): number {
+  return Object.keys(keymap).length;
 }
 
 /** "wall" and "tool.wall" both name the wall tool's binding. */
@@ -70,6 +79,13 @@ export function registerUxCommands(r: CommandRegistry): void {
     title: 'Reset all hotkeys',
     description: 'Put one binding (`command`, an id from hotkey.list or a tool id) - or, without it, EVERY binding - back to its default key. Persists on this PC; not an undo step.',
     args: S.obj({ command: S.str('Binding id or tool id (default: all).') }),
+    // Plan/11 UI6: resetting EVERY key asks first in the palette (the `?` sheet's Reset all asks
+    // too); one binding does not. Never asked over the bridge.
+    confirm: (a, _ed, env) => {
+      if (a.command) return null;
+      const n = customKeyCount(env.keymap?.() ?? {});
+      return n ? `This resets ${n} custom key${n === 1 ? '' : 's'} to the defaults, in both map modes.` : null;
+    },
     run: (ctx, a) => {
       const host = ux(ctx);
       const defs = defsFor(ctx);

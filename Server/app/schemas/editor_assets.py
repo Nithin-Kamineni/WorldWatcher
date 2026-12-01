@@ -82,6 +82,30 @@ class EditorAssetRead(BaseModel):
     px_per_square: Optional[float] = None
     #: Plan/09 §5.2: the footprint in squares, e.g. "2x1" (raw_data.footprint {w, h} or a string).
     footprint: Optional[str] = None
+    #: Plan/11 UI5: a deleted upload that maps still use (soft delete) - still resolvable by id
+    #: (`/batch`) so placed stamps keep drawing, never listed. `kind` is its kind before deletion.
+    deleted: bool = False
+
+
+class EditorAssetDeleteResult(BaseModel):
+    """DELETE /editor-assets/{id}: ``hard`` = row (and its unused image) gone; ``soft`` = some map
+    project, snapshot or template still mentions it, so it is hidden but kept."""
+    id: uuid.UUID
+    mode: Literal["hard", "soft"]
+    used_by: int
+
+
+class PackUploadFailure(BaseModel):
+    path: str
+    detail: str
+
+
+class PackUploadResult(BaseModel):
+    """POST /editor-assets/upload-pack (a .zip pack, Plan/11 UI5)."""
+    pack: str
+    items: list[EditorAssetRead]
+    skipped: list[str] = Field(default_factory=list)
+    failed: list[PackUploadFailure] = Field(default_factory=list)
 
 
 class EditorAssetPage(BaseModel):

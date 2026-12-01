@@ -153,7 +153,8 @@ async def test_custom_upload_is_one_global_library_and_deletes_cleanly(client, o
     # delete: row, image row and file go
     stored = Path(settings.assets_dir) / "uploads" / "editor_asset"
     assert any(stored.iterdir())
-    assert (await client.delete(f"/editor-assets/{row['id']}")).status_code == 204
+    gone = await ok(await client.delete(f"/editor-assets/{row['id']}"))
+    assert gone == {"id": row["id"], "mode": "hard", "used_by": 0}
     assert (await client.post("/editor-assets/batch", json={"ids": [row["id"]]})).json() == []
     assert (await client.get(f"/assets/{row['asset_id']}")).status_code == 404
     assert not any(stored.iterdir())

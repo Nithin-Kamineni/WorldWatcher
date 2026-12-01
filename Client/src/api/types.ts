@@ -1456,6 +1456,24 @@ export interface ApiEditorAsset {
   style?: string | null;
   px_per_square?: number | null;
   footprint?: string | null;
+  /** Plan/11 UI5: a deleted upload still placed on a map (kept so the map keeps drawing it). */
+  deleted?: boolean;
+}
+
+/** DELETE /editor-assets/{id} (Plan/11 UI5): 'soft' when a map, snapshot or template still uses
+ * the upload - hidden from the browser, but kept so those maps keep drawing it. */
+export interface ApiEditorAssetDeleteResult {
+  id: string;
+  mode: 'hard' | 'soft';
+  used_by: number;
+}
+
+/** POST /editor-assets/upload-pack (Plan/11 UI5): a .zip unpacked server-side. */
+export interface ApiPackUploadResult {
+  pack: string;
+  items: ApiEditorAsset[];
+  skipped: string[];
+  failed: Array<{ path: string; detail: string }>;
 }
 
 export interface ApiFacetCount {

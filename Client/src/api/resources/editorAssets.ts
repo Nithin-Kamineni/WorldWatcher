@@ -2,7 +2,7 @@
  * Also the `EditorAssetsApi` the editor's `ApiAssetCatalog` (editor/core/assets/catalog.ts) is
  * built on: the catalogue stays free of fetch, this module free of editor logic. */
 import { apiDelete, apiGet, apiPatch, apiPost, apiUpload, apiUrl, type QueryParams } from '../client';
-import type { ApiEditorAsset, ApiEditorAssetFacets, ApiEditorAssetImage, ApiEditorAssetPage, ApiPackRescanResult } from '../types';
+import type { ApiEditorAsset, ApiEditorAssetDeleteResult, ApiEditorAssetFacets, ApiEditorAssetImage, ApiEditorAssetPage, ApiPackRescanResult, ApiPackUploadResult } from '../types';
 import type { AssetImage, EditorAssetInfo } from '../../editor/core/assets/types';
 import { sourceKind } from '../../editor/core/assets/types';
 import type { AssetPageQuery, EditorAssetsApi, UploadOptions } from '../../editor/core/assets/catalog';
@@ -42,7 +42,11 @@ export const uploadEditorAsset = (file: File, opts: UploadOptions = {}) =>
     anchor_x: opts.anchorX,
     anchor_y: opts.anchorY,
   });
-export const deleteEditorAsset = (id: string) => apiDelete(`/editor-assets/${id}`);
+export const deleteEditorAsset = (id: string) => apiDelete<ApiEditorAssetDeleteResult | undefined>(`/editor-assets/${id}`);
+/** Plan/11 UI5: a .zip of PNG / WebP stamps, unpacked server-side (same category guess as a
+ * folder upload). */
+export const uploadEditorAssetPack = (file: File, opts: { pack?: string; tags?: string[] } = {}) =>
+  apiUpload<ApiPackUploadResult>('/editor-assets/upload-pack', file, { pack: opts.pack, tags: opts.tags?.join(',') });
 /** Phase 9 custom brush tips: upload a tip PNG (kind 'brush') with its stroke settings. */
 export const uploadBrushTip = (file: File, opts: { name?: string; spacing: number; scatter: number; rotationJitter: number }) =>
   apiUpload<ApiEditorAsset>('/editor-assets/upload', file, { name: opts.name, kind: 'brush', spacing: opts.spacing, scatter: opts.scatter, rotation_jitter: opts.rotationJitter });
@@ -103,6 +107,7 @@ export function toEditorAssetInfo(dto: ApiEditorAsset): EditorAssetInfo {
     style: dto.style ?? dto.tags.find((t) => t.startsWith('style:'))?.slice(6) ?? null,
     pxPerSquare: dto.px_per_square ?? null,
     footprint: dto.footprint ?? null,
+    ...(dto.deleted ? { deleted: true } : {}),
   };
 }
 
@@ -143,7 +148,23 @@ export const editorAssetsApi: EditorAssetsApi = {
     return toEditorAssetInfo(await uploadEditorAsset(file, opts));
   },
   async remove(id) {
-    await deleteEditorAsset(id);
+    const r = await deleteEditorAsset(id);
+    return r ? { id: r.id, mode: r.mode, usedBy: r.used_by } : undefined;
+  },
+  async update(id, patch) {
+    return toEditorAssetInfo(
+      await updateEditorAsset(id, {
+        ...(patch.name !== undefined ? { name: patch.name } : {}),
+        ...(patch.category !== undefined ? { category: patch.category } : {}),
+        ...(patch.anchorX !== undefined ? { anchor_x: patch.anchorX } : {}),
+        ...(patch.anchorY !== undefined ? { anchor_y: patch.anchorY } : {}),
+        ...(patch.tags !== undefined ? { tags: patch.tags } : {}),
+      }),
+    );
+  },
+  async uploadPack(file, opts) {
+    const r = await uploadEditorAssetPack(file, opts);
+    return { pack: r.pack, items: r.items.map(toEditorAssetInfo), skipped: r.skipped, failed: r.failed };
   },
   async rescanPacks() {
     return rescanWonderdraftPacks();

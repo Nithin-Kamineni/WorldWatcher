@@ -10,6 +10,7 @@ import {
   type RendererPreference,
 } from '../engine/hardware';
 import { sanitizeKeymap, type KeymapOverrides } from '../editor/core/keymap/keymap';
+import { pruneCommandKeys, sanitizeCommandKeys, type CommandKey, type CommandKeys } from '../editor/core/keymap/bindings';
 
 /** Per-PC preferences for the map editor and the GPU play map (Plan/04 §2.1, Plan/06 §4):
  * whether the DM let us use the graphics card, which performance profile is in force, and the
@@ -67,6 +68,12 @@ interface EditorUiState {
   toolMoreOpen: Record<string, boolean>;
   /** Plan/11 UI2: the open Style accordion (one at a time), or null for none. */
   styleSection: string | null;
+  /** Plan/11 UI6 (ED9a 2): what each key assigned to a palette command runs - `cmd.<name>` ->
+   * command + frozen args. The KEY itself lives in `keymap` like any remap; an entry whose
+   * binding has no key any more is pruned on every keymap write. */
+  commandKeys: CommandKeys;
+  /** Assign: the command entry and the keymap that binds it, in ONE write. */
+  setCommandKey: (id: string, entry: CommandKey, keymap: KeymapOverrides) => void;
   setInspectorTab: (mode: 'atlas' | 'battlemap', tab: InspectorTab) => void;
   setToolMoreOpen: (toolId: string, open: boolean) => void;
   setStyleSection: (section: string | null) => void;
@@ -111,10 +118,12 @@ export const useEditorUiStore = create<EditorUiState>()(
       inspectorTabByMode: {},
       toolMoreOpen: {},
       styleSection: null,
+      commandKeys: {},
+      setCommandKey: (id, entry, keymap) => set((s) => ({ keymap, commandKeys: pruneCommandKeys({ ...s.commandKeys, [id]: entry }, keymap) })),
       setInspectorTab: (mode, tab) => set((s) => ({ inspectorTabByMode: { ...s.inspectorTabByMode, [mode]: tab } })),
       setToolMoreOpen: (toolId, open) => set((s) => ({ toolMoreOpen: { ...s.toolMoreOpen, [toolId]: open } })),
       setStyleSection: (section) => set({ styleSection: section }),
-      setKeymap: (keymap) => set({ keymap }),
+      setKeymap: (keymap) => set((s) => ({ keymap, commandKeys: pruneCommandKeys(s.commandKeys, keymap) })),
       setEditorTourSeen: (seen) => set({ editorTourSeen: seen }),
       setLabelPreset: (mode, presetId) =>
         set((s) => {
@@ -140,7 +149,8 @@ export const useEditorUiStore = create<EditorUiState>()(
       name: 'worldwatcher-editor-ui',
       // 2 (Phase 9): keymap, tour, remembered label preset / overlay templates, recent palette
       // commands. 3 (Plan/11 UI2): the inspector tab per mode, each tool's "More" state, the open
-      // Style accordion. No shape change to the older fields, so a v1 / v2 record passes through
+      // Style accordion; then (Plan/11 UI6, still v3 - additive) the keys assigned to palette
+      // commands. No shape change to the older fields, so a v1 / v2 record passes through
       // and `merge` fills the new ones in (without `migrate` zustand would DROP the old record -
       // consent and all). Anything added here needs a line in `partialize` AND in `merge`.
       version: 3,
@@ -166,6 +176,7 @@ export const useEditorUiStore = create<EditorUiState>()(
         inspectorTabByMode: s.inspectorTabByMode,
         toolMoreOpen: s.toolMoreOpen,
         styleSection: s.styleSection,
+        commandKeys: s.commandKeys,
       }),
       // Tolerate records from before a field existed (CLAUDE.md "Both Play stores must
       // tolerate older persisted records" - same rule here): fill defaults, drop junk.
@@ -189,6 +200,7 @@ export const useEditorUiStore = create<EditorUiState>()(
           minimapVisible: p.minimapVisible !== false,
           ...sanitizePhase9Ui(p as Record<string, unknown>),
           ...sanitizeInspectorUi(p as Record<string, unknown>),
+          ...sanitizeCommandUi(p as Record<string, unknown>),
         };
       },
     },
@@ -209,6 +221,12 @@ export function sanitizeInspectorUi(p: Record<string, unknown>): Pick<EditorUiSt
   const mo = p.toolMoreOpen as Record<string, unknown> | undefined;
   if (mo && typeof mo === 'object' && !Array.isArray(mo)) for (const [k, v] of Object.entries(mo)) if (typeof v === 'boolean') more[k] = v;
   return { inspectorTabByMode: tabs, toolMoreOpen: more, styleSection: typeof p.styleSection === 'string' ? p.styleSection : null };
+}
+
+/** The Plan/11 UI6 field: command keys, junk dropped, and only those the stored keymap still
+ * binds (an older record has none - an empty map). */
+export function sanitizeCommandUi(p: Record<string, unknown>): Pick<EditorUiState, 'commandKeys'> {
+  return { commandKeys: pruneCommandKeys(sanitizeCommandKeys(p.commandKeys), sanitizeKeymap(p.keymap)) };
 }
 
 /** The Phase 9 fields of a persisted record, junk dropped - a v1 record (none of them) or a

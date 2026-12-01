@@ -30,12 +30,15 @@ interface FilterGroupSectionProps {
   group: FilterGroupDef;
   selected: string[];
   onToggle: (value: string) => void;
+  /** Tags the section (`<prefix>-<group key>`) and its chips (`<prefix>-chip`, with
+   * `data-group` / `data-value`) for e2e - the map editor's asset Filters popover. */
+  testIdPrefix?: string;
 }
 
 /** One filter group inside the popover - has its own small search box to narrow a long option
  * list down (issues.txt 10.c.3a: "filter options should themselves have a search"), so this
  * scales to a large/growing catalog without becoming an unscrollable wall of chips. */
-function FilterGroupSection({ group, selected, onToggle }: FilterGroupSectionProps) {
+export function FilterGroupSection({ group, selected, onToggle, testIdPrefix }: FilterGroupSectionProps) {
   const [query, setQuery] = useState('');
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -46,7 +49,7 @@ function FilterGroupSection({ group, selected, onToggle }: FilterGroupSectionPro
   if (group.options.length === 0) return null;
 
   return (
-    <Box sx={{ mb: 1.5 }}>
+    <Box sx={{ mb: 1.5 }} data-testid={testIdPrefix ? `${testIdPrefix}-${group.key}` : undefined}>
       <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mb: 0.5 }}>
         {group.label}
       </Typography>
@@ -81,6 +84,7 @@ function FilterGroupSection({ group, selected, onToggle }: FilterGroupSectionPro
             color={selected.includes(option.value) ? 'primary' : 'default'}
             variant={selected.includes(option.value) ? 'filled' : 'outlined'}
             onClick={() => onToggle(option.value)}
+            {...(testIdPrefix ? { 'data-testid': `${testIdPrefix}-chip`, 'data-group': group.key, 'data-value': option.value } : {})}
           />
         ))}
       </Stack>

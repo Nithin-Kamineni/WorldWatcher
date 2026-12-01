@@ -153,6 +153,7 @@ function waitForEditor(projectId: string, timeoutMs: number, emit?: (type: strin
 const browserUxHost: UxHost = {
   keymap: () => useEditorUiStore.getState().keymap,
   setKeymap: (next) => useEditorUiStore.getState().setKeymap(next),
+  commandKeys: () => useEditorUiStore.getState().commandKeys,
   openPalette: (query) => useShellStore.getState().openPalette(query),
   startTour: () => {
     const active = getActiveEditor();

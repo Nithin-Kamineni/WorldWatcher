@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { categoryOfName, guessCategory, nameWords, planPackUpload } from './packUpload';
+import { CATEGORY_KEYWORDS, categoryOfName, guessCategory, nameWords, planPackUpload } from './packUpload';
+import cases from './packUpload.cases.json';
 
 describe('your PNG packs: category guess', () => {
   it('splits names into words', () => {
@@ -39,5 +40,26 @@ describe('your PNG packs: upload plan', () => {
       { file: 3, pack: 'Dungeon props', category: 'lighting', name: 'candle_lit' },
     ]);
     expect(plan.skipped).toEqual(['Dungeon props/readme.txt', 'photo.jpg']);
+  });
+});
+
+// Plan/11 UI5: the SAME cases the server's .zip upload runs (Server/tests/test_pack_upload.py).
+describe('your PNG packs: shared cases with the server', () => {
+  it('has the same keyword table', () => {
+    expect(cases.keywords).toEqual(CATEGORY_KEYWORDS.map(([c, words]) => [c, [...words]]));
+  });
+  it.each(cases.nameWords)('nameWords($name)', ({ name, expect: want }) => {
+    expect(nameWords(name)).toEqual(want);
+  });
+  it.each(cases.categoryOfName)('categoryOfName($name)', ({ name, expect: want }) => {
+    expect(categoryOfName(name)).toBe(want);
+  });
+  it.each(cases.guessCategory)('guessCategory($path)', ({ path, expect: want }) => {
+    expect(guessCategory(path)).toBe(want);
+  });
+  it.each(cases.plan.map((c, i) => ({ ...c, i })))('plan case $i', ({ paths, uploads, skipped }) => {
+    const plan = planPackUpload(paths.map((p) => ({ file: p, path: p })));
+    expect(plan.uploads.map((u) => ({ path: u.file, pack: u.pack, category: u.category, name: u.name }))).toEqual(uploads);
+    expect(plan.skipped).toEqual(skipped);
   });
 });

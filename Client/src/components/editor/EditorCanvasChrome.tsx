@@ -11,7 +11,8 @@
 import type { ReactNode } from 'react';
 import Box from '@mui/material/Box';
 import Stack from '@mui/material/Stack';
-import { EDITOR_CANVAS_CHROME_GAP, EDITOR_CANVAS_CHROME_INSET } from '../../theme/layout';
+import { EDITOR_ASSET_DRAWER_WIDTH, EDITOR_CANVAS_CHROME_GAP, EDITOR_CANVAS_CHROME_INSET } from '../../theme/layout';
+import { useAssetBrowserStore } from '../../store/useAssetBrowserStore';
 import { su } from '../../theme/uiScale';
 import { GlobeOptionsRow } from './GlobeChrome';
 import { EditorViewCluster } from './EditorViewCluster';
@@ -26,12 +27,15 @@ export function EditorToasts({ children }: { children?: ReactNode }) {
 }
 
 export function EditorCanvasChrome({ run, toasts, minimap }: { run: (binding: string) => void; toasts?: ReactNode; minimap?: ReactNode }) {
+  // Plan/11 UI5: the asset drawer owns the canvas's right edge while it is open.
+  const drawerOpen = useAssetBrowserStore((s) => s.open);
   return (
     <Box
       data-testid="editor-canvas-chrome"
       sx={{
         position: 'absolute',
-        right: `${EDITOR_CANVAS_CHROME_INSET}px`,
+        right: `${EDITOR_CANVAS_CHROME_INSET + (drawerOpen ? EDITOR_ASSET_DRAWER_WIDTH : 0)}px`,
+        transition: 'right 160ms ease-out',
         bottom: `${EDITOR_CANVAS_CHROME_INSET}px`,
         display: 'flex',
         flexDirection: 'column',

@@ -18,6 +18,9 @@ export interface PaletteCommand {
   /** Words that should also find it ("add", "token"), not shown. */
   keywords?: string[];
   onSelect: () => void;
+  /** A second thing the row can do - right-click the row, or Ctrl+Enter on it (the editor's
+   * "Assign key…", Plan/11 UI6). The palette closes itself first, like `onSelect`. */
+  secondary?: { label: string; onSelect: () => void };
 }
 
 /** What a mounted page contributes to the palette (via `usePaletteCommands`):
