@@ -60,6 +60,11 @@ interface EditorUiState {
   panelsHidden: boolean;
   /** Phase 9: the minimap in the editor's bottom-right corner (View menu / minimap.set). */
   minimapVisible: boolean;
+  /** Plan/11 §3.7 (Session 10): publish an atlas map to the Atlas when the DM leaves the editor
+   * (Back, a link, closing the tab). On by default - that was the only behaviour before the
+   * switch existed. Off = leaving never renders; the Publish button still does. Persisted. */
+  publishOnLeave: boolean;
+  setPublishOnLeave: (on: boolean) => void;
   /** Phase 9 (P1): the user's hotkey overrides, binding id -> 'atlas' | 'battlemap' | 'both' -> key
    * (editor/core/keymap). Read through `useEditorKeymap`, never directly. */
   keymap: KeymapOverrides;
@@ -138,6 +143,8 @@ export const useEditorUiStore = create<EditorUiState>()(
       lastToolId: null,
       panelsHidden: false,
       minimapVisible: true,
+      publishOnLeave: true,
+      setPublishOnLeave: (on) => set({ publishOnLeave: on }),
       keymap: {},
       editorTourSeen: false,
       labelPresetByMode: {},
@@ -197,7 +204,8 @@ export const useEditorUiStore = create<EditorUiState>()(
       // 2 (Phase 9): keymap, tour, remembered label preset / overlay templates, recent palette
       // commands. 3 (Plan/11 UI2): the inspector tab per mode, each tool's "More" state, the open
       // Style accordion; then (Plan/11 UI6, still v3 - additive) the keys assigned to palette
-      // commands, and (Plan/11 UI8, additive) the map chat's layout and panel width. No shape change to the older fields, so a v1 / v2 record passes through
+      // commands, and (Plan/11 UI8, additive) the map chat's layout and panel width, and (Plan/11
+      // Session 10, additive) publish-on-leave. No shape change to the older fields, so a v1 / v2 record passes through
       // and `merge` fills the new ones in (without `migrate` zustand would DROP the old record -
       // consent and all). Anything added here needs a line in `partialize` AND in `merge`.
       version: 3,
@@ -215,6 +223,7 @@ export const useEditorUiStore = create<EditorUiState>()(
         lastToolId: s.lastToolId,
         panelsHidden: s.panelsHidden,
         minimapVisible: s.minimapVisible,
+        publishOnLeave: s.publishOnLeave,
         keymap: s.keymap,
         editorTourSeen: s.editorTourSeen,
         labelPresetByMode: s.labelPresetByMode,
@@ -248,6 +257,7 @@ export const useEditorUiStore = create<EditorUiState>()(
           lastToolId: typeof p.lastToolId === 'string' ? p.lastToolId : null,
           panelsHidden: p.panelsHidden === true,
           minimapVisible: p.minimapVisible !== false,
+          publishOnLeave: p.publishOnLeave !== false,
           ...sanitizePhase9Ui(p as Record<string, unknown>),
           ...sanitizeInspectorUi(p as Record<string, unknown>),
           ...sanitizeCommandUi(p as Record<string, unknown>),

@@ -886,7 +886,7 @@ Built 2026-11-30 after the DM called the editor unusable. Rules it set:
 
 The calm redesign of the atlas editor and the Atlas page, `UI` in `checklist.txt` (AU8), built in
 sessions from 2026-11-30. It **replaces Plan/06 §1 "Screen layout"** for atlas maps; battlemaps
-follow it where nothing is atlas-only (Plan/11 §3.12). Sessions 1-8 (UI0-UI9) done.
+follow it where nothing is atlas-only (Plan/11 §3.12). All ten sessions (UI0-UI10 + leftovers) done.
 
 - **One home per control** (§3.1): view state lives on the canvas, item properties in the
   inspector, map operations in the Map menu, output in the Publish button. Keys and Ctrl+K are the
@@ -1175,6 +1175,15 @@ follow it where nothing is atlas-only (Plan/11 §3.12). Sessions 1-8 (UI0-UI9) d
   palette's read-only picker queries out. Rows carry the history step they left; only the newest
   step offers Undo. Keymap actions run from the palette (e.g. `grid.toggle`, which the palette
   lists as its binding) are not batches and are not logged.
+- **Publish when I leave is a switch** (Session 10): the last item of the output ▾ on atlas maps
+  (`output-publish-on-leave`), `useEditorUiStore.publishOnLeave`, ON by default (the old,
+  unconditional behaviour). Off, `useLeaveBlocker` stands down and `usePublisher.leave` calls `go`
+  at once - except that a publish already rendering still finishes first.
+- **The governor warning is clickable** (Session 10, §3.8): `status-governor` opens the reason, the
+  step's `STEP_EFFECTS` text and Restore quality = `MemoryGovernor.restore(now)` - step 0 now,
+  steps 1-2 held off for `RESTORE_HOLD_MS`, **step 3 never held** (heap / failed allocation is the
+  crash guard). Automation `quality.restore`; `debug.allocationFailure` is how a test reaches
+  step 3 without filling the GPU.
 
 ### Art and the asset catalogue (ART, Plan/09)
 

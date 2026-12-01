@@ -34,6 +34,14 @@ export interface SoakSurfaceStats {
   domNodes: number;
 }
 
+/** Plan/11 Session 10: the governor as `quality.restore` / `debug.allocationFailure` report it. */
+export interface GovernorState {
+  step: number;
+  reason: string;
+  /** Whether a "Restore quality" hold is keeping performance mode away. */
+  holding: boolean;
+}
+
 export interface SoakSample extends SoakSurfaceStats {
   /** ms since the page's time origin. */
   t: number;
@@ -103,6 +111,34 @@ export function registerSoakCommands(r: CommandRegistry): void {
     run: async (ctx, a) => {
       if (!ctx.host.loseContext) throw new AutomationError('This host cannot drop the GPU context (debug.loseContext needs the browser host).');
       return ctx.host.loseContext({ wait: a.wait !== false, timeoutMs: a.timeoutMs ?? 20_000 });
+    },
+  });
+
+  // Plan/11 Session 10 (§3.8): the status bar's "Restore quality", and the way to get there in a
+  // test without filling the GPU for real.
+  r.register<Record<string, never>>({
+    name: 'quality.restore',
+    title: 'Restore full quality',
+    description:
+      'Undo the Memory Governor step-down ("Performance mode" / "Reduced quality to stay smooth" in the status bar) right now. Slow frames and a full GPU cache are then ignored for a minute; a full JS heap still steps down again, since that guards against a crash. Nothing in the document changes.',
+    args: S.obj({}),
+    needsEditor: false,
+    run: (ctx) => {
+      if (!ctx.host.governor) throw new AutomationError('This host has no Memory Governor (quality.restore needs the browser host).');
+      return ctx.host.governor('restore');
+    },
+  });
+
+  r.register<Record<string, never>>({
+    name: 'debug.allocationFailure',
+    title: 'Debug: report a failed GPU allocation',
+    description:
+      'Tell the Memory Governor a GPU allocation failed, the way running out of graphics memory would: the map steps down to "Reduced quality to stay smooth" for a few seconds. For testing the status bar warning and quality.restore. Nothing in the document changes.',
+    args: S.obj({}),
+    needsEditor: false,
+    run: (ctx) => {
+      if (!ctx.host.governor) throw new AutomationError('This host has no Memory Governor (debug.allocationFailure needs the browser host).');
+      return ctx.host.governor('allocationFailure');
     },
   });
 }

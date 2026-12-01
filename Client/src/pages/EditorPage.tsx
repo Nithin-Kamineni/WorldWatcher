@@ -49,7 +49,7 @@ import { useEditorAssetUsageStore } from '../store/useEditorAssetUsageStore';
 import { createWorkerRegionOps } from '../editor/workers/workerRegionOps';
 import '../editor/io/outputService'; // Phase 9: installs the print / theme / stamp / brush service
 import { createWorkerCodec } from '../editor/workers/workerCodec';
-import { STEP_LABELS } from '../engine/MemoryGovernor';
+import type { GovernorStep } from '../engine/MemoryGovernor';
 import { campaignPath, editorPath, worldPath } from '../routes/paths';
 import { useRouteIds } from '../routes/useRouteIds';
 import { publishActiveEditor } from '../automation/activeEditor';
@@ -205,7 +205,7 @@ function EditorWorkspace({ editor, meta }: { editor: Editor; meta: { campaignId:
   // Phase 9: one export dialog - options, progress and result (components/editor/ExportOptionsDialog.tsx).
   const [exporting, setExporting] = useState<{ autoStart: boolean; tab: ExportTab } | null>(null);
   const [status, setStatus] = useState(editor.status);
-  const [governorLabel, setGovernorLabel] = useState<string | null>(null);
+  const [governor, setGovernor] = useState<{ step: GovernorStep; reason: string } | null>(null);
   // Plan/11 UI1: the Wonderdraft import report is a Map menu item, not a top-bar chip.
   const imported = !!editor.doc.raw?.wonderdraft;
   const [wdOpen, setWdOpen] = useState(false);
@@ -276,7 +276,9 @@ function EditorWorkspace({ editor, meta }: { editor: Editor; meta: { campaignId:
   // (ED8a 1); a rename moves the URL to the new slug; a template's recipe runs once on open.
   const canvasKey = useEditorCanvasKey(editor);
   const sceneOf = useCallback(() => handleRef.current?.scene, []);
-  const bypassLeave = useLeaveBlocker(publisher.enabled, (go) => publisherRef.current.leave(go));
+  // Plan/11 Session 10: with publish-on-leave off (Publish ▾) nothing needs holding on the way out.
+  const publishOnLeave = useEditorUiStore((s) => s.publishOnLeave);
+  const bypassLeave = useLeaveBlocker(publisher.enabled && publishOnLeave, (go) => publisherRef.current.leave(go));
   useEffect(() => {
     setDocOpsUrlUpdater((id) => bypassLeave(() => navigate(editorPath(meta.worldId, id), { replace: true })));
     return () => setDocOpsUrlUpdater(null);
@@ -404,7 +406,7 @@ function EditorWorkspace({ editor, meta }: { editor: Editor; meta: { campaignId:
               // The automation bridge's handle (Phase 1b): this editor is open and drawing.
               unpublishRef.current?.();
               unpublishRef.current = publishActiveEditor({ editor, scene: h.scene, worldId: meta.worldId, campaignId: meta.campaignId });
-              h.scene.governor.subscribe((c) => setGovernorLabel(c.step === 2 || c.step === 3 ? STEP_LABELS[c.step] : null));
+              h.scene.governor.subscribe((c) => setGovernor(c.step === 2 || c.step === 3 ? { step: c.step, reason: c.reason } : null));
               runRecipeOnce(); // Phase 9: New map > From template (built-in recipe)
             }}
             onGraphicsEvent={show}
@@ -458,7 +460,7 @@ function EditorWorkspace({ editor, meta }: { editor: Editor; meta: { campaignId:
         {/* Plan/11 UI2: one inspector with Tool · Layers · Style tabs, instead of four stacked panels. */}
         {!panelsHidden && !chatFull && <EditorInspector />}
       </Box>
-      <EditorStatusBar governorLabel={governorLabel} />
+      <EditorStatusBar governor={governor} onRestoreQuality={() => handleRef.current?.scene.governor.restore(performance.now())} />
       <LandmassWizardDialog />
       <ObjectContextMenu />
       <PathContextMenu />

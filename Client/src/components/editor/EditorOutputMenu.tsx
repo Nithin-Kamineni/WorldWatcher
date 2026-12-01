@@ -7,20 +7,24 @@
  * everything else.
  *
  * `export-options`, `export-options-open` and `print-tiles-open` keep their test ids at the new
- * place, as the plan's testid table says. */
+ * place, as the plan's testid table says. On atlas maps the last item is the publish setting:
+ * "Publish when I leave" (`output-publish-on-leave`, `useEditorUiStore.publishOnLeave`). */
 import { useState, type ReactNode } from 'react';
 import { Link as RouterLink } from 'react-router-dom';
 import IconButton from '@mui/material/IconButton';
 import ListItemIcon from '@mui/material/ListItemIcon';
 import ListItemText from '@mui/material/ListItemText';
 import Menu from '@mui/material/Menu';
+import Divider from '@mui/material/Divider';
 import MenuItem from '@mui/material/MenuItem';
+import Switch from '@mui/material/Switch';
 import Tooltip from '@mui/material/Tooltip';
 import ArrowDropDownIcon from '@mui/icons-material/ArrowDropDown';
 import FileDownloadIcon from '@mui/icons-material/FileDownload';
 import PrintIcon from '@mui/icons-material/Print';
 import TravelExploreIcon from '@mui/icons-material/TravelExplore';
 import { atlasPath } from '../../routes/paths';
+import { useEditorUiStore } from '../../store/useEditorUiStore';
 import { su } from '../../theme/uiScale';
 import { MenuKey } from './MenuBits';
 import { useEditor } from './EditorContext';
@@ -44,6 +48,8 @@ export function OutputMenuButton({
   const editor = useEditor();
   const keys = useEditorKeymap();
   const [anchor, setAnchor] = useState<HTMLElement | null>(null);
+  const publishOnLeave = useEditorUiStore((s) => s.publishOnLeave);
+  const setPublishOnLeave = useEditorUiStore((s) => s.setPublishOnLeave);
   const close = () => setAnchor(null);
   const run = (tab: 'image' | 'print') => {
     close();
@@ -100,6 +106,25 @@ export function OutputMenuButton({
           <ListItemText primary="Print tiles (PDF)…" secondary="A4 / A3 / Letter pages to tape together" />
         </MenuItem>
         {extra?.(close)}
+        {/* Publish settings (§3.7 item 6): a switch, so the menu stays open and the DM sees it flip. */}
+        {onAtlas && <Divider />}
+        {onAtlas && (
+          <MenuItem
+            onClick={() => setPublishOnLeave(!publishOnLeave)}
+            role="menuitemcheckbox"
+            aria-checked={publishOnLeave}
+            data-testid="output-publish-on-leave"
+            data-checked={publishOnLeave ? 'true' : 'false'}
+          >
+            <ListItemIcon>
+              <Switch size="small" edge="start" checked={publishOnLeave} tabIndex={-1} slotProps={{ input: { 'aria-hidden': true } }} />
+            </ListItemIcon>
+            <ListItemText
+              primary="Publish when I leave"
+              secondary={publishOnLeave ? 'Leaving the editor updates the Atlas first' : 'Off - the Atlas changes only when you press Publish'}
+            />
+          </MenuItem>
+        )}
       </Menu>
     </>
   );

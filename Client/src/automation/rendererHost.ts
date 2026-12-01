@@ -52,7 +52,7 @@ import type { UxHost } from '../editor/core/automation/uxCommands';
 import { useEditorUiStore } from '../store/useEditorUiStore';
 import { useShellStore } from '../store/useShellStore';
 import { startEditorTour } from '../components/editor/editorTour';
-import { loseSurfaceContext, soakSurface } from './soakProbe';
+import { loseSurfaceContext, soakSurface, surfaceGovernor } from './soakProbe';
 import * as docOps from '../editor/io/docOps';
 import type { DocOpsHost } from '../editor/core/automation/docopsCommands';
 
@@ -242,6 +242,10 @@ class BrowserAutomationHost implements AutomationHost {
 
   loseContext(opts: { wait: boolean; timeoutMs: number }) {
     return loseSurfaceContext(opts);
+  }
+
+  governor(action: 'get' | 'restore' | 'allocationFailure') {
+    return surfaceGovernor(action);
   }
 
   async navigate(target: NavigateTarget): Promise<{ path: string }> {

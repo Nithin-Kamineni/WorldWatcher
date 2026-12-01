@@ -3,161 +3,166 @@
     {
       "step": "01 empty atlas map",
       "ok": true,
-      "ms": 4417,
+      "ms": 4804,
       "note": "empty-map card visible"
     },
     {
       "step": "02 populate map",
       "ok": true,
-      "ms": 38978,
+      "ms": 38361,
       "note": "landmass; elevation; lake; river; stamps layer; tree search; mountain search; 4 tree / 4 mountain assets; forest scatter; mountain scatter; labels; territory; pins; compass; scale bar; select tool"
     },
     {
       "step": "controls.json",
       "ok": true,
-      "ms": 739,
+      "ms": 749,
       "note": "topBar: 11 controls, 1600x29; rail: 13 controls, 31x854; rightPanel: 7 controls, 192x854; statusBar: 2 controls, 1600x17; viewCluster: 6 controls, 141x22 | targets: T1 8 (<= 8) PASS, T1-chips 0 (0) PASS, T2 7 (<= 16) PASS, T3 36 (<= 46) PASS, T7 0 (0) PASS"
     },
     {
       "step": "03 asset browser",
       "ok": true,
-      "ms": 5024
+      "ms": 5288
     },
     {
       "step": "04 tool category land",
       "ok": true,
-      "ms": 5257
+      "ms": 5071
     },
     {
       "step": "05 tool category paint",
       "ok": true,
-      "ms": 5051
+      "ms": 5065
     },
     {
       "step": "06 tool category water",
       "ok": true,
-      "ms": 5113
+      "ms": 5124
     },
     {
       "step": "07 tool category symbols",
       "ok": true,
-      "ms": 5130
+      "ms": 5076
     },
     {
       "step": "08 tool category text",
       "ok": true,
-      "ms": 5093
+      "ms": 5096
     },
     {
       "step": "20 inspector: Layers tab",
       "ok": true,
-      "ms": 3731
+      "ms": 3717
     },
     {
       "step": "20b layers: right-click menu",
       "ok": true,
-      "ms": 4959
+      "ms": 4935
     },
     {
       "step": "21 inspector: Style tab",
       "ok": true,
-      "ms": 14151
+      "ms": 14178
     },
     {
       "step": "22 territory editing",
       "ok": true,
-      "ms": 4581
+      "ms": 4548
     },
     {
       "step": "23 trace image handles",
       "ok": true,
-      "ms": 13039
+      "ms": 12897
     },
     {
       "step": "09 map menu",
       "ok": true,
-      "ms": 5087
+      "ms": 5060
     },
     {
       "step": "10 view menu",
       "ok": true,
-      "ms": 4427
+      "ms": 4271
     },
     {
       "step": "12 snapshots popover",
       "ok": true,
-      "ms": 4060
+      "ms": 3930
     },
     {
       "step": "12b export options menu",
       "ok": true,
-      "ms": 3523
+      "ms": 3662
+    },
+    {
+      "step": "28 performance warning popover",
+      "ok": true,
+      "ms": 6555
     },
     {
       "step": "13 command palette",
       "ok": true,
-      "ms": 4648
+      "ms": 4820
     },
     {
       "step": "19 shortcuts sheet",
       "ok": true,
-      "ms": 4346,
+      "ms": 4846,
       "note": "dialog open"
     },
     {
       "step": "11 publish",
       "ok": true,
-      "ms": 13886
+      "ms": 13931
     },
     {
       "step": "24 map chat in the panel",
       "ok": true,
-      "ms": 4218
+      "ms": 4741
     },
     {
       "step": "25 map chat beside the map",
       "ok": true,
-      "ms": 6241
+      "ms": 6228
     },
     {
       "step": "26 map chat full screen + Activity",
       "ok": true,
-      "ms": 15512
+      "ms": 15001
     },
     {
       "step": "18 dark mode editor",
       "ok": true,
-      "ms": 11542
+      "ms": 11715
     },
     {
       "step": "14 globe view",
       "ok": true,
-      "ms": 22206
+      "ms": 21566
     },
     {
       "step": "15 Atlas page",
       "ok": true,
-      "ms": 3186
+      "ms": 3287
     },
     {
       "step": "27 Atlas card menu",
       "ok": true,
-      "ms": 853
+      "ms": 839
     },
     {
       "step": "17 pin preview card",
       "ok": true,
-      "ms": 4254
+      "ms": 4235
     },
     {
       "step": "15b Atlas page (globe map, flat)",
       "ok": true,
-      "ms": 1976
+      "ms": 1953
     },
     {
       "step": "16 Atlas page globe view",
       "ok": true,
-      "ms": 2096
+      "ms": 2191
     }
   ],
   "errors": []

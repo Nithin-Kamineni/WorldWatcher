@@ -189,6 +189,13 @@ AU8  ⚠️ Calm UI redesign of the atlas editor + Atlas page + Map chat (mock),
         Left for a later session: the Publish menu's "auto-publish on leave"
         toggle (no such setting exists yet) and making the status bar's
         "Performance mode" warning clickable (reason + Restore quality).
+        ✅ DONE 2026-12-01 (Plan/11 Session 10): Publish ▾ ends with a
+        "Publish when I leave" switch (useEditorUiStore.publishOnLeave, on by
+        default, persisted); the status bar's governor warning opens the
+        reason, what the step does and "Restore quality" (MemoryGovernor
+        .restore: step 0 now, slow frames / a full GPU cache held off for a
+        minute, a full heap still steps down); automation quality.restore +
+        debug.allocationFailure; e2e editor-session-leftovers.spec.ts.
         UI2 ✅ DONE 2026-11-30 (session 2): the right panel is ONE inspector
         with tabs Tool · Layers · Style (EditorInspector), so only one tab's
         controls are on screen at rest - measured T2 53 -> 7 (goal <= 16) and

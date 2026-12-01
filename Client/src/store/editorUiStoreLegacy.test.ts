@@ -59,6 +59,8 @@ describe('useEditorUiStore - legacy records', () => {
     expect(s.inspectorTabByMode).toEqual({});
     expect(s.toolMoreOpen).toEqual({});
     expect(s.styleSection).toBeNull();
+    // Plan/11 Session 10: a record from before the switch keeps the old behaviour (publish on leave).
+    expect(s.publishOnLeave).toBe(true);
 
     // A junk Phase 9 record: bad keys and types dropped, the good ones kept. It is a full v2
     // record, so it also pins that v2 -> v3 keeps everything Phase 9 stored.

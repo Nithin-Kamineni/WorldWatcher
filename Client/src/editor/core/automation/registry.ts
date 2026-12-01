@@ -154,6 +154,10 @@ export interface AutomationHost {
   screenshot?(size: number): Promise<{ mediaType: 'image/png'; data: string; width: number; height: number }>;
   /** Phase 9 (`debug.loseContext`): drop that surface's GPU context; resolves after the rebuild when `wait`. */
   loseContext?(opts: { wait: boolean; timeoutMs: number }): Promise<import('./soakCommands').LoseContextResult>;
+  /** Plan/11 Session 10 (`quality.restore`, `debug.allocationFailure`): the surface's Memory
+   * Governor - restore full quality (the status bar's button) or report a failed GPU allocation
+   * the way an out-of-memory would. Returns the step after. */
+  governor?(action: 'get' | 'restore' | 'allocationFailure'): import('./soakCommands').GovernorState;
 }
 
 /** Phase 7 `vtt.export`, per floor. */

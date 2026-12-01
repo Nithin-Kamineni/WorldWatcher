@@ -2,7 +2,7 @@
  * whether the map is behind its last publish (render keys vs the server's publish state,
  * recomputed after each save while the browser is idle - never per frame), runs a publish, and
  * `leave(go)` publishes on the way out when the PICTURE changed (a pin-only session just stamps -
- * one request). */
+ * one request). Unless the DM turned that off under Publish ▾ (`publishOnLeave`). */
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { connectRoom } from '../../api/ws';
 import { getPublishState, mapProjectRoom, stampPublish, type ApiPublishState } from '../../api/resources/mapPublish';
@@ -11,6 +11,7 @@ import { planPublish, type PublishVariant } from '../../editor/core/atlas/publis
 import { renderKeys } from '../../editor/core/atlas/renderKey';
 import type { EditorScene } from '../../editor/render/EditorScene';
 import { publishMap, type PublishOutcome, type PublishProgress } from '../../editor/io/publisher';
+import { useEditorUiStore } from '../../store/useEditorUiStore';
 
 export type PublishNeed = 'unknown' | 'never' | 'render' | 'stamp' | 'current';
 
@@ -194,6 +195,8 @@ export function usePublisher(editor: Editor, getScene: () => EditorScene | null 
         }, 100);
         return;
       }
+      // The DM switched publish-on-leave off (Publish ▾): leaving never renders.
+      if (!useEditorUiStore.getState().publishOnLeave) return go();
       // Nothing changed since the last publish and nothing unsaved: leave right away.
       if (!editor.dirty && (need === 'current' || need === 'unknown')) return go();
       start({ leaving: true, wait: false }, () => go());

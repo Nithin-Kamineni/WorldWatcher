@@ -2,7 +2,7 @@
  * soakCommands.ts): reads the surface on screen - the editor canvas published by EditorPage, else
  * the play map (PixiMapCanvas's `window.__wwPlayMap`) - and drops its GPU context on purpose.
  * Read-only apart from the deliberate context loss. */
-import type { LoseContextResult, SoakSurfaceStats } from '../editor/core/automation/soakCommands';
+import type { GovernorState, LoseContextResult, SoakSurfaceStats } from '../editor/core/automation/soakCommands';
 import { AutomationError } from '../editor/core/automation';
 import type { FrameRecorder } from '../engine/frameStats';
 import type { MemoryGovernor } from '../engine/MemoryGovernor';
@@ -123,4 +123,15 @@ export async function loseSurfaceContext(opts: { wait: boolean; timeoutMs: numbe
     rebuilds: s.governor.stats.rebuilds,
     rebuildMs,
   };
+}
+
+/** Plan/11 Session 10 (`quality.restore` / `debug.allocationFailure`). */
+export function surfaceGovernor(action: 'get' | 'restore' | 'allocationFailure'): GovernorState {
+  const s = currentSurface();
+  if (!s) throw new AutomationError('Nothing is drawing: open a map in the editor or a play map first.');
+  const now = performance.now();
+  if (action === 'restore') s.governor.restore(now);
+  else if (action === 'allocationFailure') s.governor.reportAllocationFailure(now);
+  s.kick();
+  return { step: s.governor.step, reason: s.governor.reason, holding: s.governor.holding(now) };
 }

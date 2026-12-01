@@ -571,6 +571,16 @@ test('UI audit: atlas editor + Atlas page screenshots', async ({ page, scratch }
     await shot('12b-export-options-menu');
     await closeMenus();
   });
+  await step('28 performance warning popover', async () => {
+    // Plan/11 Session 10 (§3.8): the governor warning, clicked - reason + Restore quality.
+    await one(page, 'debug.allocationFailure');
+    await page.getByTestId('status-governor').click();
+    await expect(page.getByTestId('status-governor-popover')).toBeVisible();
+    await page.waitForTimeout(400);
+    await shot('28-performance-warning');
+    await page.getByTestId('status-governor-restore').click();
+    await closeMenus();
+  });
   await step('13 command palette', async () => {
     await page.getByTestId('editor-canvas').focus();
     await page.keyboard.press('Control+k');

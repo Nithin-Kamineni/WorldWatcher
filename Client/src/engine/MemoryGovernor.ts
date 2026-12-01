@@ -31,6 +31,19 @@ export const HEAP_PRESSURE = 0.75;
 export const SLOW_FRAME_MS = 20;
 export const SLOW_FOR_MS = 2000;
 export const RELAX_AFTER_MS = 3000;
+/** Plan/11 §3.8 "Restore quality": how long the DM's override keeps steps 1-2 away. Step 3
+ * (heap / a failed allocation) is the crash guard and is never held off. */
+export const RESTORE_HOLD_MS = 60_000;
+
+/** What the status bar's warning says when clicked (Plan/11 §3.8): what the step does to the map,
+ * in the DM's words. The reason (`MemoryGovernor.reason`) says why it happened. */
+export const STEP_EFFECTS: Record<GovernorStep, string> = {
+  0: 'Everything draws at full quality.',
+  1: 'Parts of the map far from the view are dropped from the graphics memory sooner, and drawn again when you get there.',
+  2: 'While you pan, zoom or draw, coast effects, texture blending and stamp shadows draw simpler so the map keeps up. Full quality comes back when you stop.',
+  3: 'Caches were emptied, undo moved to disk and the map draws at half resolution while you pan, so the editor does not run out of memory.',
+  4: 'The graphics are being rebuilt from your map. Nothing is lost.',
+};
 
 export interface GovernorSample {
   /** ms timestamp (performance.now()). */
@@ -61,6 +74,8 @@ export class MemoryGovernor {
   private clearSince: number | null = null;
   private allocationFailedAt: number | null = null;
   private lost = false;
+  /** Until when the DM's "Restore quality" keeps steps 1-2 away (performance.now() ms). */
+  private holdUntil: number | null = null;
   private readonly listeners = new Set<Listener>();
   /** Counters the perf harness and HUD read. */
   readonly stats = { contextLosses: 0, rebuilds: 0, maxStep: 0 as GovernorStep };
@@ -83,11 +98,15 @@ export class MemoryGovernor {
 
     let target: GovernorStep = 0;
     let reason = '';
+    const held = this.holdUntil !== null && s.now < this.holdUntil;
+    if (this.holdUntil !== null && !held) this.holdUntil = null;
     const heapRatio = s.heapUsed && s.heapLimit ? s.heapUsed / s.heapLimit : 0;
     const allocRecent = this.allocationFailedAt !== null && s.now - this.allocationFailedAt < RELAX_AFTER_MS;
     if (heapRatio > HEAP_PRESSURE || allocRecent) {
       target = 3;
       reason = allocRecent ? 'A GPU allocation failed' : `JS heap at ${Math.round(heapRatio * 100)}%`;
+    } else if (held) {
+      // The DM asked for full quality: steps 1-2 wait out the hold.
     } else if (this.slowSince !== null && s.now - this.slowSince >= SLOW_FOR_MS) {
       target = 2;
       reason = `Frames over ${SLOW_FRAME_MS} ms for ${SLOW_FOR_MS / 1000} s`;
@@ -115,6 +134,25 @@ export class MemoryGovernor {
     }
     this.clearSince = null;
     return null;
+  }
+
+  /** Plan/11 §3.8: the DM clicked "Restore quality". Back to step 0 now, and steps 1-2 stay away
+   * for `RESTORE_HOLD_MS`. Step 3's triggers are not held - if memory is still short, the next
+   * sample steps straight back down, which is the honest answer. Nothing to do while the
+   * context is lost (the rebuild restores quality itself) or already at step 0. */
+  restore(now: number): GovernorChange | null {
+    if (this.lost) return null;
+    this.holdUntil = now + RESTORE_HOLD_MS;
+    this.slowSince = null;
+    this.clearSince = null;
+    this.allocationFailedAt = null;
+    if (this.step === 0) return null;
+    return this.change(0, 'Quality restored');
+  }
+
+  /** Whether a "Restore quality" hold is running at `now`. */
+  holding(now: number): boolean {
+    return this.holdUntil !== null && now < this.holdUntil;
   }
 
   /** A GPU allocation threw (out of memory). Holds step 3 for RELAX_AFTER_MS. */
