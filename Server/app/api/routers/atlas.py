@@ -23,7 +23,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.utils import get_or_404
 from app.core.database import get_db
-from app.models import Article, Campaign, Creature, Faction, Map, Note, Quest, World
+from app.models import Article, Asset, Campaign, Creature, Faction, Map, Note, Quest, World
 from app.models.map_projects import MapProject
 from app.schemas.atlas import (
     AtlasOverview,
@@ -42,7 +42,7 @@ from app.schemas.atlas import (
 from app.services.atlas_links import resolve_links
 from app.services import unexplored_mask
 from app.services.atlas_visibility import player_document, rect_fully_unexplored, unexplored_hidden_counts
-from app.services.map_publish import project_state
+from app.services.map_publish import project_state, read_state
 
 router = APIRouter(prefix="/atlas", tags=["atlas"])
 
@@ -59,10 +59,17 @@ async def _cards(db: AsyncSession, projects: list[MapProject]) -> list[AtlasProj
             .group_by(MapProject.parent_project_id)
         )).all()
     )
+    # UI7: the cards' "changed since publish" dot - the same revision compare as the viewer's
+    # chip (services/map_publish.py), one query for every card's render asset.
+    asset_ids = {p.rendered_asset_id for p in projects if p.rendered_asset_id}
+    assets = {a.id: a for a in (await db.execute(select(Asset).where(Asset.id.in_(asset_ids)))).scalars().all()} if asset_ids else {}
     out = []
     for p in projects:
         card = AtlasProjectCard.model_validate(p)
         card.child_count = counts.get(p.id, 0)
+        gm = read_state(assets.get(p.rendered_asset_id), p.id, "gm") if p.rendered_asset_id else None
+        card.published_revision = gm["revision"] if gm else None
+        card.edited_since_publish = gm is not None and gm["revision"] < p.revision
         parent = (p.document or {}).get("parent") if isinstance(p.document, dict) else None
         rect = parent.get("rect") if isinstance(parent, dict) else None
         if isinstance(rect, dict) and all(isinstance(rect.get(k), (int, float)) for k in ("x", "y", "width", "height")):

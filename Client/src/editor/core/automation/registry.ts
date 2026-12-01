@@ -16,7 +16,10 @@
  * Pure TypeScript: no React, no Pixi, no fetch. Anything the browser has to do (routing, the
  * projects API, the export job) comes in through `AutomationHost`. */
 import type { Editor } from '../Editor';
+import { activityLogFor, batchLabel, type ActivityHistoryRef } from './activityLog';
 import { assertSupported, validate, type JsonSchema } from './schema';
+
+const now = (): number => (typeof performance !== 'undefined' ? performance.now() : Date.now());
 
 // ------------------------------------------------------------------------------ host
 
@@ -292,12 +295,40 @@ export class CommandRegistry {
     return errors;
   }
 
-  async runBatch(host: AutomationHost, calls: CommandCall[], opts: { label?: string; source?: string } = {}): Promise<BatchResult> {
+  /** `log: false` keeps a batch out of the map's Activity log (the palette's read-only picker
+   * queries - snapshot.list for a dropdown is not something the DM did). */
+  async runBatch(host: AutomationHost, calls: CommandCall[], opts: { label?: string; source?: string; log?: boolean } = {}): Promise<BatchResult> {
     if (!Array.isArray(calls) || !calls.length) throw new AutomationError('Send { "commands": [ { "name": ..., "args": {...} } ] } with at least one command.');
     const problems = this.check(calls);
     if (problems.length) throw new AutomationError(`Invalid batch - nothing was run:\n${problems.join('\n')}`, problems);
 
     const source = opts.source ?? 'automation';
+    // Plan/11 §5.6 (ED1ba 5): what the Activity log keeps of this batch - per command its
+    // arguments, outcome and time, and the history step it left (for the row's "Undo").
+    const t0 = now();
+    const timings: Array<{ name: string; args?: unknown; ok: boolean; ms: number; error?: string }> = [];
+    let seen: Editor | null = host.editor();
+    let lastStep: ActivityHistoryRef | undefined;
+    const log = (res: BatchResult): BatchResult => {
+      if (opts.log === false) return res;
+      const ed = host.editor() ?? seen;
+      if (!ed) return res;
+      const recorded = res.ok && res.steps > 0 ? lastStep : undefined;
+      activityLogFor(ed).add({
+        at: Date.now(),
+        source,
+        label: recorded?.label ?? opts.label ?? batchLabel(calls.map((c) => c.name)),
+        calls: timings,
+        ok: res.ok,
+        ...(res.error ? { error: res.error } : {}),
+        ...(res.failedIndex !== undefined ? { failedIndex: res.failedIndex } : {}),
+        ...(res.rolledBack ? { rolledBack: true } : {}),
+        steps: res.steps,
+        ms: now() - t0,
+        ...(recorded ? { history: recorded } : {}),
+      });
+      return res;
+    };
     const ctx: AutomationContext = {
       host,
       editor: () => {
@@ -314,13 +345,18 @@ export class CommandRegistry {
       if (!ed) return false;
       await ed.idle();
       const recorded = await ed.history.endGroup();
-      if (recorded) steps++;
+      if (recorded) {
+        steps++;
+        const h = ed.history.snapshot();
+        lastStep = { cursor: h.cursor, at: h.times[h.cursor - 1], label: h.labels[h.cursor - 1] };
+      }
       return recorded;
     };
     const results: CommandResult[] = [];
     for (let i = 0; i < calls.length; i++) {
       const call = calls[i];
       const cmd = this.commands.get(call.name)!;
+      const tc = now();
       try {
         if (cmd.barrier) await close();
         else {
@@ -334,9 +370,12 @@ export class CommandRegistry {
         if (cmd.needsEditor !== false) ctx.editor();
         const result = await cmd.run(ctx, (call.args ?? {}) as never);
         results.push({ name: call.name, ok: true, result: result === undefined ? null : result });
+        timings.push({ name: call.name, args: call.args, ok: true, ms: now() - tc });
+        seen = host.editor() ?? seen;
       } catch (e) {
         const error = e instanceof Error ? e.message : String(e);
         results.push({ name: call.name, ok: false, error });
+        timings.push({ name: call.name, args: call.args, ok: false, ms: now() - tc, error });
         // Roll the unfinished step back: the batch lands whole or not at all.
         const ed = grouped as Editor | null;
         let rolledBack = false;
@@ -350,10 +389,10 @@ export class CommandRegistry {
             rolledBack = true;
           }
         }
-        return { ok: false, results, failedIndex: i, error: `${call.name}: ${error}`, rolledBack, steps };
+        return log({ ok: false, results, failedIndex: i, error: `${call.name}: ${error}`, rolledBack, steps });
       }
     }
     await close();
-    return { ok: true, results, steps };
+    return log({ ok: true, results, steps });
   }
 }

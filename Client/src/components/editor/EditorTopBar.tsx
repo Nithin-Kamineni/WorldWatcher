@@ -10,10 +10,11 @@ import { EditorMapMenu } from './EditorMapMenu';
 import { EditorTitleBlock } from './EditorTitleBlock';
 import { EditorViewMenu } from './EditorViewMenu';
 import { HistoryControls } from './HistoryPopover';
+import { ChatToggleButton } from './chat/ChatToggleButton';
 
 /** The top bar (Plan/11 §3.7, W1 / W2): eight controls, in five jobs, left to right.
  *
- *   ←  Title ▾        Map ▾  View ▾              ↶ ↷ ▾            ● Publish ▾
+ *   ←  Title ▾        Map ▾  View ▾              ↶ ↷ ▾    ✦ Map chat    ● Publish ▾
  *      mode · saved
  *
  * It held fifteen before UI1 - navigation, file operations, history, view state and output all
@@ -29,6 +30,7 @@ const MapMenuMemo = memo(EditorMapMenu);
 const ViewMenuMemo = memo(EditorViewMenu);
 const TitleMemo = memo(EditorTitleBlock);
 const HistoryMemo = memo(HistoryControls);
+const ChatToggleMemo = memo(ChatToggleButton);
 
 export function EditorTopBar({
   backTo,
@@ -84,7 +86,8 @@ export function EditorTopBar({
       </Box>
       <Box sx={{ flex: 1 }} />
       <HistoryMemo onNotice={notice} />
-      {/* Phase 1b: the ✦ Map chat button lands here in UI8, between history and output. */}
+      {/* Plan/11 UI8 (§3.7 item 5, D18): the ✦ Map chat button, between history and output. */}
+      <ChatToggleMemo />
       <Box sx={{ ml: 1, display: 'flex', alignItems: 'center' }} data-mode={editor.doc.mode}>
         {output}
       </Box>

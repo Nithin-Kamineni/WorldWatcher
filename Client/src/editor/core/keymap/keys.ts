@@ -132,7 +132,9 @@ const BROWSER_RESERVED = new Set([
   'Ctrl+Shift+R',
   'Ctrl+L',
   'Ctrl+H',
-  'Ctrl+J',
+  // Not Ctrl+J: Chrome opens Downloads on it, but a page MAY take it (preventDefault works, unlike
+  // Ctrl+W / T / N), and the desktop shell has no Downloads at all. Plan/11 §3.7 gives it to the
+  // map chat (chat.toggle).
   'Ctrl+P',
   'Ctrl+F',
   'Ctrl+Shift+I',

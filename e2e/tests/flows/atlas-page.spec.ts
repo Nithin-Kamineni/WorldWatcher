@@ -105,8 +105,14 @@ test('atlas page: hero, pins, preview, detail map, breadcrumb, territories, play
   if (SHOTS) await page.screenshot({ path: `${SHOTS}/atlas-hover-territory.png` });
 
   // ---- set as hero
+  // UI7: "Set as hero map" lives in the overlaid "Edit map ▾" menu.
+  await page.getByTestId('atlas-edit-menu').click();
   await page.getByTestId('atlas-set-hero').click();
-  await expect(page.getByTestId('atlas-set-hero')).toBeDisabled();
+  await expect(page.getByTestId('atlas-set-hero')).toBeHidden();
+  await page.getByTestId('atlas-edit-menu').click();
+  await expect(page.getByTestId('atlas-set-hero')).toHaveAttribute('aria-disabled', 'true');
+  await page.keyboard.press('Escape');
+  await expect(page.getByTestId('atlas-set-hero')).toBeHidden();
   const ov = await scratch.api<{ explicit_hero_id: string }>('GET', `/atlas/worlds/${worldId}`);
   expect(ov.explicit_hero_id).toBe(parent.id);
 
@@ -128,8 +134,10 @@ test('atlas page: hero, pins, preview, detail map, breadcrumb, territories, play
   }).toPass({ timeout: 30_000 });
   await page.mouse.click(ep.x, ep.y);
   await expect(page).toHaveURL(/\/atlas\/virell-harbour/);
+  // UI7: the breadcrumb is the header's eyebrow (ancestors only); the map itself is the title.
   await expect(page.getByTestId('atlas-breadcrumb')).toContainText('The Shattered Coast');
-  await expect(page.getByTestId('atlas-crumb-1')).toHaveText('Virell Harbour');
+  await expect(page.getByTestId('atlas-crumb-0')).toHaveText('The Shattered Coast');
+  await expect(page.getByTestId('atlas-hero-name')).toHaveText('Virell Harbour');
   await viewerReady(page);
   if (SHOTS) await page.screenshot({ path: `${SHOTS}/atlas-detail.png` });
   await page.getByTestId('atlas-crumb-0').click();
@@ -137,13 +145,19 @@ test('atlas page: hero, pins, preview, detail map, breadcrumb, territories, play
   await viewerReady(page);
 
   // ---- preview as players: the GM-only group and pin are gone
+  // UI7: ONE GM / Players eye (same testid as the old toggle); the banner's "Back to GM" undoes it.
+  await expect(page.getByTestId('atlas-player-toggle')).toHaveAttribute('data-view', 'gm');
   await page.getByTestId('atlas-player-toggle').click();
+  await expect(page.getByTestId('atlas-player-toggle')).toHaveAttribute('data-view', 'players');
+  await expect(page.getByTestId('atlas-player-toggle')).toHaveAttribute('aria-pressed', 'true');
   await viewerReady(page);
   await expect(page.getByTestId('atlas-legend')).not.toContainText('GM notes');
   expect(await page.evaluate(() => (window.__wwAtlas as unknown as { view(): { pins: Array<{ id: string }> } }).view().pins.map((p) => p.id))).not.toContain('pin_gm');
   if (SHOTS) await page.screenshot({ path: `${SHOTS}/atlas-player.png` });
-  await page.getByTestId('atlas-player-toggle').click();
+  await page.getByTestId('atlas-player-banner-exit').click();
+  await expect(page.getByTestId('atlas-player-toggle')).toHaveAttribute('data-view', 'gm');
   await viewerReady(page);
+  await expect(page.getByTestId('atlas-legend')).toContainText('GM notes');
 
   // ---- a pin click opens the article
   await hoverPin(page, 'pin_article', 'Port Virell');
@@ -166,6 +180,99 @@ test('atlas page: empty state and a world-level battlemap', async ({ page, scrat
   expect(bm?.mode).toBe('battlemap');
   expect(bm?.campaign_id).toBeNull();
   if (bm) scratch.track('map-projects', bm.id);
+});
+
+/** Plan/11 UI7 (W25-W27): the overlaid toolbar (Edit map ▾, Present), the "New map" tile and each
+ * card's ⋮ menu - Rename / Duplicate / Save as template / Delete (which names the detail maps that
+ * go too). Everything lands in the scratch world; the template is global, so it is tracked. */
+test('atlas page: edit menu, present, new-map tile and card menus', async ({ page, scratch }) => {
+  test.setTimeout(120_000);
+  const worldId = scratch.world.id;
+  const hero = await scratch.create('map-projects', { world_id: worldId, campaign_id: null, mode: 'atlas', name: 'Northreach', width: 2048, height: 1024, document: atlasDocument(2048, 1024) });
+  await publishGeneratedRender(scratch.api, hero.id, 2048, 1024, { seed: 3 });
+  const spare = await scratch.create('map-projects', { world_id: worldId, campaign_id: null, mode: 'atlas', name: 'Spare Map', width: 1024, height: 512, document: atlasDocument(1024, 512) });
+  const doomed = await scratch.create('map-projects', { world_id: worldId, campaign_id: null, mode: 'atlas', name: 'Doomed Isle', width: 1024, height: 512, document: atlasDocument(1024, 512) });
+  await scratch.create('map-projects', { world_id: worldId, campaign_id: null, mode: 'atlas', name: 'Doomed Cove', width: 1024, height: 512, parent_project_id: doomed.id, document: atlasDocument(1024, 512, { parent: { projectId: doomed.id, rect: { x: 100, y: 100, width: 400, height: 200 } } }) });
+  await scratch.api('PUT', `/atlas/worlds/${worldId}/hero`, { project_id: hero.id });
+
+  await page.goto(scratch.worldUrl('/atlas'));
+  await expect(page.getByTestId('atlas-hero-name')).toHaveText('Northreach');
+  await expect(page.getByTestId('atlas-hero-header')).toContainText(`Atlas of ${scratch.world.name}`);
+  await viewerReady(page);
+
+  // ---- Edit map ▾: open in editor, hero (already), full size; no "Publish now" on a fresh publish
+  await page.getByTestId('atlas-edit-menu').click();
+  await expect(page.getByTestId('atlas-edit-open')).toBeVisible();
+  await expect(page.getByTestId('atlas-set-hero')).toHaveAttribute('aria-disabled', 'true');
+  await expect(page.getByTestId('atlas-open-full')).toBeVisible();
+  await expect(page.getByTestId('atlas-publish-now')).toHaveCount(0);
+  if (SHOTS) await page.screenshot({ path: `${SHOTS}/atlas-edit-menu.png` });
+  await page.keyboard.press('Escape');
+
+  // ---- Present: the hero goes fullscreen with only zoom + the map key; leaving restores it
+  await page.getByTestId('atlas-present').click();
+  await expect(page.getByTestId('atlas-hero')).toHaveAttribute('data-presenting', 'true');
+  await expect(page.getByTestId('atlas-edit-menu')).toBeHidden();
+  await expect(page.getByTestId('atlas-hero-header')).toHaveCount(0);
+  await expect(page.getByTestId('atlas-fit')).toBeVisible();
+  if (SHOTS) await page.screenshot({ path: `${SHOTS}/atlas-present.png` });
+  await page.evaluate(() => document.exitFullscreen());
+  await expect(page.getByTestId('atlas-hero')).not.toHaveAttribute('data-presenting', 'true');
+  await expect(page.getByTestId('atlas-edit-menu')).toBeVisible();
+
+  // ---- the "New map" tile is last and opens the new-map flow
+  const cards = page.getByTestId('atlas-cards');
+  await expect(cards.locator(':scope > *').last()).toHaveAttribute('data-testid', 'atlas-new-map');
+  await page.getByTestId('atlas-new-map').click();
+  await expect(page.getByTestId('new-map-dialog')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page.getByTestId('new-map-dialog')).toBeHidden();
+  if (SHOTS) await page.screenshot({ path: `${SHOTS}/atlas-cards.png`, fullPage: true });
+
+  // ---- Rename…
+  await page.getByTestId(`atlas-card-menu-${spare.id}`).click();
+  await page.getByTestId('atlas-card-rename').click();
+  await page.getByTestId('name-dialog-name').fill('Southmarch');
+  await page.getByTestId('name-dialog-confirm').click();
+  await expect(page.getByTestId(`atlas-card-${spare.id}`).getByTestId('atlas-card-name')).toHaveText('Southmarch');
+  expect((await scratch.api<{ name: string }>('GET', `/map-projects/${spare.id}`)).name).toBe('Southmarch');
+
+  // ---- Duplicate…
+  await page.getByTestId(`atlas-card-menu-${spare.id}`).click();
+  await page.getByTestId('atlas-card-duplicate').click();
+  await expect(page.getByTestId('name-dialog-name')).toHaveValue('Southmarch (copy)');
+  await page.getByTestId('name-dialog-confirm').click();
+  await expect(page.getByTestId('atlas-card-name').filter({ hasText: 'Southmarch (copy)' })).toBeVisible();
+
+  // ---- Save as template… (global row: tracked for cleanup)
+  const tplName = `E2E atlas template ${Date.now()}`;
+  await page.getByTestId(`atlas-card-menu-${spare.id}`).click();
+  await page.getByTestId('atlas-card-template').click();
+  await page.getByTestId('name-dialog-name').fill(tplName);
+  await page.getByTestId('name-dialog-confirm').click();
+  await expect(page.getByTestId('template-dialog')).toBeHidden();
+  const tpls = await scratch.api<Array<{ id: string; name: string }>>('GET', '/map-templates');
+  const tpl = tpls.find((t) => t.name === tplName);
+  expect(tpl).toBeTruthy();
+  if (tpl) scratch.track('map-templates', tpl.id);
+
+  // ---- Delete… names the detail map that goes with it
+  await page.getByTestId(`atlas-card-menu-${doomed.id}`).click();
+  await page.getByTestId('atlas-card-delete').click();
+  await expect(page.getByTestId('atlas-delete-children')).toContainText('Doomed Cove');
+  if (SHOTS) await page.screenshot({ path: `${SHOTS}/atlas-delete.png` });
+  await page.getByTestId('atlas-delete-confirm').click();
+  await expect(page.getByTestId(`atlas-card-${doomed.id}`)).toHaveCount(0);
+  const rows = await scratch.api<{ items: Array<{ name: string }> }>('GET', `/map-projects?world_id=${worldId}`);
+  expect(rows.items.map((r) => r.name).sort()).toEqual(['Northreach', 'Southmarch', 'Southmarch (copy)']);
+
+  // ---- an unpublished map: "Publish now" is offered (it opens the editor, whose Back publishes)
+  await page.getByTestId(`atlas-card-menu-${spare.id}`).click();
+  await page.getByTestId('atlas-card-open').click();
+  await expect(page.getByTestId('atlas-hero-name')).toHaveText('Southmarch');
+  await page.getByTestId('atlas-edit-menu').click();
+  await expect(page.getByTestId('atlas-publish-now')).toContainText('Not published yet');
+  await expect(page.getByTestId('atlas-open-full')).toHaveCount(0);
 });
 
 test.describe('dark theme', () => {

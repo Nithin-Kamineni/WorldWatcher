@@ -143,5 +143,35 @@ describe('useEditorUiStore - legacy records', () => {
     c.setCommandKey('cmd.grid.toggle', { name: 'grid.toggle', args: {}, label: 'Grid: toggle' }, { 'cmd.grid.toggle': { both: 'Ctrl+Alt+G' } });
     expect(useEditorUiStore.getState().commandKeys['cmd.grid.toggle'].name).toBe('grid.toggle');
     expect(useEditorUiStore.getState().keymap).toEqual({ 'cmd.grid.toggle': { both: 'Ctrl+Alt+G' } });
+
+    // Plan/11 UI8 (still v3, additive): the map chat's layout and panel width. Every record above
+    // predates them, so they loaded as the defaults.
+    expect(c.chatLayout).toBe('panel');
+    expect(c.chatPanelWidth).toBe(420);
+    storage.setItem('worldwatcher-editor-ui', JSON.stringify({ version: 3, state: { rememberedConsent: 'allowed', chatLayout: 'floating', chatPanelWidth: 9000, chatOpen: true } }));
+    await useEditorUiStore.persist.rehydrate();
+    const d = useEditorUiStore.getState();
+    expect(d.chatLayout).toBe('panel'); // the floating window (option c) was never built
+    expect(d.chatPanelWidth).toBe(560); // clamped to 360-560
+    expect(d.chatOpen).toBe(false); // session state never comes back from storage
+    expect(d.rememberedConsent).toBe('allowed');
+    storage.setItem('worldwatcher-editor-ui', JSON.stringify({ version: 3, state: { chatLayout: 'column', chatPanelWidth: 'wide' } }));
+    await useEditorUiStore.persist.rehydrate();
+    expect(useEditorUiStore.getState().chatLayout).toBe('column');
+    expect(useEditorUiStore.getState().chatPanelWidth).toBe(420);
+
+    // Open / layout / Esc bookkeeping, and what is written: layout + width, never the open state.
+    const ui = useEditorUiStore.getState();
+    ui.setChatOpen(true);
+    expect(useEditorUiStore.getState()).toMatchObject({ chatOpen: true, chatTabSelected: true });
+    ui.setChatLayout('full');
+    expect(useEditorUiStore.getState()).toMatchObject({ chatLayout: 'full', chatPrevLayout: 'column' });
+    ui.setChatLayout(useEditorUiStore.getState().chatPrevLayout); // Esc
+    expect(useEditorUiStore.getState().chatLayout).toBe('column');
+    ui.setChatPanelWidth(300);
+    const written = JSON.parse(storage.getItem('worldwatcher-editor-ui')!).state;
+    expect(written).toMatchObject({ chatLayout: 'column', chatPanelWidth: 360 });
+    expect(written.chatOpen).toBeUndefined();
+    expect(written.chatTabSelected).toBeUndefined();
   });
 });

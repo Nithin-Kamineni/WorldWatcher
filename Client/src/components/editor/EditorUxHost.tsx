@@ -34,6 +34,7 @@ import { LANDMASS_DEFAULTS, normalizeLandmassParams, randomSeed } from '../../ed
 import { openLandmassWizard } from '../../store/useLandmassWizardStore';
 import { shouldAutoStartTour, startEditorTour } from './editorTour';
 import { useLightUiVersion } from './lightUiHooks';
+import { showChatAs } from './chat/chatDockState';
 
 /** Page actions the palette shouldn't list twice: the binding (with its dialog) beats the command. */
 const ACTION_IDS = new Set(ACTION_BINDINGS.map((a) => a.id));
@@ -270,6 +271,22 @@ export function EmptyCanvasHint() {
             {withKey('Paint land by hand', landKey)}
           </Button>
         </Stack>
+        {/* Plan/11 UI8 (§5.9, D18): the chat line - opens the preview in its remembered layout. */}
+        <Typography variant="caption" sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }} data-testid="empty-chat-line">
+          Or describe it in words:
+          <Button
+            size="small"
+            onClick={() => showChatAs(useEditorUiStore.getState().chatLayout)}
+            data-testid="empty-open-chat"
+            startIcon={<AutoAwesomeIcon sx={{ fontSize: `${su(14)}px !important` }} />}
+            sx={{ textTransform: 'none', py: 0, minWidth: 0 }}
+          >
+            {withKey('Map chat', keys.keyFor('chat.toggle'))}
+          </Button>
+          <Typography component="span" sx={{ fontSize: su(10), fontWeight: 700, letterSpacing: '0.06em', textTransform: 'uppercase', color: 'text.secondary' }}>
+            coming soon
+          </Typography>
+        </Typography>
         <Typography variant="caption" sx={{ opacity: 0.8 }}>
           Space+drag to pan, wheel to zoom{help ? ` · ${help} for every key` : ''}
         </Typography>

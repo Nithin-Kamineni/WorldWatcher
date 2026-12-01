@@ -13,6 +13,7 @@ import { useEditorUiStore } from '../../store/useEditorUiStore';
 import { useEditorChromeStore } from '../../store/useEditorChromeStore';
 import { startEditorTour } from './editorTour';
 import { runCommandBinding } from './paletteRun';
+import { cycleChatLayout, toggleChat } from './chat/chatDockState';
 
 export interface EditorActionContext {
   editor: Editor;
@@ -111,6 +112,12 @@ export function runEditorAction(id: string, ctx: EditorActionContext): boolean {
       return true;
     case 'assets.toggle':
       toggleAssetBrowser();
+      return true;
+    case 'chat.toggle':
+      toggleChat();
+      return true;
+    case 'chat.layout':
+      cycleChatLayout();
       return true;
     case 'history.open':
       useEditorChromeStore.getState().openHistory();

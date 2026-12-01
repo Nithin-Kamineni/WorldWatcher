@@ -1790,6 +1790,8 @@ export function adaptAtlasProjectCard(c: ApiAtlasProjectCard): AtlasProjectCard 
     updatedAt: c.updated_at,
     childCount: c.child_count,
     parentRect: c.parent_rect ?? null,
+    publishedRevision: c.published_revision ?? null,
+    editedSincePublish: !!c.edited_since_publish,
   };
 }
 

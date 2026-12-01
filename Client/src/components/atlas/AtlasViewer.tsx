@@ -103,6 +103,10 @@ export interface AtlasViewerProps {
   globe?: boolean;
   /** The Flat | Globe switch was used (the page keeps it in the URL). */
   onGlobeChange?: (on: boolean) => void;
+  /** UI7 (W25): the page's header, overlaid top-left as glass; the map key sits under it. */
+  header?: ReactNode;
+  /** UI7 (W26, D14): Present - every bit of chrome hidden except zoom and the map key. */
+  presenting?: boolean;
 }
 
 export type HoverTarget =
@@ -115,7 +119,7 @@ const DRAG_SLOP = 4;
 const ATLAS_RENDERER = 'webgl' as const;
 const WHEEL_STEP = 1.0018; // per wheel delta px: ~1.2x per notch, smooth on trackpads
 
-export default function AtlasViewer({ worldId, projectId, player = false, resolver, onNavigate, toolbar, editHref, onLoaded, framed = true, globe: globeProp, onGlobeChange }: AtlasViewerProps) {
+export default function AtlasViewer({ worldId, projectId, player = false, resolver, onNavigate, toolbar, editHref, onLoaded, framed = true, globe: globeProp, onGlobeChange, header, presenting = false }: AtlasViewerProps) {
   const hostRef = useRef<HTMLDivElement | null>(null);
   const wrapRef = useRef<HTMLDivElement | null>(null);
   const sceneRef = useRef<AtlasScene | null>(null);
@@ -546,6 +550,18 @@ export default function AtlasViewer({ worldId, projectId, player = false, resolv
     if (world && !userMovedRef.current) fit(false);
   }, [world, fit]);
 
+  // UI7 Present (D14): entering or leaving fullscreen frames the whole map again, even after a
+  // pan - at the table the map should fill the screen. The ResizeObserver refits once the element
+  // has its new size; the frame-late fit covers a resize that landed before this effect.
+  const presentedRef = useRef(presenting);
+  useEffect(() => {
+    if (presentedRef.current === presenting) return;
+    presentedRef.current = presenting;
+    userMovedRef.current = false;
+    const raf = requestAnimationFrame(() => fit(false));
+    return () => cancelAnimationFrame(raf);
+  }, [presenting, fit]);
+
   // ---- hit testing (screen px relative to the canvas)
   const markerSize = Math.max(26, su(PIN_MARKER_SCREEN_PX));
   const pinsFrontFirst = useMemo(() => visiblePins.slice().sort((a, b) => b.y - a.y || (a.id < b.id ? 1 : -1)), [visiblePins]);
@@ -935,9 +951,26 @@ export default function AtlasViewer({ worldId, projectId, player = false, resolv
         </CenterNote>
       )}
 
-      {/* Legend + search (top-left) */}
-      {view && bgState === 'ready' && (
+      {/* Header (the page's, UI7) + legend and search, one top-left column */}
+      <Box
+        sx={{
+          position: 'absolute',
+          top: su(12),
+          left: su(12),
+          bottom: su(12),
+          maxWidth: `calc(100% - ${su(24)}px)`,
+          display: 'flex',
+          flexDirection: 'column',
+          alignItems: 'flex-start',
+          gap: `${su(10)}px`,
+          pointerEvents: 'none',
+          zIndex: 3,
+        }}
+      >
+        {header && !presenting && <Box sx={{ pointerEvents: 'auto', maxWidth: '100%', flexShrink: 0 }}>{header}</Box>}
+        {view && bgState === 'ready' && (
         <AtlasLegend
+          stacked
           open={legendOpen}
           onOpenChange={setLegendOpen}
           groups={groups}
@@ -951,13 +984,14 @@ export default function AtlasViewer({ worldId, projectId, player = false, resolv
           unexplored={view.unexplored}
           hidden={summary?.hidden ?? null}
         />
-      )}
+        )}
+      </Box>
 
       {/* Phase 8: "Previewing as players" / "Edited since last publish" (top centre) */}
-      <AtlasStatusBanner view={view} player={player} worldId={worldId} hiddenText={hiddenText} />
+      {!presenting && <AtlasStatusBanner view={view} player={player} worldId={worldId} hiddenText={hiddenText} />}
 
       {/* Toolbar (top-right) */}
-      <Box sx={{ position: 'absolute', top: su(12), right: su(12), display: 'flex', gap: 0.75, alignItems: 'center' }}>
+      <Box sx={{ position: 'absolute', top: su(12), right: su(12), display: presenting ? 'none' : 'flex', gap: 0.75, alignItems: 'center', zIndex: 4 }}>
         {isGlobeMap && (
           <ToggleButtonGroup
             exclusive
@@ -991,7 +1025,7 @@ export default function AtlasViewer({ worldId, projectId, player = false, resolv
       </Box>
 
       {/* Globe options + hint (bottom-left) */}
-      {globeOn && view && bgState === 'ready' && (
+      {globeOn && view && bgState === 'ready' && !presenting && (
         <Box sx={{ position: 'absolute', left: su(14), bottom: su(12), display: 'flex', alignItems: 'center', gap: 1, pointerEvents: 'none' }}>
           <Box
             data-testid="atlas-globe-options"

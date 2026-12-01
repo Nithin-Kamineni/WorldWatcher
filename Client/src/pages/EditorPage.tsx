@@ -68,6 +68,8 @@ import { PlayersPreviewFrame } from '../components/editor/PlayersPreviewFrame';
 import { CanvasSizeHost } from '../components/editor/CanvasSizeDialog';
 import { editorOnlyHost, runPendingRecipe, setDocOpsUrlUpdater } from '../editor/io/docOps';
 import { useEditorCanvasKey, useLeaveBlocker } from '../components/editor/editorPageHooks';
+import { LazyChatDock } from '../components/editor/chat/LazyChatDock';
+import { EDITOR_CHAT_WIDTH } from '../theme/layout';
 
 type Toast = { message: string; severity: 'info' | 'warning' | 'error' | 'success'; key: number };
 
@@ -190,6 +192,10 @@ function EditorWorkspace({ editor, meta }: { editor: Editor; meta: { campaignId:
   const navigate = useNavigate();
   const hw = useEffectiveHardware();
   const panelsHidden = useEditorUiStore((s) => s.panelsHidden);
+  // Plan/11 UI8 (D15): the map chat as its own column or full screen. The panel layout lives in
+  // the inspector. Tab (panels hidden) hides it in every layout.
+  const chatSlot = useEditorUiStore((s) => (s.chatOpen && !s.panelsHidden && s.chatLayout !== 'panel' ? s.chatLayout : null));
+  const chatFull = chatSlot === 'full';
   const handleRef = useRef<EditorCanvasHandle | null>(null);
   const [ready, setReady] = useState(false);
   const [toast, setToast] = useState<Toast | null>(null);
@@ -378,8 +384,15 @@ function EditorWorkspace({ editor, meta }: { editor: Editor; meta: { campaignId:
         }
       />
       <Box sx={{ flex: 1, minHeight: 0, display: 'flex' }}>
-        {!panelsHidden && <EditorToolRail />}
-        <Box sx={{ position: 'relative', flex: 1, minWidth: 0 }} data-tour="editor-canvas">
+        {!panelsHidden && !chatFull && <EditorToolRail />}
+        {/* Full screen: the chat fills the left, the live map keeps >= 40% on the right; the rail
+            and the inspector step aside (Esc returns to the previous layout). */}
+        {chatFull && (
+          <Box sx={{ flex: '1 1 0', maxWidth: '60%', minWidth: 0, display: 'flex', borderRight: 1, borderColor: 'editor.chromeBorder' }}>
+            <LazyChatDock layout="full" />
+          </Box>
+        )}
+        <Box sx={{ position: 'relative', flex: 1, minWidth: chatFull ? '40%' : 0 }} data-tour="editor-canvas">
           <EditorCanvas
             key={canvasKey}
             renderer={hw.renderer}
@@ -434,8 +447,13 @@ function EditorWorkspace({ editor, meta }: { editor: Editor; meta: { campaignId:
             </Box>
           )}
         </Box>
+        {chatSlot === 'column' && (
+          <Box sx={{ width: EDITOR_CHAT_WIDTH, flex: '0 0 auto', display: 'flex', minHeight: 0, borderLeft: 1, borderColor: 'editor.chromeBorder' }}>
+            <LazyChatDock layout="column" />
+          </Box>
+        )}
         {/* Plan/11 UI2: one inspector with Tool · Layers · Style tabs, instead of four stacked panels. */}
-        {!panelsHidden && <EditorInspector />}
+        {!panelsHidden && !chatFull && <EditorInspector />}
       </Box>
       <EditorStatusBar governorLabel={governorLabel} />
       <LandmassWizardDialog />

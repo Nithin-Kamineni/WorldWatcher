@@ -28,6 +28,10 @@ export interface AtlasProjectCard {
   childCount: number;
   /** Detail maps: the crop rect in the parent's canvas px (the viewer's dashed outline). */
   parentRect?: { x: number; y: number; width: number; height: number } | null;
+  /** UI7: the revision the GM render was published at (null = never published). */
+  publishedRevision?: number | null;
+  /** UI7: saved since that publish - the card's "changed since publish" dot. */
+  editedSincePublish?: boolean;
 }
 
 export interface AtlasOverview {

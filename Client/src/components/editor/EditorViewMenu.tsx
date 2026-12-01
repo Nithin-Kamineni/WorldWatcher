@@ -22,7 +22,8 @@ import AutoAwesomeIcon from '@mui/icons-material/AutoAwesome';
 import { findUnexploredLayer } from '../../editor/core/document/unexplored';
 import { globeAvailable, globeShown } from '../../editor/core/globe/globeState';
 import { setUnexploredPreview, unexploredUi } from '../../editor/core/unexplored/unexploredActions';
-import { useEditorUiStore } from '../../store/useEditorUiStore';
+import { CHAT_LAYOUTS, useEditorUiStore } from '../../store/useEditorUiStore';
+import { CHAT_LAYOUT_LABELS, showChatAs, toggleChat } from './chat/chatDockState';
 import { MenuKey, MenuSection } from './MenuBits';
 import { useEditor, useEditorVersion } from './EditorContext';
 import { useEditorKeymap } from './editorKeymap';
@@ -36,6 +37,8 @@ export function EditorViewMenu({ run }: { run: (binding: string) => void }) {
   const setMinimap = useEditorUiStore((s) => s.setMinimapVisible);
   const panelsHidden = useEditorUiStore((s) => s.panelsHidden);
   const setPanelsHidden = useEditorUiStore((s) => s.setPanelsHidden);
+  const chatOpen = useEditorUiStore((s) => s.chatOpen && !s.panelsHidden);
+  const chatLayout = useEditorUiStore((s) => s.chatLayout);
   const close = () => setAnchor(null);
   const act = (fn: () => void) => () => {
     close();
@@ -93,12 +96,17 @@ export function EditorViewMenu({ run }: { run: (binding: string) => void }) {
         )}
 
         <MenuSection label="Map chat" />
-        <MenuItem data-testid="view-menu-chat-layout" disabled>
-          <ListItemIcon>
-            <AutoAwesomeIcon fontSize="small" />
-          </ListItemIcon>
-          <ListItemText primary="Show chat as…" secondary="In the panel · beside the map · full screen. Coming soon" />
+        <MenuItem data-testid="view-menu-chat-toggle" onClick={act(toggleChat)}>
+          <ListItemIcon>{chatOpen ? <CheckIcon fontSize="small" /> : <AutoAwesomeIcon fontSize="small" />}</ListItemIcon>
+          <ListItemText primary="Map chat" secondary="Preview · the Activity log works" />
+          <MenuKey k={keys.keyFor('chat.toggle')} />
         </MenuItem>
+        {CHAT_LAYOUTS.map((l) => (
+          <MenuItem key={l} data-testid={`view-menu-chat-layout-${l}`} onClick={act(() => showChatAs(l))} sx={{ pl: 2 }}>
+            <ListItemIcon>{chatOpen && chatLayout === l ? <CheckIcon fontSize="small" /> : null}</ListItemIcon>
+            <ListItemText primary={CHAT_LAYOUT_LABELS[l].label} secondary={chatLayout === l && !chatOpen ? 'Opens here' : undefined} />
+          </MenuItem>
+        ))}
       </Menu>
     </>
   );

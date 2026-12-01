@@ -52,7 +52,7 @@ export function AtlasStatusBanner({ view, player, worldId, hiddenText = null }: 
             data-testid="atlas-player-banner-exit"
             sx={(t) => ({ ml: 0.5, height: su(26), minWidth: 0, px: 1.25, borderRadius: `${su(13)}px`, fontSize: su(11.5), textTransform: 'none', color: 'inherit', bgcolor: alpha(t.palette.common.white, 0.16), '&:hover': { bgcolor: alpha(t.palette.common.white, 0.26) } })}
           >
-            Exit
+            Back to GM
           </Button>
         </Box>
       )}

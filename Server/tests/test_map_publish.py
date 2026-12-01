@@ -71,6 +71,8 @@ async def test_publish_variants_state_and_stamp(client, ok, world, sent):
     assert state["gm"]["revision"] == 1 and state["gm"]["key"] == "g1"
     assert state["player"]["revision"] == 1 and state["player"]["key"] == "p1"
     assert not state["edited_since_publish"] and not state["player_edited_since_publish"]
+    card = next(m for m in (await ok(await client.get(f"/atlas/worlds/{world['id']}")))["maps"] if m["id"] == pid)
+    assert card["published_revision"] == 1 and card["edited_since_publish"] is False
     assert (room, {"type": "project-published", "project_id": pid, "revision": 1, "variant": "both"}) in sent
 
     # A save broadcasts "saved, revision N" - nothing else - and makes the publish stale.
@@ -79,6 +81,9 @@ async def test_publish_variants_state_and_stamp(client, ok, world, sent):
     assert sent == [(room, {"type": "project-saved", "project_id": pid, "revision": saved["revision"]})]
     view = await ok(await client.get(f"/atlas/projects/{pid}/view"))
     assert view["published_revision"] == 1 and view["edited_since_publish"] is True
+    # UI7: the Atlas card says the same, from the overview (one asset query for every card).
+    card = next(m for m in (await ok(await client.get(f"/atlas/worlds/{world['id']}")))["maps"] if m["id"] == pid)
+    assert card["published_revision"] == 1 and card["edited_since_publish"] is True
 
     # Stamping needs the stored key; a different key is a re-render (409).
     r = await client.post(f"/map-projects/{pid}/publish/stamp", json={"variant": "gm", "revision": 2, "render_key": "other"})

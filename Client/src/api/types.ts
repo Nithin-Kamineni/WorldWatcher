@@ -1335,6 +1335,9 @@ export interface ApiAtlasProjectCard {
   child_count: number;
   /** Detail maps: the crop rect in the parent's canvas px (ED8 viewer outline). */
   parent_rect?: { x: number; y: number; width: number; height: number } | null;
+  /** UI7: the GM render's published revision (null = never) and whether the map was saved since. */
+  published_revision?: number | null;
+  edited_since_publish?: boolean;
 }
 
 export interface ApiAtlasOverview {

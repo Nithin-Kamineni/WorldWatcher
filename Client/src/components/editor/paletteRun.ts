@@ -57,7 +57,7 @@ export async function runRegistryCommand(editor: Editor, name: string, args: Rec
  * asset.search). No message, no undo step. */
 export async function queryRegistry<T>(name: string, args: Record<string, unknown> = {}): Promise<T> {
   const { runCommandsInApp } = await import('../../automation/rendererHost');
-  const res = await runCommandsInApp([{ name, args }], { navigate: (p) => navigateRef(p), source: 'palette' });
+  const res = await runCommandsInApp([{ name, args }], { navigate: (p) => navigateRef(p), source: 'palette', log: false });
   if (!res.ok) throw new Error(res.error ?? `${name} failed`);
   return res.results[0].result as T;
 }

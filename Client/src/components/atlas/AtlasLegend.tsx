@@ -66,6 +66,9 @@ interface Props {
   unexplored?: UnexploredInfo | null;
   /** What the blackout hides from players (GM summary, server-counted); null while loading. */
   hidden?: HiddenCounts | null;
+  /** UI7: laid out in the viewer's top-left column (under the overlaid page header) instead of
+   * pinned to the corner itself. */
+  stacked?: boolean;
 }
 
 /** The legend swatch per blackout style (the mock-ups' parchment chip). */
@@ -76,7 +79,10 @@ const UNEXPLORED_SWATCH: Record<UnexploredInfo['style'], string> = {
 };
 const STYLE_NAME: Record<UnexploredInfo['style'], string> = { parchment: 'parchment', black: 'black', mist: 'mist' };
 
-function AtlasLegendImpl({ open, onOpenChange, groups, player, onToggleGroup, showTerritories, territoryCount, onToggleTerritories, searchItems, onPick, unexplored, hidden }: Props) {
+function AtlasLegendImpl({ open, onOpenChange, groups, player, onToggleGroup, showTerritories, territoryCount, onToggleTerritories, searchItems, onPick, unexplored, hidden, stacked = false }: Props) {
+  const place = stacked
+    ? ({ position: 'relative', pointerEvents: 'auto', alignSelf: 'flex-start', minHeight: 0 } as const)
+    : ({ position: 'absolute', top: su(12), left: su(12) } as const);
   const [q, setQ] = useState('');
   const hits = useMemo(() => {
     const needle = q.trim().toLowerCase();
@@ -96,7 +102,7 @@ function AtlasLegendImpl({ open, onOpenChange, groups, player, onToggleGroup, sh
   if (!open)
     return (
       <Tooltip title="Map key and search" placement="right">
-        <Paper elevation={4} sx={{ position: 'absolute', top: su(12), left: su(12), borderRadius: `${su(10)}px`, ...glass }}>
+        <Paper elevation={4} sx={{ ...place, borderRadius: `${su(10)}px`, ...glass }}>
           <IconButton onClick={() => onOpenChange(true)} aria-label="Open the map key" data-testid="atlas-legend-open" sx={{ width: su(38), height: su(38) }}>
             <LayersIcon sx={{ fontSize: su(20) }} />
           </IconButton>
@@ -110,7 +116,7 @@ function AtlasLegendImpl({ open, onOpenChange, groups, player, onToggleGroup, sh
       data-testid="atlas-legend"
       onPointerDown={(e) => e.stopPropagation()}
       onWheel={(e) => e.stopPropagation()}
-      sx={{ position: 'absolute', top: su(12), left: su(12), width: su(264), maxHeight: `calc(100% - ${su(24)}px)`, display: 'flex', flexDirection: 'column', borderRadius: `${su(12)}px`, overflow: 'hidden', border: 1, borderColor: 'divider', ...glass }}
+      sx={{ ...place, width: su(264), maxHeight: stacked ? '100%' : `calc(100% - ${su(24)}px)`, display: 'flex', flexDirection: 'column', borderRadius: `${su(12)}px`, overflow: 'hidden', border: 1, borderColor: 'divider', ...glass }}
     >
       <Box sx={{ display: 'flex', alignItems: 'center', px: 1.5, pt: 1.1, pb: 0.75 }}>
         <Typography sx={{ fontFamily: DISPLAY_FONT, fontSize: su(15), fontWeight: 700, letterSpacing: '0.02em', flex: 1 }}>Map key</Typography>

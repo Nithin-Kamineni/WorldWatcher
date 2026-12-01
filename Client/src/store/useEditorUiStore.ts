@@ -31,6 +31,16 @@ export type HardwareConsent = 'allowed' | 'basic';
 export type InspectorTab = 'tool' | 'layers' | 'style';
 const INSPECTOR_TABS: readonly InspectorTab[] = ['tool', 'layers', 'style'];
 
+/** Plan/11 UI8 (D15): where the map chat docks. 'panel' = a fourth inspector tab (default),
+ * 'column' = its own column beside the map, 'full' = the chat fills the left, the map the right.
+ * Declared up here for the same temporal-dead-zone reason as INSPECTOR_TABS. */
+export type ChatLayout = 'panel' | 'column' | 'full';
+export const CHAT_LAYOUTS: readonly ChatLayout[] = ['panel', 'column', 'full'];
+/** The inspector's width while the chat is a tab in it, in design px (through `su`). */
+export const CHAT_PANEL_WIDTH_DEFAULT = 420;
+export const CHAT_PANEL_WIDTH_MIN = 360;
+export const CHAT_PANEL_WIDTH_MAX = 560;
+
 interface EditorUiState {
   rememberedConsent: HardwareConsent | null;
   sessionConsent: HardwareConsent | null;
@@ -72,6 +82,20 @@ interface EditorUiState {
    * command + frozen args. The KEY itself lives in `keymap` like any remap; an entry whose
    * binding has no key any more is pruned on every keymap write. */
   commandKeys: CommandKeys;
+  /** Plan/11 UI8: the map chat's layout (persisted) and, in the panel layout, the inspector's
+   * width while it holds the chat (design px, 360-560; persisted). */
+  chatLayout: ChatLayout;
+  chatPanelWidth: number;
+  /** Session only (never persisted - a map never opens with the chat already mounted): whether
+   * the dock is open, whether the inspector shows its Chat tab (the other tabs stay reachable
+   * while the chat is open), and the layout Esc returns to from full screen. */
+  chatOpen: boolean;
+  chatTabSelected: boolean;
+  chatPrevLayout: ChatLayout;
+  setChatOpen: (open: boolean) => void;
+  setChatLayout: (layout: ChatLayout) => void;
+  setChatTabSelected: (selected: boolean) => void;
+  setChatPanelWidth: (width: number) => void;
   /** Assign: the command entry and the keymap that binds it, in ONE write. */
   setCommandKey: (id: string, entry: CommandKey, keymap: KeymapOverrides) => void;
   setInspectorTab: (mode: 'atlas' | 'battlemap', tab: InspectorTab) => void;
@@ -119,6 +143,23 @@ export const useEditorUiStore = create<EditorUiState>()(
       toolMoreOpen: {},
       styleSection: null,
       commandKeys: {},
+      chatLayout: 'panel',
+      chatPanelWidth: CHAT_PANEL_WIDTH_DEFAULT,
+      chatOpen: false,
+      chatTabSelected: false,
+      chatPrevLayout: 'panel',
+      // Opening selects the Chat tab (panel layout); closing just unmounts it, so the inspector
+      // falls back to the tab that was open before - that one was never changed.
+      setChatOpen: (open) => set({ chatOpen: open, chatTabSelected: open }),
+      setChatLayout: (layout) =>
+        set((s) => ({
+          chatLayout: layout,
+          chatOpen: true,
+          chatTabSelected: true,
+          chatPrevLayout: layout === 'full' ? (s.chatLayout === 'full' ? s.chatPrevLayout : s.chatLayout) : layout,
+        })),
+      setChatTabSelected: (selected) => set({ chatTabSelected: selected }),
+      setChatPanelWidth: (width) => set({ chatPanelWidth: clampChatWidth(width) }),
       setCommandKey: (id, entry, keymap) => set((s) => ({ keymap, commandKeys: pruneCommandKeys({ ...s.commandKeys, [id]: entry }, keymap) })),
       setInspectorTab: (mode, tab) => set((s) => ({ inspectorTabByMode: { ...s.inspectorTabByMode, [mode]: tab } })),
       setToolMoreOpen: (toolId, open) => set((s) => ({ toolMoreOpen: { ...s.toolMoreOpen, [toolId]: open } })),
@@ -150,7 +191,7 @@ export const useEditorUiStore = create<EditorUiState>()(
       // 2 (Phase 9): keymap, tour, remembered label preset / overlay templates, recent palette
       // commands. 3 (Plan/11 UI2): the inspector tab per mode, each tool's "More" state, the open
       // Style accordion; then (Plan/11 UI6, still v3 - additive) the keys assigned to palette
-      // commands. No shape change to the older fields, so a v1 / v2 record passes through
+      // commands, and (Plan/11 UI8, additive) the map chat's layout and panel width. No shape change to the older fields, so a v1 / v2 record passes through
       // and `merge` fills the new ones in (without `migrate` zustand would DROP the old record -
       // consent and all). Anything added here needs a line in `partialize` AND in `merge`.
       version: 3,
@@ -177,6 +218,8 @@ export const useEditorUiStore = create<EditorUiState>()(
         toolMoreOpen: s.toolMoreOpen,
         styleSection: s.styleSection,
         commandKeys: s.commandKeys,
+        chatLayout: s.chatLayout,
+        chatPanelWidth: s.chatPanelWidth,
       }),
       // Tolerate records from before a field existed (CLAUDE.md "Both Play stores must
       // tolerate older persisted records" - same rule here): fill defaults, drop junk.
@@ -201,6 +244,7 @@ export const useEditorUiStore = create<EditorUiState>()(
           ...sanitizePhase9Ui(p as Record<string, unknown>),
           ...sanitizeInspectorUi(p as Record<string, unknown>),
           ...sanitizeCommandUi(p as Record<string, unknown>),
+          ...sanitizeChatUi(p as Record<string, unknown>),
         };
       },
     },
@@ -221,6 +265,18 @@ export function sanitizeInspectorUi(p: Record<string, unknown>): Pick<EditorUiSt
   const mo = p.toolMoreOpen as Record<string, unknown> | undefined;
   if (mo && typeof mo === 'object' && !Array.isArray(mo)) for (const [k, v] of Object.entries(mo)) if (typeof v === 'boolean') more[k] = v;
   return { inspectorTabByMode: tabs, toolMoreOpen: more, styleSection: typeof p.styleSection === 'string' ? p.styleSection : null };
+}
+
+function clampChatWidth(w: number): number {
+  return Math.round(Math.min(CHAT_PANEL_WIDTH_MAX, Math.max(CHAT_PANEL_WIDTH_MIN, w)));
+}
+
+/** The Plan/11 UI8 fields: the chat's layout and panel width. An older record (or junk) opens
+ * the chat in the panel at the default width. */
+export function sanitizeChatUi(p: Record<string, unknown>): Pick<EditorUiState, 'chatLayout' | 'chatPanelWidth'> {
+  const layout = typeof p.chatLayout === 'string' && (CHAT_LAYOUTS as readonly string[]).includes(p.chatLayout) ? (p.chatLayout as ChatLayout) : 'panel';
+  const w = p.chatPanelWidth;
+  return { chatLayout: layout, chatPanelWidth: typeof w === 'number' && Number.isFinite(w) ? clampChatWidth(w) : CHAT_PANEL_WIDTH_DEFAULT };
 }
 
 /** The Plan/11 UI6 field: command keys, junk dropped, and only those the stored keymap still

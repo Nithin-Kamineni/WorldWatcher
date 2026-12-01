@@ -457,15 +457,15 @@ function throttle<T>(ms: number, fn: (v: T) => void): { push: (v: T) => void; fl
 
 // ---------------------------------------------------------------------------- in-app runs
 
-let sharedRunner: ((calls: CommandCall[], opts: { label?: string; source?: string }) => Promise<BatchResult>) | null = null;
+let sharedRunner: ((calls: CommandCall[], opts: { label?: string; source?: string; log?: boolean }) => Promise<BatchResult>) | null = null;
 let fallback: { registry: ReturnType<typeof createAutomationRegistry>; host: BrowserAutomationHost; queue: Promise<unknown>; nav: { navigate: (path: string) => void } } | null = null;
 
 /** Run automation commands from inside the app - the command palette (Phase 9). The same registry
  * and the same path as the bridge (one batch = one undo step), through the bridge's own queue when
  * it is mounted (desktop shell / dev builds) and a private registry otherwise. `source` 'palette'
  * keeps the undo label plain (no "(via automation)"). */
-export function runCommandsInApp(calls: CommandCall[], opts: { label?: string; source?: string; navigate: (path: string) => void }): Promise<BatchResult> {
-  const src = { label: opts.label, source: opts.source ?? 'palette' };
+export function runCommandsInApp(calls: CommandCall[], opts: { label?: string; source?: string; log?: boolean; navigate: (path: string) => void }): Promise<BatchResult> {
+  const src = { label: opts.label, source: opts.source ?? 'palette', ...(opts.log === false ? { log: false } : {}) };
   if (sharedRunner) return sharedRunner(calls, src);
   if (!fallback) {
     const nav = { navigate: opts.navigate };
@@ -558,12 +558,12 @@ export function startAutomationRenderer(opts: { navigate: (path: string) => void
     typeof select === 'string' ? select.split(',').map((s) => s.trim()).filter(Boolean) : Array.isArray(select) ? select.map(String) : undefined;
 
   const runCommands = (payload: unknown): Promise<BatchResult> => {
-    const p = (payload ?? {}) as { commands?: CommandCall[]; label?: string; source?: string; name?: string; args?: unknown };
+    const p = (payload ?? {}) as { commands?: CommandCall[]; label?: string; source?: string; log?: boolean; name?: string; args?: unknown };
     const calls = Array.isArray(p.commands) ? p.commands : p.name ? [{ name: p.name, args: p.args }] : [];
     const run = queue.then(async () => {
       const t0 = performance.now();
       try {
-        const res = await registry.runBatch(host, calls, { label: p.label, source: p.source });
+        const res = await registry.runBatch(host, calls, { label: p.label, source: p.source, ...(p.log === false ? { log: false } : {}) });
         emit({ type: 'command', data: { names: calls.map((c) => c.name), ok: res.ok, error: res.error, steps: res.steps, ms: Math.round(performance.now() - t0) } });
         return res;
       } catch (e) {
@@ -575,7 +575,7 @@ export function startAutomationRenderer(opts: { navigate: (path: string) => void
     return run;
   };
   // The command palette runs through this same queue / registry while the bridge is mounted.
-  sharedRunner = (calls, o) => runCommands({ commands: calls, label: o.label, source: o.source });
+  sharedRunner = (calls, o) => runCommands({ commands: calls, label: o.label, source: o.source, log: o.log });
 
   const handle = async (req: AutomationRequest): Promise<AutomationResponse> => {
     try {
