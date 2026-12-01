@@ -2309,4 +2309,5 @@ un-plan.ps1 -Talk 4
 | `claude (Claude Code) is not on PATH` | Claude Code is missing in this window | Open a new PowerShell window (C0). If it's still missing: `npm install -g @anthropic-ai/claude-code`, then run `claude` once to sign in |
 | `STOP file found` | You asked it to stop (C8) | Nothing: C1 removes the STOP file and runs on |
 | `Usage limit still hit after … min` | Your Claude plan's limit lasted more than 12 h | Wait, then C1 |
+| `Session N, attempt A: STUCK (...)` | The watchdog found the session waiting on nothing (a timer with no agent running, or no output for 60 min). It saves the work as a WIP commit and retries by itself | Nothing. Only if it then says "failed 3 times", go to [B] |
 | **Window closed / PC restarted / Ctrl+C** | The runner was cut off | C0, then C1. If C1 says "uncommitted changes", use that row of this table first |

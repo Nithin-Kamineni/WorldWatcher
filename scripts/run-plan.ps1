@@ -33,7 +33,9 @@ param(
   [string]$Plan = 'Plan/11-ui-redesign.md',
   [int]$From = 1,
   [int]$To = 9,
-  [int]$MaxAttempts = 2,
+  [int]$MaxAttempts = 3,
+  [int]$IdleMinutes = 60,
+  [int]$OrphanWaitMinutes = 5,
   [int]$LimitWaitMinutes = 30,
   [int]$MaxLimitWaitHours = 12,
   [int]$Unblock = 0,
@@ -151,40 +153,100 @@ function New-Prompt([int]$n, [int]$attempt) {
     '- Follow the plan''s What every session does list, including all the gates, committing and pushing to main.',
     '- When finished, set this session''s Status cell in the Sessions table to the green check mark emoji (U+2705) followed by the date, e.g. the check then 2026-12-01 (append (leftovers: ...) if anything is left), then commit and push. The runner starts the next session only when it sees that check mark.',
     '- If you are truly blocked by something only the user can do, set the Status cell to the yellow circle emoji (U+1F7E1) followed by needs you: <one-line reason>, commit and push what is safe, and stop.',
-    '- Keep the user''s data safe: e2e flows use the scratch fixture only; never write to the DM''s real campaigns.'
+    '- Keep the user''s data safe: e2e flows use the scratch fixture only; never write to the DM''s real campaigns.',
+    '- Never use ScheduleWakeup or wait for a timer. Wait for background agents and tasks only while they are actually running. If one is stopped, killed or fails, do its work yourself or start a new agent for it straight away. A watchdog ends the session if it waits on nothing.'
   )
   $lines += '- This session may have been started before (an earlier attempt, or a stop for needs you that the user has since fixed). First check git log, git status and this session''s row; if earlier work exists, continue from it instead of starting over.'
   return ($lines -join "`n")
 }
 
+function Get-ClaudeExe {
+  $cmd = Get-Command claude -ErrorAction Stop | Select-Object -First 1
+  $exe = Join-Path (Split-Path $cmd.Source) 'node_modules\@anthropic-ai\claude-code\bin\claude.exe'
+  if (Test-Path $exe) { return $exe }
+  $app = Get-Command claude -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
+  if ($app) { return $app.Source }
+  return $cmd.Source
+}
+
 function Invoke-Session([int]$n, [int]$attempt) {
-  $log = Join-Path $LogDir ('session{0:00}-attempt{1}-{2}.jsonl' -f $n, $attempt, (Get-Date -Format 'yyyyMMdd-HHmmss'))
-  $prompt = New-Prompt $n $attempt
+  $stamp = Get-Date -Format 'yyyyMMdd-HHmmss'
+  $log = Join-Path $LogDir ('session{0:00}-attempt{1}-{2}.jsonl' -f $n, $attempt, $stamp)
+  $errLog = [IO.Path]::ChangeExtension($log, '.stderr.txt')
+  $promptFile = [IO.Path]::ChangeExtension($log, '.prompt.txt')
+  [IO.File]::WriteAllText($promptFile, (New-Prompt $n $attempt), (New-Object System.Text.UTF8Encoding($false)))
   Say "Session $n, attempt ${attempt}: started. Live log: $log" 'Cyan'
-  $script:lastResult = ''; $script:sid = ''
-  $writer = New-Object System.IO.StreamWriter($log, $true, (New-Object System.Text.UTF8Encoding($false)))
-  $old = $ErrorActionPreference; $ErrorActionPreference = 'Continue'
-  $started = Get-Date
-  try {
-    # '@() |' gives claude an empty stdin instead of this console, so a key pressed in this window
-    # (Esc) can no longer interrupt the session or its helper agents.
-    @() | & claude -p $prompt --model $Model --effort $Effort --dangerously-skip-permissions --output-format stream-json --verbose 2>&1 | ForEach-Object {
-      $text = "$_"
-      $writer.WriteLine($text); $writer.Flush()
-      if ($text -like '*"type":"result"*') { $script:lastResult = $text }
-      if (-not $script:sid -and $text -match '"session_id":"([0-9a-fA-F-]{36})"') { $script:sid = $Matches[1] }
+  # The prompt goes in on stdin (claude -p reads it from there), so this console never feeds the
+  # session: a key pressed in this window cannot interrupt it.
+  $argList = @('-p', '--model', $Model, '--effort', $Effort, '--dangerously-skip-permissions', '--output-format', 'stream-json', '--verbose')
+  $proc = Start-Process -FilePath (Get-ClaudeExe) -ArgumentList $argList -WorkingDirectory $Root -NoNewWindow -PassThru `
+    -RedirectStandardInput $promptFile -RedirectStandardOutput $log -RedirectStandardError $errLog
+  $null = $proc.Handle   # keeps the handle, without which ExitCode comes back empty
+  $started = Get-Date; $lastGrowth = $started
+  $sid = ''; $lastResult = ''; $resultAt = $null; $stuck = ''
+  $live = @{}            # background agents / tasks that are still running
+  $lastMainTool = ''; $lastMainToolAt = $started
+  $pos = 0L; $partial = ''
+  while ($true) {
+    $exited = $proc.WaitForExit(15000)
+    try {
+      $fs = New-Object IO.FileStream($log, [IO.FileMode]::Open, [IO.FileAccess]::Read, [IO.FileShare]::ReadWrite)
+      try {
+        if ($fs.Length -gt $pos) {
+          $fs.Seek($pos, [IO.SeekOrigin]::Begin) | Out-Null
+          $buf = New-Object byte[] ($fs.Length - $pos)
+          $read = $fs.Read($buf, 0, $buf.Length); $pos += $read
+          $chunk = $partial + [Text.Encoding]::UTF8.GetString($buf, 0, $read)
+          $lines = $chunk -split "`n"; $partial = $lines[-1]
+          if ($read -gt 0) { $lastGrowth = Get-Date }
+          foreach ($line in $lines[0..($lines.Count - 2)]) {
+            if (-not $sid -and $line -match '"session_id":"([0-9a-fA-F-]{36})"') { $sid = $Matches[1] }
+            if ($line -like '*"type":"result"*') { $lastResult = $line; $resultAt = Get-Date }
+            if ($line -match '"subtype":"task_(started|updated|notification)"' -and $line -match '"task_id":"([^"]+)"') {
+              $tid = $Matches[1]
+              if ($line -match '"subtype":"task_started"') { $live[$tid] = $true }
+              elseif ($line -match '"status":"(completed|killed|stopped|failed|error|cancelled)"') { $live.Remove($tid) }
+            }
+            if ($line -like '*"type":"assistant"*' -and $line -like '*"parent_tool_use_id":null*' -and $line -match '"type":"tool_use","id":"[^"]+","name":"([^"]+)"') {
+              $lastMainTool = $Matches[1]; $lastMainToolAt = Get-Date
+            }
+          }
+        }
+      } finally { $fs.Dispose() }
+    } catch { }
+    if ($exited) { break }
+    $now = Get-Date
+    # Watchdog: a session waiting on nothing never finishes, so end it and retry from its saved work.
+    if ($lastMainTool -eq 'ScheduleWakeup' -and $live.Count -eq 0 -and ($now - $lastMainToolAt).TotalMinutes -ge $OrphanWaitMinutes) {
+      $stuck = "it was waiting on a timer with no agent or task running"
+    } elseif (($now - $lastGrowth).TotalMinutes -ge $IdleMinutes) {
+      $stuck = "no output for $IdleMinutes min"
+    } elseif ($resultAt -and $live.Count -eq 0 -and ($now - $resultAt).TotalMinutes -ge 10 -and ($now - $lastGrowth).TotalMinutes -ge 10) {
+      $stuck = "it finished but did not exit"
     }
-    $code = $LASTEXITCODE
-  } finally {
-    $ErrorActionPreference = $old
-    $writer.Dispose()
+    if ($stuck) {
+      Say "Session $n, attempt ${attempt}: STUCK ($stuck). Ending it; the next attempt continues from its work." 'Red'
+      & taskkill /PID $proc.Id /T /F 2>&1 | Out-Null
+      $null = $proc.WaitForExit(30000)
+      break
+    }
   }
+  $code = if ($stuck) { -2 } else { $proc.ExitCode }
   $mins = [int]((Get-Date) - $started).TotalMinutes
   Say ("Session {0}, attempt {1}: claude exited with code {2} after {3} min." -f $n, $attempt, $code, $mins)
   $tail = ''
-  try { $tail = (Get-Content -Path $log -Tail 40 -Encoding UTF8) -join "`n" } catch { }
-  if ($script:sid) { Say "Session $n Claude session id: $($script:sid)" }
-  return [pscustomobject]@{ Code = $code; Result = $script:lastResult; Tail = $tail; Log = $log; SessionId = $script:sid }
+  try { $tail = ((Get-Content -Path $log -Tail 40 -Encoding UTF8) + (Get-Content -Path $errLog -Tail 20 -Encoding UTF8)) -join "`n" } catch { }
+  if ($sid) { Say "Session $n Claude session id: $sid" }
+  return [pscustomobject]@{ Code = $code; Result = $lastResult; Tail = $tail; Log = $log; SessionId = $sid; Stuck = $stuck }
+}
+
+function Save-Wip([int]$n, [string]$why) {
+  if ((Invoke-Git @('status', '--porcelain')).Out) {
+    $null = Invoke-Git @('add', '-A')
+    $null = Invoke-Git @('commit', '-m', "WIP: Plan/11 session $n ($why; the next attempt continues from here)")
+    $null = Invoke-Git @('push', 'origin', 'main')
+    Say "Saved session $n's unfinished work as a WIP commit." 'Yellow'
+  }
 }
 
 function Get-LimitWait($run) {
@@ -305,6 +367,7 @@ try {
         if ($attempt -eq 1) { $attempt = 2 }   # the retry's prompt says: continue the interrupted work
         continue
       }
+      if ($run.Stuck) { Save-Wip $n "stuck: $($run.Stuck)" }
       Say "Session $n did not mark its row done (status: '$($row.Status)'). See $($run.Log)" 'Yellow'
       $attempt++
     }
