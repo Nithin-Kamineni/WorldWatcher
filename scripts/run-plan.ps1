@@ -68,6 +68,19 @@ function Say([string]$msg, [string]$color = 'Gray') {
 }
 
 Add-Type -Namespace WWRunner -Name Power -MemberDefinition '[DllImport("kernel32.dll")] public static extern uint SetThreadExecutionState(uint esFlags);'
+Add-Type -Namespace WWRunner -Name Con -MemberDefinition @'
+[DllImport("kernel32.dll")] public static extern System.IntPtr GetStdHandle(int h);
+[DllImport("kernel32.dll")] public static extern bool GetConsoleMode(System.IntPtr h, out uint m);
+[DllImport("kernel32.dll")] public static extern bool SetConsoleMode(System.IntPtr h, uint m);
+'@
+function Disable-QuickEdit {
+  # A click in a console window with QuickEdit on freezes its output (and so the session writing to
+  # it) until a key is pressed. Turn it off for this window only.
+  try {
+    $h = [WWRunner.Con]::GetStdHandle(-10); $m = 0
+    if ([WWRunner.Con]::GetConsoleMode($h, [ref]$m)) { $null = [WWRunner.Con]::SetConsoleMode($h, (($m -band (-bnot 0x40)) -bor 0x80)) }
+  } catch { }
+}
 function Set-KeepAwake([bool]$on) {
   # ES_CONTINUOUS | ES_SYSTEM_REQUIRED while running; ES_CONTINUOUS alone clears it.
   $flags = if ($on) { [uint32]2147483649 } else { [uint32]2147483648 }
@@ -153,7 +166,9 @@ function Invoke-Session([int]$n, [int]$attempt) {
   $old = $ErrorActionPreference; $ErrorActionPreference = 'Continue'
   $started = Get-Date
   try {
-    & claude -p $prompt --model $Model --effort $Effort --dangerously-skip-permissions --output-format stream-json --verbose 2>&1 | ForEach-Object {
+    # '@() |' gives claude an empty stdin instead of this console, so a key pressed in this window
+    # (Esc) can no longer interrupt the session or its helper agents.
+    @() | & claude -p $prompt --model $Model --effort $Effort --dangerously-skip-permissions --output-format stream-json --verbose 2>&1 | ForEach-Object {
       $text = "$_"
       $writer.WriteLine($text); $writer.Flush()
       if ($text -like '*"type":"result"*') { $script:lastResult = $text }
@@ -266,6 +281,7 @@ if (Test-Path $StopFile) { Remove-Item $StopFile -Force }
 
 # ---------------------------------------------------------------- run
 Set-KeepAwake $true
+Disable-QuickEdit
 try {
   $order = @($pending | ForEach-Object { $_.N }) + 10
   foreach ($n in $order) {
