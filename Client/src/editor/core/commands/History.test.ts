@@ -196,3 +196,64 @@ describe('History.discardRedo (ED1ba 8)', () => {
     expect(h.snapshot().labels).toEqual([]);
   });
 });
+
+describe('History map-chat steps (Plan/11 UI9)', () => {
+  it('a chat group reads "Map chat: …", never "(via automation)"', async () => {
+    const { h, ctx } = setup();
+    h.beginGroup({ label: 'Islands · Raise land', source: 'chat' });
+    await apply(h, ctx, new Bump('a', 10));
+    await h.endGroup();
+    h.beginGroup({ label: 'Map chat: Islands · Rivers', source: 'chat' });
+    await apply(h, ctx, new Bump('b', 10));
+    await h.endGroup();
+    expect(h.snapshot().labels).toEqual(['Map chat: Islands · Raise land', 'Map chat: Islands · Rivers']);
+    expect(h.snapshot().sources).toEqual(['chat', 'chat']);
+  });
+
+  it('mergeLast folds the newest n steps into ONE step; undo/redo move all of them', async () => {
+    const { h, ctx } = setup();
+    await apply(h, ctx, new Bump('user', 10));
+    for (const l of ['a', 'b', 'c']) await apply(h, ctx, new Bump(l, 10));
+    expect(await h.mergeLast(3, { label: 'Map chat: Islands', source: 'chat' })).toBe(true);
+    const snap = h.snapshot();
+    expect(snap.labels).toEqual(['user', 'Map chat: Islands']);
+    expect(snap.sources).toEqual([null, 'chat']);
+    expect(snap.cursor).toBe(2);
+    expect(ctx.n).toBe(4);
+    await h.undo(ctx);
+    expect(ctx.n).toBe(1);
+    await h.redo(ctx);
+    expect(ctx.n).toBe(4);
+  });
+
+  it('mergeLast reads spilled entries back first, and the merged step spills and restores', async () => {
+    const { h, ctx, store } = setup(500);
+    for (const l of ['a', 'b', 'c', 'd']) await apply(h, ctx, new Bump(l, 300));
+    expect(h.snapshot().spilled).toBeGreaterThan(0);
+    await h.mergeLast(4, { label: 'Map chat: Big' });
+    // Caps are enforced again: the merged 1200 B step is over the 500 B cap, so it spilled whole.
+    expect(h.snapshot().labels).toEqual(['Map chat: Big']);
+    expect(h.snapshot().spilled).toBe(1);
+    expect(store.data.size).toBe(4);
+    await h.undo(ctx);
+    expect(ctx.n).toBe(0);
+    await h.redo(ctx);
+    expect(ctx.n).toBe(4);
+  });
+
+  it('mergeLast clamps n, merges nothing for 0, and refuses a redo branch or an open group', async () => {
+    const { h, ctx } = setup();
+    expect(await h.mergeLast(2, { label: 'x' })).toBe(false);
+    await apply(h, ctx, new Bump('a', 10));
+    await apply(h, ctx, new Bump('b', 10));
+    expect(await h.mergeLast(0, { label: 'x' })).toBe(false);
+    await h.undo(ctx);
+    await expect(h.mergeLast(1, { label: 'x' })).rejects.toThrow(/redo branch/);
+    await h.redo(ctx);
+    h.beginGroup({});
+    await expect(h.mergeLast(1, { label: 'x' })).rejects.toThrow(/group/);
+    await h.endGroup();
+    expect(await h.mergeLast(9, { label: 'All' })).toBe(true);
+    expect(h.snapshot().labels).toEqual(['All']);
+  });
+});

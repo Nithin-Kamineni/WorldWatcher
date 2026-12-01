@@ -19,6 +19,7 @@ import { UiScaleSettingItem } from '../../components/settings/UiScaleSettingItem
 import { PerformanceSettingItem } from '../../components/settings/PerformanceSettingItem';
 import { DesktopSettingsSection } from '../../components/settings/DesktopSettingsSection';
 import { AutomationSettingsSection } from '../../components/settings/AutomationSettingsSection';
+import { MapChatSettingsSection } from '../../components/settings/MapChatSettingsSection';
 import { DiceRollSettingItem } from '../../components/settings/DiceRollSettingItem';
 import { useWorldStore, getWorldById } from '../../store/useWorldStore';
 import { useCampaignStore, getCampaignById } from '../../store/useCampaignStore';
@@ -49,6 +50,9 @@ export function CampaignSettingsPage() {
           <DesktopSettingsSection />
           <ListItem disablePadding sx={{ display: 'block' }}>
             <AutomationSettingsSection />
+          </ListItem>
+          <ListItem disablePadding sx={{ display: 'block' }}>
+            <MapChatSettingsSection />
           </ListItem>
           <RailLabelsSettingItem />
           <DiceRollSettingItem />

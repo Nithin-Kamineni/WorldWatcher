@@ -65,6 +65,7 @@ import { EditorMinimap } from '../components/editor/EditorMinimap';
 import { EditorCanvasChrome } from '../components/editor/EditorCanvasChrome';
 import { OutputMenuButton } from '../components/editor/EditorOutputMenu';
 import { PlayersPreviewFrame } from '../components/editor/PlayersPreviewFrame';
+import { ChatPreviewBar } from '../components/editor/ChatPreviewBar';
 import { CanvasSizeHost } from '../components/editor/CanvasSizeDialog';
 import { editorOnlyHost, runPendingRecipe, setDocOpsUrlUpdater } from '../editor/io/docOps';
 import { useEditorCanvasKey, useLeaveBlocker } from '../components/editor/editorPageHooks';
@@ -421,6 +422,8 @@ function EditorWorkspace({ editor, meta }: { editor: Editor; meta: { campaignId:
               cluster - so none of them can land on another (T7). */}
           <EditorCanvasChrome run={runBinding} toasts={<PublishProgressCard publisher={publisher} />} minimap={ready ? <EditorMinimap scene={sceneOf} /> : null} />
           <PlayersPreviewFrame />
+          {/* Plan/11 UI9: a map chat plan applying / previewing - amber frame + Keep / Discard. */}
+          <ChatPreviewBar />
           <CanvasSizeHost onNotice={show} />
           {ready && editorIsEmpty(editor) && (
             // Top, not bottom: notices (Snackbar) appear bottom-centre and used to cover it. Only the

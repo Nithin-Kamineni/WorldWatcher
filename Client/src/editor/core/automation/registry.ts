@@ -142,6 +142,13 @@ export interface AutomationHost {
   /** Phase 9 (`soak.sample`, soakCommands.ts): heap, GPU, governor and frame numbers of the surface
    * on screen (the editor canvas, else the play map). */
   soakSurface?(opts: { gc: boolean; reset: boolean; uaMemory: boolean }): Promise<import('./soakCommands').SoakSurfaceStats>;
+  /** Plan/11 UI9 (`land.fromImage`, chatCommands.ts): fetch an image (an `/api/...` path, an
+   * http(s) URL or a data: URL) and return it as a grayscale mask, one byte per px (0..255, the
+   * red channel). */
+  loadImageMask?(url: string): Promise<{ width: number; height: number; data: Uint8Array }>;
+  /** Plan/11 UI9 (`view.screenshot`, "Let Claude look"): the whole open map rendered so its long
+   * edge is `size` px, as a PNG (base64, no data: prefix). */
+  screenshot?(size: number): Promise<{ mediaType: 'image/png'; data: string; width: number; height: number }>;
   /** Phase 9 (`debug.loseContext`): drop that surface's GPU context; resolves after the rebuild when `wait`. */
   loseContext?(opts: { wait: boolean; timeoutMs: number }): Promise<import('./soakCommands').LoseContextResult>;
 }
@@ -234,6 +241,8 @@ export interface BatchResult {
   rolledBack?: boolean;
   /** Undo steps the batch recorded. */
   steps: number;
+  /** The batch's `signal` was aborted before `failedIndex` ran (error 'Stopped'). */
+  stopped?: boolean;
 }
 
 export class AutomationError extends Error {
@@ -296,8 +305,12 @@ export class CommandRegistry {
   }
 
   /** `log: false` keeps a batch out of the map's Activity log (the palette's read-only picker
-   * queries - snapshot.list for a dropdown is not something the DM did). */
-  async runBatch(host: AutomationHost, calls: CommandCall[], opts: { label?: string; source?: string; log?: boolean } = {}): Promise<BatchResult> {
+   * queries - snapshot.list for a dropdown is not something the DM did).
+   *
+   * `signal` (Plan/11 UI9, the map chat's Stop): checked before each command. Once it is aborted
+   * the command in flight finishes, the next one does not start, and the unfinished step is
+   * rolled back exactly like a failure - `{ ok: false, error: 'Stopped', stopped: true }`. */
+  async runBatch(host: AutomationHost, calls: CommandCall[], opts: { label?: string; source?: string; log?: boolean; signal?: AbortSignal } = {}): Promise<BatchResult> {
     if (!Array.isArray(calls) || !calls.length) throw new AutomationError('Send { "commands": [ { "name": ..., "args": {...} } ] } with at least one command.');
     const problems = this.check(calls);
     if (problems.length) throw new AutomationError(`Invalid batch - nothing was run:\n${problems.join('\n')}`, problems);
@@ -353,9 +366,24 @@ export class CommandRegistry {
       return recorded;
     };
     const results: CommandResult[] = [];
+    /** Roll the unfinished step back (it never stays redoable, ED1ba 8). */
+    const rollBack = async (): Promise<boolean> => {
+      const ed = grouped as Editor | null;
+      if (!ed) return false;
+      const recorded = await close().catch(() => false);
+      if (!recorded) return false;
+      steps--;
+      await ed.undo();
+      await ed.history.discardRedo();
+      return true;
+    };
     for (let i = 0; i < calls.length; i++) {
       const call = calls[i];
       const cmd = this.commands.get(call.name)!;
+      if (opts.signal?.aborted) {
+        const rolledBack = await rollBack();
+        return log({ ok: false, results, failedIndex: i, error: 'Stopped', stopped: true, rolledBack, steps });
+      }
       const tc = now();
       try {
         if (cmd.barrier) await close();
@@ -377,18 +405,7 @@ export class CommandRegistry {
         results.push({ name: call.name, ok: false, error });
         timings.push({ name: call.name, args: call.args, ok: false, ms: now() - tc, error });
         // Roll the unfinished step back: the batch lands whole or not at all.
-        const ed = grouped as Editor | null;
-        let rolledBack = false;
-        if (ed) {
-          const recorded = await close().catch(() => false);
-          if (recorded) {
-            steps--;
-            await ed.undo();
-            // ED1ba 8: the rolled-back half batch must not stay redoable.
-            await ed.history.discardRedo();
-            rolledBack = true;
-          }
-        }
+        const rolledBack = await rollBack();
         return log({ ok: false, results, failedIndex: i, error: `${call.name}: ${error}`, rolledBack, steps });
       }
     }

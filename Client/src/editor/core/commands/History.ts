@@ -223,6 +223,32 @@ export class History<Ctx> {
     });
   }
 
+  /** Fold the newest `n` steps - entries [cursor - n, cursor) - into ONE step labelled `label`
+   * (Plan/11 §5.5b: a map-chat preview applies one step per plan step, and "Keep" makes them one
+   * "Map chat: <title>" step). Only the recording changes: nothing is undone or re-applied.
+   * Spilled entries are read back first (a group spills part by part under its own key), then
+   * the caps are enforced again. Refused (rejects) while a group is open or when there is a redo
+   * branch; `n` is clamped to the steps that exist. Resolves true when it merged anything. */
+  mergeLast(n: number, opts: { label: string; source?: string }): Promise<boolean> {
+    if (this.group) return Promise.reject(new Error('mergeLast: a history group is open'));
+    return this.enqueue(async () => {
+      if (this.cursor !== this.entries.length) throw new Error('mergeLast: there is a redo branch - the steps to merge must be the newest');
+      const count = Math.min(Math.max(0, Math.floor(n)), this.cursor);
+      if (count < 1) return false;
+      const merged = this.entries.slice(this.cursor - count, this.cursor);
+      for (const e of merged) await this.restore(e);
+      const cmd = new GroupCommand<Ctx>(
+        opts.label,
+        merged.map((e) => e.cmd),
+        opts.source,
+      );
+      this.entries.splice(this.cursor - count, count, { key: `${this.prefix}-${++keySeq}`, cmd, diskBytes: 0, at: merged[merged.length - 1].at });
+      this.cursor = this.entries.length;
+      await this.enforceCaps();
+      return true;
+    });
+  }
+
   /** Undo or redo until the cursor sits at `target` (the history panel's "rewind to here"). */
   async goTo(ctx: Ctx, target: number): Promise<void> {
     const t = Math.max(0, Math.min(this.entries.length, target));
@@ -302,6 +328,9 @@ export function groupLabel(parts: Array<{ label: string }>): string {
   return `${shown[0]} and ${shown.length - 1} more steps`;
 }
 
+/** How a map-chat step's label starts (Plan/11 §5.4). */
+export const CHAT_LABEL_PREFIX = 'Map chat: ';
+
 /** Several recorded commands as one undo step (History groups). Applied in order, undone in
  * reverse; spills part by part. Generic twin of commands.ts's CompositeCommand, which History
  * can't import (it doesn't know the editor's context type). */
@@ -310,7 +339,9 @@ export class GroupCommand<Ctx> implements Command<Ctx> {
   readonly parts: Command<Ctx>[];
   readonly source?: string;
   constructor(label: string, parts: Command<Ctx>[], source?: string) {
-    this.label = source === 'automation' ? `${label} (via automation)` : label;
+    // Plan/11 §5.4: an automation batch reads "… (via automation)"; a map-chat one reads
+    // "Map chat: …" (the History popover adds ✦ for source 'chat').
+    this.label = source === 'automation' ? `${label} (via automation)` : source === 'chat' && !label.startsWith(CHAT_LABEL_PREFIX) ? `${CHAT_LABEL_PREFIX}${label}` : label;
     this.parts = parts;
     this.source = source;
   }

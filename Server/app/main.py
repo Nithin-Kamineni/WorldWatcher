@@ -10,6 +10,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy import text
 
 from app.api.router import api_router
+from app.api.routers.map_chat import ws_router as map_chat_ws_router
 from app.core.config import settings
 from app.core.database import engine
 from app.core.exceptions import register_exception_handlers
@@ -53,6 +54,8 @@ app.add_middleware(
 register_exception_handlers(app)
 
 app.include_router(api_router)
+# Before the generic /ws/{room} relay (Plan/11 UI9): the map chat has its own two-segment path.
+app.include_router(map_chat_ws_router)
 app.include_router(ws_router)
 
 

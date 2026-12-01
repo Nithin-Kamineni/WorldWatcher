@@ -173,5 +173,14 @@ describe('useEditorUiStore - legacy records', () => {
     expect(written).toMatchObject({ chatLayout: 'column', chatPanelWidth: 360 });
     expect(written.chatOpen).toBeUndefined();
     expect(written.chatTabSelected).toBeUndefined();
+
+    // Plan/11 UI9 (still v3, additive): Settings › Map chat's model. Older records load as null
+    // (Claude Code's own default); junk that could read as a CLI flag is dropped.
+    expect(useEditorUiStore.getState().chatModel).toBeNull();
+    ui.setChatModel('  sonnet ');
+    expect(JSON.parse(storage.getItem('worldwatcher-editor-ui')!).state.chatModel).toBe('sonnet');
+    storage.setItem('worldwatcher-editor-ui', JSON.stringify({ version: 3, state: { chatModel: '--dangerously-skip-permissions' } }));
+    await useEditorUiStore.persist.rehydrate();
+    expect(useEditorUiStore.getState().chatModel).toBeNull();
   });
 });

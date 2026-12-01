@@ -278,3 +278,39 @@ describe('automation registry', () => {
     expect(Object.keys(queryDocument(host))).toEqual(expect.arrayContaining(['project', 'canvas', 'grid', 'toolOptions', 'view', 'counts', 'route']));
   });
 });
+
+describe('runBatch signal (Plan/11 UI9 Stop)', () => {
+  it('an abort before a command rolls the step back like a failure: "Stopped", nothing redoable', async () => {
+    const ed = await created();
+    const ac = new AbortController();
+    registry.register({ name: 'test.stop', description: 'aborts', args: S.obj({}), run: () => void ac.abort() });
+    const res = await registry.runBatch(
+      host,
+      [
+        { name: 'layer.add', args: { kind: 'colourPaint', name: 'Doomed' } },
+        { name: 'test.stop' },
+        { name: 'layer.add', args: { kind: 'colourPaint', name: 'Never' } },
+      ],
+      { label: 'Islands · Paint', source: 'chat', signal: ac.signal },
+    );
+    expect(res).toMatchObject({ ok: false, error: 'Stopped', stopped: true, failedIndex: 2, rolledBack: true, steps: 0 });
+    expect(res.results.map((r) => r.name)).toEqual(['layer.add', 'test.stop']);
+    const names = ed.doc.groups.flatMap((g) => g.layers).map((l) => l.name);
+    expect(names).not.toContain('Doomed');
+    expect(names).not.toContain('Never');
+    expect(ed.history.snapshot().labels).toEqual([]);
+    expect(ed.history.canRedo).toBe(false);
+  });
+
+  it('an already-aborted signal runs nothing; an unaborted one changes nothing', async () => {
+    const ed = await created();
+    const ac = new AbortController();
+    ac.abort();
+    const stopped = await registry.runBatch(host, [{ name: 'layer.add', args: { kind: 'colourPaint', name: 'X' } }], { signal: ac.signal });
+    expect(stopped).toMatchObject({ ok: false, stopped: true, failedIndex: 0, steps: 0, results: [] });
+    const ok = await registry.runBatch(host, [{ name: 'layer.add', args: { kind: 'colourPaint', name: 'Y' } }], { label: 'Islands · Paint', source: 'chat', signal: new AbortController().signal });
+    expect(ok).toMatchObject({ ok: true, steps: 1 });
+    expect(ed.history.snapshot().labels).toEqual(['Map chat: Islands · Paint']);
+    expect(ed.history.snapshot().sources).toEqual(['chat']);
+  });
+});

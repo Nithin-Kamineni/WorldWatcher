@@ -4,6 +4,7 @@
 import type { Editor } from '../core/Editor';
 import { labelDoubleClickPress, type LabelPress } from '../core/labels/labelDoubleClick';
 import { mapPick, mapPickPress } from '../core/tools/mapPick';
+import { pressGuard } from '../core/tools/pressGuard';
 import type { PointerSample } from '../core/tools/types';
 import type { EditorScene } from './EditorScene';
 
@@ -111,6 +112,13 @@ export function attachCanvasInput(canvas: HTMLCanvasElement, editor: Editor, sce
       e.preventDefault();
       panning = local(e);
     } else if (e.button === 0 && s) {
+      // Plan/11 UI9: while the map chat applies a plan, a stroke would join its undo step.
+      const guard = pressGuard(editor);
+      if (guard) {
+        editor.notify(guard, 'warning');
+        cursor();
+        return;
+      }
       // Plan/11 UI6: the palette's "Pick on the map…" takes the click before any tool.
       if (mapPickPress(editor, s)) {
         cursor();

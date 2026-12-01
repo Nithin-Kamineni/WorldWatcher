@@ -1,10 +1,9 @@
 /** The map chat's composer (Plan/11 §5.3, W18): text, up to four pictures with a role each, the
- * scope, the Preview-first switch and send.
+ * scope, the Preview-first switch, "Let Claude look" and send.
  *
- * Coming soon (§5.9): everything but sending is real - typing, paste / drop / 📎 attach with
- * thumbnails and roles, the scope and the switch - so the composer can be judged by feel. Send is
- * disabled and says why. The draft and the attachments live in the map's ChatSession, so a layout
- * switch (which remounts the dock elsewhere) keeps them. Typing re-renders this component only. */
+ * Enter sends, Shift+Enter is a new line. Pictures are shrunk to <= 1024 px when sent. The draft
+ * and the attachments live in the map's ChatSession, so a layout switch (which remounts the dock
+ * elsewhere) keeps them. Typing re-renders this component only. */
 import { useEffect, useRef, useState, type ClipboardEvent, type KeyboardEvent } from 'react';
 import Box from '@mui/material/Box';
 import Chip from '@mui/material/Chip';
@@ -17,12 +16,21 @@ import Switch from '@mui/material/Switch';
 import Tooltip from '@mui/material/Tooltip';
 import Typography from '@mui/material/Typography';
 import AttachFileIcon from '@mui/icons-material/AttachFile';
+import CameraAltOutlinedIcon from '@mui/icons-material/CameraAltOutlined';
 import CloseIcon from '@mui/icons-material/Close';
 import SendIcon from '@mui/icons-material/Send';
 import { su } from '../../../theme/uiScale';
 import { ATTACHMENT_ROLES, CHAT_SCOPES, MAX_ATTACHMENTS, formatBytes, imageFiles, type ChatScope, type ChatSession } from './chatSession';
 
-const SEND_DISABLED_REASON = "Map chat isn't connected yet";
+/** Why Send is off, or null when it can send. */
+function sendBlocked(session: ChatSession, text: string): string | null {
+  const live = session.live;
+  if (live.connection !== 'open') return "Map chat isn't connected";
+  if (live.status.state !== 'ready') return live.status.message || "Claude Code isn't ready";
+  if (live.turn) return 'Wait for the reply, or Stop it';
+  if (!text.trim() && !session.attachments.length) return 'Type a message or attach a picture';
+  return null;
+}
 
 export function ChatComposer({ session }: { session: ChatSession }) {
   const [text, setText] = useState(session.draft);
@@ -42,10 +50,19 @@ export function ChatComposer({ session }: { session: ChatSession }) {
     e.preventDefault();
     session.addFiles(files);
   };
+  const blocked = sendBlocked(session, text);
+  const send = () => {
+    if (blocked) return;
+    session.setDraftQuietly(text);
+    void session.send();
+  };
   const onKeyDown = (e: KeyboardEvent) => {
-    // Enter sends, Shift+Enter is a new line (§5.3). Sending is not connected yet, so Enter does
-    // nothing rather than adding a line the DM did not ask for.
-    if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) e.preventDefault();
+    // Enter sends, Shift+Enter is a new line (§5.3). When it can't send, Enter does nothing rather
+    // than adding a line the DM did not ask for.
+    if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
+      e.preventDefault();
+      send();
+    }
   };
 
   return (
@@ -67,6 +84,9 @@ export function ChatComposer({ session }: { session: ChatSession }) {
                     {formatBytes(a.size)}
                   </Box>
                 </Typography>
+                {a.role === 'view' ? (
+                  <Typography sx={{ fontSize: su(11), color: 'text.secondary', mt: 0.25 }}>A picture of the map as it is now</Typography>
+                ) : (
                 <Box sx={{ display: 'flex', gap: 0.5, flexWrap: 'wrap', mt: 0.25 }}>
                   {ATTACHMENT_ROLES.map((r) => (
                     <Tooltip key={r.id} title={r.hint}>
@@ -83,6 +103,7 @@ export function ChatComposer({ session }: { session: ChatSession }) {
                     </Tooltip>
                   ))}
                 </Box>
+                )}
               </Box>
               <Tooltip title="Remove">
                 <IconButton size="small" aria-label={`Remove ${a.name}`} data-testid="chat-attachment-remove" onClick={() => session.removeAttachment(a.id)}>
@@ -143,6 +164,13 @@ export function ChatComposer({ session }: { session: ChatSession }) {
             </IconButton>
           </span>
         </Tooltip>
+        <Tooltip title={session.looking ? 'Taking a picture of the map…' : 'Let Claude look: attach one small (512 px) picture of the map. Nothing of the map is sent as a picture unless you press this.'}>
+          <span>
+            <IconButton size="small" aria-label="Let Claude look" data-testid="chat-look" disabled={full || session.looking} onClick={() => void session.look()}>
+              <CameraAltOutlinedIcon sx={{ fontSize: su(18) }} />
+            </IconButton>
+          </span>
+        </Tooltip>
         <Select
           size="small"
           variant="standard"
@@ -168,9 +196,9 @@ export function ChatComposer({ session }: { session: ChatSession }) {
             sx={{ mr: 0.5, ml: 0 }}
           />
         </Tooltip>
-        <Tooltip title={SEND_DISABLED_REASON}>
+        <Tooltip title={blocked ?? 'Send (Enter)'}>
           <span data-testid="chat-send-wrap">
-            <IconButton size="small" color="primary" aria-label="Send" data-testid="chat-send" disabled>
+            <IconButton size="small" color="primary" aria-label="Send" data-testid="chat-send" disabled={!!blocked} onClick={send}>
               <SendIcon sx={{ fontSize: su(18) }} />
             </IconButton>
           </span>

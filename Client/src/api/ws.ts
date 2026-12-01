@@ -7,7 +7,7 @@
 /** Same reasoning as client.ts's API_BASE_URL: fall back to the page's own
  * host/protocol (proxied by nginx) instead of a fixed URL, so the built
  * image works from any host. */
-const WS_BASE_URL = (
+export const WS_BASE_URL = (
   import.meta.env.VITE_WS_BASE_URL ??
   `${window.location.protocol === 'https:' ? 'wss:' : 'ws:'}//${window.location.host}/ws`
 ).replace(/\/+$/, '');

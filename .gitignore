@@ -44,3 +44,6 @@ logs/
 
 # Session backups from scripts/backup.ps1 (pg_dump of the live DB: personal data, large)
 Database/backups/
+
+# Map chat (Plan/11 UI9): per-chat attachments, masks and turn files - personal, deleted with the chat.
+Server/data/map_chat/

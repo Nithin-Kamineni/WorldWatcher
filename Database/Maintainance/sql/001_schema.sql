@@ -1707,6 +1707,19 @@ CREATE INDEX IF NOT EXISTS editor_assets_kind_pack_idx ON editor_assets (kind, p
 CREATE INDEX IF NOT EXISTS editor_assets_tags_gin_idx ON editor_assets USING gin (tags);
 CREATE INDEX IF NOT EXISTS editor_assets_source_idx ON editor_assets (source text_pattern_ops);
 
+-- Plan/11 UI9 (alembic e4c9a1f7b2d8): map chat conversations, one row per chat about a map.
+CREATE TABLE IF NOT EXISTS map_chat_sessions (
+  id                UUID        NOT NULL DEFAULT gen_random_uuid() PRIMARY KEY,
+  project_id        UUID        NOT NULL REFERENCES map_projects (id) ON DELETE CASCADE,
+  title             TEXT        NOT NULL DEFAULT '',
+  claude_session_id TEXT        NULL,
+  model             TEXT        NULL,
+  messages          JSONB       NOT NULL DEFAULT '[]'::jsonb,
+  created_at        TIMESTAMPTZ NOT NULL DEFAULT now(),
+  updated_at        TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS ix_map_chat_sessions_project_id ON map_chat_sessions (project_id, updated_at DESC);
+
 CREATE TABLE IF NOT EXISTS asset_tile_pyramids (
   asset_id  UUID    NOT NULL PRIMARY KEY REFERENCES assets (id) ON DELETE CASCADE,
   levels    INTEGER NOT NULL,

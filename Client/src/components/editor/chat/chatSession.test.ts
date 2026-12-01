@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { ATTACHMENT_RULE, ChatSession, MAX_ATTACHMENTS, attachmentProblem, chatSessionFor, formatBytes } from './chatSession';
-import { SAMPLE_CONVERSATION } from './sampleConversation';
+import type { PlanRunner } from '../../../editor/core/chat/planPreview';
+import { chatPreviewBar } from './chatPreviewBus';
+import { APPLYING_GUARD, ATTACHMENT_RULE, ChatSession, MAX_ATTACHMENTS, PREVIEWING_GUARD, attachmentProblem, chatSessionFor, formatBytes, type ChatLink } from './chatSession';
+import type { ClientMessage, MapChatPlan, ServerMessage } from './mapChatProtocol';
 
 const file = (name: string, type = 'image/png', size = 1000) => ({ name, type, size }) as unknown as File;
 
@@ -59,8 +61,166 @@ describe('ChatSession (Plan/11 §5.2-5.3)', () => {
     expect(chatSessionFor('map-a')).not.toBe(chatSessionFor('map-b'));
   });
 
-  it('the sample conversation shows every card state, each one an example', () => {
-    const kinds = SAMPLE_CONVERSATION.map((m) => m.kind);
-    for (const k of ['user', 'reply', 'plan', 'applying', 'done', 'error']) expect(kinds).toContain(k);
+  it('live: hello on open, answers validate and query, sends with summary + vocabulary + model', async () => {
+    const t = liveSession();
+    t.open();
+    expect(t.sent[0]).toEqual({ type: 'hello', chatId: null });
+    t.server({ type: 'status', status: { state: 'ready', message: '' } });
+    t.server({ type: 'chat', chat: { id: 'c1', projectId: 'p', title: 't', messages: [], createdAt: '', updatedAt: '' } });
+    t.server({ type: 'validate', requestId: 'v1', plan: PLAN });
+    expect(t.sent.at(-1)).toEqual({ type: 'query_result', requestId: 'v1', ok: true, result: ['Step 2: bad'] });
+    t.server({ type: 'query', requestId: 'q1', name: 'label.list', args: {} });
+    await flush();
+    expect(t.sent.at(-1)).toEqual({ type: 'query_result', requestId: 'q1', ok: true, result: { total: 0 } });
+    t.server({ type: 'query', requestId: 'q2', name: 'land.fromImage', args: {} });
+    await flush();
+    expect(t.sent.at(-1)).toMatchObject({ type: 'query_result', requestId: 'q2', ok: false, error: 'not read-only' });
+
+    t.session.setDraftQuietly('  Islands  ');
+    t.session.addFiles([file('sketch.png')]);
+    expect(t.session.canSend()).toBe(true);
+    expect(await t.session.send()).toBe(true);
+    expect(t.sent.at(-1)).toEqual({
+      type: 'send',
+      chatId: 'c1',
+      text: 'Islands',
+      images: [{ name: 'sketch.png', role: 'sketch', mediaType: 'image/png', data: 'SHRUNK' }],
+      scope: 'map',
+      summary: 'summary:map',
+      vocabulary: 'vocab',
+      model: 'haiku',
+    });
+    expect(t.session.draft).toBe('');
+    expect(t.session.attachments).toHaveLength(0);
+    expect(t.session.live.turn?.thinking).toBe('Sending…');
+    expect(t.session.canSend('more')).toBe(false); // a turn is running
+    t.session.stop();
+    expect(t.sent.at(-1)).toEqual({ type: 'stop' });
+  });
+
+  it('live: Preview first off applies and keeps the reply plan as one step, records it, and guards the canvas meanwhile', async () => {
+    const t = liveSession();
+    t.open();
+    t.server({ type: 'status', status: { state: 'ready', message: '' } });
+    t.server({ type: 'chat', chat: { id: 'c1', projectId: 'p', title: 't', messages: [], createdAt: '', updatedAt: '' } });
+    t.session.setPreviewFirst(false);
+    t.session.setDraftQuietly('Islands');
+    await t.session.send();
+    t.server({ type: 'assistant_message', chatId: 'c1', message: { role: 'assistant', text: 'Plan', at: '', plan: PLAN } });
+    await settle(() => t.session.previewFor(PLAN)!.status === 'kept');
+    expect(t.guards).toContain(APPLYING_GUARD);
+    expect(t.merged).toEqual([{ n: 2, label: 'Map chat: Two steps' }]);
+    expect(t.sent.at(-1)).toEqual({ type: 'record', chatId: 'c1', planId: 'pl1', action: 'kept', steps: [0, 1] });
+    expect(t.session.live.chat!.messages[0].outcome?.action).toBe('kept');
+    expect(t.guards.at(-1)).toBeNull();
+    expect(chatPreviewBar('p-live')).toBeNull();
+  });
+
+  it('live: preview, then keep as separate steps / discard, each recorded; the canvas bar follows', async () => {
+    const t = liveSession();
+    t.open();
+    t.server({ type: 'chat', chat: { id: 'c1', projectId: 'p', title: 't', messages: [], createdAt: '', updatedAt: '' } });
+    t.session.applyPlan(PLAN);
+    await settle(() => t.session.previewFor(PLAN)!.status === 'previewing');
+    expect(t.guards.at(-1)).toBe(PREVIEWING_GUARD);
+    expect(chatPreviewBar('p-live')).toMatchObject({ status: 'previewing', title: 'Two steps', total: 2 });
+    t.session.keepPlan(PLAN, true);
+    await settle(() => t.session.previewFor(PLAN)!.status === 'kept');
+    expect(t.merged).toEqual([]);
+    expect(t.sent.at(-1)).toMatchObject({ type: 'record', action: 'kept-separate', steps: [0, 1] });
+
+    const other: MapChatPlan = { ...PLAN, planId: 'pl2' };
+    t.session.applyPlan(other);
+    await settle(() => t.session.previewFor(other)!.status === 'previewing');
+    t.session.discardPlan(other);
+    await settle(() => t.session.previewFor(other)!.status === 'discarded');
+    expect(t.sent.at(-1)).toMatchObject({ type: 'record', planId: 'pl2', action: 'discarded' });
+    expect(chatPreviewBar('p-live')).toBeNull();
   });
 });
+
+const PLAN: MapChatPlan = {
+  planId: 'pl1',
+  title: 'Two steps',
+  steps: [
+    { label: 'Land', commands: [{ name: 'landmass.generate', args: { seed: 1 } }] },
+    { label: 'Compass', commands: [{ name: 'compass.add', args: { x: 1, y: 1 } }] },
+  ],
+};
+
+const flush = () => new Promise((r) => setTimeout(r, 0));
+async function settle(done: () => boolean): Promise<void> {
+  for (let i = 0; i < 100 && !done(); i++) await flush();
+  expect(done()).toBe(true);
+}
+
+/** A ChatSession over a fake socket and a fake runner (a history cursor it moves). */
+function liveSession() {
+  const sent: ClientMessage[] = [];
+  const guards: Array<string | null> = [];
+  const merged: Array<{ n: number; label: string }> = [];
+  let handlers: Parameters<ChatLink['createClient']>[0] | null = null;
+  let open = false;
+  let cursor = 0;
+  const runner: PlanRunner = {
+    run: async () => {
+      cursor++;
+      return { ok: true, results: [], steps: 1 };
+    },
+    undo: async () => {
+      cursor--;
+      return true;
+    },
+    discardRedo: async () => 0,
+    idle: async () => undefined,
+    mergeLast: async (n, label) => {
+      merged.push({ n, label });
+      cursor -= n - 1;
+    },
+    historyCursor: () => cursor,
+  };
+  const link: ChatLink = {
+    createClient: (h) => {
+      handlers = h;
+      return {
+        start: () => h.onConnecting(),
+        stop: () => undefined,
+        retryNow: () => undefined,
+        send: (m) => {
+          if (!open) return false;
+          sent.push(m);
+          return true;
+        },
+        get open() {
+          return open;
+        },
+      };
+    },
+    query: async (name) => {
+      if (name !== 'label.list') throw new Error('not read-only');
+      return { total: 0 };
+    },
+    check: () => ['Step 2: bad'],
+    runner: () => runner,
+    summary: (scope) => `summary:${scope}`,
+    vocabulary: () => 'vocab',
+    model: () => 'haiku',
+    shrink: async () => ({ mediaType: 'image/png', data: 'SHRUNK' }),
+    look: async () => ({ name: 'map view.png', role: 'view', mediaType: 'image/png', data: 'VIEW' }),
+    guard: (r) => void guards.push(r),
+    notify: () => undefined,
+  };
+  const session = new ChatSession('p-live', fakeUrls());
+  session.connect(link);
+  return {
+    session,
+    sent,
+    guards,
+    merged,
+    open: () => {
+      open = true;
+      handlers!.onOpen();
+    },
+    server: (m: ServerMessage) => handlers!.onMessage(m),
+  };
+}

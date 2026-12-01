@@ -24,6 +24,7 @@ from app.models.encounters import (
     EncounterTableCreature,
 )
 from app.models.items import Item
+from app.models.map_chat import MapChatSession
 from app.models.maps import Map, MapFloor, MapShape, MapTag, MapToken, TokenLibrary
 from app.models.map_projects import (
     AssetTilePyramid,
@@ -122,6 +123,7 @@ __all__ = [
     "TokenLibrary",
     "MapToken",
     "MapShape",
+    "MapChatSession",
     "MapProject",
     "MapProjectTile",
     "MapProjectSnapshot",

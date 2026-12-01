@@ -86,6 +86,10 @@ interface EditorUiState {
    * width while it holds the chat (design px, 360-560; persisted). */
   chatLayout: ChatLayout;
   chatPanelWidth: number;
+  /** Plan/11 UI9 (Settings › Map chat): the model Claude Code uses for the map chat, or null for
+   * Claude Code's own default (persisted). */
+  chatModel: string | null;
+  setChatModel: (model: string | null) => void;
   /** Session only (never persisted - a map never opens with the chat already mounted): whether
    * the dock is open, whether the inspector shows its Chat tab (the other tabs stay reachable
    * while the chat is open), and the layout Esc returns to from full screen. */
@@ -145,6 +149,8 @@ export const useEditorUiStore = create<EditorUiState>()(
       commandKeys: {},
       chatLayout: 'panel',
       chatPanelWidth: CHAT_PANEL_WIDTH_DEFAULT,
+      chatModel: null,
+      setChatModel: (model) => set({ chatModel: sanitizeChatModel(model) }),
       chatOpen: false,
       chatTabSelected: false,
       chatPrevLayout: 'panel',
@@ -220,6 +226,7 @@ export const useEditorUiStore = create<EditorUiState>()(
         commandKeys: s.commandKeys,
         chatLayout: s.chatLayout,
         chatPanelWidth: s.chatPanelWidth,
+        chatModel: s.chatModel,
       }),
       // Tolerate records from before a field existed (CLAUDE.md "Both Play stores must
       // tolerate older persisted records" - same rule here): fill defaults, drop junk.
@@ -273,10 +280,17 @@ function clampChatWidth(w: number): number {
 
 /** The Plan/11 UI8 fields: the chat's layout and panel width. An older record (or junk) opens
  * the chat in the panel at the default width. */
-export function sanitizeChatUi(p: Record<string, unknown>): Pick<EditorUiState, 'chatLayout' | 'chatPanelWidth'> {
+export function sanitizeChatModel(v: unknown): string | null {
+  if (typeof v !== 'string') return null;
+  const t = v.trim().slice(0, 100);
+  // A model name or alias ("sonnet", "claude-sonnet-4-5", "opus[1m]"): nothing that could be a flag.
+  return /^[A-Za-z0-9][A-Za-z0-9._:[\]-]*$/.test(t) ? t : null;
+}
+
+export function sanitizeChatUi(p: Record<string, unknown>): Pick<EditorUiState, 'chatLayout' | 'chatPanelWidth' | 'chatModel'> {
   const layout = typeof p.chatLayout === 'string' && (CHAT_LAYOUTS as readonly string[]).includes(p.chatLayout) ? (p.chatLayout as ChatLayout) : 'panel';
   const w = p.chatPanelWidth;
-  return { chatLayout: layout, chatPanelWidth: typeof w === 'number' && Number.isFinite(w) ? clampChatWidth(w) : CHAT_PANEL_WIDTH_DEFAULT };
+  return { chatLayout: layout, chatPanelWidth: typeof w === 'number' && Number.isFinite(w) ? clampChatWidth(w) : CHAT_PANEL_WIDTH_DEFAULT, chatModel: sanitizeChatModel(p.chatModel) };
 }
 
 /** The Plan/11 UI6 field: command keys, junk dropped, and only those the stored keymap still

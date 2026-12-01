@@ -10,7 +10,7 @@
  *
  * Everything browser-specific the core commands need (routing via routes/paths.ts, the projects
  * API, the export job) is implemented here as an `AutomationHost`. */
-import { assetFileUrl } from '../api/client';
+import { apiUrl, assetFileUrl } from '../api/client';
 import { apiMapProjectToSummary } from '../api/adapters';
 import { getMapProject, listMapProjects } from '../api/resources/mapProjects';
 import { uploadAsset } from '../api/resources/assets';
@@ -369,6 +369,57 @@ class BrowserAutomationHost implements AutomationHost {
     return importVttSource(input, { worldId, campaignId: input.campaignId !== undefined ? input.campaignId : (active?.campaignId ?? null), name: input.name });
   }
 
+  /** Plan/11 UI9 `land.fromImage`: fetch a picture (an `/api/...` path against the API base,
+   * http(s) or data:) and return its red channel, one byte per px. */
+  async loadImageMask(url: string): Promise<{ width: number; height: number; data: Uint8Array }> {
+    const src = url.startsWith('/api/') ? apiUrl(url.slice(4)) : url;
+    const res = await fetch(src);
+    if (!res.ok) throw new AutomationError(`Could not fetch the image (HTTP ${res.status}).`);
+    let bmp: ImageBitmap;
+    try {
+      bmp = await createImageBitmap(await res.blob());
+    } catch {
+      throw new AutomationError('That is not an image this browser can read.');
+    }
+    const { width, height } = bmp;
+    try {
+      const canvas = new OffscreenCanvas(width, height);
+      const ctx = canvas.getContext('2d');
+      if (!ctx) throw new AutomationError('Could not decode the image (no 2D canvas).');
+      ctx.drawImage(bmp, 0, 0);
+      const rgba = ctx.getImageData(0, 0, width, height).data;
+      const data = new Uint8Array(width * height);
+      for (let i = 0; i < data.length; i++) data[i] = rgba[i * 4];
+      return { width, height, data };
+    } finally {
+      bmp.close();
+    }
+  }
+
+  /** Plan/11 UI9 `view.screenshot`: the whole map through the scene's renderRegion (like the
+   * minimap), long edge `size` px, as base64 PNG. */
+  async screenshot(size: number): Promise<{ mediaType: 'image/png'; data: string; width: number; height: number }> {
+    const active = getActiveEditor();
+    if (!active) throw new AutomationError('No map is open in the editor.');
+    const { scene, editor } = active;
+    if (scene.stale) throw new AutomationError('The map is being redrawn - try again in a moment.');
+    const { width: cw, height: ch } = editor.doc.canvas;
+    const scale = size / Math.max(cw, ch);
+    const width = Math.max(1, Math.round(cw * scale));
+    const height = Math.max(1, Math.round(ch * scale));
+    await editor.idle();
+    const px = scene.renderRegion(0, 0, width, height, scale);
+    const canvas = new OffscreenCanvas(width, height);
+    const ctx = canvas.getContext('2d');
+    if (!ctx) throw new AutomationError('Could not encode the screenshot (no 2D canvas).');
+    ctx.putImageData(new ImageData(new Uint8ClampedArray(px.buffer as ArrayBuffer, px.byteOffset, width * height * 4), width, height), 0, 0);
+    const blob = await canvas.convertToBlob({ type: 'image/png' });
+    const bytes = new Uint8Array(await blob.arrayBuffer());
+    let bin = '';
+    for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+    return { mediaType: 'image/png', data: btoa(bin), width, height };
+  }
+
   /** `trace.add` with a URL: fetch the picture (http(s) or data:), upload it through the normal
    * asset upload, and report its natural size. */
   async uploadImage(source: string, name?: string): Promise<{ assetId: string; width: number | null; height: number | null }> {
@@ -457,15 +508,16 @@ function throttle<T>(ms: number, fn: (v: T) => void): { push: (v: T) => void; fl
 
 // ---------------------------------------------------------------------------- in-app runs
 
-let sharedRunner: ((calls: CommandCall[], opts: { label?: string; source?: string; log?: boolean }) => Promise<BatchResult>) | null = null;
+let sharedRunner: ((calls: CommandCall[], opts: { label?: string; source?: string; log?: boolean; signal?: AbortSignal }) => Promise<BatchResult>) | null = null;
 let fallback: { registry: ReturnType<typeof createAutomationRegistry>; host: BrowserAutomationHost; queue: Promise<unknown>; nav: { navigate: (path: string) => void } } | null = null;
 
 /** Run automation commands from inside the app - the command palette (Phase 9). The same registry
  * and the same path as the bridge (one batch = one undo step), through the bridge's own queue when
  * it is mounted (desktop shell / dev builds) and a private registry otherwise. `source` 'palette'
  * keeps the undo label plain (no "(via automation)"). */
-export function runCommandsInApp(calls: CommandCall[], opts: { label?: string; source?: string; log?: boolean; navigate: (path: string) => void }): Promise<BatchResult> {
-  const src = { label: opts.label, source: opts.source ?? 'palette', ...(opts.log === false ? { log: false } : {}) };
+export function runCommandsInApp(calls: CommandCall[], opts: { label?: string; source?: string; log?: boolean; signal?: AbortSignal; navigate: (path: string) => void }): Promise<BatchResult> {
+  // `signal` (Plan/11 UI9): the map chat's Stop - the registry finishes the running command, then stops.
+  const src = { label: opts.label, source: opts.source ?? 'palette', ...(opts.log === false ? { log: false } : {}), ...(opts.signal ? { signal: opts.signal } : {}) };
   if (sharedRunner) return sharedRunner(calls, src);
   if (!fallback) {
     const nav = { navigate: opts.navigate };
@@ -558,12 +610,12 @@ export function startAutomationRenderer(opts: { navigate: (path: string) => void
     typeof select === 'string' ? select.split(',').map((s) => s.trim()).filter(Boolean) : Array.isArray(select) ? select.map(String) : undefined;
 
   const runCommands = (payload: unknown): Promise<BatchResult> => {
-    const p = (payload ?? {}) as { commands?: CommandCall[]; label?: string; source?: string; log?: boolean; name?: string; args?: unknown };
+    const p = (payload ?? {}) as { commands?: CommandCall[]; label?: string; source?: string; log?: boolean; signal?: AbortSignal; name?: string; args?: unknown };
     const calls = Array.isArray(p.commands) ? p.commands : p.name ? [{ name: p.name, args: p.args }] : [];
     const run = queue.then(async () => {
       const t0 = performance.now();
       try {
-        const res = await registry.runBatch(host, calls, { label: p.label, source: p.source, ...(p.log === false ? { log: false } : {}) });
+        const res = await registry.runBatch(host, calls, { label: p.label, source: p.source, ...(p.log === false ? { log: false } : {}), ...(p.signal ? { signal: p.signal } : {}) });
         emit({ type: 'command', data: { names: calls.map((c) => c.name), ok: res.ok, error: res.error, steps: res.steps, ms: Math.round(performance.now() - t0) } });
         return res;
       } catch (e) {
@@ -575,7 +627,7 @@ export function startAutomationRenderer(opts: { navigate: (path: string) => void
     return run;
   };
   // The command palette runs through this same queue / registry while the bridge is mounted.
-  sharedRunner = (calls, o) => runCommands({ commands: calls, label: o.label, source: o.source, log: o.log });
+  sharedRunner = (calls, o) => runCommands({ commands: calls, label: o.label, source: o.source, log: o.log, signal: o.signal });
 
   const handle = async (req: AutomationRequest): Promise<AutomationResponse> => {
     try {

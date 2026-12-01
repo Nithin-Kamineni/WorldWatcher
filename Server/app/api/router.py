@@ -21,6 +21,7 @@ from app.api.routers import (
     generators,
     items,
     locations,
+    map_chat,
     map_library,
     map_tokens,
     maps,
@@ -69,6 +70,7 @@ api_router.include_router(notes.router)
 api_router.include_router(notes.folders_router)
 api_router.include_router(item_usage.router)
 api_router.include_router(session_chats.router)
+api_router.include_router(map_chat.router)
 api_router.include_router(entity_revisions.router)
 
 api_router.include_router(creatures.router)

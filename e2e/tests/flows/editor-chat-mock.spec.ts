@@ -2,11 +2,12 @@ import '../perf/perf'; // window.__wwEditor typing
 import type { Page } from '@playwright/test';
 import { test, expect } from './scratch';
 
-/** Plan/11 UI8: the map chat, "coming soon" version, and the Activity log that already works.
+/** Plan/11 UI8 + UI9: the map chat's dock and the Activity log.
  *  - closed, the dock is not mounted at all (zero cost);
  *  - the ✦ button / Ctrl+J / View ▾ / the chat's ⋯ open it in each of the three layouts, and the
  *    draft + attachments survive a layout switch (one ChatSession per map, outside React);
- *  - the sample conversation shows every card state, each tagged Example; send is disabled;
+ *  - W17 empty state + W23 setup notice: a stand-in backend says Claude Code is not installed, so
+ *    the notice explains it, Retry re-asks, and send stays off (the live chat is editor-chat.spec.ts);
  *  - Activity lists a palette run and an automation batch (and a failed one), filters by source,
  *    shows the commands as JSON and offers Undo only on the newest step. */
 
@@ -28,13 +29,23 @@ const focusCanvas = (page: Page) => page.evaluate(() => (document.querySelector(
 // A 2x2 PNG.
 const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAYAAABytg0kAAAAFklEQVR42mP8z8DwnwEJMDGgAcbBIQgA/hQDAT1bHQYAAAAASUVORK5CYII=', 'base64');
 
-test('map chat: three layouts, the sample, a disabled send, and a live Activity log', async ({ page, scratch }) => {
+test('map chat: three layouts, the setup notice, a held send, and a live Activity log', async ({ page, scratch }) => {
   test.setTimeout(150_000);
   await page.addInitScript(() => {
     if (!sessionStorage.getItem('chat-seeded')) {
       sessionStorage.setItem('chat-seeded', '1');
       localStorage.setItem('worldwatcher-editor-ui', JSON.stringify({ state: { rememberedConsent: 'allowed', tourSeen: true }, version: 3 }));
     }
+  });
+  // The backend's map chat socket, standing in: Claude Code is "not installed" on this PC.
+  const asked: string[] = [];
+  await page.routeWebSocket(/\/ws\/map-chat\//, (ws) => {
+    ws.onMessage((raw) => {
+      const msg = JSON.parse(String(raw));
+      asked.push(msg.type);
+      if (msg.type === 'hello' || msg.type === 'status')
+        ws.send(JSON.stringify({ type: 'status', status: { state: 'not_installed', message: 'Map chat uses Claude Code on this PC. Install it, run `claude` once and sign in, then press Retry.' } }));
+    });
   });
   await page.goto(scratch.worldUrl('/atlas'));
   await page.waitForFunction(() => !!(window as any).worldwatcher?.automation, null, { timeout: 20_000 });
@@ -46,11 +57,12 @@ test('map chat: three layouts, the sample, a disabled send, and a live Activity 
   const dock = page.getByTestId('chat-dock');
   const inspector = page.getByTestId('editor-inspector');
 
-  // ---- closed = not mounted; the ✦ button sits in the top bar with its "soon" badge
+  // ---- closed = not mounted (and no socket); the ✦ button sits in the top bar
   await expect(dock).toHaveCount(0);
+  expect(asked).toEqual([]);
   const toggle = page.locator('header').getByTestId('chat-toggle');
   await expect(toggle).toBeVisible();
-  await expect(toggle.getByTestId('chat-toggle-soon')).toHaveText(/soon/i);
+  await expect(toggle).toHaveText('Map chat');
   // the first-run card offers the chat too
   await expect(page.getByTestId('empty-open-chat')).toBeVisible();
 
@@ -64,17 +76,22 @@ test('map chat: three layouts, the sample, a disabled send, and a live Activity 
   await expect(toggle).toHaveAttribute('aria-pressed', 'true');
   expect((await inspector.boundingBox())!.width).toBeGreaterThan(narrow + 20);
 
-  // the coming-soon notice and every sample state, each an Example
-  await expect(dock.getByTestId('chat-preview-badge')).toBeVisible();
-  await expect(dock.getByTestId('chat-coming-soon')).toContainText('Nothing here changes your map');
-  for (const kind of ['user', 'reply', 'plan', 'applying', 'done', 'error']) await expect(dock.getByTestId(`chat-sample-${kind}`)).toHaveCount(1);
-  expect(await dock.getByTestId('chat-example-tag').count()).toBeGreaterThanOrEqual(6);
-  await expect(dock.getByTestId('chat-plan-step')).toHaveCount(11);
+  // W23: the setup notice (with Retry, which re-asks) and W17's starters; no "coming soon" left
+  await expect(dock.getByTestId('chat-preview-badge')).toHaveCount(0);
+  await expect(dock.getByTestId('chat-coming-soon')).toHaveCount(0);
+  const status = dock.getByTestId('chat-status');
+  await expect(status).toHaveAttribute('data-state', 'not_installed');
+  await expect(status).toContainText('Install it, run claude once and sign in');
+  await expect(status.getByRole('link', { name: 'How to set it up' })).toBeVisible();
+  await dock.getByTestId('chat-retry').click();
+  await expect.poll(() => asked.filter((t) => t === 'status').length).toBe(1);
+  await expect(dock.getByTestId('chat-empty')).toContainText('Describe the map you want.');
+  await expect(dock.getByTestId('chat-empty')).toContainText('Tip: paste or drop a sketch');
 
-  // send is disabled, and says why
+  // send is held, and says why
   await expect(dock.getByTestId('chat-send')).toBeDisabled();
   await dock.getByTestId('chat-send-wrap').hover();
-  await expect(page.getByRole('tooltip', { name: "Map chat isn't connected yet" })).toBeVisible();
+  await expect(page.getByRole('tooltip', { name: /Install it/ })).toBeVisible();
 
   // typing works; a starter replaces the draft; attaching shows a thumbnail with roles
   const input = dock.getByTestId('chat-input');

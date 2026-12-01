@@ -22,6 +22,7 @@ import { UiScaleSettingItem } from '../../components/settings/UiScaleSettingItem
 import { PerformanceSettingItem } from '../../components/settings/PerformanceSettingItem';
 import { DesktopSettingsSection } from '../../components/settings/DesktopSettingsSection';
 import { AutomationSettingsSection } from '../../components/settings/AutomationSettingsSection';
+import { MapChatSettingsSection } from '../../components/settings/MapChatSettingsSection';
 import { DiceRollSettingItem } from '../../components/settings/DiceRollSettingItem';
 import { HomeWidgetsSettingItem } from '../../components/settings/HomeWidgetsSettingItem';
 import { useWorldStore, getWorldById } from '../../store/useWorldStore';
@@ -60,6 +61,9 @@ export function WorldSettingsPage() {
           <DesktopSettingsSection />
           <ListItem disablePadding sx={{ display: 'block' }}>
             <AutomationSettingsSection />
+          </ListItem>
+          <ListItem disablePadding sx={{ display: 'block' }}>
+            <MapChatSettingsSection focus={searchParams.get('section') === 'map-chat'} />
           </ListItem>
           <RailLabelsSettingItem />
           <DiceRollSettingItem />

@@ -1,18 +1,21 @@
-/** The map chat dock (Plan/11 §5.2-5.9, D15, D18): ONE component, mounted in one of three slots -
- * a fourth inspector tab ("In the panel", the default), its own column ("Beside the map") or the
- * left of the editor ("Full screen"). Everything it shows lives in the map's ChatSession or the
- * map's ActivityLog, outside React, so a layout switch (a remount elsewhere) loses nothing.
+/** The map chat dock (Plan/11 §5.2-5.9, D15, D18; UI9 live): ONE component, mounted in one of
+ * three slots - a fourth inspector tab ("In the panel", the default), its own column ("Beside the
+ * map") or the left of the editor ("Full screen"). Everything it shows lives in the map's
+ * ChatSession or the map's ActivityLog, outside React, so a layout switch (a remount elsewhere)
+ * loses nothing.
  *
- * This phase is the "coming soon" version: the Chat tab is a notice plus a STATIC sample
- * conversation (every bubble and card tagged Example, nothing moves, nothing touches the map) and
- * a composer that works except for sending. The Activity tab is real.
+ * The Chat tab talks to the backend's `/ws/map-chat/{projectId}`, which drives Claude Code on this
+ * PC. Claude only proposes plans; the plan card previews / keeps them through the registry.
  *
- * Cost: nothing while closed (not mounted - the page reads only `chatOpen` / `chatLayout`). Open,
- * it has no frame loop and no editor subscription; the Activity tab subscribes to the log and to
- * the history's newest step, i.e. it renders once per batch. */
-import { useEffect, useState, type DragEvent, type KeyboardEvent } from 'react';
+ * Cost: nothing while closed - not mounted, and the socket is opened only while the chat is open
+ * (it survives a layout switch or another inspector tab, and closes with the chat). Open, it has
+ * no frame loop; it re-renders on session changes (a streamed reply, a plan step). */
+import { useEffect, useRef, useState, type DragEvent, type KeyboardEvent } from 'react';
+import { useNavigate } from 'react-router-dom';
 import Box from '@mui/material/Box';
+import Button from '@mui/material/Button';
 import Chip from '@mui/material/Chip';
+import Divider from '@mui/material/Divider';
 import IconButton from '@mui/material/IconButton';
 import ListItemIcon from '@mui/material/ListItemIcon';
 import ListItemText from '@mui/material/ListItemText';
@@ -23,44 +26,119 @@ import Tabs from '@mui/material/Tabs';
 import Tooltip from '@mui/material/Tooltip';
 import Typography from '@mui/material/Typography';
 import { alpha, type Theme } from '@mui/material/styles';
+import AddCommentOutlinedIcon from '@mui/icons-material/AddCommentOutlined';
 import AutoAwesomeIcon from '@mui/icons-material/AutoAwesome';
 import CheckIcon from '@mui/icons-material/Check';
 import CloseIcon from '@mui/icons-material/Close';
+import DeleteOutlineIcon from '@mui/icons-material/DeleteOutlineOutlined';
+import HistoryIcon from '@mui/icons-material/History';
 import MoreHorizIcon from '@mui/icons-material/MoreHoriz';
+import SettingsOutlinedIcon from '@mui/icons-material/SettingsOutlined';
+import type { Editor } from '../../../editor/core/Editor';
 import { keyFromEvent } from '../../../editor/core/keymap/keys';
-import { CHAT_LAYOUTS, type ChatLayout } from '../../../store/useEditorUiStore';
+import { setPressGuard } from '../../../editor/core/tools/pressGuard';
+import { subscribeActiveEditor } from '../../../automation/activeEditor';
+import { worldPath } from '../../../routes/paths';
+import { useRouteIds } from '../../../routes/useRouteIds';
+import { CHAT_LAYOUTS, useEditorUiStore, type ChatLayout } from '../../../store/useEditorUiStore';
 import { su } from '../../../theme/uiScale';
 import { useEditor } from '../EditorContext';
 import { editorKeyBlocked, editorKeyIndex, inOpenModal, useEditorKeymap, withKey } from '../editorKeymap';
 import { MenuKey, MenuSection } from '../MenuBits';
 import { ActivityPanel } from './ActivityPanel';
-import { SampleMessageView } from './ChatCards';
+import { AssistantBubble, PlanCard, ThinkingBubble, UserBubble } from './ChatCards';
 import { ChatComposer } from './ChatComposer';
 import { CHAT_LAYOUT_LABELS, closeChat, leaveFullScreenChat, showChatAs, toggleChat } from './chatDockState';
-import { imageFiles, type ChatSession, type DockTab } from './chatSession';
-import { CHAT_SUGGESTIONS, SAMPLE_CONVERSATION } from './sampleConversation';
+import { LOOK_EDGE, shrinkForWire } from './chatImages';
+import { chatVocabulary, checkPlan, createChatRunner, lookAtMap, mapSummary, runChatQuery } from './chatRunner';
+import { imageFiles, type ChatLink, type ChatSession, type DockTab } from './chatSession';
+import { CHAT_SUGGESTIONS } from './chatSuggestions';
+import { MapChatClient, mapChatUrl } from './mapChatClient';
+import type { MapChatStatusState } from './mapChatProtocol';
 import { useChatSession } from './useChatSession';
 
 const CHAT_HEADER_HEIGHT = su(44);
+const SETUP_URL = 'https://code.claude.com/docs/en/setup';
+
+// ------------------------------------------------------------------ the connection
+
+const links = new WeakMap<Editor, ChatLink>();
+
+/** One link per editor, so a remount (layout switch) reuses the open socket. */
+function linkFor(editor: Editor): ChatLink {
+  let link = links.get(editor);
+  if (link) return link;
+  link = {
+    createClient: (h) => new MapChatClient({ url: mapChatUrl(editor.projectId), ...h }),
+    query: runChatQuery,
+    check: checkPlan,
+    runner: () => createChatRunner(editor),
+    summary: (scope) => mapSummary(editor, scope),
+    vocabulary: chatVocabulary,
+    model: () => useEditorUiStore.getState().chatModel,
+    shrink: (blob) => shrinkForWire(blob),
+    look: () => lookAtMap(LOOK_EDGE),
+    guard: (reason) => setPressGuard(editor, reason),
+    notify: (message, severity) => editor.notify(message, severity),
+  };
+  links.set(editor, link);
+  return link;
+}
+
+const releases = new WeakMap<ChatSession, () => void>();
+
+/** Keep the socket while the dock is open and this editor is the one on screen. The dock
+ * unmounts on a layout switch or behind another inspector tab - neither closes the chat - so the
+ * socket closes only when the chat does, or the editor goes away. */
+function useChatConnection(editor: Editor, session: ChatSession): void {
+  useEffect(() => {
+    releases.get(session)?.();
+    releases.delete(session);
+    session.connect(linkFor(editor));
+    return () => {
+      if (!useEditorUiStore.getState().chatOpen) {
+        session.disconnect();
+        return;
+      }
+      let offStore: () => void = () => undefined;
+      let offEditor: () => void = () => undefined;
+      const release = () => {
+        offStore();
+        offEditor();
+        releases.delete(session);
+      };
+      offStore = useEditorUiStore.subscribe((s) => {
+        if (s.chatOpen) return;
+        release();
+        session.disconnect();
+      });
+      offEditor = subscribeActiveEditor((active) => {
+        if (active?.editor === editor) return;
+        release();
+        session.disconnect();
+      });
+      releases.set(session, release);
+    };
+  }, [editor, session]);
+}
+
+// ------------------------------------------------------------------ header
 
 function ChatHeader({ layout, session }: { layout: ChatLayout; session: ChatSession }) {
   const keys = useEditorKeymap();
+  const navigate = useNavigate();
+  const { worldId } = useRouteIds();
   const [anchor, setAnchor] = useState<HTMLElement | null>(null);
+  const [historyAnchor, setHistoryAnchor] = useState<HTMLElement | null>(null);
   const close = () => setAnchor(null);
+  const connected = session.live.connection === 'open';
+  const chats = session.live.chats;
   return (
     <Box sx={{ height: CHAT_HEADER_HEIGHT, flex: '0 0 auto', display: 'flex', alignItems: 'center', gap: 0.5, pl: 1.25, pr: 0.5, borderBottom: 1, borderColor: 'editor.chromeBorder' }}>
       <AutoAwesomeIcon sx={{ fontSize: su(16), color: 'primary.main', flex: '0 0 auto' }} />
       <Typography noWrap sx={{ fontSize: su(13), fontWeight: 600, minWidth: 0 }}>
         Map chat
       </Typography>
-      <Tooltip title="Map chat is coming. The Activity tab already works.">
-        <Chip
-          label="Preview"
-          size="small"
-          data-testid="chat-preview-badge"
-          sx={{ height: su(18), fontSize: su(10), fontWeight: 700, letterSpacing: '0.06em', textTransform: 'uppercase', bgcolor: (t: Theme) => alpha(t.palette.primary.main, 0.14), color: 'primary.main', '& .MuiChip-label': { px: 0.75 } }}
-        />
-      </Tooltip>
       <Box sx={{ flex: 1 }} />
       <Tabs
         value={session.tab}
@@ -81,7 +159,36 @@ function ChatHeader({ layout, session }: { layout: ChatLayout; session: ChatSess
         </IconButton>
       </Tooltip>
       <Menu anchorEl={anchor} open={!!anchor} onClose={close} slotProps={{ paper: { sx: { minWidth: 260 } } }}>
-        <MenuSection label="Show chat as" first />
+        <MenuSection label="Conversations" first />
+        <MenuItem
+          data-testid="chat-new"
+          disabled={!connected}
+          onClick={() => {
+            close();
+            session.setTab('chat');
+            session.newChat();
+          }}
+        >
+          <ListItemIcon>
+            <AddCommentOutlinedIcon fontSize="small" />
+          </ListItemIcon>
+          <ListItemText primary="New chat" secondary="Saved per map; the old one stays in history" />
+        </MenuItem>
+        <MenuItem
+          data-testid="chat-history"
+          disabled={!connected}
+          onClick={(e) => {
+            setHistoryAnchor(anchor ?? e.currentTarget);
+            close();
+            session.listChats();
+          }}
+        >
+          <ListItemIcon>
+            <HistoryIcon fontSize="small" />
+          </ListItemIcon>
+          <ListItemText primary="Chat history" secondary="This map's conversations" />
+        </MenuItem>
+        <MenuSection label="Show chat as" />
         {CHAT_LAYOUTS.map((l) => (
           <MenuItem
             key={l}
@@ -96,14 +203,20 @@ function ChatHeader({ layout, session }: { layout: ChatLayout; session: ChatSess
             <ListItemText primary={CHAT_LAYOUT_LABELS[l].label} secondary={CHAT_LAYOUT_LABELS[l].hint} />
           </MenuItem>
         ))}
-        <MenuSection label="Conversations" />
-        <MenuItem disabled>
-          <ListItemText primary="New chat" secondary="When the chat is connected" />
+        <MenuSection label="More" />
+        <MenuItem
+          data-testid="chat-settings"
+          disabled={!worldId}
+          onClick={() => {
+            close();
+            if (worldId) navigate(worldPath(worldId, '/settings?section=map-chat'));
+          }}
+        >
+          <ListItemIcon>
+            <SettingsOutlinedIcon fontSize="small" />
+          </ListItemIcon>
+          <ListItemText primary="Settings › Map chat" secondary="Model, status, what is sent" />
         </MenuItem>
-        <MenuItem disabled>
-          <ListItemText primary="Chat history" secondary="Saved per map, when the chat is connected" />
-        </MenuItem>
-        <MenuSection label="Keys" />
         <MenuItem
           onClick={() => {
             close();
@@ -114,56 +227,208 @@ function ChatHeader({ layout, session }: { layout: ChatLayout; session: ChatSess
           <MenuKey k={keys.keyFor('chat.toggle')} />
         </MenuItem>
       </Menu>
+      <Menu anchorEl={historyAnchor} open={!!historyAnchor} onClose={() => setHistoryAnchor(null)} slotProps={{ paper: { sx: { minWidth: 280, maxHeight: 420 } } }}>
+        <MenuSection label="Chat history" first />
+        {!chats && <MenuItem disabled>Loading…</MenuItem>}
+        {chats && !chats.length && <MenuItem disabled>No saved chats on this map yet</MenuItem>}
+        {chats?.map((c) => (
+          <MenuItem
+            key={c.id}
+            data-testid="chat-history-row"
+            selected={c.id === session.live.chat?.id}
+            onClick={() => {
+              setHistoryAnchor(null);
+              session.setTab('chat');
+              session.openChat(c.id);
+            }}
+          >
+            <ListItemText
+              primary={c.title || 'Untitled chat'}
+              secondary={`${new Date(c.updatedAt).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })} · ${c.messages} message${c.messages === 1 ? '' : 's'} · ${c.appliedPlans} applied`}
+              slotProps={{ primary: { noWrap: true } }}
+            />
+            <Tooltip title="Delete this chat">
+              <IconButton
+                size="small"
+                edge="end"
+                aria-label={`Delete ${c.title}`}
+                data-testid="chat-history-delete"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  if (window.confirm(`Delete the chat "${c.title || 'Untitled chat'}"? The map is not changed.`)) session.deleteChat(c.id);
+                }}
+              >
+                <DeleteOutlineIcon fontSize="small" />
+              </IconButton>
+            </Tooltip>
+          </MenuItem>
+        ))}
+      </Menu>
     </Box>
   );
 }
 
-/** W23: the coming-soon notice, then the W17 starters (they fill the composer - which is real),
- * then the sample conversation. */
-function ChatPreview({ session }: { session: ChatSession }) {
-  const undoKey = useEditorKeymap().keyFor('edit.undo');
+// ------------------------------------------------------------------ W23: status / setup
+
+const STATUS_TEXT: Partial<Record<MapChatStatusState, string>> = {
+  checking: 'Checking Claude Code on this PC…',
+  not_installed: 'Map chat uses Claude Code on this PC. Install it, run `claude` once and sign in, then press Retry.',
+  not_signed_in: "Claude Code isn't signed in. Run `claude` and log in with your Claude account.",
+  usage_limit: 'Your Claude usage limit is reached.',
+  stopped: 'Claude Code stopped unexpectedly. Your map is fine.',
+  offline: "Claude Code can't reach Claude. Your map is fine; try again when you're online.",
+  disabled: 'Map chat is turned off on this server.',
+};
+
+function resetText(at: number | null | undefined): string {
+  if (!at) return '';
+  const d = new Date(at * 1000);
+  const sameDay = d.toDateString() === new Date().toDateString();
+  return ` It resets at ${d.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' })}${sameDay ? '' : `, ${d.toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' })}`}.`;
+}
+
+/** The notice slot (W23): why the chat can't talk to Claude right now, with Retry. */
+function ChatNotice({ session }: { session: ChatSession }) {
+  const { connection, status } = session.live;
+  let state: string;
+  let text: string;
+  let tone: 'info' | 'warning' | 'error' = 'warning';
+  let retry = true;
+  let setup = false;
+  if (connection !== 'open') {
+    state = connection === 'closed' ? 'backend' : 'connecting';
+    text = connection === 'closed' ? "Can't reach WorldWatcher's backend. Your map is fine - retrying…" : 'Connecting…';
+    tone = 'info';
+    retry = connection === 'closed';
+  } else if (status.state === 'ready') return null;
+  else {
+    state = status.state;
+    text = (status.message || STATUS_TEXT[status.state] || 'Map chat is not available.') + (status.state === 'usage_limit' ? resetText(status.resetsAt) : '');
+    if (status.state === 'checking') {
+      tone = 'info';
+      retry = false;
+    }
+    setup = status.state === 'not_installed' || status.state === 'not_signed_in';
+    if (status.state === 'stopped') tone = 'error';
+  }
   return (
-    <Box data-testid="chat-preview" sx={{ flex: 1, minHeight: 0, overflow: 'auto', px: 1.25, py: 1.25, display: 'flex', flexDirection: 'column', gap: 1.5 }}>
-      <Box
-        data-testid="chat-coming-soon"
-        sx={{ border: 1, borderColor: (t: Theme) => alpha(t.palette.primary.main, 0.35), borderRadius: 1.5, px: 1.5, py: 1.25, bgcolor: (t: Theme) => alpha(t.palette.primary.main, t.palette.mode === 'dark' ? 0.1 : 0.06) }}
-      >
-        <Typography sx={{ fontSize: su(13), fontWeight: 600, mb: 0.25 }}>Map chat is coming.</Typography>
-        <Typography sx={{ fontSize: su(13), color: 'text.secondary' }}>
-          This is a sample conversation that shows how it will work. Nothing here changes your map. You'll describe the map, it builds it with your editor's own tools, and one undo{undoKey ? ` (${undoKey})` : ''} takes it all back.
-        </Typography>
-        <Typography sx={{ fontSize: su(13), color: 'text.secondary', mt: 0.5 }}>
-          The{' '}
-          <Box component="button" type="button" onClick={() => session.setTab('activity')} data-testid="chat-open-activity" sx={{ all: 'unset', cursor: 'pointer', color: 'primary.main', textDecoration: 'underline' }}>
-            Activity
-          </Box>{' '}
-          tab already works.
-        </Typography>
-      </Box>
-      <Box>
-        <Typography sx={{ fontSize: su(12), color: 'text.secondary', mb: 0.5 }}>Try a starter - it fills the box below:</Typography>
-        <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 0.5 }}>
-          {CHAT_SUGGESTIONS.map((s) => (
-            <Chip key={s} size="small" variant="outlined" label={s} data-testid="chat-suggestion" onClick={() => session.replaceDraft(s)} sx={{ fontSize: su(12) }} />
-          ))}
+    <Box
+      data-testid="chat-status"
+      data-state={state}
+      role="status"
+      sx={{ mx: 1.25, mt: 1, flex: '0 0 auto', border: 1, borderColor: (t: Theme) => alpha(t.palette[tone].main, 0.4), borderRadius: 1.5, px: 1.25, py: 1, bgcolor: (t: Theme) => alpha(t.palette[tone].main, t.palette.mode === 'dark' ? 0.1 : 0.06) }}
+    >
+      <Typography sx={{ fontSize: su(13) }}>
+        {text.split('`').map((part, i) =>
+          i % 2 ? (
+            <Box key={i} component="code" sx={{ fontFamily: 'ui-monospace, SFMono-Regular, Consolas, monospace', fontSize: '0.92em', px: 0.25, borderRadius: 0.5, bgcolor: 'action.hover' }}>
+              {part}
+            </Box>
+          ) : (
+            part
+          ),
+        )}
+      </Typography>
+      {(retry || setup) && (
+        <Box sx={{ display: 'flex', gap: 0.75, mt: 0.75, justifyContent: 'flex-end' }}>
+          {setup && (
+            <Button size="small" href={SETUP_URL} target="_blank" rel="noreferrer" sx={{ textTransform: 'none', fontSize: su(12) }}>
+              How to set it up
+            </Button>
+          )}
+          {retry && (
+            <Button size="small" variant="outlined" onClick={() => session.retry()} data-testid="chat-retry" sx={{ textTransform: 'none', fontSize: su(12) }}>
+              {status.state === 'usage_limit' ? 'Check again' : 'Retry'}
+            </Button>
+          )}
         </Box>
-      </Box>
-      <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, color: 'text.disabled' }}>
-        <Box sx={{ flex: 1, borderTop: 1, borderColor: 'editor.chromeBorder' }} />
-        <Typography sx={{ fontSize: su(11), letterSpacing: '0.06em', textTransform: 'uppercase' }}>Sample conversation</Typography>
-        <Box sx={{ flex: 1, borderTop: 1, borderColor: 'editor.chromeBorder' }} />
-      </Box>
-      {SAMPLE_CONVERSATION.map((m, i) => (
-        <SampleMessageView key={i} m={m} />
-      ))}
+      )}
     </Box>
   );
 }
+
+// ------------------------------------------------------------------ the conversation
+
+/** W17: nothing said yet. */
+function EmptyChat({ session }: { session: ChatSession }) {
+  const undoKey = useEditorKeymap().keyFor('edit.undo');
+  return (
+    <Box data-testid="chat-empty" sx={{ display: 'flex', flexDirection: 'column', gap: 1.25, px: 0.5, pt: 2 }}>
+      <AutoAwesomeIcon sx={{ fontSize: su(26), color: 'primary.main' }} />
+      <Box>
+        <Typography sx={{ fontSize: su(15), fontWeight: 600, fontFamily: (t: Theme) => t.palette.atlas.displayFont }}>Describe the map you want.</Typography>
+        <Typography sx={{ fontSize: su(13), color: 'text.secondary', mt: 0.25 }}>
+          I build it with your editor's tools, so everything stays editable and one {undoKey || 'undo'} undoes it. You see the plan first.
+        </Typography>
+      </Box>
+      <Box sx={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-start', gap: 0.5 }}>
+        {CHAT_SUGGESTIONS.map((s) => (
+          <Chip key={s} size="small" variant="outlined" label={s} data-testid="chat-suggestion" onClick={() => session.replaceDraft(s)} sx={{ fontSize: su(12) }} />
+        ))}
+      </Box>
+      <Typography sx={{ fontSize: su(12), color: 'text.secondary' }}>Tip: paste or drop a sketch to set the coastline.</Typography>
+    </Box>
+  );
+}
+
+function Conversation({ session }: { session: ChatSession }) {
+  const { chat, turn, turnError } = session.live;
+  const messages = chat?.messages ?? [];
+  const ref = useRef<HTMLDivElement>(null);
+  const pinned = useRef(true);
+  // Follow the bottom while the DM is there (a streamed reply, a new card); leave them be when
+  // they scrolled up to read.
+  useEffect(() => {
+    const el = ref.current;
+    if (el && pinned.current) el.scrollTop = el.scrollHeight;
+  });
+  return (
+    <Box
+      ref={ref}
+      data-testid="chat-conversation"
+      onScroll={(e) => {
+        const el = e.currentTarget;
+        pinned.current = el.scrollHeight - el.scrollTop - el.clientHeight < 48;
+      }}
+      sx={{ flex: 1, minHeight: 0, overflow: 'auto', px: 1.25, py: 1.25, display: 'flex', flexDirection: 'column', gap: 1.25 }}
+    >
+      {chat && messages.length > 0 && (
+        <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, color: 'text.disabled' }}>
+          <Divider sx={{ flex: 1 }} />
+          <Typography data-testid="chat-title" noWrap sx={{ fontSize: su(11), letterSpacing: '0.06em', textTransform: 'uppercase', maxWidth: '70%' }}>
+            {chat.title || 'Untitled chat'}
+          </Typography>
+          <Divider sx={{ flex: 1 }} />
+        </Box>
+      )}
+      {!messages.length && !turn && <EmptyChat session={session} />}
+      {messages.map((m, i) =>
+        m.role === 'user' ? (
+          <UserBubble key={i} message={m} thumbs={session.thumbs} />
+        ) : (
+          <Box key={i} sx={{ display: 'flex', flexDirection: 'column', gap: 0.75 }}>
+            {m.text && <AssistantBubble text={m.text} />}
+            {m.plan && <PlanCard plan={m.plan} outcome={m.outcome} session={session} />}
+          </Box>
+        ),
+      )}
+      {turn && <ThinkingBubble line={turn.plan ? `Checking the plan “${turn.plan.title}”…` : turn.thinking} text={turn.text} onStop={() => session.stop()} />}
+      {turnError && (
+        <Typography data-testid="chat-turn-error" sx={{ fontSize: su(12), color: 'warning.main', px: 0.5 }}>
+          {turnError}
+        </Typography>
+      )}
+    </Box>
+  );
+}
+
+// ------------------------------------------------------------------ the dock
 
 export function ChatDock({ layout }: { layout: ChatLayout }) {
   const editor = useEditor();
   const session = useChatSession(editor);
   const [dropping, setDropping] = useState(false);
+  useChatConnection(editor, session);
 
   // Full screen: Esc returns to the previous layout - unless something else used it (the active
   // tool's Esc, a menu, a dialog). The page's key handler runs on the same window event, so the
@@ -221,7 +486,8 @@ export function ChatDock({ layout }: { layout: ChatLayout }) {
       <ChatHeader layout={layout} session={session} />
       {session.tab === 'chat' ? (
         <>
-          <ChatPreview session={session} />
+          <ChatNotice session={session} />
+          <Conversation session={session} />
           <ChatComposer session={session} />
         </>
       ) : (
