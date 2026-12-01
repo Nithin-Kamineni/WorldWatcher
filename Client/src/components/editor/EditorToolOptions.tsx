@@ -43,10 +43,16 @@ import { isUnexploredTool } from '../../editor/core/tools/unexploredTools';
 import { isElevationTool } from '../../editor/core/tools/elevationTools';
 import { ElevationToolOptions } from './ElevationToolOptions';
 import { EditorToolStrip } from './EditorToolStrip';
+import { ToolHeader } from './ToolHeader';
+import { ToolField, ToolFieldsHost } from './ToolFields';
 
-/** Right panel, top: the active tool's options (Plan/06 §1). Values are per tool and remembered
- * across reloads - the page mirrors them into useEditorUiStore. Slider drags update the editor
- * directly; options are not document content, so they're not undo steps. */
+/** The inspector's Tool tab (Plan/06 §1; Plan/11 UI2 §3.4): the active category's strip, the tool's
+ * name + layer chip, its selection card, then the <= 6 essential controls with everything else
+ * behind one remembered "More ▸" (editor/core/tools/toolEssentials.ts, ToolFields.tsx).
+ *
+ * Values are per tool and remembered across reloads - the page mirrors them into useEditorUiStore.
+ * Slider drags update the editor directly; options are not document content, so they're not undo
+ * steps. */
 export function EditorToolOptions() {
   const editor = useEditor();
   useEditorVersion();
@@ -54,83 +60,102 @@ export function EditorToolOptions() {
   if (!tool) return null;
   const o = editor.toolOptions();
   const spec = tool.options;
-  const layer = editor.activeLayer;
   return (
-    <Box sx={{ p: 1.5, borderBottom: 1, borderColor: 'divider' }} data-testid="tool-options">
+    <Box sx={{ p: 1.5 }} data-testid="tool-options">
       <EditorToolStrip />
-      {!spec || tool.id === 'territory' ? (
-        <Typography variant="body2" color="text.secondary">
-          {tool.hint}
-        </Typography>
-      ) : (
-        <Stack spacing={1}>
-          {spec.size && (
-            <Row label="Size" value={`${o.size}px`}>
-              <Slider
-                size="small"
-                aria-label="Brush size"
-                min={spec.size.min}
-                max={spec.size.max}
-                step={spec.size.step}
-                value={o.size}
-                onChange={(_, v) => editor.setToolOptions(tool.id, { size: v as number })}
-              />
-            </Row>
-          )}
-          {spec.hardness && (
-            <Row label="Hardness" value={o.hardness.toFixed(2)}>
-              <Slider size="small" aria-label="Brush hardness" min={0} max={1} step={0.05} value={o.hardness} onChange={(_, v) => editor.setToolOptions(tool.id, { hardness: v as number })} />
-            </Row>
-          )}
-          {spec.strength && (
-            <Row label={spec.strength.label ?? 'Strength'} value={o.strength.toFixed(2)}>
-              <Slider size="small" aria-label={`Brush ${(spec.strength.label ?? 'strength').toLowerCase()}`} min={0.05} max={1} step={0.05} value={o.strength} onChange={(_, v) => editor.setToolOptions(tool.id, { strength: v as number })} />
-            </Row>
-          )}
-          {spec.extra?.map((x) => (
-            <Tooltip key={x.key} title={x.hint ?? ''} placement="left">
-              <Box>
-                <Row label={x.label} value={(o[x.key] ?? x.default).toFixed(2)}>
+      <ToolHeader />
+      <ToolFieldsHost toolId={tool.id}>
+        {!spec || tool.id === 'territory' ? (
+          <Typography variant="body2" color="text.secondary">
+            {tool.hint}
+          </Typography>
+        ) : (
+          <Stack spacing={1}>
+            {spec.size && (
+              <ToolField id="size">
+                <Row label="Size" value={`${o.size}px`} hint="[ and ] resize the brush">
                   <Slider
                     size="small"
-                    aria-label={x.label}
-                    min={x.min}
-                    max={x.max}
-                    step={x.step}
-                    value={o[x.key] ?? x.default}
-                    onChange={(_, v) => editor.setToolOptions(tool.id, { [x.key]: v as number })}
+                    aria-label="Brush size"
+                    min={spec.size.min}
+                    max={spec.size.max}
+                    step={spec.size.step}
+                    value={o.size}
+                    onChange={(_, v) => editor.setToolOptions(tool.id, { size: v as number })}
                   />
                 </Row>
-              </Box>
-            </Tooltip>
-          ))}
-          <Typography variant="caption" color="text.secondary">
-            {layer ? `On layer: ${layer.name}` : 'Pick a layer below'}{spec.size ? ' · [ ] size' : ''}
-          </Typography>
-        </Stack>
-      )}
-      {CUSTOM_TIP_TOOLS.has(tool.id) && <BrushTipPicker />}
-      {tool.id === 'lasso' && <LassoActions />}
-      {isColourTool(tool.id) && <ColourPaintOptions toolId={tool.id} />}
-      {tool.id === 'river' && <RiverToolOptions />}
-      {isTextureTool(tool.id) && <TexturePaintOptions toolId={tool.id} />}
-      {(tool.id === 'stamp' || tool.id === 'scatter' || tool.id === 'areaFill') && <ChooseStampsButton />}
-      {tool.id === 'select' && <ObjectPropertiesPanel />}
-      {(tool.id === 'scatter' || tool.id === 'areaFill') && <ScatterToolOptions toolId={tool.id} />}
-      {(tool.id === 'path' || tool.id === 'pathEdit') && <PathToolOptions toolId={tool.id} />}
-      {tool.id === 'shape' && <ShapeToolOptions />}
-      {tool.id === 'territory' && <TerritoryToolOptions />}
-      {tool.id === 'label' && <LabelToolOptions />}
-      {tool.id === 'box' && <BoxToolOptions />}
-      {tool.id === 'cartography' && <CartographyToolOptions />}
-      {tool.id === 'measure' && <MeasureToolOptions />}
-      {tool.id === 'trace' && <TraceOptions />}
-      {tool.id === 'pin' && <PinToolOptions />}
-      {isUnexploredTool(tool.id) && <UnexploredToolOptions />}
-      {isElevationTool(tool.id) && <ElevationToolOptions />}
-      {tool.id === 'light' && <LightToolOptions />}
-      {tool.id === 'filterMask' && <FilterMaskOptions />}
-      {(tool.id === 'wall' || tool.id === 'wallEdit' || tool.id === 'door') && <WallToolOptions toolId={tool.id} />}
+              </ToolField>
+            )}
+            {spec.hardness && (
+              <ToolField id="hardness">
+                <Row label="Hardness" value={o.hardness.toFixed(2)}>
+                  <Slider size="small" aria-label="Brush hardness" min={0} max={1} step={0.05} value={o.hardness} onChange={(_, v) => editor.setToolOptions(tool.id, { hardness: v as number })} />
+                </Row>
+              </ToolField>
+            )}
+            {spec.strength && (
+              <ToolField id="strength">
+                <Row label={spec.strength.label ?? 'Strength'} value={o.strength.toFixed(2)}>
+                  <Slider size="small" aria-label={`Brush ${(spec.strength.label ?? 'strength').toLowerCase()}`} min={0.05} max={1} step={0.05} value={o.strength} onChange={(_, v) => editor.setToolOptions(tool.id, { strength: v as number })} />
+                </Row>
+              </ToolField>
+            )}
+            {spec.extra?.map((x) => (
+              <ToolField key={x.key} id={x.key}>
+                <Tooltip title={x.hint ?? ''} placement="left">
+                  <Box>
+                    <Row label={x.label} value={(o[x.key] ?? x.default).toFixed(2)}>
+                      <Slider
+                        size="small"
+                        aria-label={x.label}
+                        min={x.min}
+                        max={x.max}
+                        step={x.step}
+                        value={o[x.key] ?? x.default}
+                        onChange={(_, v) => editor.setToolOptions(tool.id, { [x.key]: v as number })}
+                      />
+                    </Row>
+                  </Box>
+                </Tooltip>
+              </ToolField>
+            ))}
+          </Stack>
+        )}
+        {CUSTOM_TIP_TOOLS.has(tool.id) && (
+          <ToolField id="tip">
+            <BrushTipPicker />
+          </ToolField>
+        )}
+        {tool.id === 'lasso' && (
+          <ToolField id="actions">
+            <LassoActions />
+          </ToolField>
+        )}
+        {isColourTool(tool.id) && <ColourPaintOptions toolId={tool.id} />}
+        {tool.id === 'river' && <RiverToolOptions />}
+        {isTextureTool(tool.id) && <TexturePaintOptions toolId={tool.id} />}
+        {(tool.id === 'stamp' || tool.id === 'scatter' || tool.id === 'areaFill') && (
+          <ToolField id="assets">
+            <ChooseStampsButton />
+          </ToolField>
+        )}
+        {tool.id === 'select' && <ObjectPropertiesPanel />}
+        {(tool.id === 'scatter' || tool.id === 'areaFill') && <ScatterToolOptions toolId={tool.id} />}
+        {(tool.id === 'path' || tool.id === 'pathEdit') && <PathToolOptions toolId={tool.id} />}
+        {tool.id === 'shape' && <ShapeToolOptions />}
+        {tool.id === 'territory' && <TerritoryToolOptions />}
+        {tool.id === 'label' && <LabelToolOptions />}
+        {tool.id === 'box' && <BoxToolOptions />}
+        {tool.id === 'cartography' && <CartographyToolOptions />}
+        {tool.id === 'measure' && <MeasureToolOptions />}
+        {tool.id === 'trace' && <TraceOptions />}
+        {tool.id === 'pin' && <PinToolOptions />}
+        {isUnexploredTool(tool.id) && <UnexploredToolOptions />}
+        {isElevationTool(tool.id) && <ElevationToolOptions />}
+        {tool.id === 'light' && <LightToolOptions />}
+        {tool.id === 'filterMask' && <FilterMaskOptions />}
+        {(tool.id === 'wall' || tool.id === 'wallEdit' || tool.id === 'door') && <WallToolOptions toolId={tool.id} />}
+      </ToolFieldsHost>
     </Box>
   );
 }
@@ -200,11 +225,13 @@ function LassoActions() {
   );
 }
 
-function Row({ label, value, children }: { label: string; value: string; children: React.ReactNode }) {
+function Row({ label, value, hint, children }: { label: string; value: string; hint?: string; children: React.ReactNode }) {
   return (
     <Box>
       <Stack direction="row" sx={{ justifyContent: 'space-between' }}>
-        <Typography variant="caption">{label}</Typography>
+        <Typography variant="caption" title={hint}>
+          {label}
+        </Typography>
         <Typography variant="caption" color="text.secondary">
           {value}
         </Typography>

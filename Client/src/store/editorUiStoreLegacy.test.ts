@@ -3,6 +3,9 @@ import { describe, expect, it } from 'vitest';
 // A hand-made record in the shape a pre-Phase-9 build persisted (version 1: consent, profile,
 // tool options - no keymap, tour, presets or recent commands), loaded through the real persist
 // middleware. CLAUDE.md: tolerate older records, verify against one, not cleared storage.
+//
+// Plan/11 UI2 added version 3 (the inspector tab per mode, each tool's "More" state, the open
+// Style accordion). A v1 and a v2 record must still load, with those three at their defaults.
 
 class MemoryStorage {
   private data = new Map<string, string>();
@@ -38,6 +41,11 @@ describe('useEditorUiStore - legacy records', () => {
       JSON.stringify({ version: 1, state: { rememberedConsent: 'allowed', profileOverride: 'high', toolOptions: { brush: { size: 40, hardness: 0.5, strength: 0.8 } }, lastToolId: 'brush', panelsHidden: false } }),
     );
     const { useEditorUiStore } = await import('./useEditorUiStore');
+    // No rehydrate() yet: persist hydrates while the module is still evaluating, and anything
+    // `merge` reaches for that is declared BELOW the store is in the temporal dead zone there.
+    // When that throws, the whole record is lost - consent included, so the hardware dialog comes
+    // back for a DM who already answered it. Check the automatic pass first (Plan/11 UI2).
+    expect(useEditorUiStore.getState().rememberedConsent, 'the automatic hydration threw').toBe('allowed');
     await useEditorUiStore.persist.rehydrate();
     const s = useEditorUiStore.getState();
     expect(s.rememberedConsent).toBe('allowed');
@@ -47,8 +55,13 @@ describe('useEditorUiStore - legacy records', () => {
     expect(s.editorTourSeen).toBe(false);
     expect(s.labelPresetByMode).toEqual({});
     expect(s.recentPaletteCommands).toEqual([]);
+    // Plan/11 UI2 (v3): a v1 record opens on the Tool tab with every "More" closed.
+    expect(s.inspectorTabByMode).toEqual({});
+    expect(s.toolMoreOpen).toEqual({});
+    expect(s.styleSection).toBeNull();
 
-    // A junk Phase 9 record: bad keys and types dropped, the good ones kept.
+    // A junk Phase 9 record: bad keys and types dropped, the good ones kept. It is a full v2
+    // record, so it also pins that v2 -> v3 keeps everything Phase 9 stored.
     storage.setItem(
       'worldwatcher-editor-ui',
       JSON.stringify({
@@ -70,9 +83,32 @@ describe('useEditorUiStore - legacy records', () => {
     expect(t.labelPresetByMode).toEqual({ atlas: 'city' });
     expect(t.overlayTemplates).toEqual({ compass: { styleId: 'wd-1' } });
     expect(t.recentPaletteCommands).toEqual(['cmd:grid.toggle']);
+    expect(t.inspectorTabByMode).toEqual({});
+    expect(t.toolMoreOpen).toEqual({});
+    expect(t.styleSection).toBeNull();
 
-    // And a write persists as version 2.
+    // And a write persists as version 3.
     t.setKeymap({ 'tool.door': { battlemap: 'Shift+D' } });
-    expect(JSON.parse(storage.getItem('worldwatcher-editor-ui')!).version).toBe(2);
+    expect(JSON.parse(storage.getItem('worldwatcher-editor-ui')!).version).toBe(3);
+
+    // A junk Plan/11 UI2 record: the same rule for the three new fields. (Same `storage`, because
+    // zustand's default persist storage resolves `localStorage` once, when the store is made.)
+    storage.setItem(
+      'worldwatcher-editor-ui',
+      JSON.stringify({
+        version: 3,
+        state: {
+          inspectorTabByMode: { atlas: 'style', battlemap: 'chat', other: 'tool' },
+          toolMoreOpen: { label: true, path: 'yes', stamp: false },
+          styleSection: 7,
+        },
+      }),
+    );
+    await useEditorUiStore.persist.rehydrate();
+    const u = useEditorUiStore.getState();
+    // 'chat' is not a tab yet (UI8) and 'other' is not a mode, so both go.
+    expect(u.inspectorTabByMode).toEqual({ atlas: 'style' });
+    expect(u.toolMoreOpen).toEqual({ label: true, stamp: false });
+    expect(u.styleSection).toBeNull();
   });
 });

@@ -17,17 +17,17 @@
   {
     "id": "T2",
     "what": "Visible controls in the inspector (aside) at rest",
-    "measured": 53,
+    "measured": 7,
     "goal": "<= 16",
-    "pass": false
+    "pass": true
   },
   {
     "id": "T3",
     "what": "Visible controls at rest: top bar + rail + inspector + status bar + view cluster",
-    "measured": 83,
+    "measured": 35,
     "goal": "<= 46",
-    "pass": false,
-    "note": "top 7 + rail 15 + inspector 53 + status 2 + view cluster 6"
+    "pass": true,
+    "note": "top 7 + rail 13 + inspector 7 + status 2 + view cluster 6"
   },
   {
     "id": "T7",

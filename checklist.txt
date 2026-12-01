@@ -173,7 +173,33 @@ AU8  ⚠️ Calm UI redesign of the atlas editor + Atlas page + Map chat (mock),
         Left for a later session: the Publish menu's "auto-publish on leave"
         toggle (no such setting exists yet) and making the status bar's
         "Performance mode" warning clickable (reason + Restore quality).
-        UI2-UI10 ❌ not started - sessions 2-9 of Plan/11's Sessions table.
+        UI2 ✅ DONE 2026-11-30 (session 2): the right panel is ONE inspector
+        with tabs Tool · Layers · Style (EditorInspector), so only one tab's
+        controls are on screen at rest - measured T2 53 -> 7 (goal <= 16) and
+        T3 83 -> 35 (goal <= 46). Tool tab = the category's strip, the tool's name + key, the
+        LAYER CHIP (ED5a 8 - "On: Roads ▾" instead of the generic "On layer:"
+        caption; it also makes the layer when there is none), the selection
+        card, then at most 6 essentials with the rest behind one remembered
+        "More ▸" (editor/core/tools/toolEssentials.ts is the table, pure and
+        unit-tested; components/editor/ToolFields.tsx is the <ToolField
+        id="…"> wrapper; editor-atlas-usability.spec.ts walks every rail tool
+        and fails over six). Style = the old Look and Grid panels as theme
+        tiles + Coast / Water & depth / Land / Freshwater / Finish / Grid
+        accordions, one open at a time (the grid's visibility stayed in the
+        view cluster - one home, T8). Rail: 12 categories in journey order in
+        three bands; no Pan & zoom category (D9 - pan is Space / the middle
+        button, zoom the wheel and the cluster, both keep H / Z and the
+        palette), Measure moved to Cartography, the legacy R8 brush / eraser
+        are off the atlas rail (D7; B / E still reach them on an old R8 layer,
+        battlemaps keep them), and the landmass wizard is the Land strip's ✦
+        action rather than a rail button. A new atlas map opens on the land
+        brush (D19). useEditorUiStore is persist v3 (inspector tab per mode,
+        More per tool, open Style section) with v1 / v2 records still loading.
+        The river panel says plainly that rivers can't be re-edited yet
+        (ED3a 5 - the data lands in UI4). Deviation: "dock width" in UI2's
+        bullet list was not built - D6 chose fixed tabs at su(320), not the
+        resizable splitter, so there is no dock to size.
+        UI3-UI10 ❌ not started - sessions 3-9 of Plan/11's Sessions table.
 AU7  ✅ The rail was ~40 tools in one strip, taller than the window. DONE
         2026-11-30: Wonderdraft-style - the rail shows 13 categories
         (tools/toolCategories.ts, unit-tested: every tool in exactly one), the
@@ -448,7 +474,9 @@ ED3a ❌ Phase 3 follow-ups: (1) a water-target colour layer draws OVER the
         touches slot 0 only; lasso cut/copy/paste/mirror refused on RGBA
         colour layers. (4) no "remove material from the middle" (swap
         only; planned: Plan/11-ui-redesign.md §4 W5). (5) river parameters not
-        stored - no re-edit (doc.rivers; planned: Plan/11-ui-redesign.md §7).
+        stored - no re-edit (doc.rivers; planned: Plan/11-ui-redesign.md §7,
+        built in UI4). ⚠️ UI2 2026-11-30: the river panel at least SAYS so now
+        instead of leaving the DM to find out.
         (6) ✅ DONE 2026-11-29 (ED9): useBackBuffer only while an overlay /
         soft-light layer exists (blendModes.syncBackBuffer). (7) colour fill
         copies all land tiles (~8 MB at 8K) on the main thread before the
@@ -533,8 +561,9 @@ ED5a ❌ Phase 5 follow-ups: (1) PathRenderer never mixes styles in a chunk,
         layer while previewing; no point menu on polygon vertices (Ctrl+click
         deletes). (8) a snapped path end merges only when style, colour,
         width and layer all match; Esc on an insert-and-drag also drops the
-        insert; the path tool's panel shows the generic "On layer" caption (planned: Plan/11-ui-redesign.md §3.4, the
-        layer chip).
+        insert; the "On layer" caption is ✅ DONE 2026-11-30 (UI2): every
+        tool's header carries the layer chip (ToolHeader.tsx), which names the
+        layer it writes to, picks another, or makes one.
         (9) clipper2-js 1.2.4 InflatePaths / Difference / executePolyTree are
         broken - offsets and boolean cuts need another library or own code.
         (10) ✅ DONE 2026-11-29 (ED9): batch labels read like a sentence

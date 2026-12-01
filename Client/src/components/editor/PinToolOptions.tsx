@@ -37,6 +37,8 @@ import { useEditor, useEditorVersion } from './EditorContext';
 import { EntityTypeBadge } from './EntityPicker';
 import { usePinUiVersion } from './atlasUi';
 import { AddPinGroupMenu } from './PinGroupControls';
+import { SelectionCard } from './SelectionCard';
+import { ToolField } from './ToolFields';
 
 export function Marker({ colour, glyph, size }: { colour: string; glyph: PinGlyph; size: number }) {
   return <Box component="span" aria-hidden sx={{ display: 'inline-flex', width: size, height: size, flexShrink: 0, '& svg': { display: 'block', filter: 'drop-shadow(0 1px 1.5px rgba(0,0,0,0.35))' } }} dangerouslySetInnerHTML={{ __html: pinMarkerSvg(colour, glyph, size) }} />;
@@ -44,7 +46,8 @@ export function Marker({ colour, glyph, size }: { colour: string; glyph: PinGlyp
 
 /** The pin tool's panel (Phase 8): with a pin selected, it edits IT - link (change / clear /
  * open), glyph override, GM-only, group (one undo step each); otherwise it shows where new pins
- * go and the map's pin groups. */
+ * go and the map's pin groups. Plan/11 UI2: the selected pin's four controls are its essentials
+ * and open in a SelectionCard; "Add pin group" is the only thing under "More". */
 export function PinToolOptions() {
   const editor = useEditor();
   useEditorVersion();
@@ -60,19 +63,25 @@ export function PinToolOptions() {
           New pins go to
         </Typography>
         {groups.length ? (
-          <TextField select size="small" value={target?.id ?? ''} onChange={(e) => editor.setActiveLayer(e.target.value)} slotProps={{ htmlInput: { 'data-testid': 'pin-target-group' } }}>
-            {groups.map((g) => (
-              <MenuItem key={g.id} value={g.id} disabled={!g.visible || g.locked}>
-                <GroupLabel name={g.name} colour={pinGroupStyle(g).colour} glyph={pinGroupStyle(g).glyph} gmOnly={g.gmOnly} />
-              </MenuItem>
-            ))}
-          </TextField>
+          <ToolField id="group">
+            <TextField fullWidth select size="small" value={target?.id ?? ''} onChange={(e) => editor.setActiveLayer(e.target.value)} slotProps={{ htmlInput: { 'data-testid': 'pin-target-group' } }}>
+              {groups.map((g) => (
+                <MenuItem key={g.id} value={g.id} disabled={!g.visible || g.locked}>
+                  <GroupLabel name={g.name} colour={pinGroupStyle(g).colour} glyph={pinGroupStyle(g).glyph} gmOnly={g.gmOnly} />
+                </MenuItem>
+              ))}
+            </TextField>
+          </ToolField>
         ) : (
           <Typography variant="body2" color="text.secondary">
             A <b>Pins</b> group is made with the first pin.
           </Typography>
         )}
-        <AddPinGroupMenu variant="button" />
+        {/* Same `group` field as the picker above: "which group - or make one" is one choice, and
+            with no pins layer yet the button is the only thing on the panel worth clicking. */}
+        <ToolField id="group">
+          <AddPinGroupMenu variant="button" />
+        </ToolField>
       </Stack>
     );
   }
@@ -85,90 +94,99 @@ export function PinToolOptions() {
   const glyph = pinGlyph(pin, layer);
   return (
     <Stack spacing={1.25} sx={{ mt: 1 }} data-testid="pin-options">
-      <Box
-        sx={{
-          p: 1.25,
-          borderRadius: 2,
-          border: 1,
-          borderColor: d.state === 'missing' ? 'error.main' : d.state === 'unlinked' ? 'divider' : alpha(style.colour, 0.5),
-          borderStyle: d.state === 'unlinked' ? 'dashed' : 'solid',
-          bgcolor: d.state === 'missing' ? (t) => alpha(t.palette.error.main, 0.08) : alpha(style.colour, 0.07),
-        }}
-        data-testid="pin-link-card"
-        data-state={d.state}
-      >
-        <Stack direction="row" sx={{ gap: 1.25, alignItems: 'center' }}>
-          {pin.link ? <EntityTypeBadge type={pin.link.type} size={su(34)} /> : <Marker colour={style.colour} glyph={glyph} size={su(34)} />}
-          <Box sx={{ minWidth: 0, flex: 1 }}>
-            <Typography variant="body2" noWrap sx={{ fontWeight: 700, fontStyle: d.state === 'ok' ? 'normal' : 'italic', color: d.state === 'missing' ? 'error.main' : undefined }} data-testid="pin-link-name">
-              {d.text}
-            </Typography>
-            <Typography variant="caption" color="text.secondary" noWrap component="div">
-              {d.state === 'missing'
-                ? 'The linked entity was deleted'
-                : pin.link
-                  ? `${PIN_ENTITY_LABEL[pin.link.type]}${d.resolved?.subtitle ? ` · ${d.resolved.subtitle.replace(/_/g, ' ')}` : ''}`
-                  : 'Link it to show a name and a preview'}
-            </Typography>
-          </Box>
-          {d.state === 'missing' && <WarningAmberIcon color="error" fontSize="small" />}
-        </Stack>
-        {d.resolved?.campaignName && <Chip size="small" variant="outlined" label={d.resolved.campaignName} sx={{ mt: 0.75, height: su(20), fontSize: su(10.5) }} />}
-        <Stack direction="row" sx={{ gap: 0.5, mt: 1, flexWrap: 'wrap' }}>
-          <Button size="small" variant={pin.link && d.state !== 'missing' ? 'outlined' : 'contained'} startIcon={<LinkIcon />} onClick={() => requestPinLink(editor, pin.id, 'relink')} data-testid="pin-link-change">
-            {pin.link ? 'Change' : 'Link…'}
-          </Button>
-          {pin.link && (
-            <Button size="small" variant="outlined" startIcon={<LinkOffIcon />} onClick={() => void setPinLink(editor, pin.id, null)} data-testid="pin-link-clear">
-              Clear
-            </Button>
+      <SelectionCard title="pin" count={1} testId="pin-selection" subtitle="Drag to move · arrows nudge · Del removes · Esc deselects">
+        <Stack spacing={1.25}>
+          <ToolField id="link">
+            <Box
+              sx={{
+                p: 1.25,
+                borderRadius: 2,
+                border: 1,
+                borderColor: d.state === 'missing' ? 'error.main' : d.state === 'unlinked' ? 'divider' : alpha(style.colour, 0.5),
+                borderStyle: d.state === 'unlinked' ? 'dashed' : 'solid',
+                bgcolor: d.state === 'missing' ? (t) => alpha(t.palette.error.main, 0.08) : alpha(style.colour, 0.07),
+              }}
+              data-testid="pin-link-card"
+              data-state={d.state}
+            >
+              <Stack direction="row" sx={{ gap: 1.25, alignItems: 'center' }}>
+                {pin.link ? <EntityTypeBadge type={pin.link.type} size={su(34)} /> : <Marker colour={style.colour} glyph={glyph} size={su(34)} />}
+                <Box sx={{ minWidth: 0, flex: 1 }}>
+                  <Typography variant="body2" noWrap sx={{ fontWeight: 700, fontStyle: d.state === 'ok' ? 'normal' : 'italic', color: d.state === 'missing' ? 'error.main' : undefined }} data-testid="pin-link-name">
+                    {d.text}
+                  </Typography>
+                  <Typography variant="caption" color="text.secondary" noWrap component="div">
+                    {d.state === 'missing'
+                      ? 'The linked entity was deleted'
+                      : pin.link
+                        ? `${PIN_ENTITY_LABEL[pin.link.type]}${d.resolved?.subtitle ? ` · ${d.resolved.subtitle.replace(/_/g, ' ')}` : ''}`
+                        : 'Link it to show a name and a preview'}
+                  </Typography>
+                </Box>
+                {d.state === 'missing' && <WarningAmberIcon color="error" fontSize="small" />}
+              </Stack>
+              {d.resolved?.campaignName && <Chip size="small" variant="outlined" label={d.resolved.campaignName} sx={{ mt: 0.75, height: su(20), fontSize: su(10.5) }} />}
+              <Stack direction="row" sx={{ gap: 0.5, mt: 1, flexWrap: 'wrap' }}>
+                <Button size="small" variant={pin.link && d.state !== 'missing' ? 'outlined' : 'contained'} startIcon={<LinkIcon />} onClick={() => requestPinLink(editor, pin.id, 'relink')} data-testid="pin-link-change">
+                  {pin.link ? 'Change' : 'Link…'}
+                </Button>
+                {pin.link && (
+                  <Button size="small" variant="outlined" startIcon={<LinkOffIcon />} onClick={() => void setPinLink(editor, pin.id, null)} data-testid="pin-link-clear">
+                    Clear
+                  </Button>
+                )}
+                {href && (
+                  <Tooltip title="Open in a new tab">
+                    <Button
+                      size="small"
+                      startIcon={<OpenInNewIcon />}
+                      onClick={() => {
+                        prepareOpen(worldId, d.resolved);
+                        window.open(href, '_blank', 'noopener');
+                      }}
+                    >
+                      Open
+                    </Button>
+                  </Tooltip>
+                )}
+              </Stack>
+            </Box>
+          </ToolField>
+
+          <ToolField id="glyph">
+            <GlyphPicker colour={style.colour} value={pin.glyph ?? null} fallback={style.glyph !== 'pin' ? style.glyph : defaultPinGlyph(pin.link?.type)} onChange={(g) => void setPinGlyph(editor, pin.id, g)} />
+          </ToolField>
+
+          <ToolField id="gmOnly">
+            <FormControlLabel
+              control={<Switch size="small" checked={!!pin.gmOnly} onChange={(e) => void setPinGmOnly(editor, pin.id, e.target.checked)} slotProps={{ input: { 'aria-label': 'GM-only pin', 'data-testid': 'pin-gm-only' } as Record<string, unknown> }} />}
+              label={
+                <Stack direction="row" sx={{ alignItems: 'center', gap: 0.5 }}>
+                  <LockPersonIcon sx={{ fontSize: su(16), opacity: 0.8 }} />
+                  <Typography variant="body2">GM-only</Typography>
+                  {layer?.gmOnly && (
+                    <Typography variant="caption" color="text.secondary">
+                      (the whole group is)
+                    </Typography>
+                  )}
+                </Stack>
+              }
+            />
+          </ToolField>
+
+          {groups.length > 0 && (
+            <ToolField id="group">
+              <TextField fullWidth select size="small" label="Group" value={pin.layer} onChange={(e) => void movePinToGroup(editor, pin.id, e.target.value)} slotProps={{ htmlInput: { 'data-testid': 'pin-group' } }}>
+                {groups.map((g) => (
+                  <MenuItem key={g.id} value={g.id}>
+                    <GroupLabel name={g.name} colour={pinGroupStyle(g).colour} glyph={pinGroupStyle(g).glyph} gmOnly={g.gmOnly} />
+                  </MenuItem>
+                ))}
+              </TextField>
+            </ToolField>
           )}
-          {href && (
-            <Tooltip title="Open in a new tab">
-              <Button
-                size="small"
-                startIcon={<OpenInNewIcon />}
-                onClick={() => {
-                  prepareOpen(worldId, d.resolved);
-                  window.open(href, '_blank', 'noopener');
-                }}
-              >
-                Open
-              </Button>
-            </Tooltip>
-          )}
         </Stack>
-      </Box>
-
-      <GlyphPicker colour={style.colour} value={pin.glyph ?? null} fallback={style.glyph !== 'pin' ? style.glyph : defaultPinGlyph(pin.link?.type)} onChange={(g) => void setPinGlyph(editor, pin.id, g)} />
-
-      <FormControlLabel
-        control={<Switch size="small" checked={!!pin.gmOnly} onChange={(e) => void setPinGmOnly(editor, pin.id, e.target.checked)} slotProps={{ input: { 'aria-label': 'GM-only pin', 'data-testid': 'pin-gm-only' } as Record<string, unknown> }} />}
-        label={
-          <Stack direction="row" sx={{ alignItems: 'center', gap: 0.5 }}>
-            <LockPersonIcon sx={{ fontSize: su(16), opacity: 0.8 }} />
-            <Typography variant="body2">GM-only</Typography>
-            {layer?.gmOnly && (
-              <Typography variant="caption" color="text.secondary">
-                (the whole group is)
-              </Typography>
-            )}
-          </Stack>
-        }
-      />
-
-      {groups.length > 0 && (
-        <TextField select size="small" label="Group" value={pin.layer} onChange={(e) => void movePinToGroup(editor, pin.id, e.target.value)} slotProps={{ htmlInput: { 'data-testid': 'pin-group' } }}>
-          {groups.map((g) => (
-            <MenuItem key={g.id} value={g.id}>
-              <GroupLabel name={g.name} colour={pinGroupStyle(g).colour} glyph={pinGroupStyle(g).glyph} gmOnly={g.gmOnly} />
-            </MenuItem>
-          ))}
-        </TextField>
-      )}
-      <Typography variant="caption" color="text.secondary">
-        Drag to move · arrows nudge · Del removes · Esc deselects
-      </Typography>
+      </SelectionCard>
     </Stack>
   );
 }

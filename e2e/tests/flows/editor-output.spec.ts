@@ -2,6 +2,7 @@ import '../perf/perf'; // window.__wwEditor typing
 import type { Page } from '@playwright/test';
 import { test, expect, type Scratch } from './scratch';
 import { openNewBattlemap, run, seedConsent, settleAll } from './editorBattle';
+import { openInspectorTab } from './editorUi';
 
 /** Map editor Phase 9 "output": export options (region + layer subset, pixel-checked), the 16K
  * guard, print tiles (PDF page count), the theme manager (save -> partial apply -> export /
@@ -152,7 +153,9 @@ test('themes: save -> apply only some parts -> export / import round trip', asyn
     await run(page, 'theme.apply', { builtinId: 'adventure' });
     const undoBefore = await page.evaluate(() => window.__wwEditor!.editor.history.snapshot().labels.length);
 
-    // The dialog: pick the saved theme, only Water + Grade.
+    // The dialog: pick the saved theme, only Water + Grade. (Plan/11 UI2: it opens from the
+    // inspector's Style tab, which is not the tab a new map lands on.)
+    await openInspectorTab(page, 'style');
     await page.getByTestId('theme-manager-open').click();
     await page.getByTestId(`theme-card-saved-${name}`).click();
     await page.getByRole('checkbox', { name: 'Everything' }).click(); // none

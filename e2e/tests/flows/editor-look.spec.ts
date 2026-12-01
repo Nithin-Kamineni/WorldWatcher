@@ -1,6 +1,7 @@
 import '../perf/perf'; // window.__wwEditor typing
 import type { Page } from '@playwright/test';
 import { test, expect } from './scratch';
+import { openInspectorTab } from './editorUi';
 
 /** Phase 2 look: every coast style draws, and draws differently; the theme textures arrive; the
  * grade pass (vignette + paper) is in canvas space, so an export chunk matches the whole map.
@@ -134,8 +135,8 @@ for (const want of ['webgpu', 'webgl'] as const) {
     const corner2 = await region(page, 0, 0, 64, 64);
     expect(meanDiff(corner2.mean, corner1.mean), 'grade + paper change the image').toBeGreaterThan(1);
 
-    // The Look panel: picking a theme is one undo step.
-    await page.getByTestId('look-toggle').click();
+    // The Style tab (Plan/11 UI2, was the Look panel): picking a theme is one undo step.
+    await openInspectorTab(page, 'style');
     await page.getByTestId('theme-worn').click();
     await expect.poll(() => page.evaluate(() => window.__wwEditor!.editor.doc.themeId)).toBe('worn');
     await page.keyboard.press('Control+z');

@@ -2,6 +2,7 @@ import '../perf/perf'; // window.__wwEditor typing
 import type { Page } from '@playwright/test';
 import { test, expect } from './scratch';
 import { addWalls, openNewBattlemap, run, settleAll } from './editorBattle';
+import { openInspectorTab } from './editorUi';
 
 /** Phase 7 floors (editor/core/battle/floors.ts, render/floorHider.ts): the switcher in the layers
  * panel adds / renames / deletes floors, the panel lists the shown floor's layers only, the scene
@@ -38,6 +39,8 @@ test('floors: add / switch / rename / delete with undo; the panel and the scene 
   // a vector renderer's containers to hide.
   await run(page, 'path.add', { points: [50, 50, 500, 300, 800, 100] });
   await settleAll(page);
+  // Plan/11 UI2: the floor switcher sits atop the layer tree, which is the inspector's Layers tab.
+  await openInspectorTab(page, 'layers');
   const switcher = page.getByTestId('floor-switcher');
   await expect(switcher).toHaveAttribute('data-floor-count', '1');
 

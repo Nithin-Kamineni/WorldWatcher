@@ -27,13 +27,17 @@ import { territoryOverlay } from '../../editor/core/vector/territoryOverlay';
 import { su } from '../../theme/uiScale';
 import { useEditor, useEditorVersion } from './EditorContext';
 import { TerritoryFactionSection } from './TerritoryFactionSection';
+import { SelectionCard } from './SelectionCard';
+import { ToolField } from './ToolFields';
 
 const STYLE_LABEL: Record<BorderStyle, string> = { solid: 'Solid', dash: 'Dashed', darkDot: 'Dark dots', gradient: 'Gradient' };
 
 /** The territory tool's options (Plan/03 §7, WD's Regions panel): colour, border width, border
  * style, inner opacity, smoothing, sort order and name, plus the area in map units² and px².
  * With a territory selected the panel shows and edits IT (one undo step per change, on release);
- * the values are also remembered as the tool's options for the next territory (U5). */
+ * the values are also remembered as the tool's options for the next territory (U5). Plan/11 UI2
+ * (W12): the selection opens a card with its name, faction, area and order / delete actions, and
+ * Name / Colour / Border style / Faction are the essentials - the rest is under "More". */
 export function TerritoryToolOptions() {
   const editor = useEditor();
   useEditorVersion();
@@ -97,13 +101,13 @@ export function TerritoryToolOptions() {
     } else setNextTerritoryName(editor, name);
   };
 
-  return (
-    <Stack spacing={1} sx={{ mt: 1 }} data-testid="territory-options">
-      <Typography variant="caption" color="text.secondary">
-        {sel ? `Editing ${sel.name ? `"${sel.name}"` : 'the selected territory'} · Esc deselects` : st.clicks.length ? `Drawing: ${st.clicks.length} point${st.clicks.length === 1 ? '' : 's'} · Enter finishes` : 'New territory'}
-      </Typography>
+  // Name and Area read the selected territory when there is one, and the next territory's when
+  // there is not - the same control in either place (Plan/11 UI2 §3.4 (5), W12).
+  const nameField = (
+    <ToolField id="name">
       <TextField
         size="small"
+        fullWidth
         label={sel ? 'Name' : 'Name (next territory)'}
         value={name}
         onChange={(e) => setName(e.target.value)}
@@ -113,75 +117,111 @@ export function TerritoryToolOptions() {
         }}
         slotProps={{ htmlInput: { 'data-testid': 'territory-name' } }}
       />
-      <Stack direction="row" sx={{ alignItems: 'center', gap: 1 }}>
-        <Typography variant="caption" sx={{ minWidth: su(48) }}>
-          Colour
-        </Typography>
-        <Tooltip title="Territory colour (fill and border)">
-          <Box
-            component="input"
-            type="color"
-            aria-label="Territory colour"
-            data-testid="territory-colour"
-            value={v.colour}
-            onChange={(e: React.ChangeEvent<HTMLInputElement>) => setLive((l) => ({ ...l, colour: e.target.value }))}
-            onBlur={(e: React.FocusEvent<HTMLInputElement>) => e.target.value !== shown.colour && commit('colour', e.target.value)}
-            sx={{ width: su(36), height: su(24), p: 0, border: 0, bgcolor: 'transparent', cursor: 'pointer' }}
-          />
-        </Tooltip>
-        <Typography variant="caption" color="text.secondary" sx={{ fontFamily: 'monospace' }}>
-          {v.colour}
-        </Typography>
-      </Stack>
-      {slider('borderWidth', 'Border width', 0, 64, 1, 'Image px; the border lies inside the territory')}
-      <Box>
-        <Typography variant="caption">Border style</Typography>
-        <ToggleButtonGroup
-          size="small"
-          exclusive
-          value={v.borderStyle}
-          onChange={(_, x: BorderStyle | null) => x && commit('borderStyle', x)}
-          sx={{ display: 'flex', flexWrap: 'wrap', mt: 0.5 }}
-          aria-label="Border style"
+    </ToolField>
+  );
+  const areaBlock = (
+    <Box data-testid="territory-area">
+      <Typography variant="caption" sx={{ fontWeight: 600 }}>
+        Area
+      </Typography>
+      <Typography variant="caption" color="text.secondary" component="div">
+        {area ?? 'Draw or select a territory'}
+      </Typography>
+    </Box>
+  );
+
+  return (
+    <Stack spacing={1} sx={{ mt: 1 }} data-testid="territory-options">
+      {sel ? (
+        <SelectionCard
+          title="territory"
+          count={1}
+          testId="territory-selection"
+          subtitle={`${sel.name ? `"${sel.name}" · ` : ''}the options below edit it · Esc deselects`}
+          actions={
+            <>
+              <Tooltip title="Bring forward past the next overlapping territory (])">
+                <Button size="small" variant="outlined" onClick={() => void moveTerritory(editor, sel.id, 'forward')} data-testid="territory-forward">
+                  Forward
+                </Button>
+              </Tooltip>
+              <Tooltip title="Send backward under the next overlapping territory ([)">
+                <Button size="small" variant="outlined" onClick={() => void moveTerritory(editor, sel.id, 'backward')} data-testid="territory-backward">
+                  Backward
+                </Button>
+              </Tooltip>
+              <Tooltip title="Delete this territory (Del)">
+                <Button size="small" color="error" variant="outlined" onClick={() => void deleteTerritory(editor, sel.id)} data-testid="territory-delete">
+                  Delete
+                </Button>
+              </Tooltip>
+            </>
+          }
         >
-          {BORDER_STYLES.map((s) => (
-            <ToggleButton key={s} value={s} data-testid={`territory-border-${s}`} sx={{ flex: 1, py: 0.25, fontSize: su(11) }}>
-              {STYLE_LABEL[s]}
-            </ToggleButton>
-          ))}
-        </ToggleButtonGroup>
-      </Box>
-      {slider('innerOpacity', 'Inner opacity', 0, 1, 0.05, 'How strongly the territory is filled with its colour')}
-      {slider('smoothing', 'Smoothing', 0, 1, 0.05, 'Rounds the corners of the outline')}
-      {slider('sort', 'Sort order', -20, 20, 1, 'A higher territory hides lower ones (fill and border) where they overlap')}
-      {sel && editor.doc.mode === 'atlas' && <TerritoryFactionSection territory={sel} />}
-      <Box data-testid="territory-area">
-        <Typography variant="caption" sx={{ fontWeight: 600 }}>
-          Area
-        </Typography>
-        <Typography variant="caption" color="text.secondary" component="div">
-          {area ?? 'Draw or select a territory'}
-        </Typography>
-      </Box>
-      {sel && (
-        <Stack direction="row" sx={{ gap: 0.5, flexWrap: 'wrap' }}>
-          <Tooltip title="Bring forward past the next overlapping territory (])">
-            <Button size="small" variant="outlined" onClick={() => void moveTerritory(editor, sel.id, 'forward')} data-testid="territory-forward">
-              Forward
-            </Button>
-          </Tooltip>
-          <Tooltip title="Send backward under the next overlapping territory ([)">
-            <Button size="small" variant="outlined" onClick={() => void moveTerritory(editor, sel.id, 'backward')} data-testid="territory-backward">
-              Backward
-            </Button>
-          </Tooltip>
-          <Tooltip title="Delete this territory (Del)">
-            <Button size="small" color="error" variant="outlined" onClick={() => void deleteTerritory(editor, sel.id)} data-testid="territory-delete">
-              Delete
-            </Button>
-          </Tooltip>
-        </Stack>
+          <Stack spacing={1}>
+            {nameField}
+            {editor.doc.mode === 'atlas' && (
+              <ToolField id="faction">
+                <TerritoryFactionSection territory={sel} />
+              </ToolField>
+            )}
+            {areaBlock}
+          </Stack>
+        </SelectionCard>
+      ) : (
+        <>
+          <Typography variant="caption" color="text.secondary">
+            {st.clicks.length ? `Drawing: ${st.clicks.length} point${st.clicks.length === 1 ? '' : 's'} · Enter finishes` : 'New territory'}
+          </Typography>
+          {nameField}
+        </>
       )}
+      <ToolField id="colour">
+        <Stack direction="row" sx={{ alignItems: 'center', gap: 1 }}>
+          <Typography variant="caption" sx={{ minWidth: su(48) }}>
+            Colour
+          </Typography>
+          <Tooltip title="Territory colour (fill and border)">
+            <Box
+              component="input"
+              type="color"
+              aria-label="Territory colour"
+              data-testid="territory-colour"
+              value={v.colour}
+              onChange={(e: React.ChangeEvent<HTMLInputElement>) => setLive((l) => ({ ...l, colour: e.target.value }))}
+              onBlur={(e: React.FocusEvent<HTMLInputElement>) => e.target.value !== shown.colour && commit('colour', e.target.value)}
+              sx={{ width: su(36), height: su(24), p: 0, border: 0, bgcolor: 'transparent', cursor: 'pointer' }}
+            />
+          </Tooltip>
+          <Typography variant="caption" color="text.secondary" sx={{ fontFamily: 'monospace' }}>
+            {v.colour}
+          </Typography>
+        </Stack>
+      </ToolField>
+      <ToolField id="borderStyle">
+        <Box>
+          <Typography variant="caption">Border style</Typography>
+          <ToggleButtonGroup
+            size="small"
+            exclusive
+            value={v.borderStyle}
+            onChange={(_, x: BorderStyle | null) => x && commit('borderStyle', x)}
+            sx={{ display: 'flex', flexWrap: 'wrap', mt: 0.5 }}
+            aria-label="Border style"
+          >
+            {BORDER_STYLES.map((s) => (
+              <ToggleButton key={s} value={s} data-testid={`territory-border-${s}`} sx={{ flex: 1, py: 0.25, fontSize: su(11) }}>
+                {STYLE_LABEL[s]}
+              </ToggleButton>
+            ))}
+          </ToggleButtonGroup>
+        </Box>
+      </ToolField>
+      <ToolField id="borderWidth">{slider('borderWidth', 'Border width', 0, 64, 1, 'Image px; the border lies inside the territory')}</ToolField>
+      <ToolField id="innerOpacity">{slider('innerOpacity', 'Inner opacity', 0, 1, 0.05, 'How strongly the territory is filled with its colour')}</ToolField>
+      <ToolField id="smoothing">{slider('smoothing', 'Smoothing', 0, 1, 0.05, 'Rounds the corners of the outline')}</ToolField>
+      <ToolField id="sortOrder">{slider('sort', 'Sort order', -20, 20, 1, 'A higher territory hides lower ones (fill and border) where they overlap')}</ToolField>
+      {!sel && areaBlock}
       <Typography variant="caption" color="text.secondary">
         {editor.doc.mode === 'atlas' ? 'Hold Shift to snap points to the coast (Alt: no snapping). ' : ''}Ctrl+click selects; drag points, Alt+click an edge adds one, Alt+click a point removes it.
       </Typography>

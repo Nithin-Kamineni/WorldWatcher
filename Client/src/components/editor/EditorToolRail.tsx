@@ -1,13 +1,10 @@
-import { useEffect, type ReactNode } from 'react';
+import { Fragment, useEffect, type ReactNode } from 'react';
 import Box from '@mui/material/Box';
 import Divider from '@mui/material/Divider';
 import IconButton from '@mui/material/IconButton';
 import Tooltip from '@mui/material/Tooltip';
 import Typography from '@mui/material/Typography';
-import AutoAwesomeIcon from '@mui/icons-material/AutoAwesome';
 import CollectionsIcon from '@mui/icons-material/Collections';
-import { landLayerId } from '../../editor/core/procgen/applyLandmass';
-import { openLandmassWizard } from '../../store/useLandmassWizardStore';
 import { toggleAssetBrowser, useAssetBrowserStore } from '../../store/useAssetBrowserStore';
 import { categoriesFor, categoryOf, lastToolIn, rememberTool } from '../../editor/core/tools/toolCategories';
 import { globeShown, leaveGlobeFor, toolOnGlobe } from '../../editor/core/globe/globeState';
@@ -42,13 +39,17 @@ export function EditorToolRail() {
       data-tour="editor-rail"
       sx={{ width: EDITOR_RAIL_WIDTH, flex: '0 0 auto', minHeight: 0, overflowY: 'auto', overflowX: 'hidden', scrollbarWidth: 'none', '& > *': { flexShrink: 0 }, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 0.5, py: 1, borderRight: 1, borderColor: 'editor.chromeBorder', bgcolor: 'editor.chrome' }}
     >
-      {cats.map((cat) => {
+      {cats.map((cat, i) => {
         const isActive = activeCat?.id === cat.id;
+        // Plan/11 UI2 §3.5: a thin divider between the journey's bands (shape the world · dress
+        // it · name and share it · battlemap).
+        const newBand = i > 0 && cats[i - 1].band !== cat.band;
         const flatOnly = onGlobe && cat.tools.every((id) => !toolOnGlobe(editor.tools.get(id)!));
         const names = cat.tools.map((id) => withKey(editor.tools.get(id)!.label, keys.toolKey(id)));
         return (
+          <Fragment key={cat.id}>
+            {newBand && <Divider flexItem sx={{ my: 0.25, mx: 1.5, borderColor: 'editor.chromeBorder' }} />}
           <RailButton
-            key={cat.id}
             testId={`toolcat-${cat.id}`}
             label={cat.label}
             active={isActive}
@@ -74,6 +75,7 @@ export function EditorToolRail() {
             }
             icon={<CategoryIcon id={cat.id} label={cat.label} />}
           />
+          </Fragment>
         );
       })}
       <Divider flexItem sx={{ my: 0.5 }} />
@@ -93,23 +95,6 @@ export function EditorToolRail() {
         }
         icon={<CollectionsIcon fontSize="small" />}
       />
-      {landLayerId(editor) && (
-        <RailButton
-          testId="tool-landmass-wizard"
-          label={withKey('Landmass wizard', keys.keyFor('landmass.wizard'))}
-          active={false}
-          onClick={openLandmassWizard}
-          tip={
-            <Box>
-              <Typography variant="body2" sx={{ fontWeight: 600 }}>
-                {withKey('Landmass wizard', keys.keyFor('landmass.wizard'))}
-              </Typography>
-              <Typography variant="caption">Generate a continent, islands or a pangaea from a seed.</Typography>
-            </Box>
-          }
-          icon={<AutoAwesomeIcon fontSize="small" />}
-        />
-      )}
     </Box>
   );
 }

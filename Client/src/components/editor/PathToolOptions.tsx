@@ -30,13 +30,17 @@ import { clearPathDraft, commitPathDraft, pathDraftOf } from '../../editor/core/
 import { su } from '../../theme/uiScale';
 import { useEditor, useEditorVersion } from './EditorContext';
 import { BlocksSightSwitch } from './BlocksSightSwitch';
+import { SelectionCard } from './SelectionCard';
+import { ToolField } from './ToolFields';
 
 /** Options for the path tool (P) and edit points (Shift+P), Plan/03 §7 + Plan/06 U5: style (all
  * 15; Wonderdraft's first on atlas maps, the textured ones first on battlemaps), colour, width,
  * roughness, draw over objects, sharp corners. Remembered per map mode. With a path selected the
  * same controls edit THAT path: a click is one undo step, a slider drag is one step on release.
- * Below: the draft's progress (path tool) or the selected path's actions. Re-renders once per
- * editor notification, never per pointer move. */
+ * Plan/11 UI2: style / colour / width / roughness are the essentials, the two toggles sit under
+ * "More", and a selected path opens a SelectionCard above them whose actions row (Split / Join /
+ * Reverse / Delete point) is edit-points' own essential. Below: the draft's progress (path tool).
+ * Re-renders once per editor notification, never per pointer move. */
 export function PathToolOptions({ toolId }: { toolId: string }) {
   const editor = useEditor();
   useEditorVersion();
@@ -61,80 +65,113 @@ export function PathToolOptions({ toolId }: { toolId: string }) {
     </Tooltip>
   );
 
+  // Plan/11 UI2 §3.4 (5): the selected path's own card, above the tool's essentials.
+  const selectionActions = p && (
+    <ToolField id="actions">
+      <Stack direction="row" sx={{ flexWrap: 'wrap', gap: 0.5 }} data-testid="path-actions">
+        <Action label="Reverse" why={null} hint="Reverse the direction (arrow styles point the other way)" onClick={() => reversePathAction(editor, p.id)} testId="reverse" />
+        <Action label="Split" why={sel.point < 0 ? 'Select a point first (Edit points, Shift+P)' : null} hint="Split at the selected point (X)" onClick={() => splitPathAt(editor, p.id, sel.point)} testId="split" />
+        <Action label="Join" why={p.closed ? 'A closed path cannot be joined' : !nearestJoin(editor, p) ? 'There is no other open path' : null} hint="Join with the nearest path end (J)" onClick={() => joinPathsAction(editor, p.id)} testId="join" />
+        <Action label="Delete point" why={sel.point < 0 ? 'Select a point first' : null} hint="Delete the selected point (Del)" onClick={() => deletePathPoint(editor, p.id, sel.point)} testId="delete-point" />
+        <Action label="Delete path" why={null} hint="Delete the whole path" onClick={() => removePaths(editor, [p.id])} testId="delete" />
+        <Action label="Deselect" why={null} hint="Deselect (Esc) - the options then set the next path's look" onClick={() => selectPath(editor, null)} testId="deselect" />
+      </Stack>
+    </ToolField>
+  );
+
   return (
     <Box sx={{ mt: 1 }} data-testid="path-options">
-      <Typography variant="caption" color="text.secondary" component="div" sx={{ mb: 0.5 }}>
-        {p ? `Editing the selected path · ${p.points.length >> 1} points${sel.point >= 0 ? ` · point ${sel.point + 1}` : ''}` : 'New paths'}
-      </Typography>
+      {p ? (
+        <SelectionCard
+          title="path"
+          count={1}
+          testId="path-selection"
+          subtitle={`${p.points.length >> 1} points${sel.point >= 0 ? ` · point ${sel.point + 1}` : ''} · the options below edit it`}
+          actions={selectionActions}
+        >
+          <BlocksSightSwitch coll="paths" item={p} />
+        </SelectionCard>
+      ) : (
+        <Typography variant="caption" color="text.secondary" component="div" sx={{ mb: 0.5 }}>
+          New paths
+        </Typography>
+      )}
       <Stack spacing={1}>
-        <BlocksSightSwitch coll="paths" item={p} />
-        <Stack direction="row" sx={{ alignItems: 'center', gap: 1 }}>
-          <Typography variant="caption" sx={{ minWidth: su(48) }}>
-            Style
-          </Typography>
-          <Select
-            size="small"
-            value={look.style}
-            onChange={(e) => void setPathLook(editor, { style: e.target.value as PathStyle })}
-            inputProps={{ 'aria-label': 'Path style', 'data-testid': 'path-style' }}
-            sx={{ flex: 1, fontSize: '0.8rem' }}
-          >
-            {pathStyleOrder(editor).map((s) => (
-              <MenuItem key={s} value={s} dense data-testid={`path-style-${s}`}>
-                {PATH_STYLE_INFO[s].label}
-                {PATH_STYLE_INFO[s].textured ? ' (textured)' : ''}
-              </MenuItem>
-            ))}
-          </Select>
-        </Stack>
-        <Stack direction="row" sx={{ alignItems: 'center', gap: 1 }}>
-          <Typography variant="caption" sx={{ minWidth: su(48) }}>
-            Colour
-          </Typography>
-          <Tooltip title={PATH_STYLE_INFO[look.style].textured ? 'Tints the texture (white = its own colour)' : 'Line colour'}>
-            <Box
-              component="input"
-              type="color"
-              aria-label="Path colour"
-              data-testid="path-colour"
-              value={look.colour}
-              // Live while dragging the picker; one undo step when it is let go.
-              onChange={(e: React.ChangeEvent<HTMLInputElement>) => previewPathLook(editor, { colour: e.target.value })}
-              onBlur={() => void commitPathLook(editor)}
-              sx={{ width: su(36), height: su(24), p: 0, border: 0, bgcolor: 'transparent', cursor: 'pointer' }}
+        <ToolField id="style">
+          <Stack direction="row" sx={{ alignItems: 'center', gap: 1 }}>
+            <Typography variant="caption" sx={{ minWidth: su(48) }}>
+              Style
+            </Typography>
+            <Select
+              size="small"
+              value={look.style}
+              onChange={(e) => void setPathLook(editor, { style: e.target.value as PathStyle })}
+              inputProps={{ 'aria-label': 'Path style', 'data-testid': 'path-style' }}
+              sx={{ flex: 1, fontSize: '0.8rem' }}
+            >
+              {pathStyleOrder(editor).map((s) => (
+                <MenuItem key={s} value={s} dense data-testid={`path-style-${s}`}>
+                  {PATH_STYLE_INFO[s].label}
+                  {PATH_STYLE_INFO[s].textured ? ' (textured)' : ''}
+                </MenuItem>
+              ))}
+            </Select>
+          </Stack>
+        </ToolField>
+        <ToolField id="colour">
+          <Stack direction="row" sx={{ alignItems: 'center', gap: 1 }}>
+            <Typography variant="caption" sx={{ minWidth: su(48) }}>
+              Colour
+            </Typography>
+            <Tooltip title={PATH_STYLE_INFO[look.style].textured ? 'Tints the texture (white = its own colour)' : 'Line colour'}>
+              <Box
+                component="input"
+                type="color"
+                aria-label="Path colour"
+                data-testid="path-colour"
+                value={look.colour}
+                // Live while dragging the picker; one undo step when it is let go.
+                onChange={(e: React.ChangeEvent<HTMLInputElement>) => previewPathLook(editor, { colour: e.target.value })}
+                onBlur={() => void commitPathLook(editor)}
+                sx={{ width: su(36), height: su(24), p: 0, border: 0, bgcolor: 'transparent', cursor: 'pointer' }}
+              />
+            </Tooltip>
+            <Typography variant="caption" color="text.secondary" sx={{ fontFamily: 'monospace' }}>
+              {look.colour}
+            </Typography>
+          </Stack>
+        </ToolField>
+        <ToolField id="width">
+          <SliderRow label="Width" value={`${Math.round(look.width)}px`} hint="Line width in image px">
+            <Slider
+              size="small"
+              aria-label="Path width"
+              min={1}
+              max={maxWidth}
+              step={1}
+              value={Math.min(maxWidth, look.width)}
+              onChange={(_, v) => previewPathLook(editor, { width: v as number })}
+              onChangeCommitted={() => void commitPathLook(editor)}
             />
-          </Tooltip>
-          <Typography variant="caption" color="text.secondary" sx={{ fontFamily: 'monospace' }}>
-            {look.colour}
-          </Typography>
-        </Stack>
-        <SliderRow label="Width" value={`${Math.round(look.width)}px`} hint="Line width in image px">
-          <Slider
-            size="small"
-            aria-label="Path width"
-            min={1}
-            max={maxWidth}
-            step={1}
-            value={Math.min(maxWidth, look.width)}
-            onChange={(_, v) => previewPathLook(editor, { width: v as number })}
-            onChangeCommitted={() => void commitPathLook(editor)}
-          />
-        </SliderRow>
-        <SliderRow label="Roughness" value={look.roughness.toFixed(2)} hint="Hand-drawn wobble along the path">
-          <Slider
-            size="small"
-            aria-label="Path roughness"
-            min={0}
-            max={1}
-            step={0.05}
-            value={look.roughness}
-            onChange={(_, v) => previewPathLook(editor, { roughness: v as number })}
-            onChangeCommitted={() => void commitPathLook(editor)}
-          />
-        </SliderRow>
+          </SliderRow>
+        </ToolField>
+        <ToolField id="roughness">
+          <SliderRow label="Roughness" value={look.roughness.toFixed(2)} hint="Hand-drawn wobble along the path">
+            <Slider
+              size="small"
+              aria-label="Path roughness"
+              min={0}
+              max={1}
+              step={0.05}
+              value={look.roughness}
+              onChange={(_, v) => previewPathLook(editor, { roughness: v as number })}
+              onChangeCommitted={() => void commitPathLook(editor)}
+            />
+          </SliderRow>
+        </ToolField>
         <Stack spacing={0.25}>
-          {toggle('overObjects', 'Draw over objects', 'Draw the path above stamps (bridges, walls over trees) instead of under them')}
-          {toggle('sharp', 'Sharp corners', 'Straight segments between points instead of a smooth curve')}
+          <ToolField id="overObjects">{toggle('overObjects', 'Draw over objects', 'Draw the path above stamps (bridges, walls over trees) instead of under them')}</ToolField>
+          <ToolField id="sharpCorners">{toggle('sharp', 'Sharp corners', 'Straight segments between points instead of a smooth curve')}</ToolField>
         </Stack>
       </Stack>
 
@@ -162,16 +199,6 @@ export function PathToolOptions({ toolId }: { toolId: string }) {
         </>
       )}
 
-      {p && (
-        <Stack direction="row" sx={{ flexWrap: 'wrap', gap: 0.5, mt: 1 }} data-testid="path-actions">
-          <Action label="Reverse" why={null} hint="Reverse the direction (arrow styles point the other way)" onClick={() => reversePathAction(editor, p.id)} testId="reverse" />
-          <Action label="Split" why={sel.point < 0 ? 'Select a point first (Edit points, Shift+P)' : null} hint="Split at the selected point (X)" onClick={() => splitPathAt(editor, p.id, sel.point)} testId="split" />
-          <Action label="Join" why={p.closed ? 'A closed path cannot be joined' : !nearestJoin(editor, p) ? 'There is no other open path' : null} hint="Join with the nearest path end (J)" onClick={() => joinPathsAction(editor, p.id)} testId="join" />
-          <Action label="Delete point" why={sel.point < 0 ? 'Select a point first' : null} hint="Delete the selected point (Del)" onClick={() => deletePathPoint(editor, p.id, sel.point)} testId="delete-point" />
-          <Action label="Delete path" why={null} hint="Delete the whole path" onClick={() => removePaths(editor, [p.id])} testId="delete" />
-          <Action label="Deselect" why={null} hint="Deselect (Esc) - the options then set the next path's look" onClick={() => selectPath(editor, null)} testId="deselect" />
-        </Stack>
-      )}
     </Box>
   );
 }

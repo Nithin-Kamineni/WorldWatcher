@@ -21,6 +21,15 @@ import { sanitizeKeymap, type KeymapOverrides } from '../editor/core/keymap/keym
 /** 'allowed' = use the GPU with the chosen profile; 'basic' = declined: WebGL2, Low profile. */
 export type HardwareConsent = 'allowed' | 'basic';
 
+/** Plan/11 UI2's inspector tabs. Declared HERE, above the store: `persist` rehydrates while this
+ * module is still evaluating, so `merge` -> `sanitizeInspectorUi` runs before anything written
+ * further down exists. A `const` down there is in the temporal dead zone at that moment, and the
+ * ReferenceError it throws loses the WHOLE persisted record - consent included, which puts the
+ * hardware dialog back in front of a returning DM. (Function declarations are hoisted, which is
+ * why `sanitizePhase9Ui` can live at the bottom.) */
+export type InspectorTab = 'tool' | 'layers' | 'style';
+const INSPECTOR_TABS: readonly InspectorTab[] = ['tool', 'layers', 'style'];
+
 interface EditorUiState {
   rememberedConsent: HardwareConsent | null;
   sessionConsent: HardwareConsent | null;
@@ -52,6 +61,15 @@ interface EditorUiState {
   overlayTemplates: Record<string, Record<string, string>>;
   /** Phase 9: palette entries run most recently (ids), newest first. */
   recentPaletteCommands: string[];
+  /** Plan/11 UI2: the inspector's tab, per map mode (Tool / Layers / Style). */
+  inspectorTabByMode: Partial<Record<'atlas' | 'battlemap', InspectorTab>>;
+  /** Plan/11 UI2: whether a tool's "More ▸" disclosure is open, by tool id (remembered per tool). */
+  toolMoreOpen: Record<string, boolean>;
+  /** Plan/11 UI2: the open Style accordion (one at a time), or null for none. */
+  styleSection: string | null;
+  setInspectorTab: (mode: 'atlas' | 'battlemap', tab: InspectorTab) => void;
+  setToolMoreOpen: (toolId: string, open: boolean) => void;
+  setStyleSection: (section: string | null) => void;
   setKeymap: (keymap: KeymapOverrides) => void;
   setEditorTourSeen: (seen: boolean) => void;
   setLabelPreset: (mode: 'atlas' | 'battlemap', presetId: string | null) => void;
@@ -90,6 +108,12 @@ export const useEditorUiStore = create<EditorUiState>()(
       labelPresetByMode: {},
       overlayTemplates: {},
       recentPaletteCommands: [],
+      inspectorTabByMode: {},
+      toolMoreOpen: {},
+      styleSection: null,
+      setInspectorTab: (mode, tab) => set((s) => ({ inspectorTabByMode: { ...s.inspectorTabByMode, [mode]: tab } })),
+      setToolMoreOpen: (toolId, open) => set((s) => ({ toolMoreOpen: { ...s.toolMoreOpen, [toolId]: open } })),
+      setStyleSection: (section) => set({ styleSection: section }),
       setKeymap: (keymap) => set({ keymap }),
       setEditorTourSeen: (seen) => set({ editorTourSeen: seen }),
       setLabelPreset: (mode, presetId) =>
@@ -115,9 +139,11 @@ export const useEditorUiStore = create<EditorUiState>()(
     {
       name: 'worldwatcher-editor-ui',
       // 2 (Phase 9): keymap, tour, remembered label preset / overlay templates, recent palette
-      // commands. No shape change to v1 fields, so a v1 record passes through and `merge` fills
-      // the new fields in (without `migrate` zustand would DROP the v1 record - consent and all).
-      version: 2,
+      // commands. 3 (Plan/11 UI2): the inspector tab per mode, each tool's "More" state, the open
+      // Style accordion. No shape change to the older fields, so a v1 / v2 record passes through
+      // and `merge` fills the new ones in (without `migrate` zustand would DROP the old record -
+      // consent and all). Anything added here needs a line in `partialize` AND in `merge`.
+      version: 3,
       migrate: (persisted) => persisted as EditorUiState,
       partialize: (s) => ({
         rememberedConsent: s.rememberedConsent,
@@ -137,6 +163,9 @@ export const useEditorUiStore = create<EditorUiState>()(
         labelPresetByMode: s.labelPresetByMode,
         overlayTemplates: s.overlayTemplates,
         recentPaletteCommands: s.recentPaletteCommands,
+        inspectorTabByMode: s.inspectorTabByMode,
+        toolMoreOpen: s.toolMoreOpen,
+        styleSection: s.styleSection,
       }),
       // Tolerate records from before a field existed (CLAUDE.md "Both Play stores must
       // tolerate older persisted records" - same rule here): fill defaults, drop junk.
@@ -159,11 +188,28 @@ export const useEditorUiStore = create<EditorUiState>()(
           panelsHidden: p.panelsHidden === true,
           minimapVisible: p.minimapVisible !== false,
           ...sanitizePhase9Ui(p as Record<string, unknown>),
+          ...sanitizeInspectorUi(p as Record<string, unknown>),
         };
       },
     },
   ),
 );
+
+/** The Plan/11 UI2 fields of a persisted record, junk dropped - a v1 / v2 record (none of them)
+ * must load as defaults: the Tool tab, every "More" closed, no Style accordion open. */
+export function sanitizeInspectorUi(p: Record<string, unknown>): Pick<EditorUiState, 'inspectorTabByMode' | 'toolMoreOpen' | 'styleSection'> {
+  const tabs: Partial<Record<'atlas' | 'battlemap', InspectorTab>> = {};
+  const raw = p.inspectorTabByMode as Record<string, unknown> | undefined;
+  if (raw && typeof raw === 'object' && !Array.isArray(raw))
+    for (const m of ['atlas', 'battlemap'] as const) {
+      const v = raw[m];
+      if (typeof v === 'string' && (INSPECTOR_TABS as readonly string[]).includes(v)) tabs[m] = v as InspectorTab;
+    }
+  const more: Record<string, boolean> = {};
+  const mo = p.toolMoreOpen as Record<string, unknown> | undefined;
+  if (mo && typeof mo === 'object' && !Array.isArray(mo)) for (const [k, v] of Object.entries(mo)) if (typeof v === 'boolean') more[k] = v;
+  return { inspectorTabByMode: tabs, toolMoreOpen: more, styleSection: typeof p.styleSection === 'string' ? p.styleSection : null };
+}
 
 /** The Phase 9 fields of a persisted record, junk dropped - a v1 record (none of them) or a
  * hand-edited one must load as defaults, never break the editor. */

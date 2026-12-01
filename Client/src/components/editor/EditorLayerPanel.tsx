@@ -29,9 +29,12 @@ import { AddPinGroupMenu, GmOnlyToggle, PinGroupLayerControls } from './PinGroup
 import { EditorFloorSwitcher } from './EditorFloorSwitcher';
 import { layersOnActiveFloor } from '../../editor/core/battle/floors';
 
-/** Right panel, bottom: typed layers inside fixed Wonderdraft-style groups (Plan/06 §1,
- * Plan/03 §3). Top of the list draws on top, so groups and layers are listed in reverse draw
- * order. Every change is one named undo step (U4). Empty groups are hidden. */
+/** The inspector's Layers tab (Plan/06 §1, Plan/03 §3; Plan/11 UI2 made it a tab rather than the
+ * bottom half of a stacked panel). Typed layers inside fixed Wonderdraft-style groups; top of the
+ * list draws on top, so groups and layers are listed in reverse draw order. Every change is one
+ * named undo step (U4). Empty groups are hidden.
+ *
+ * The calm rows (actions on hover / focus, a right-click menu, keyboard navigation) are UI3's. */
 export function EditorLayerPanel() {
   const editor = useEditor();
   useEditorVersion();
@@ -41,7 +44,7 @@ export function EditorLayerPanel() {
   const groups = [...doc.groups].reverse().map((g) => ({ g, shown: layersOnActiveFloor(editor, g.layers) })).filter((e) => e.shown.length > 0);
 
   return (
-    <Box sx={{ flex: 1, minHeight: 0, overflow: 'auto' }} data-testid="layer-panel">
+    <Box sx={{ flex: '1 1 auto', minHeight: 0, pb: 1 }} data-testid="layer-panel">
       {doc.mode === 'battlemap' && <EditorFloorSwitcher />}
       <Stack direction="row" sx={{ alignItems: 'center', px: 1.5, pt: 1 }}>
         <Typography variant="overline" color="text.secondary" sx={{ flex: 1 }}>

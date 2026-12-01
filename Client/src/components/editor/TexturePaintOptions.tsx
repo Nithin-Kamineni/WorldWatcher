@@ -18,9 +18,14 @@ import { TEXTURE_BRUSH_ID } from '../../editor/core/tools/textureTools';
 import { loadMaterialBitmap } from '../../editor/render/materialTextures';
 import { su } from '../../theme/uiScale';
 import { useEditor } from './EditorContext';
+import { ToolField } from './ToolFields';
 
 /** Texture brush extras (Plan/03 §5): soft / hard tip presets and the material picker for the
- * active texture layer. The picked material is a SLOT of the layer (its `material` option). */
+ * active texture layer. The picked material is a SLOT of the layer (its `material` option).
+ *
+ * Plan/11 UI2: the material slots are an essential ('materials'); the soft/hard preset shares the
+ * 'tip' id with the custom-tip picker EditorToolOptions renders, so the two sit together under
+ * More rather than counting twice. */
 export function TexturePaintOptions({ toolId }: { toolId: string }) {
   const editor = useEditor();
   const layer = texturePaintLayer(editor);
@@ -28,30 +33,35 @@ export function TexturePaintOptions({ toolId }: { toolId: string }) {
   const hard = o.hardness >= 0.8;
   return (
     <Box sx={{ mt: 1 }} data-testid="texture-options">
-      <Stack direction="row" sx={{ alignItems: 'center', gap: 1 }}>
-        <Typography variant="caption">Tip</Typography>
-        <ToggleButtonGroup
-          size="small"
-          exclusive
-          value={hard ? 'hard' : 'soft'}
-          onChange={(_, v: 'soft' | 'hard' | null) => v && editor.setToolOptions(toolId, { hardness: v === 'hard' ? 0.95 : 0.3 })}
-        >
-          <ToggleButton value="soft" sx={{ py: 0, px: 1, fontSize: 'caption.fontSize' }}>
-            Soft
-          </ToggleButton>
-          <ToggleButton value="hard" sx={{ py: 0, px: 1, fontSize: 'caption.fontSize' }}>
-            Hard
-          </ToggleButton>
-        </ToggleButtonGroup>
-      </Stack>
-      {toolId === TEXTURE_BRUSH_ID &&
-        (layer ? (
-          <MaterialPicker layer={layer} selected={Math.round(o.material ?? 0)} onPick={(slot) => editor.setToolOptions(toolId, { material: slot })} />
-        ) : (
-          <Typography variant="caption" color="text.secondary" component="div" sx={{ mt: 1 }}>
-            Add a texture paint layer to paint materials.
-          </Typography>
-        ))}
+      <ToolField id="tip">
+        <Stack direction="row" sx={{ alignItems: 'center', gap: 1 }}>
+          <Typography variant="caption">Tip</Typography>
+          <ToggleButtonGroup
+            size="small"
+            exclusive
+            value={hard ? 'hard' : 'soft'}
+            onChange={(_, v: 'soft' | 'hard' | null) => v && editor.setToolOptions(toolId, { hardness: v === 'hard' ? 0.95 : 0.3 })}
+          >
+            <ToggleButton value="soft" sx={{ py: 0, px: 1, fontSize: 'caption.fontSize' }}>
+              Soft
+            </ToggleButton>
+            <ToggleButton value="hard" sx={{ py: 0, px: 1, fontSize: 'caption.fontSize' }}>
+              Hard
+            </ToggleButton>
+          </ToggleButtonGroup>
+        </Stack>
+      </ToolField>
+      {toolId === TEXTURE_BRUSH_ID && (
+        <ToolField id="materials">
+          {layer ? (
+            <MaterialPicker layer={layer} selected={Math.round(o.material ?? 0)} onPick={(slot) => editor.setToolOptions(toolId, { material: slot })} />
+          ) : (
+            <Typography variant="caption" color="text.secondary" component="div" sx={{ mt: 1 }}>
+              Add a texture paint layer to paint materials.
+            </Typography>
+          )}
+        </ToolField>
+      )}
     </Box>
   );
 }

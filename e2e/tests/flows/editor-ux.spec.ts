@@ -76,7 +76,7 @@ test('hotkeys: remap in the ? sheet survives a reload (legacy record tolerated);
   await page.reload();
   await page.waitForFunction(() => !!window.__wwEditor?.ready, null, { timeout: 90_000 });
   const stored = await page.evaluate(() => JSON.parse(localStorage.getItem('worldwatcher-editor-ui')!));
-  expect(stored.version).toBe(2);
+  expect(stored.version).toBe(3); // Plan/11 UI2 added the inspector tab, More-per-tool and Style section
   expect(stored.state.rememberedConsent).toBe('allowed');
   expect(stored.state.toolOptions.brush.size).toBe(33);
   expect(stored.state.keymap).toEqual({ 'tool.door': { both: 'Shift+W' }, 'tool.wallEdit': { battlemap: 'Shift+Q' } });

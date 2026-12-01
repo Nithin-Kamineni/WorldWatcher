@@ -3,7 +3,9 @@
  *   - `UnexploredToolOptions`: the F / Shift+F tools' panel - Reveal / Hide switch, the look
  *     (style, edge, GM veil, label), "Preview as players", and the area actions (reveal a
  *     territory, the lasso selection, everything / hide everything). Size and softness are the
- *     generic sliders above it (EditorToolOptions).
+ *     generic sliders above it (EditorToolOptions). Plan/11 UI2: Size, "Players see" and
+ *     "Preview as players" are the essentials, the rest is under "More"; the Reveal / Hide pair
+ *     picks the TOOL (like the strip), so it is not one of the tool's fields.
  *   - `UnexploredPreviewButton`: the view cluster's eye (Plan/11 UI1 moved it there from the top
  *     bar) - same state as the panel's switch and `unexplored.preview`.
  *   - (`unexploredMenuItems.tsx`: the Map menu's entries.)
@@ -39,6 +41,7 @@ import { UNEXPLORED_HIDE_TOOL_ID, UNEXPLORED_REVEAL_TOOL_ID } from '../../editor
 import { su } from '../../theme/uiScale';
 import { useEditor, useEditorVersion } from './EditorContext';
 import { useEditorKeymap, withKey } from './editorKeymap';
+import { ToolField } from './ToolFields';
 
 /** Swatches beside the style names (what players see). */
 const STYLE_SWATCH: Record<UnexploredStyle, string> = {
@@ -87,82 +90,98 @@ export function UnexploredToolOptions() {
         </ToggleButton>
       </ToggleButtonGroup>
 
-      <TextField
-        select
-        size="small"
-        label="Players see"
-        value={look.style}
-        onChange={(e) => void setUnexploredLook(editor, { style: e.target.value as UnexploredStyle })}
-        slotProps={{ htmlInput: { 'data-testid': 'unexplored-style' } }}
-      >
-        {UNEXPLORED_STYLES.map((s) => (
-          <MenuItem key={s} value={s}>
-            <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
-              <Box sx={{ width: su(18), height: su(14), borderRadius: 0.5, border: 1, borderColor: 'divider', background: STYLE_SWATCH[s] }} />
-              <span>{s === 'parchment' ? 'Parchment "terra incognita"' : UNEXPLORED_STYLE_LABELS[s]}</span>
-            </Stack>
-          </MenuItem>
-        ))}
-      </TextField>
-
-      <Box>
-        <Stack direction="row" sx={{ justifyContent: 'space-between' }}>
-          <Typography variant="caption">Edge</Typography>
-          <Typography variant="caption" color="text.secondary">
-            {look.edge < 0.25 ? 'crisp' : look.edge < 0.7 ? 'soft' : 'very soft'}
-          </Typography>
-        </Stack>
-        <Slider size="small" aria-label="Unexplored edge softness" min={0} max={1} step={0.05} defaultValue={look.edge} key={`e${look.edge}`} onChangeCommitted={(_, v) => void setUnexploredLook(editor, { edge: v as number })} />
-      </Box>
-      <Box>
-        <Stack direction="row" sx={{ justifyContent: 'space-between' }}>
-          <Typography variant="caption">GM veil</Typography>
-          <Typography variant="caption" color="text.secondary">
-            {Math.round(look.gmOpacity * 100)}%
-          </Typography>
-        </Stack>
-        <Slider size="small" aria-label="GM veil opacity" min={0.1} max={0.95} step={0.05} defaultValue={look.gmOpacity} key={`g${look.gmOpacity}`} onChangeCommitted={(_, v) => void setUnexploredLook(editor, { gmOpacity: v as number })} />
-      </Box>
-      <TextField
-        size="small"
-        label="Words across it (optional)"
-        placeholder="Terra incognita"
-        value={labelDraft ?? look.label ?? ''}
-        onChange={(e) => setLabelDraft(e.target.value)}
-        onBlur={commitLabel}
-        onKeyDown={(e) => {
-          if (e.key === 'Enter') commitLabel();
-        }}
-        slotProps={{ htmlInput: { maxLength: 64, 'data-testid': 'unexplored-label' } }}
-      />
-      <FormControlLabel
-        control={<Switch size="small" checked={preview} onChange={(_, v) => setUnexploredPreview(editor, v)} slotProps={{ input: { 'aria-label': 'Preview as players', 'data-testid': 'unexplored-preview-switch' } as Record<string, unknown> }} />}
-        label={<Typography variant="body2">Preview as players</Typography>}
-      />
-
-      <Divider />
-      <Stack direction="row" spacing={0.75} sx={{ alignItems: 'center' }}>
-        <TextField select size="small" label="Territory" value={territory} onChange={(e) => setTerritory(e.target.value)} sx={{ flex: 1, minWidth: 0 }} disabled={!territories.length} slotProps={{ htmlInput: { 'data-testid': 'unexplored-territory' } }}>
-          {territories.map((t) => (
-            <MenuItem key={t.id} value={t.id}>
-              {t.name?.trim() || `Territory ${t.id.slice(-4)}`}
+      <ToolField id="playersSee">
+        <TextField
+          select
+          fullWidth
+          size="small"
+          label="Players see"
+          value={look.style}
+          onChange={(e) => void setUnexploredLook(editor, { style: e.target.value as UnexploredStyle })}
+          slotProps={{ htmlInput: { 'data-testid': 'unexplored-style' } }}
+        >
+          {UNEXPLORED_STYLES.map((s) => (
+            <MenuItem key={s} value={s}>
+              <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
+                <Box sx={{ width: su(18), height: su(14), borderRadius: 0.5, border: 1, borderColor: 'divider', background: STYLE_SWATCH[s] }} />
+                <span>{s === 'parchment' ? 'Parchment "terra incognita"' : UNEXPLORED_STYLE_LABELS[s]}</span>
+              </Stack>
             </MenuItem>
           ))}
         </TextField>
-        <Tooltip title={noLayer ?? (territory ? 'Reveal everything inside its outline' : 'Pick a territory')}>
-          <span>
-            <Button size="small" variant="outlined" disabled={!!noLayer || !territory} onClick={() => void revealArea(editor, { kind: 'territory', id: territory })} data-testid="unexplored-reveal-territory">
-              Reveal
-            </Button>
-          </span>
-        </Tooltip>
-      </Stack>
-      <Stack direction="row" sx={{ flexWrap: 'wrap', gap: 0.75 }}>
-        <ActionButton why={noLayer ?? noSel} label="Reveal selection" onClick={() => void revealArea(editor, { kind: 'selection' })} testId="unexplored-reveal-selection" />
-        <ActionButton why={noSel} label="Hide selection" onClick={() => void hideArea(editor, { kind: 'selection' })} testId="unexplored-hide-selection" />
-        <ActionButton why={null} label="Hide everything" onClick={() => void hideArea(editor, { kind: 'all' })} testId="unexplored-hide-all" />
-        <ActionButton why={noLayer} label="Reveal everything" onClick={() => void revealArea(editor, { kind: 'all' })} testId="unexplored-reveal-all" />
-      </Stack>
+      </ToolField>
+
+      <ToolField id="edge">
+        <Box>
+          <Stack direction="row" sx={{ justifyContent: 'space-between' }}>
+            <Typography variant="caption">Edge</Typography>
+            <Typography variant="caption" color="text.secondary">
+              {look.edge < 0.25 ? 'crisp' : look.edge < 0.7 ? 'soft' : 'very soft'}
+            </Typography>
+          </Stack>
+          <Slider size="small" aria-label="Unexplored edge softness" min={0} max={1} step={0.05} defaultValue={look.edge} key={`e${look.edge}`} onChangeCommitted={(_, v) => void setUnexploredLook(editor, { edge: v as number })} />
+        </Box>
+      </ToolField>
+      <ToolField id="gmVeil">
+        <Box>
+          <Stack direction="row" sx={{ justifyContent: 'space-between' }}>
+            <Typography variant="caption">GM veil</Typography>
+            <Typography variant="caption" color="text.secondary">
+              {Math.round(look.gmOpacity * 100)}%
+            </Typography>
+          </Stack>
+          <Slider size="small" aria-label="GM veil opacity" min={0.1} max={0.95} step={0.05} defaultValue={look.gmOpacity} key={`g${look.gmOpacity}`} onChangeCommitted={(_, v) => void setUnexploredLook(editor, { gmOpacity: v as number })} />
+        </Box>
+      </ToolField>
+      <ToolField id="words">
+        <TextField
+          size="small"
+          fullWidth
+          label="Words across it (optional)"
+          placeholder="Terra incognita"
+          value={labelDraft ?? look.label ?? ''}
+          onChange={(e) => setLabelDraft(e.target.value)}
+          onBlur={commitLabel}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter') commitLabel();
+          }}
+          slotProps={{ htmlInput: { maxLength: 64, 'data-testid': 'unexplored-label' } }}
+        />
+      </ToolField>
+      <ToolField id="preview">
+        <FormControlLabel
+          control={<Switch size="small" checked={preview} onChange={(_, v) => setUnexploredPreview(editor, v)} slotProps={{ input: { 'aria-label': 'Preview as players', 'data-testid': 'unexplored-preview-switch' } as Record<string, unknown> }} />}
+          label={<Typography variant="body2">Preview as players</Typography>}
+        />
+      </ToolField>
+
+      <Divider />
+      <ToolField id="revealTerritory">
+        <Stack direction="row" spacing={0.75} sx={{ alignItems: 'center' }}>
+          <TextField select size="small" label="Territory" value={territory} onChange={(e) => setTerritory(e.target.value)} sx={{ flex: 1, minWidth: 0 }} disabled={!territories.length} slotProps={{ htmlInput: { 'data-testid': 'unexplored-territory' } }}>
+            {territories.map((t) => (
+              <MenuItem key={t.id} value={t.id}>
+                {t.name?.trim() || `Territory ${t.id.slice(-4)}`}
+              </MenuItem>
+            ))}
+          </TextField>
+          <Tooltip title={noLayer ?? (territory ? 'Reveal everything inside its outline' : 'Pick a territory')}>
+            <span>
+              <Button size="small" variant="outlined" disabled={!!noLayer || !territory} onClick={() => void revealArea(editor, { kind: 'territory', id: territory })} data-testid="unexplored-reveal-territory">
+                Reveal
+              </Button>
+            </span>
+          </Tooltip>
+        </Stack>
+      </ToolField>
+      <ToolField id="areaActions">
+        <Stack direction="row" sx={{ flexWrap: 'wrap', gap: 0.75 }}>
+          <ActionButton why={noLayer ?? noSel} label="Reveal selection" onClick={() => void revealArea(editor, { kind: 'selection' })} testId="unexplored-reveal-selection" />
+          <ActionButton why={noSel} label="Hide selection" onClick={() => void hideArea(editor, { kind: 'selection' })} testId="unexplored-hide-selection" />
+          <ActionButton why={null} label="Hide everything" onClick={() => void hideArea(editor, { kind: 'all' })} testId="unexplored-hide-all" />
+          <ActionButton why={noLayer} label="Reveal everything" onClick={() => void revealArea(editor, { kind: 'all' })} testId="unexplored-reveal-all" />
+        </Stack>
+      </ToolField>
       <Typography variant="caption" color="text.secondary" data-testid="unexplored-share">
         {share === null || share === 0 ? 'Nothing is unexplored - players see the whole map.' : `${Math.round(share * 100)}% of the map is unexplored. Players never see under it: the player render draws it, and pins, names and territories under it are left out.`}
       </Typography>

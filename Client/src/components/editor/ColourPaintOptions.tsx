@@ -13,6 +13,7 @@ import { colourTarget, isRgbaColourLayer } from '../../editor/core/paint/colourL
 import { recentColours, subscribeRecent, themePalette } from '../../editor/core/paint/colourPalette';
 import { su } from '../../theme/uiScale';
 import { useEditor, useEditorVersion } from './EditorContext';
+import { ToolField } from './ToolFields';
 
 const TIP_LABEL: Record<ColourTip, string> = { soft: 'Soft', hard: 'Hard', cloud: 'Cloud' };
 /** CSS previews of the generated tips (paint/colourBrush.ts tipAlpha). */
@@ -31,7 +32,11 @@ const FILL_LABEL: Record<FillMode, { label: string; hint: string }> = {
 
 /** Tool options for the colour brush / eraser, bucket fill and eyedropper (Plan/03 §5): tip,
  * fill mode, the brush colour and the palette - the active theme's Wonderdraft palette plus
- * recent colours. Option changes are tool options (remembered, never undo steps). */
+ * recent colours. Option changes are tool options (remembered, never undo steps).
+ *
+ * Plan/11 UI2: the picker and its swatches are ONE field ('colour') - a palette without the
+ * picker it feeds is not a control anyone can use. The closing line is guidance, so it is not a
+ * field and never disappears (the AU rule: a tool must say why it does nothing). */
 export function ColourPaintOptions({ toolId }: { toolId: string }) {
   const editor = useEditor();
   useEditorVersion();
@@ -50,39 +55,43 @@ export function ColourPaintOptions({ toolId }: { toolId: string }) {
   return (
     <Box sx={{ mt: 1 }} data-testid="colour-options">
       {showTips && (
-        <Stack direction="row" sx={{ alignItems: 'center', gap: 1, mb: 1 }}>
-          <Typography variant="caption" sx={{ minWidth: su(48) }}>
-            Tip
-          </Typography>
-          <ToggleButtonGroup size="small" exclusive value={tip} onChange={(_, v: ColourTip | null) => v && editor.setToolOptions(COLOUR_BRUSH_ID, { tip: COLOUR_TIPS.indexOf(v) })}>
-            {COLOUR_TIPS.map((t) => (
-              <Tooltip key={t} title={`${TIP_LABEL[t]} tip`}>
-                <ToggleButton value={t} aria-label={`${TIP_LABEL[t]} tip`} data-testid={`colour-tip-${t}`} sx={{ width: su(36), height: su(32), p: 0.5 }}>
-                  <Box sx={{ width: su(20), height: su(20), borderRadius: '50%', color: 'text.primary', background: TIP_PREVIEW[t] }} />
-                </ToggleButton>
-              </Tooltip>
-            ))}
-          </ToggleButtonGroup>
-        </Stack>
+        <ToolField id="tip">
+          <Stack direction="row" sx={{ alignItems: 'center', gap: 1, mb: 1 }}>
+            <Typography variant="caption" sx={{ minWidth: su(48) }}>
+              Tip
+            </Typography>
+            <ToggleButtonGroup size="small" exclusive value={tip} onChange={(_, v: ColourTip | null) => v && editor.setToolOptions(COLOUR_BRUSH_ID, { tip: COLOUR_TIPS.indexOf(v) })}>
+              {COLOUR_TIPS.map((t) => (
+                <Tooltip key={t} title={`${TIP_LABEL[t]} tip`}>
+                  <ToggleButton value={t} aria-label={`${TIP_LABEL[t]} tip`} data-testid={`colour-tip-${t}`} sx={{ width: su(36), height: su(32), p: 0.5 }}>
+                    <Box sx={{ width: su(20), height: su(20), borderRadius: '50%', color: 'text.primary', background: TIP_PREVIEW[t] }} />
+                  </ToggleButton>
+                </Tooltip>
+              ))}
+            </ToggleButtonGroup>
+          </Stack>
+        </ToolField>
       )}
       {toolId === COLOUR_FILL_ID && (
-        <Stack direction="row" sx={{ alignItems: 'center', gap: 1, mb: 1, flexWrap: 'wrap' }}>
-          <Typography variant="caption" sx={{ minWidth: su(48) }}>
-            Fill
-          </Typography>
-          <ToggleButtonGroup size="small" exclusive value={fillMode} onChange={(_, v: FillMode | null) => v && editor.setToolOptions(COLOUR_FILL_ID, { mode: FILL_MODE_ORDER.indexOf(v) })}>
-            {FILL_MODE_ORDER.map((m) => (
-              <Tooltip key={m} title={FILL_LABEL[m].hint}>
-                <ToggleButton value={m} data-testid={`colour-fill-${m}`} sx={{ px: 1, py: 0.25, textTransform: 'none', fontSize: 'caption.fontSize' }}>
-                  {FILL_LABEL[m].label}
-                </ToggleButton>
-              </Tooltip>
-            ))}
-          </ToggleButtonGroup>
-        </Stack>
+        <ToolField id="mode">
+          <Stack direction="row" sx={{ alignItems: 'center', gap: 1, mb: 1, flexWrap: 'wrap' }}>
+            <Typography variant="caption" sx={{ minWidth: su(48) }}>
+              Fill
+            </Typography>
+            <ToggleButtonGroup size="small" exclusive value={fillMode} onChange={(_, v: FillMode | null) => v && editor.setToolOptions(COLOUR_FILL_ID, { mode: FILL_MODE_ORDER.indexOf(v) })}>
+              {FILL_MODE_ORDER.map((m) => (
+                <Tooltip key={m} title={FILL_LABEL[m].hint}>
+                  <ToggleButton value={m} data-testid={`colour-fill-${m}`} sx={{ px: 1, py: 0.25, textTransform: 'none', fontSize: 'caption.fontSize' }}>
+                    {FILL_LABEL[m].label}
+                  </ToggleButton>
+                </Tooltip>
+              ))}
+            </ToggleButtonGroup>
+          </Stack>
+        </ToolField>
       )}
       {showColour && (
-        <>
+        <ToolField id="colour">
           <Stack direction="row" sx={{ alignItems: 'center', gap: 1 }}>
             <Typography variant="caption" sx={{ minWidth: su(48) }}>
               Colour
@@ -116,7 +125,7 @@ export function ColourPaintOptions({ toolId }: { toolId: string }) {
               <Swatches colours={recent} current={colour} onPick={(c) => setBrushColour(editor, c)} testId="recent" />
             </>
           )}
-        </>
+        </ToolField>
       )}
       <Typography variant="caption" color={rgba ? 'text.secondary' : 'warning.main'} component="div" sx={{ mt: 1 }}>
         {rgba

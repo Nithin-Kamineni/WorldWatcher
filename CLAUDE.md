@@ -886,7 +886,7 @@ Built 2026-11-30 after the DM called the editor unusable. Rules it set:
 
 The calm redesign of the atlas editor and the Atlas page, `UI` in `checklist.txt` (AU8), built in
 sessions from 2026-11-30. It **replaces Plan/06 §1 "Screen layout"** for atlas maps; battlemaps
-follow it where nothing is atlas-only (Plan/11 §3.12). Sessions 1 (UI0 + UI1) done.
+follow it where nothing is atlas-only (Plan/11 §3.12). Sessions 1 (UI0 + UI1) and 2 (UI2) done.
 
 - **One home per control** (§3.1): view state lives on the canvas, item properties in the
   inspector, map operations in the Map menu, output in the Publish button. Keys and Ctrl+K are the
@@ -898,6 +898,41 @@ follow it where nothing is atlas-only (Plan/11 §3.12). Sessions 1 (UI0 + UI1) d
   the two pages read as one app). No new hues - every value was already hard-coded somewhere.
   Sizes stay in `theme/layout.ts` (`EDITOR_INSPECTOR_WIDTH`, `EDITOR_CHAT_WIDTH`,
   `EDITOR_VIEW_CLUSTER_HEIGHT`, `EDITOR_MINIMAP_SIZE`, `EDITOR_CANVAS_CHROME_*`).
+- **The inspector is three tabs** (`EditorInspector`, su(320); `EDITOR_PANEL_WIDTH` is gone):
+  **Tool** (the category's strip · the tool's name + key · the layer chip · its selection card ·
+  the essentials · More ▸), **Layers** (`EditorLayerPanel`, the battlemap floor switcher atop it),
+  **Style** (`StylePanel` = the old Look and Grid panels: theme tiles, then Coast · Water & depth ·
+  Land · Freshwater · Finish · Grid as accordions, **one open at a time**). Only one tab's controls
+  are on screen at rest, which is what makes T2 reachable. The tab is remembered per map mode.
+- **Essentials first** (§3.4 principle 4): `editor/core/tools/toolEssentials.ts` names the **≤ 6**
+  controls a tool shows at rest - pure data, unit-tested (every tool in `TOOL_ORDER` has an entry).
+  An options component wraps each control in `<ToolField id="…">` (`components/editor/ToolFields.tsx`
+  - context, not child inspection, because a tool's controls are spread over several components and
+  must share ONE disclosure); an id the table does not list renders only under "More ▸", remembered
+  per tool. **A new tool needs a row in that table and a new control needs a `ToolField` id** -
+  `editor-atlas-usability.spec.ts` walks every rail tool and fails if one shows more than six.
+  Captions, warnings and progress are not controls and stay unwrapped (the AU "nothing silent" rule).
+- **The layer chip replaces the "On layer: X" caption** (ED5a 8): `ToolHeader` names the layer the
+  tool will write to, and picks another of the kinds in `tool.layerKinds` - or makes one. A
+  selection opens in the shared `SelectionCard`, **above** the essentials.
+- **The rail is 12 categories in journey order, in three bands** (land → relief → water │ paint →
+  symbols → paths → regions │ labels → cartography → pins → unexplored), `band` on each
+  `ToolCategory`. D9: there is no Pan & zoom category - pan is Space / the middle button, zoom the
+  wheel and the view cluster, and both keep H / Z and the palette through `RAIL_HIDDEN_TOOLS`
+  (a tool in neither a category nor that set still falls into "More tools"). Measure moved to
+  Cartography. D7: the legacy R8 brush / eraser are off the **atlas** rail (B / E still reach them
+  on an old R8 layer; battlemaps keep them). The landmass wizard is the Land strip's ✦ action, not
+  a rail button - it is an action, not a mode. D19: an atlas map with no land yet opens on the land
+  brush, whatever tool was used last.
+- `useEditorUiStore` is persist **version 3** (`inspectorTabByMode`, `toolMoreOpen`, `styleSection`
+  joined v2's keymap and friends) - add fields to `partialize` AND `merge`; v1 and v2 records still
+  load (`editorUiStoreLegacy.test.ts`, which also pins that zustand resolves `localStorage` once per
+  store, so a test must reuse one storage object).
+- Testids UI2 moved: `look-toggle` / `grid-toggle-panel` / `look-panel` / `grid-panel` are gone, for
+  `inspector-tab-{tool,layers,style}` and `style-section-{coast,water,land,freshwater,finish,grid}`.
+  `tool-options`, `tool-strip`, `tool-<id>`, `layer-panel`, `theme-<id>`, `theme-manager-open` and
+  every `look-*` / `grid-*` field id stayed. e2e opens a tab through
+  `e2e/tests/flows/editorUi.ts` (`openInspectorTab`, `openStyleSection`), not by clicking raw ids.
 - **The top bar is eight controls** (`EditorTopBar`): Back · title block · Map ▾ · View ▾ · undo ·
   redo (+ History ▾) · output split button (+ its ▾), with ✦ Map chat joining in UI8. A split
   button's ▾ carries `data-split-of` so the audit counts it with its button, which is how the plan

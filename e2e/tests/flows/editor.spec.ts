@@ -1,6 +1,7 @@
 import '../perf/perf'; // window.__wwEditor typing
 import type { Page } from '@playwright/test';
 import { test, expect } from './scratch';
+import { openInspectorTab } from './editorUi';
 
 /** Map editor Phase 1 flows (Plan/07 "Phase 1" tests): create -> paint -> save -> reload, and
  * kill the tab mid-stroke -> recover. All writes go to a scratch world. */
@@ -60,7 +61,9 @@ test('editor: create an atlas map, paint, save, reload - the pixels and layers c
   expect(await landTiles(page)).toBeGreaterThan(0);
   await expect(page.getByRole('button', { name: 'Undo', exact: true })).toBeEnabled();
 
-  // A layer edit rides along: add a colour layer and rename it.
+  // A layer edit rides along: add a colour layer and rename it. (Plan/11 UI2: the layer tree is
+  // the inspector's Layers tab now, so open it first.)
+  await openInspectorTab(page, 'layers');
   await page.getByRole('button', { name: 'Add layer', exact: true }).click();
   await page.getByRole('menuitem', { name: /Colour paint layer/ }).click();
   const layerName = page.getByTestId('layer-panel').getByText('Colour 1');
@@ -76,6 +79,7 @@ test('editor: create an atlas map, paint, save, reload - the pixels and layers c
   await page.reload();
   await waitEditor(page);
   expect(await landChecksum(page)).toBe(sum);
+  await openInspectorTab(page, 'layers');
   await expect(page.getByTestId('layer-panel').getByText('Forest tint')).toBeVisible();
   await expect(page.getByTestId('recover-dialog')).toBeHidden();
 

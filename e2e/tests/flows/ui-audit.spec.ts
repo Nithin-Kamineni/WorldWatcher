@@ -462,6 +462,23 @@ test('UI audit: atlas editor + Atlas page screenshots', async ({ page, scratch }
     });
   }
 
+  // Plan/11 UI2: the inspector's other two tabs. Shot after the tool categories so the "at rest"
+  // dump above is still the Tool tab, which is what T2 is about.
+  await step('20 inspector: Layers tab', async () => {
+    await page.getByTestId('inspector-tab-layers').click();
+    await page.waitForTimeout(400);
+    await shot('20-inspector-layers');
+  });
+  await step('21 inspector: Style tab', async () => {
+    await page.getByTestId('inspector-tab-style').click();
+    await page.waitForTimeout(400);
+    await page.getByTestId('style-section-water').click().catch(() => undefined);
+    await page.waitForTimeout(400);
+    await shot('21-inspector-style');
+    await page.getByTestId('inspector-tab-tool').click();
+    await page.waitForTimeout(200);
+  });
+
   await step('09 map menu', async () => {
     await one(page, 'tool.set', { toolId: 'select' }).catch(() => undefined);
     await page.getByTestId('map-menu').click();

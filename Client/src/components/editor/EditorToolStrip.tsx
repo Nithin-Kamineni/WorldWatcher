@@ -2,6 +2,9 @@ import Box from '@mui/material/Box';
 import IconButton from '@mui/material/IconButton';
 import Tooltip from '@mui/material/Tooltip';
 import Typography from '@mui/material/Typography';
+import AutoAwesomeIcon from '@mui/icons-material/AutoAwesome';
+import { landLayerId } from '../../editor/core/procgen/applyLandmass';
+import { openLandmassWizard } from '../../store/useLandmassWizardStore';
 import { categoriesFor, categoryOf } from '../../editor/core/tools/toolCategories';
 import { globeShown, leaveGlobeFor, toolOnGlobe } from '../../editor/core/globe/globeState';
 import { su } from '../../theme/uiScale';
@@ -25,6 +28,30 @@ export function EditorToolStrip() {
         {cat.label}
       </Typography>
       <Box role="toolbar" aria-label={`${cat.label} tools`} sx={{ display: 'flex', flexWrap: 'wrap', gap: 0.5 }}>
+        {/* Plan/11 UI2 §3.5: the landmass wizard is an ACTION, not a mode, so it left the rail and
+            opens the Land strip instead (also Ctrl+G, the first-run card and the palette). */}
+        {cat.id === 'land' && landLayerId(editor) && (
+          <Tooltip
+            placement="bottom"
+            title={
+              <Box>
+                <Typography variant="body2" sx={{ fontWeight: 600 }}>
+                  {withKey('Landmass wizard', keys.keyFor('landmass.wizard'))}
+                </Typography>
+                <Typography variant="caption">Generate a continent, islands or a pangaea from a seed.</Typography>
+              </Box>
+            }
+          >
+            <IconButton
+              aria-label={withKey('Landmass wizard', keys.keyFor('landmass.wizard'))}
+              data-testid="tool-landmass-wizard"
+              onClick={openLandmassWizard}
+              sx={{ width: su(40), height: su(40), borderRadius: 1.5, border: 1, borderColor: 'primary.main', color: 'primary.main', '&:hover': { bgcolor: 'action.hover' } }}
+            >
+              <AutoAwesomeIcon fontSize="small" />
+            </IconButton>
+          </Tooltip>
+        )}
         {cat.tools.map((id) => {
           const tool = editor.tools.get(id);
           if (!tool) return null;
@@ -76,9 +103,6 @@ export function EditorToolStrip() {
           );
         })}
       </Box>
-      <Typography variant="body2" sx={{ mt: 0.75, fontWeight: 600 }}>
-        {withKey(editor.activeTool?.label ?? '', keys.toolKey(editor.activeToolId))}
-      </Typography>
     </Box>
   );
 }

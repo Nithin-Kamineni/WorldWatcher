@@ -1,7 +1,7 @@
-import { useEffect, useState, type ReactElement } from 'react';
+import { useEffect, useState, type ReactElement, type ReactNode } from 'react';
 import Box from '@mui/material/Box';
+import ButtonBase from '@mui/material/ButtonBase';
 import Checkbox from '@mui/material/Checkbox';
-import Divider from '@mui/material/Divider';
 import FormControlLabel from '@mui/material/FormControlLabel';
 import IconButton from '@mui/material/IconButton';
 import InputBase from '@mui/material/InputBase';
@@ -11,6 +11,8 @@ import ToggleButton from '@mui/material/ToggleButton';
 import ToggleButtonGroup from '@mui/material/ToggleButtonGroup';
 import Tooltip from '@mui/material/Tooltip';
 import Typography from '@mui/material/Typography';
+import ExpandLessIcon from '@mui/icons-material/ExpandLess';
+import ExpandMoreIcon from '@mui/icons-material/ExpandMore';
 import AlignHorizontalCenterIcon from '@mui/icons-material/AlignHorizontalCenter';
 import AlignHorizontalLeftIcon from '@mui/icons-material/AlignHorizontalLeft';
 import AlignHorizontalRightIcon from '@mui/icons-material/AlignHorizontalRight';
@@ -51,15 +53,27 @@ import {
 import { objectSelection, selectedObjects } from '../../editor/core/objects/objectSelection';
 import type { ObjectStylePatch } from '../../editor/core/objects/style';
 import type { AlignMode, OrderMode } from '../../editor/core/objects/transform';
+import { useEditorUiStore } from '../../store/useEditorUiStore';
 import { su } from '../../theme/uiScale';
 import { useEditor, useEditorVersion } from './EditorContext';
+import { SelectionCard } from './SelectionCard';
+import { ToolField } from './ToolFields';
 
 const plural = (n: number) => `${n} object${n === 1 ? '' : 's'}`;
 const deg = (r: number) => Math.round(((r * 180) / Math.PI) * 10) / 10;
 
+/** The selection card keeps its OWN "More", separate from the select tool's: the tool's essentials
+ * are only Box/Lasso and All layers, so the card's fields would all fall under the tool's
+ * disclosure. Remembered in the same `toolMoreOpen` map, under a key no tool uses. */
+const SELECTION_MORE_ID = 'select.selection';
+
 /** The select tool's options and the selection's properties (Plan/03 §6): how to pick
  * (box / lasso, active layer / all stamps layers), position / rotation / scale, flips, align,
  * distribute, order, group, and the look - 3 custom colours, HSV, tint, outline, drop shadow.
+ *
+ * Plan/11 UI2 §3.4 (5): with something selected, those properties open in a `SelectionCard`
+ * ABOVE the tool's essentials - Position, Rotation, Scale and Colour visible, HSV, tint, outline
+ * and drop shadow under the card's own More.
  *
  * Every edit is ONE undo step: number fields and buttons commit once; sliders and colour pickers
  * preview LIVE through an object stroke (objectActions' style preview) and seal on release. */
@@ -72,39 +86,52 @@ export function ObjectPropertiesPanel() {
   const objs = selectedObjects(editor);
   const o = editor.toolOptions(SELECT_TOOL_ID);
   const layer = sel.layerId ? findLayer(editor.doc, sel.layerId) : editor.activeLayer;
+  const summary = objs.length
+    ? `${plural(objs.length)} on ${layer?.name ?? 'a stamps layer'}${objs.some((x) => x.group) ? ' · grouped' : ''}`
+    : `Nothing selected${layer?.kind === 'stamps' ? ` · Ctrl+A selects all on ${layer.name}` : ''}`;
 
   return (
     <Box sx={{ mt: 1 }} data-testid="object-properties">
+      {objs.length > 0 && <SelectionProperties editor={editor} objs={objs} summary={summary} />}
       <Stack direction="row" sx={{ alignItems: 'center', gap: 1, flexWrap: 'wrap' }}>
-        <ToggleButtonGroup size="small" exclusive value={(o.lasso ?? 0) >= 0.5 ? 'lasso' : 'box'} onChange={(_, v: string | null) => v && editor.setToolOptions(SELECT_TOOL_ID, { lasso: v === 'lasso' ? 1 : 0 })}>
-          <Tooltip title="Drag a box over empty space (Alt+drag still lassos)">
-            <ToggleButton value="box" data-testid="select-mode-box" sx={{ px: 1, py: 0.25, textTransform: 'none', fontSize: 'caption.fontSize' }}>
-              Box
-            </ToggleButton>
+        <ToolField id="mode">
+          <ToggleButtonGroup size="small" exclusive value={(o.lasso ?? 0) >= 0.5 ? 'lasso' : 'box'} onChange={(_, v: string | null) => v && editor.setToolOptions(SELECT_TOOL_ID, { lasso: v === 'lasso' ? 1 : 0 })}>
+            <Tooltip title="Drag a box over empty space (Alt+drag still lassos)">
+              <ToggleButton value="box" data-testid="select-mode-box" sx={{ px: 1, py: 0.25, textTransform: 'none', fontSize: 'caption.fontSize' }}>
+                Box
+              </ToggleButton>
+            </Tooltip>
+            <Tooltip title="Drag a freehand lasso over empty space">
+              <ToggleButton value="lasso" data-testid="select-mode-lasso" sx={{ px: 1, py: 0.25, textTransform: 'none', fontSize: 'caption.fontSize' }}>
+                Lasso
+              </ToggleButton>
+            </Tooltip>
+          </ToggleButtonGroup>
+        </ToolField>
+        <ToolField id="allLayers">
+          <Tooltip title="Click picks from every visible stamps layer, not only the active one">
+            <FormControlLabel
+              sx={{ m: 0 }}
+              control={<Checkbox size="small" checked={(o.allLayers ?? 0) >= 0.5} onChange={(e) => editor.setToolOptions(SELECT_TOOL_ID, { allLayers: e.target.checked ? 1 : 0 })} slotProps={{ input: { 'aria-label': 'Pick from all stamps layers' } }} />}
+              label={<Typography variant="caption">All layers</Typography>}
+            />
           </Tooltip>
-          <Tooltip title="Drag a freehand lasso over empty space">
-            <ToggleButton value="lasso" data-testid="select-mode-lasso" sx={{ px: 1, py: 0.25, textTransform: 'none', fontSize: 'caption.fontSize' }}>
-              Lasso
-            </ToggleButton>
-          </Tooltip>
-        </ToggleButtonGroup>
-        <Tooltip title="Click picks from every visible stamps layer, not only the active one">
-          <FormControlLabel
-            sx={{ m: 0 }}
-            control={<Checkbox size="small" checked={(o.allLayers ?? 0) >= 0.5} onChange={(e) => editor.setToolOptions(SELECT_TOOL_ID, { allLayers: e.target.checked ? 1 : 0 })} slotProps={{ input: { 'aria-label': 'Pick from all stamps layers' } }} />}
-            label={<Typography variant="caption">All layers</Typography>}
-          />
-        </Tooltip>
+        </ToolField>
       </Stack>
-      <Typography variant="caption" color="text.secondary" component="div" sx={{ mt: 0.5 }} data-testid="object-selection-summary">
-        {objs.length ? `${plural(objs.length)} on ${layer?.name ?? 'a stamps layer'}${objs.some((x) => x.group) ? ' · grouped' : ''}` : `Nothing selected${layer?.kind === 'stamps' ? ` · Ctrl+A selects all on ${layer.name}` : ''}`}
-      </Typography>
-      {objs.length > 0 && <SelectionProperties editor={editor} objs={objs} />}
+      {objs.length === 0 && (
+        <Typography variant="caption" color="text.secondary" component="div" sx={{ mt: 0.5 }} data-testid="object-selection-summary">
+          {summary}
+        </Typography>
+      )}
     </Box>
   );
 }
 
-function SelectionProperties({ editor, objs }: { editor: Editor; objs: PlacedObject[] }) {
+function SelectionProperties({ editor, objs, summary }: { editor: Editor; objs: PlacedObject[]; summary: string }) {
+  // The card's own disclosure (see SELECTION_MORE_ID). Store state, so it is remembered and no
+  // pointer move writes it.
+  const showMore = useEditorUiStore((s) => s.toolMoreOpen[SELECTION_MORE_ID] ?? false);
+  const setMoreOpen = useEditorUiStore((s) => s.setToolMoreOpen);
   const first = objs[0];
   const single = objs.length === 1;
   const box = boxOf(editor, objs);
@@ -142,54 +169,70 @@ function SelectionProperties({ editor, objs }: { editor: Editor; objs: PlacedObj
   const shadowMode = first.shadow === undefined ? 'inherit' : first.shadow === null ? 'off' : 'custom';
   const shadow: ObjectShadow = first.shadow ?? inherited ?? DEFAULT_SHADOW;
 
+  const actions = (
+    <>
+      <Typography variant="caption" color="text.secondary" component="div" sx={{ width: '100%' }}>
+        Order, arrange and align {single ? 'to the map' : 'within the selection'}
+      </Typography>
+      <Stack direction="row" sx={{ flexWrap: 'wrap' }}>
+        {button('Bring to front', 'Shift+]', <FlipToFrontIcon fontSize="small" />, order('front'), 'front')}
+        {button('Bring forward', ']', <ArrowUpwardIcon fontSize="small" />, order('forward'), 'forward')}
+        {button('Send backward', '[', <ArrowDownwardIcon fontSize="small" />, order('backward'), 'backward')}
+        {button('Send to back', 'Shift+[', <FlipToBackIcon fontSize="small" />, order('back'), 'back')}
+        {button('Duplicate', 'Ctrl+D', <ContentCopyIcon fontSize="small" />, () => void duplicateSelection(editor), 'duplicate')}
+        {button('Delete', 'Del', <DeleteIcon fontSize="small" />, () => void deleteSelection(editor), 'delete')}
+      </Stack>
+      <Stack direction="row" sx={{ flexWrap: 'wrap' }}>
+        {button('Flip left-right', 'Shift+H', <FlipIcon fontSize="small" />, () => void transformSelection(editor, { flipX: true }, `Flip ${plural(objs.length)} left-right`), 'flip-x')}
+        {button('Flip top-bottom', 'Shift+V', <FlipIcon fontSize="small" sx={{ transform: 'rotate(90deg)' }} />, () => void transformSelection(editor, { flipY: true }, `Flip ${plural(objs.length)} top-bottom`), 'flip-y')}
+        {button('Align left', '', <AlignHorizontalLeftIcon fontSize="small" />, align('left'), 'align-left')}
+        {button('Align centre', '', <AlignHorizontalCenterIcon fontSize="small" />, align('centre'), 'align-centre')}
+        {button('Align right', '', <AlignHorizontalRightIcon fontSize="small" />, align('right'), 'align-right')}
+        {button('Align top', '', <AlignVerticalTopIcon fontSize="small" />, align('top'), 'align-top')}
+        {button('Align middle', '', <AlignVerticalCenterIcon fontSize="small" />, align('middle'), 'align-middle')}
+        {button('Align bottom', '', <AlignVerticalBottomIcon fontSize="small" />, align('bottom'), 'align-bottom')}
+        {button('Distribute horizontally', '', <ViewColumnIcon fontSize="small" />, () => void distributeSelection(editor, 'x'), 'distribute-x', threeUnits)}
+        {button('Distribute vertically', '', <TableRowsIcon fontSize="small" />, () => void distributeSelection(editor, 'y'), 'distribute-y', threeUnits)}
+        {button('Group', 'Ctrl+G', <LinkIcon fontSize="small" />, () => void groupSelection(editor), 'group', twoUnits)}
+        {button('Ungroup', 'Ctrl+Shift+G', <LinkOffIcon fontSize="small" />, () => void ungroupSelection(editor), 'ungroup', objs.some((x) => x.group) ? null : 'Nothing selected is grouped')}
+      </Stack>
+    </>
+  );
+
   return (
-    <Stack spacing={1} sx={{ mt: 1 }}>
-      <Section title="Transform">
-        <Stack direction="row" sx={{ gap: 0.5, flexWrap: 'wrap' }}>
+    <SelectionCard
+      title="object"
+      count={objs.length}
+      subtitle={
+        <Box component="span" data-testid="object-selection-summary">
+          {summary}
+        </Box>
+      }
+      actions={actions}
+    >
+      <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 0.5 }}>
+        <Box data-tool-field="position" sx={{ display: 'flex', gap: 0.5 }}>
           <NumField label="X" value={cx} onCommit={(v) => void transformSelection(editor, { dx: v - cx })} testId="x" />
           <NumField label="Y" value={cy} onCommit={(v) => void transformSelection(editor, { dy: v - cy })} testId="y" />
+        </Box>
+        <Box data-tool-field="rotation">
           {single ? (
-            <>
-              <NumField label="Rot°" value={deg(first.rot ?? 0)} onCommit={(v) => void transformSelection(editor, { rotate: v - deg(first.rot ?? 0), pivot: { x: first.x, y: first.y } })} testId="rot" />
-              <NumField label="Scale" value={Math.round((first.scale ?? 1) * 1000) / 1000} min={0.02} onCommit={(v) => void transformSelection(editor, { scale: v / (first.scale ?? 1), pivot: { x: first.x, y: first.y } })} testId="scale" />
-            </>
+            <NumField label="Rot°" value={deg(first.rot ?? 0)} onCommit={(v) => void transformSelection(editor, { rotate: v - deg(first.rot ?? 0), pivot: { x: first.x, y: first.y } })} testId="rot" />
           ) : (
-            <>
-              <NumField label="Rotate by°" value={0} onCommit={(v) => v && void transformSelection(editor, { rotate: v })} testId="rot" resetAfter />
-              <NumField label="Scale by" value={1} min={0.02} onCommit={(v) => v !== 1 && void transformSelection(editor, { scale: v })} testId="scale" resetAfter />
-            </>
+            <NumField label="Rotate by°" value={0} onCommit={(v) => v && void transformSelection(editor, { rotate: v })} testId="rot" resetAfter />
           )}
-        </Stack>
-        <Stack direction="row" sx={{ flexWrap: 'wrap', mt: 0.5 }}>
-          {button('Flip left-right', 'Shift+H', <FlipIcon fontSize="small" />, () => void transformSelection(editor, { flipX: true }, `Flip ${plural(objs.length)} left-right`), 'flip-x')}
-          {button('Flip top-bottom', 'Shift+V', <FlipIcon fontSize="small" sx={{ transform: 'rotate(90deg)' }} />, () => void transformSelection(editor, { flipY: true }, `Flip ${plural(objs.length)} top-bottom`), 'flip-y')}
-          {button('Duplicate', 'Ctrl+D', <ContentCopyIcon fontSize="small" />, () => void duplicateSelection(editor), 'duplicate')}
-          {button('Delete', 'Del', <DeleteIcon fontSize="small" />, () => void deleteSelection(editor), 'delete')}
-        </Stack>
-      </Section>
+        </Box>
+        <Box data-tool-field="scale">
+          {single ? (
+            <NumField label="Scale" value={Math.round((first.scale ?? 1) * 1000) / 1000} min={0.02} onCommit={(v) => void transformSelection(editor, { scale: v / (first.scale ?? 1), pivot: { x: first.x, y: first.y } })} testId="scale" />
+          ) : (
+            <NumField label="Scale by" value={1} min={0.02} onCommit={(v) => v !== 1 && void transformSelection(editor, { scale: v })} testId="scale" resetAfter />
+          )}
+        </Box>
+      </Box>
 
-      <Section title={single ? 'Arrange (align to the map)' : 'Arrange'}>
-        <Stack direction="row" sx={{ flexWrap: 'wrap' }}>
-          {button('Align left', '', <AlignHorizontalLeftIcon fontSize="small" />, align('left'), 'align-left')}
-          {button('Align centre', '', <AlignHorizontalCenterIcon fontSize="small" />, align('centre'), 'align-centre')}
-          {button('Align right', '', <AlignHorizontalRightIcon fontSize="small" />, align('right'), 'align-right')}
-          {button('Align top', '', <AlignVerticalTopIcon fontSize="small" />, align('top'), 'align-top')}
-          {button('Align middle', '', <AlignVerticalCenterIcon fontSize="small" />, align('middle'), 'align-middle')}
-          {button('Align bottom', '', <AlignVerticalBottomIcon fontSize="small" />, align('bottom'), 'align-bottom')}
-          {button('Distribute horizontally', '', <ViewColumnIcon fontSize="small" />, () => void distributeSelection(editor, 'x'), 'distribute-x', threeUnits)}
-          {button('Distribute vertically', '', <TableRowsIcon fontSize="small" />, () => void distributeSelection(editor, 'y'), 'distribute-y', threeUnits)}
-        </Stack>
-        <Stack direction="row" sx={{ flexWrap: 'wrap' }}>
-          {button('Bring to front', 'Shift+]', <FlipToFrontIcon fontSize="small" />, order('front'), 'front')}
-          {button('Bring forward', ']', <ArrowUpwardIcon fontSize="small" />, order('forward'), 'forward')}
-          {button('Send backward', '[', <ArrowDownwardIcon fontSize="small" />, order('backward'), 'backward')}
-          {button('Send to back', 'Shift+[', <FlipToBackIcon fontSize="small" />, order('back'), 'back')}
-          {button('Group', 'Ctrl+G', <LinkIcon fontSize="small" />, () => void groupSelection(editor), 'group', twoUnits)}
-          {button('Ungroup', 'Ctrl+Shift+G', <LinkOffIcon fontSize="small" />, () => void ungroupSelection(editor), 'ungroup', objs.some((x) => x.group) ? null : 'Nothing selected is grouped')}
-        </Stack>
-      </Section>
-
-      <Section title="Colour">
+      <Box data-tool-field="colours">
+        <FieldLabel>Colour</FieldLabel>
         {maxColours > 0 ? (
           <Stack direction="row" sx={{ alignItems: 'center', gap: 1, flexWrap: 'wrap' }}>
             {Array.from({ length: maxColours }, (_, slot) => (
@@ -212,67 +255,90 @@ function SelectionProperties({ editor, objs }: { editor: Editor; objs: PlacedObj
             No custom-colour masks on {single ? 'this stamp' : 'these stamps'} - use HSV or tint.
           </Typography>
         )}
-        <SliderRow label="Hue" value={hsv.h} display={`${Math.round(hsv.h)}°`} min={-180} max={180} step={1} testId="hue" {...live('Hue', (h) => ({ hsv: { ...hsv, h } }))} />
-        <SliderRow label="Saturation" value={hsv.s} display={hsv.s.toFixed(2)} min={0} max={2} step={0.05} testId="saturation" {...live('Saturation', (s) => ({ hsv: { ...hsv, s } }))} />
-        <SliderRow label="Brightness" value={hsv.v} display={hsv.v.toFixed(2)} min={0} max={2} step={0.05} testId="value" {...live('Brightness', (v) => ({ hsv: { ...hsv, v } }))} />
-        <Stack direction="row" sx={{ alignItems: 'center', gap: 1 }}>
-          <ColourField
-            label="Tint colour"
-            value={tint.colour}
-            testId="tint-colour"
-            onPreview={(c) => {
-              if (!ensureStylePreview(editor, 'Tint')) return;
-              updateStylePreview(editor, { tint: { colour: c ?? tint.colour, amount: tint.amount || 0.5 } });
-            }}
-            onCommit={() => void endStylePreview(editor)}
-          />
-          <Box sx={{ flex: 1 }}>
-            <SliderRow label="Tint" value={tint.amount} display={`${Math.round(tint.amount * 100)}%`} min={0} max={1} step={0.05} testId="tint" {...live('Tint', (amount) => ({ tint: { ...tint, amount } }))} />
-          </Box>
-        </Stack>
-        <Stack direction="row" sx={{ alignItems: 'center', gap: 1 }}>
-          <ColourField
-            label="Outline colour"
-            value={outline.colour}
-            testId="outline-colour"
-            onPreview={(c) => {
-              if (!ensureStylePreview(editor, 'Outline')) return;
-              updateStylePreview(editor, { outline: { colour: c ?? outline.colour, width: outline.width || 2 } });
-            }}
-            onCommit={() => void endStylePreview(editor)}
-          />
-          <Box sx={{ flex: 1 }}>
-            <SliderRow label="Outline" value={outline.width} display={`${outline.width}px`} min={0} max={16} step={0.5} testId="outline" {...live('Outline', (width) => ({ outline: { ...outline, width } }))} />
-          </Box>
-        </Stack>
         {button('Reset colours', '', <RestartAltIcon fontSize="small" />, () => void styleSelection(editor, { colours: null, hsv: null, tint: null, outline: null }, `Reset colours of ${plural(objs.length)}`), 'reset-colours')}
-      </Section>
+      </Box>
 
-      <Section title="Drop shadow">
-        <ToggleButtonGroup
-          size="small"
-          exclusive
-          value={shadowMode}
-          onChange={(_, v: string | null) => {
-            if (!v) return;
-            void styleSelection(editor, { shadow: v === 'inherit' ? 'inherit' : v === 'off' ? null : { ...(inherited ?? DEFAULT_SHADOW) } }, `Shadow of ${plural(objs.length)}`);
-          }}
-        >
-          {(
-            [
-              ['inherit', `Layer's (${inherited ? 'on' : 'off'})`],
-              ['off', 'Off'],
-              ['custom', 'Custom'],
-            ] as const
-          ).map(([v, l]) => (
-            <ToggleButton key={v} value={v} data-testid={`obj-shadow-${v}`} sx={{ px: 1, py: 0.25, textTransform: 'none', fontSize: 'caption.fontSize' }}>
-              {l}
-            </ToggleButton>
-          ))}
-        </ToggleButtonGroup>
-        {shadowMode === 'custom' && <ShadowSliders shadow={shadow} live={(label, f) => live(label, (v) => ({ shadow: f(v) }))} />}
-      </Section>
-    </Stack>
+      {showMore && (
+        <>
+          <Box data-tool-field="hsv" data-more="true">
+            <SliderRow label="Hue" value={hsv.h} display={`${Math.round(hsv.h)}°`} min={-180} max={180} step={1} testId="hue" {...live('Hue', (h) => ({ hsv: { ...hsv, h } }))} />
+            <SliderRow label="Saturation" value={hsv.s} display={hsv.s.toFixed(2)} min={0} max={2} step={0.05} testId="saturation" {...live('Saturation', (s) => ({ hsv: { ...hsv, s } }))} />
+            <SliderRow label="Brightness" value={hsv.v} display={hsv.v.toFixed(2)} min={0} max={2} step={0.05} testId="value" {...live('Brightness', (v) => ({ hsv: { ...hsv, v } }))} />
+          </Box>
+          <Box data-tool-field="tint" data-more="true">
+            <Stack direction="row" sx={{ alignItems: 'center', gap: 1 }}>
+              <ColourField
+                label="Tint colour"
+                value={tint.colour}
+                testId="tint-colour"
+                onPreview={(c) => {
+                  if (!ensureStylePreview(editor, 'Tint')) return;
+                  updateStylePreview(editor, { tint: { colour: c ?? tint.colour, amount: tint.amount || 0.5 } });
+                }}
+                onCommit={() => void endStylePreview(editor)}
+              />
+              <Box sx={{ flex: 1 }}>
+                <SliderRow label="Tint" value={tint.amount} display={`${Math.round(tint.amount * 100)}%`} min={0} max={1} step={0.05} testId="tint" {...live('Tint', (amount) => ({ tint: { ...tint, amount } }))} />
+              </Box>
+            </Stack>
+          </Box>
+          <Box data-tool-field="outline" data-more="true">
+            <Stack direction="row" sx={{ alignItems: 'center', gap: 1 }}>
+              <ColourField
+                label="Outline colour"
+                value={outline.colour}
+                testId="outline-colour"
+                onPreview={(c) => {
+                  if (!ensureStylePreview(editor, 'Outline')) return;
+                  updateStylePreview(editor, { outline: { colour: c ?? outline.colour, width: outline.width || 2 } });
+                }}
+                onCommit={() => void endStylePreview(editor)}
+              />
+              <Box sx={{ flex: 1 }}>
+                <SliderRow label="Outline" value={outline.width} display={`${outline.width}px`} min={0} max={16} step={0.5} testId="outline" {...live('Outline', (width) => ({ outline: { ...outline, width } }))} />
+              </Box>
+            </Stack>
+          </Box>
+          <Box data-tool-field="shadow" data-more="true">
+            <FieldLabel>Drop shadow</FieldLabel>
+            <ToggleButtonGroup
+              size="small"
+              exclusive
+              value={shadowMode}
+              onChange={(_, v: string | null) => {
+                if (!v) return;
+                void styleSelection(editor, { shadow: v === 'inherit' ? 'inherit' : v === 'off' ? null : { ...(inherited ?? DEFAULT_SHADOW) } }, `Shadow of ${plural(objs.length)}`);
+              }}
+            >
+              {(
+                [
+                  ['inherit', `Layer's (${inherited ? 'on' : 'off'})`],
+                  ['off', 'Off'],
+                  ['custom', 'Custom'],
+                ] as const
+              ).map(([v, l]) => (
+                <ToggleButton key={v} value={v} data-testid={`obj-shadow-${v}`} sx={{ px: 1, py: 0.25, textTransform: 'none', fontSize: 'caption.fontSize' }}>
+                  {l}
+                </ToggleButton>
+              ))}
+            </ToggleButtonGroup>
+            {shadowMode === 'custom' && <ShadowSliders shadow={shadow} live={(label, f) => live(label, (v) => ({ shadow: f(v) }))} />}
+          </Box>
+        </>
+      )}
+
+      <ButtonBase
+        data-testid="selection-more"
+        aria-expanded={showMore}
+        onClick={() => setMoreOpen(SELECTION_MORE_ID, !showMore)}
+        sx={{ mt: 0.75, px: 0.5, py: 0.25, borderRadius: 1, width: '100%', justifyContent: 'flex-start', gap: 0.5, minHeight: su(28), '&:hover': { bgcolor: 'action.hover' } }}
+      >
+        {showMore ? <ExpandLessIcon sx={{ fontSize: su(16) }} /> : <ExpandMoreIcon sx={{ fontSize: su(16) }} />}
+        <Typography variant="caption" color="text.secondary">
+          {showMore ? 'Less' : 'More (4)'}
+        </Typography>
+      </ButtonBase>
+    </SelectionCard>
   );
 }
 
@@ -294,15 +360,13 @@ export function ShadowSliders({
   );
 }
 
-function Section({ title, children }: { title: string; children: React.ReactNode }) {
+/** A field's heading inside the selection card. The card is the frame now, so the old Divider +
+ * Section rules would only add noise to it (Plan/11 §3.1 "calm"). */
+function FieldLabel({ children }: { children: ReactNode }) {
   return (
-    <Box>
-      <Divider sx={{ mb: 0.5 }} />
-      <Typography variant="caption" color="text.secondary" component="div" sx={{ fontWeight: 600 }}>
-        {title}
-      </Typography>
+    <Typography variant="caption" color="text.secondary" component="div" sx={{ fontWeight: 600, mt: 0.5 }}>
       {children}
-    </Box>
+    </Typography>
   );
 }
 

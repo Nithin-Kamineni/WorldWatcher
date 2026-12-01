@@ -67,8 +67,15 @@ for (const { want, cpu } of CASES) {
     const cx = box.x + box.width / 2;
     const cy = box.y + box.height / 2;
 
-    // A known mask: a soft continent, a hard thin spit and a lone dot, at fit zoom.
-    await page.evaluate(() => window.__wwEditor!.editor.setToolOptions('brush', { size: 1400, hardness: 0.4 }));
+    // A known mask: a soft continent, a hard thin spit and a lone dot, at fit zoom. The tool is
+    // named explicitly: this measures the field, not the brush, and the plain round `brush` dab is
+    // the shape the ±1 world px budgets below were set against. (It used to rely on `brush` being
+    // whatever a fresh atlas map opened with; Plan/11 UI2's D19 opens on the land brush, whose
+    // roughness noise makes a different - and much noisier - coastline.)
+    await page.evaluate(() => {
+      window.__wwEditor!.editor.setTool('brush');
+      window.__wwEditor!.editor.setToolOptions('brush', { size: 1400, hardness: 0.4 });
+    });
     for (let i = 0; i < 5; i++) {
       const a = (i / 5) * Math.PI * 2;
       await dragPath(page, [[cx, cy], [cx + Math.cos(a) * box.height * 0.3, cy + Math.sin(a) * box.height * 0.3]], { stepsPerSegment: 12, stepMs: 8 });

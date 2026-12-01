@@ -12,6 +12,7 @@ import { CLICK_FILL_NAMES } from '../../editor/core/tools/areaFillTool';
 import { AREA_FILL_TOOL_ID, SCATTER_TOOL_ID, scatterCapacity, scatterOptionsFrom } from '../../editor/core/tools/scatterTool';
 import { su } from '../../theme/uiScale';
 import { useEditor } from './EditorContext';
+import { ToolField } from './ToolFields';
 
 function Choice({ label, hint, value, options, onChange }: { label: string; hint: string; value: number; options: ReadonlyArray<string>; onChange: (v: number) => void }) {
   return (
@@ -34,7 +35,12 @@ function Choice({ label, hint, value, options, onChange }: { label: string; hint
 
 /** The scatter brush's / area fill's switches under their sliders: spray, clip, what blocks,
  * what a click fills, plus the density readout (Plan/06 U2) and a big fill's progress.
- * Re-renders with EditorToolOptions (once per editor notification, never per pointer move). */
+ * Re-renders with EditorToolOptions (once per editor notification, never per pointer move).
+ *
+ * Plan/11 UI2: each switch is a `ToolField` ('spray', 'clickFill', 'clip', 'avoid'), so the
+ * scatter brush shows "Only on" and the area fill shows "Keep clear of" / "Click fills" at rest
+ * and the rest sit under More. The readout and the progress bar are not controls - they always
+ * show, so the tool can say why nothing is landing. */
 export function ScatterToolOptions({ toolId }: { toolId: string }) {
   const editor = useEditor();
   const v = editor.toolOptions(toolId);
@@ -48,20 +54,30 @@ export function ScatterToolOptions({ toolId }: { toolId: string }) {
     <Box sx={{ mt: 1 }} data-testid="scatter-options">
       <Stack spacing={0.75}>
         {toolId === SCATTER_TOOL_ID && (
-          <Tooltip title="On: scatter inside the brush circle. Off (Wonderdraft's default): one symbol at a time along the stroke." placement="left">
-            <FormControlLabel
-              sx={{ m: 0, justifyContent: 'space-between' }}
-              labelPlacement="start"
-              label={<Typography variant="caption">Spray brush</Typography>}
-              control={<Switch size="small" checked={(v.spray ?? 0) >= 0.5} onChange={(_, on) => set('spray', on ? 1 : 0)} slotProps={{ input: { 'aria-label': 'Spray brush' } }} />}
-            />
-          </Tooltip>
+          <ToolField id="spray">
+            <Tooltip title="On: scatter inside the brush circle. Off (Wonderdraft's default): one symbol at a time along the stroke." placement="left">
+              <FormControlLabel
+                // width: the ToolField wrapper is a block, so the label no longer stretches as a
+                // Stack child - without this, "space-between" would collapse onto the switch.
+                sx={{ m: 0, justifyContent: 'space-between', width: '100%' }}
+                labelPlacement="start"
+                label={<Typography variant="caption">Spray brush</Typography>}
+                control={<Switch size="small" checked={(v.spray ?? 0) >= 0.5} onChange={(_, on) => set('spray', on ? 1 : 0)} slotProps={{ input: { 'aria-label': 'Spray brush' } }} />}
+              />
+            </Tooltip>
+          </ToolField>
         )}
         {toolId === AREA_FILL_TOOL_ID && (
-          <Choice label="Click fills" hint="With no lasso selection, a click fills this. Dragging always fills the lasso you draw." value={Math.round(v.clickFill ?? 0)} options={['Patch', 'Land', 'Water', 'All']} onChange={(n) => set('clickFill', Math.min(CLICK_FILL_NAMES.length - 1, n))} />
+          <ToolField id="clickFill">
+            <Choice label="Click fills" hint="With no lasso selection, a click fills this. Dragging always fills the lasso you draw." value={Math.round(v.clickFill ?? 0)} options={['Patch', 'Land', 'Water', 'All']} onChange={(n) => set('clickFill', Math.min(CLICK_FILL_NAMES.length - 1, n))} />
+          </ToolField>
         )}
-        <Choice label="Only on" hint="Keep symbols on land, on water or anywhere" value={Math.round(v.clip ?? 0)} options={['Anywhere', 'Land', 'Water']} onChange={(n) => set('clip', n)} />
-        <Choice label="Keep clear of" hint="Existing objects closer than the spacing block new ones" value={Math.round(v.avoid ?? 1)} options={['Nothing', 'This layer', 'All stamps']} onChange={(n) => set('avoid', n)} />
+        <ToolField id="clip">
+          <Choice label="Only on" hint="Keep symbols on land, on water or anywhere" value={Math.round(v.clip ?? 0)} options={['Anywhere', 'Land', 'Water']} onChange={(n) => set('clip', n)} />
+        </ToolField>
+        <ToolField id="avoid">
+          <Choice label="Keep clear of" hint="Existing objects closer than the spacing block new ones" value={Math.round(v.avoid ?? 1)} options={['Nothing', 'This layer', 'All stamps']} onChange={(n) => set('avoid', n)} />
+        </ToolField>
       </Stack>
       <Typography variant="caption" color="text.secondary" component="div" sx={{ mt: 0.5 }} data-testid="scatter-density">
         {assets.length === 0

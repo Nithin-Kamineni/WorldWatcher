@@ -76,8 +76,8 @@ Status: ⬜ not started · 🟡 in progress · ✅ done · ⏭ skipped
 | # | Status | Start when | Paste this | What it does | Time | Done when |
 |---|---|---|---|---|---|---|
 | **1** | ✅ 2026-11-30 (leftovers: the Publish menu's auto-publish-on-leave toggle, which needs a setting that does not exist yet; a clickable "Performance mode" warning with Restore quality) | done | *Run Plan/11-ui-redesign.md Session 1.* | **UI0 + UI1.** Theme tokens and layout constants. The calm top bar (8 controls: Map ▾ + View ▾, History popover, Publish split button). The view cluster on the map. The progress-card stack, so the publish card never covers the minimap. Trimmed status bar with Ctrl+K and ? buttons. Menu key hints read from the keymap. **Done:** 7 controls and no chips at rest (was 12 + 3), T4 closed too - the first-run card generates a continent in one click. Choices: a split button's ▾ counts with its button (§3.7's own rule, marked `data-split-of`); the title still renames on click, the ▾ is its menu; `view-menu-chat-layout` is a disabled placeholder until UI8. Measured in `Plan/screenshots/ui-after/targets.json`: T1 7/≤8 ✅, T1-chips 0 ✅, T7 and T7-publish 0 ✅; T2 53 and T3 83 are UI2's | 4-6 h | The top bar shows 8 controls at rest; zoom, grid, minimap, Flat/Globe and the players eye sit on the map; the flows that used the old buttons pass |
-| **2** | ⬜ | Session 1 ✅ | *Run Plan/11-ui-redesign.md Session 2.* | **UI2.** The right panel becomes tabs Tool · Layers · Style. Each tool shows ≤ 6 essentials plus More. The layer chip ("▣ Symbols ▾"). Selection cards. Look and Grid move into Style. Rail refinements: 12 groups, the Landmass wizard in the Land strip, Paint down to 6 tools. New maps open on Land. Store v3 | 5-7 h | Every rail tool shows ≤ 6 controls at rest; the explore spec passes; perf is unchanged |
-| **3** | ⬜ | Session 2 ✅ | *Run Plan/11-ui-redesign.md Session 3.* | **UI3.** Layers: keyboard navigation, right-click menu, calm rows. The material list, including removing a material from the middle. **Sea depth bands**, controls and drawing. Mark ED9a 1 and AU5 ✅ | 3-5 h | Arrow keys, Space and F2 work in the Layers tab; the sea shows depth bands; you can remove a middle material |
+| **2** | ✅ 2026-11-30 | done | *Run Plan/11-ui-redesign.md Session 2.* | **UI2.** The right panel becomes tabs Tool · Layers · Style. Each tool shows ≤ 6 essentials plus More. The layer chip ("▣ Symbols ▾"). Selection cards. Look and Grid move into Style. Rail refinements: 12 groups, the Landmass wizard in the Land strip, Paint down to 6 tools. New maps open on Land. Store v3. **Done:** measured in `Plan/screenshots/ui-after/targets.json` - T2 53 → **7** (≤ 16) ✅ and T3 83 → **35** (≤ 46) ✅, with T1 7 and T7 0 still passing; every rail tool shows ≤ 6 controls (a new e2e walks all 34). Choices: essentials are a context so one "More" can span several components (extras open in place); the select tool's selection card keeps its own More; tabs unmount rather than hide; picking a tool brings the Tool tab forward; theme tiles stay swatches, not rendered thumbnails; grid *visibility* stayed in the view cluster (T8); "dock width" was not built - D6 chose fixed tabs. Fixed on the way: the v3 `merge` reached a `const` below the store, and the ReferenceError during persist's automatic hydration lost the whole record, consent included | 5-7 h | Every rail tool shows ≤ 6 controls at rest; the explore spec passes; perf is unchanged |
+| **3** | ⬜ ready | Session 2 ✅ | *Run Plan/11-ui-redesign.md Session 3.* | **UI3.** Layers: keyboard navigation, right-click menu, calm rows. The material list, including removing a material from the middle. **Sea depth bands**, controls and drawing. Mark ED9a 1 and AU5 ✅ | 3-5 h | Arrow keys, Space and F2 work in the Layers tab; the sea shows depth bands; you can remove a middle material |
 | **4** | ⬜ | Session 3 ✅ | *Run Plan/11-ui-redesign.md Session 4.* | **UI4, part 1.** Click inside a territory to edit it (live area). Double-click a label to edit it from any tool. Trace images get handles. A tip-shaped cursor for custom brushes and a density cursor for scatter. "Substituted" badges on Wonderdraft imports | 4-6 h | Each item has a passing flow; goldens are unchanged |
 | **5** | ⬜ | Session 4 ✅ | *Run Plan/11-ui-redesign.md Session 5.* | **UI4, part 2.** Select across layers, and snap guides (Alt turns them off). **Re-edit a river** after placing it (`doc.rivers`) | 4-6 h | You can move trees and towns on two layers together with guides, and drag a river's mouth to re-draw it |
 | **6** | ⬜ | Session 5 ✅ | *Run Plan/11-ui-redesign.md Session 6.* | **UI5 + UI6.** Asset browser: a Filters popover, "Mine" with rename / anchor / category / delete, and pack (.zip) upload. Command palette pickers (layer / theme / floor / use selection / pick on map), confirms, keys for any command. The **tour rewritten** for the new layout, with its first-open e2e | 4-6 h | Every document-changing command can be run from Ctrl+K; the new tour's 8 steps all point at real things |
@@ -297,8 +297,8 @@ otherwise.
 | # | Target | Today | Goal |
 |---|---|---|---|
 | T1 | Interactive top-bar controls at rest (atlas, flat, top level) | 12 + 3 chips | **≤ 8, no chips** (D1 b) — **✅ 7 and 0 after UI1** |
-| T2 | Inspector controls at rest (the mid-work map from `ui-audit.spec.ts`, any tab) | 53 (+3 clipped) | **≤ 16** (layer rows show eye + name; the other row actions appear on hover/focus and in the context menu) — still 53, UI2's |
-| T3 | Total on-screen controls at rest | 80 + 3 chips | **≤ 46** (top 8 + rail 13 + inspector 16 + view cluster 7 + status 2) — 83 after UI1 (top 7 + rail 15 + inspector 53 + status 2 + cluster 6): the total goes *up* first, because view state moved onto the canvas and the status bar gained Ctrl+K and `?`. The fall is UI2's (the inspector is 53 of it) |
+| T2 | Inspector controls at rest (the mid-work map from `ui-audit.spec.ts`, any tab) | 53 (+3 clipped) | **≤ 16** — **✅ 7 after UI2**: the tabs mean one panel's controls are on screen, not four (3 tabs + the tool strip + the layer chip + Box/Lasso). The calm layer rows are UI3's and will matter on the Layers tab |
+| T3 | Total on-screen controls at rest | 80 + 3 chips | **≤ 46** (top 8 + rail 13 + inspector 16 + view cluster 7 + status 2) — 83 after UI1 (the total went *up* first, because view state moved onto the canvas and the status bar gained Ctrl+K and `?`); **✅ 35 after UI2** (top 7 + rail 13 + inspector 7 + status 2 + cluster 6) |
 | T4 | Clicks from a new map to the first land | 3 | **1** — **✅ after UI1** ("Generate a continent" on the first-run card) |
 | T5 | Every action reachable in ≤ 2 clicks from rest, **or** by name in Ctrl+K | palette hides ≈ 60 id-taking commands | **100%** of document-changing commands in the palette (pickers, [§3.11](#311-keyboard-and-the-command-palette)) |
 | T6 | Every control shows its current key; remapped keys show everywhere | menus hard-code hints | **0 hard-coded hints** (unit test over the keymap) — **✅ after UI1** (`components/editor/menuKeys.test.ts`) |
@@ -1717,7 +1717,7 @@ out so the phases can schedule it.
 | **ED9a (13)** layer panel keyboard + right-click | [§3.11](#311-keyboard-and-the-command-palette), W5 | – | UI3 |
 | **AU5** sea depth bands | [§3.4](#34-inspector-three-tabs) Style › Water & depth, W6 | shader pass on the distance field in `terrain.ts`; look keys `depthBands`, `depthSpacing`, `depthStyle`, `depthShallow`, `depthDeep` (theme defaults); painted depth later | UI3 (controls and shader) |
 | **ED5a (6)** territory editing | W12 | live draft area | UI4 |
-| **ED5a (8)** path panel's generic "On layer" caption | the layer chip, [§3.4](#34-inspector-three-tabs) | – | UI2 |
+| **ED5a (8)** path panel's generic "On layer" caption | ✅ **built in UI2**: `ToolHeader`'s layer chip | – | UI2 |
 | **ED6a (5)** double-click a label edits it only from select / pan / label | Rule: **double-click on a label edits it from any tool** unless that tool is mid-draft (path / territory / river / wall / shape drafts use double-click to finish). Implemented once in `CanvasInput` before tool dispatch | – | UI4 |
 | **ED6a (7)** trace images have no on-canvas handles | W13 | – | UI4 |
 | **ED4a (7)** one-layer selection, no guide snapping | **D11 = a (answered):** select across layers (the Selection card reads "N items on K layers"; the select tool's "All layers" becomes the default on atlas maps) and smart guides (object edges, centres, the canvas middle, as 1 px magenta lines; Alt turns snapping off, U11), both in UI4 | `objectSelection.ts` keeps ids per layer; transforms apply per layer inside one undo group; snap maths in a pure module with unit tests | UI4 |
@@ -1727,7 +1727,7 @@ out so the phases can schedule it.
 | **ED3a (5)** rivers can't be re-edited | Design: a placed river is a **selectable item** (click with select or the river tool): source/mouth handles + control points, the panel shows Width, Meander, Taper, Fade, Seed; "Re-draw" re-rasterises in one step. Until the data lands, the river tool's panel says "Rivers can't be edited after placing yet - undo, or erase with the freshwater eraser" | `doc.rivers` (params + points per river), re-rasterise = erase the old footprint + `river.add`; migrate keeps old maps raster-only | UI4 (data and UI); the "can't edit yet" copy in UI2 until then |
 | **ED8a (4)** substituted stamps: no per-stamp badge | W15 | the import report must list substituted object ids (check `document.raw.wonderdraft`; add if missing) | UI4 |
 | **ED1ba (5)** in-app automation log | [§5.6](#56-history-and-the-activity-log-ed1ba-5), W24 | `rendererHost` ring buffer of `{name,args,ok,ms}` per batch | UI8 |
-| AU6 (tool-by-tool pass) | re-run `editor-atlas-explore.spec.ts` after UI2 and UI4 | – | UI2, UI4 |
+| AU6 (tool-by-tool pass) | re-run `editor-atlas-explore.spec.ts` after UI2 and UI4 — ✅ re-run after UI2: 68 tool visits over the sea and land maps, 0 console errors | – | UI2, UI4 |
 | 06 U2 (density cursor), U10 (layer right-click), U12 (keyboard-complete) | as above | – | UI3, UI4 |
 
 **Out of scope here, and why:**
@@ -1889,7 +1889,7 @@ by two components agreeing on insets. Choices this session made, in the plan's o
   moved onto the output ▾ so `editor-output.spec.ts` needed no change at all. Updated:
   `editor-docops`, `editor-publish`, `editor-detail-map`, `ui-audit`, and the tour's publish step.
 
-### UI2 · Inspector with tabs `L`
+### UI2 · Inspector with tabs `L` — ✅ built 2026-11-30 (session 2)
 
 - `EditorInspector` (Tool · Layers · Style), `ToolHeader` + layer chip (ED5a 8), `toolEssentials.ts`
   + `MoreDisclosure` for every options component, `SelectionCard` (ObjectPropertiesPanel and the
@@ -1904,6 +1904,47 @@ by two components agreeing on insets. Choices this session made, in the plan's o
   editor-elevation, plus every flow that opens Look or Grid.
 - **Proves it:** the gates; editor-* flows; explore spec; perf (panel mount cost on tool switch: no
   new per-frame writes).
+
+**As built.** `EditorInspector` is the `<aside>` now (`EDITOR_INSPECTOR_WIDTH` su(320);
+`EDITOR_PANEL_WIDTH` is gone), with three tabs over `EditorToolOptions` / `EditorLayerPanel` /
+`StylePanel`. The Tool tab reads: strip → `ToolHeader` (name + key, and the layer chip on the
+right) → the selection card → the essentials → `More ▸`. Choices this session made:
+
+- **Essentials are a context, not child inspection.** `editor/core/tools/toolEssentials.ts` is the
+  table (pure data, unit-tested: every tool in `TOOL_ORDER` has an entry of ≤ 6 unique ids) and
+  `components/editor/ToolFields.tsx` is `<ToolField id="…">`. A tool's controls are spread over
+  `EditorToolOptions`' generic sliders *and* its own panel, and both must share ONE disclosure, so
+  a field asks the host whether its id is essential rather than the host sorting its children.
+  The cost is that an opened "More" reveals the extras **in place** rather than gathered at the
+  bottom; the benefit is that the rule holds across component boundaries, which is what the
+  acceptance test measures. `editor-atlas-usability.spec.ts` walks every rail tool and fails if
+  one shows more than six `[data-tool-field]`s, or shows a `[data-more]` one before More is open.
+- **The selection card keeps its own More** on the select tool (`select.selection` in the same
+  `toolMoreOpen` map): the tool's essentials are only Box/Lasso and All layers, so Position /
+  Rotation / Scale / Colour would otherwise have been buried under the tool's disclosure, which
+  is the opposite of §3.4 (5).
+- **Tabs unmount rather than staying hidden** (§10's risk row guessed the other way). Everything
+  worth keeping - the tab, the open Style accordion, each tool's More - is in the store, so a
+  switch costs a cheap re-mount of chrome and never leaves a heavy panel subscribed in the dark.
+- **Style's theme tiles are the existing swatch tiles, 2 columns, not W6's rendered thumbnails.**
+  A 160 px `renderRegion` per theme is GPU work for a decoration; it is cheap to add later behind
+  the same markup if the DM asks for it.
+- **Grid visibility did not move into Style.** §3.4 note ⑤ gives it one home, the view cluster's
+  `#` (and the View menu by name), so Style › Grid is what the grid *looks like*: type, size, line,
+  colour, opacity, offsets, above objects, include in exports.
+- **"Dock width" in the bullet list above was not built**: D6 chose fixed tabs at su(320), not the
+  resizable splitter of option (b), so there is no dock to size. Store v3 is the tab per mode,
+  More per tool and the open Style section.
+- **River re-editing stays UI4's**; what landed here is the honest line (`river-no-edit`).
+- §6's table named two controls that do not exist: the river's **Taper** (a switch, not a slider -
+  `roughness` took the slot) and the elevation **index lines** (there is no such control; contour
+  strength sits under More instead). Both are recorded in `toolEssentials.ts`'s comments.
+- Testids: `look-toggle`, `grid-toggle-panel`, `look-panel`, `grid-panel` are gone, replaced by
+  `inspector-tab-{tool,layers,style}` and `style-section-{coast,water,land,freshwater,finish,grid}`;
+  new: `tool-header`, `tool-layer-chip`, `tool-more`, `selection-card`, `selection-more`,
+  `style-panel`, `river-no-edit`. Everything else kept its id at its new place. e2e opens a tab
+  through `e2e/tests/flows/editorUi.ts`. Updated: editor-look, editor-grid, editor-output,
+  editor-floors, editor, editor-atlas-usability, ui-audit (two new shots) and landmass.perf.
 
 ### UI3 · Layers, materials, relief and depth `M`
 

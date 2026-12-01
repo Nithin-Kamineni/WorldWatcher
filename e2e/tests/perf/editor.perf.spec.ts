@@ -48,8 +48,13 @@ test(`editor at 8K on ${want}: brush, pan, reopen, export, context loss`, async 
   const cx = box.x + box.width / 2;
   const cy = box.y + box.height / 2;
 
-  // Paint a continent at fit zoom with a big brush (setup, not measured).
-  await page.evaluate(() => window.__wwEditor!.editor.setToolOptions('brush', { size: 1400, hardness: 0.4 }));
+  // Paint a continent at fit zoom with a big brush (setup, not measured). The tool is named
+  // explicitly so the budgets below keep measuring the same dab: Plan/11 UI2's D19 opens a fresh
+  // atlas map on the land brush, and this spec used to inherit whatever that default was.
+  await page.evaluate(() => {
+    window.__wwEditor!.editor.setTool('brush');
+    window.__wwEditor!.editor.setToolOptions('brush', { size: 1400, hardness: 0.4 });
+  });
   for (let i = 0; i < 6; i++) {
     const a = (i / 6) * Math.PI * 2;
     await dragPath(page, [[cx, cy], [cx + Math.cos(a) * box.height * 0.32, cy + Math.sin(a) * box.height * 0.32]], { stepsPerSegment: 15, stepMs: 8 });

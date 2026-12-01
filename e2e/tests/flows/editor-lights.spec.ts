@@ -106,7 +106,8 @@ test('lights: place with O, drag, walls cast shadows, night filter + mask, previ
   await page.mouse.click(p0.x, p0.y);
   await expect.poll(async () => (await lights(page)).length).toBe(1);
   expect(await lights(page)).toMatchObject([{ x: 1.5 * PX, y: 2.5 * PX }]);
-  await expect(page.getByTestId('light-options')).toContainText('Selected light');
+  // Plan/11 UI2: a selection opens in the shared SelectionCard ("Selection · 1 light").
+  await expect(page.getByTestId('light-selection')).toContainText('1 light');
 
   // --- Drag it one square right and one down: one undo step.
   const before = await page.evaluate(() => window.__wwEditor!.editor.history.snapshot().cursor);

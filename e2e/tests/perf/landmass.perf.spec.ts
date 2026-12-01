@@ -31,7 +31,9 @@ test('landmass wizard at 8K: preview, generate <= 1.5 s, main thread stays free'
   await page.waitForFunction(() => !!window.__wwEditor?.ready && window.__wwEditor.scene.framesRendered > 2, null, { timeout: 60_000 });
   const vsync = await measureVsync(page);
 
-  // ---- open the wizard; the preview renders on its own
+  // ---- open the wizard; the preview renders on its own. Plan/11 UI2 moved it off the rail into
+  // the Land strip (it is an action, not a mode), which a new atlas map already opens on (D19).
+  await page.getByTestId('toolcat-land').click();
   await page.getByTestId('tool-landmass-wizard').click();
   await expect(page.getByTestId('landmass-wizard')).toBeVisible();
   await expect(page.getByTestId('landmass-land-pct')).not.toHaveText('-', { timeout: 10_000 });

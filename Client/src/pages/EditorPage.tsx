@@ -28,12 +28,9 @@ import { EditorDetailHost } from '../components/editor/EditorDetailMaps';
 import { WonderdraftReportDialog } from '../components/atlas/WonderdraftImportDialog';
 import { setNameSource } from '../editor/core/labels/names';
 import { createApiNameSource } from '../editor/names/apiNameSource';
-import { EditorLayerPanel } from '../components/editor/EditorLayerPanel';
-import { EditorLookPanel } from '../components/editor/EditorLookPanel';
-import { EditorGridPanel } from '../components/editor/EditorGridPanel';
+import { EditorInspector } from '../components/editor/EditorInspector';
 import { MeasureReadout } from '../components/editor/MeasureReadout';
 import { EditorStatusBar } from '../components/editor/EditorStatusBar';
-import { EditorToolOptions } from '../components/editor/EditorToolOptions';
 import { EditorToolRail } from '../components/editor/EditorToolRail';
 import { EditorTopBar } from '../components/editor/EditorTopBar';
 import { LeavePublishOverlay, PublishControls, PublishProgressCard } from '../components/editor/EditorPublish';
@@ -58,7 +55,6 @@ import { publishActiveEditor } from '../automation/activeEditor';
 import { landLayerId } from '../editor/core/procgen/applyLandmass';
 import { useEditorUiStore, useEffectiveHardware } from '../store/useEditorUiStore';
 import { useMapProjectStore } from '../store/useMapProjectStore';
-import { EDITOR_PANEL_WIDTH } from '../theme/layout';
 import { keyFromEvent } from '../editor/core/keymap/keys';
 import { editorKeyBlocked, editorKeyIndex, inOpenModal } from '../components/editor/editorKeymap';
 import { runEditorAction, type EditorActionContext } from '../components/editor/editorActions';
@@ -137,6 +133,9 @@ export function EditorPage() {
         for (const [id, values] of Object.entries(ui.toolOptions)) if (ed.tools.get(id)?.options) ed.setToolOptions(id, values);
         const last = ui.lastToolId ? ed.tools.get(ui.lastToolId) : undefined;
         if (last && (!last.modes || last.modes.includes(ed.doc.mode))) ed.setTool(last.id);
+        // Plan/11 UI2 (D19): a NEW atlas map opens on Land with the land brush, which is what the
+        // first-run card tells you to do. A map that already has land keeps the last tool used.
+        if (ed.doc.mode === 'atlas' && !hasLand(ed)) ed.setTool('landBrush');
         opened = ed;
         setEditor(ed);
       } catch (e) {
@@ -432,14 +431,8 @@ function EditorWorkspace({ editor, meta }: { editor: Editor; meta: { campaignId:
             </Box>
           )}
         </Box>
-        {!panelsHidden && (
-          <Box component="aside" sx={{ width: EDITOR_PANEL_WIDTH, flex: '0 0 auto', display: 'flex', flexDirection: 'column', borderLeft: 1, borderColor: 'editor.chromeBorder', bgcolor: 'editor.chrome' }}>
-            <EditorToolOptions />
-            <EditorLookPanel />
-            <EditorGridPanel />
-            <EditorLayerPanel />
-          </Box>
-        )}
+        {/* Plan/11 UI2: one inspector with Tool · Layers · Style tabs, instead of four stacked panels. */}
+        {!panelsHidden && <EditorInspector />}
       </Box>
       <EditorStatusBar governorLabel={governorLabel} />
       <LandmassWizardDialog />
@@ -486,6 +479,12 @@ function EditorWorkspace({ editor, meta }: { editor: Editor; meta: { campaignId:
       </Snackbar>
     </Box>
   );
+}
+
+/** Has this atlas map any land painted yet? (D19 opens a map without it on the land brush.) */
+function hasLand(editor: Editor): boolean {
+  const land = landLayerId(editor);
+  return !!land && editor.rasterFor(land).tileCount > 0;
 }
 
 /** Atlas: no land yet (paint elsewhere - freshwater over the sea - draws nothing and must not hide

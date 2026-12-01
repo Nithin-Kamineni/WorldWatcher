@@ -3,6 +3,7 @@ import { createHash } from 'node:crypto';
 import { writeFileSync } from 'node:fs';
 import type { Page } from '@playwright/test';
 import { test, expect } from './scratch';
+import { openStyleSection } from './editorUi';
 
 /** Phase 6 (d): grids, the measure tool and the trace image (Plan/03 §8). On a battlemap: # hides /
  * shows the grid (one undo step each) -> the grid panel switches square -> flat hex -> pointed hex
@@ -187,10 +188,10 @@ test('phase 6 grid / measure / trace: # toggles, square -> hexes, measure 5 squa
   expect(await undoSteps(page)).toBe(steps0 + 2);
   await expect(page.getByTestId('status-live')).toContainText(/square [A-J]\d+/);
 
-  // The grid panel: square -> flat hex -> pointed hex.
-  await page.getByTestId('grid-toggle-panel').click();
+  // Style › Grid (Plan/11 UI2, was the grid panel): square -> flat hex -> pointed hex.
+  await openStyleSection(page, 'grid');
   const pick = async (t: 'square' | 'flat' | 'pointed') => {
-    await page.getByTestId('grid-panel').getByRole('combobox').click();
+    await page.getByTestId('style-panel').getByRole('combobox').click();
     await page.getByTestId(`grid-type-${t}`).click();
   };
   await pick('flat');

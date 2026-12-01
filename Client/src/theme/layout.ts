@@ -71,10 +71,9 @@ export const MAP_WIDE_PANEL_WIDTH = su(420);
 // ---- Map editor chrome (Plan/06 §1, Plan/11 §3.3). The canvas itself is never UI-scaled. ----
 export const EDITOR_TOPBAR_HEIGHT = su(48);
 export const EDITOR_RAIL_WIDTH = su(52);
-export const EDITOR_PANEL_WIDTH = su(300);
 export const EDITOR_STATUS_HEIGHT = su(28);
-/** Plan/11 UI2: the inspector (Tool · Layers · Style) is wider than the Phase 9 stacked panel,
- * so a 7-tool strip fits on one row (D6). Declared here in UI0; the panel moves to it in UI2. */
+/** Plan/11 UI2: the inspector (Tool · Layers · Style) is wider than the Phase 9 stacked panel it
+ * replaced (su(300)), so a 7-tool strip fits on one row (D6). */
 export const EDITOR_INSPECTOR_WIDTH = su(320);
 /** Plan/11 UI8: the map chat as its own column ("Beside the map"), and how much the inspector
  * widens by when the chat is a tab in it ("In the panel", the default). */
