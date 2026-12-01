@@ -12,6 +12,16 @@
 export const COAST_STYLES = ['none', 'solid', 'glow', 'ring', 'ripple', 'hatch', 'dashes'] as const;
 export type CoastStyle = (typeof COAST_STYLES)[number];
 
+/** Sea depth bands (AU5): how the steps away from the coast are drawn. */
+export const DEPTH_STYLES = ['steps', 'lines', 'both'] as const;
+export type DepthStyle = (typeof DEPTH_STYLES)[number];
+
+export const DEPTH_STYLE_LABELS: Record<DepthStyle, string> = {
+  steps: 'Soft steps',
+  lines: 'Lines',
+  both: 'Both',
+};
+
 export const COAST_STYLE_LABELS: Record<CoastStyle, string> = {
   none: 'None (outline only)',
   solid: 'Solid band',
@@ -121,6 +131,15 @@ export interface LookSettings {
   freshwaterOutlineWidth: number;
   /** 0..1 - the coast colour glowing in from the shore of a lake or river. */
   freshwaterGlow: number;
+  /** Sea depth bands (AU5), drawn from the coast distance field - 0 = off, else how strongly the
+   * band colours tint the water. `editor/core/theme/depthBands.ts` is the reference. */
+  depthBands: number;
+  depthCount: number;
+  /** World px between band edges, measured from the coast. */
+  depthSpacing: number;
+  depthStyle: DepthStyle;
+  depthShallow: string;
+  depthDeep: string;
 }
 
 export type LookKey = keyof LookSettings;
@@ -159,6 +178,12 @@ export const LOOK_FIELDS: Record<LookKey, LookField> = {
   freshwaterOutlineColour: { kind: 'colour', alpha: true, label: 'Freshwater outline colour' },
   freshwaterOutlineWidth: { kind: 'number', min: 0, max: 12, step: 0.5, label: 'Freshwater outline width' },
   freshwaterGlow: { kind: 'number', min: 0, max: 1, step: 0.01, label: 'Freshwater shore glow' },
+  depthBands: { kind: 'number', min: 0, max: 1, step: 0.01, label: 'Depth bands' },
+  depthCount: { kind: 'number', min: 1, max: 8, step: 1, int: true, label: 'Bands' },
+  depthSpacing: { kind: 'number', min: 10, max: 256, step: 1, int: true, label: 'Spacing' },
+  depthStyle: { kind: 'enum', values: DEPTH_STYLES, label: 'Band style' },
+  depthShallow: { kind: 'colour', alpha: false, label: 'Shallow' },
+  depthDeep: { kind: 'colour', alpha: false, label: 'Deep' },
 };
 
 export const LOOK_KEYS = Object.keys(LOOK_FIELDS) as LookKey[];

@@ -933,6 +933,38 @@ follow it where nothing is atlas-only (Plan/11 §3.12). Sessions 1 (UI0 + UI1) a
   `tool-options`, `tool-strip`, `tool-<id>`, `layer-panel`, `theme-<id>`, `theme-manager-open` and
   every `look-*` / `grid-*` field id stayed. e2e opens a tab through
   `e2e/tests/flows/editorUi.ts` (`openInspectorTab`, `openStyleSection`), not by clicking raw ids.
+- **The Layers tab is a `role=tree`** (UI3, ED9a 13): `EditorLayerPanel` renders rows from the pure
+  `editor/core/document/layerTree.ts` (`buildLayerTree`, `moveFocus`, `layerItemCount`,
+  `canMoveLayer` / `canDeleteLayer` — unit-tested), with a roving tabindex. Keys: arrows walk it
+  (group headers included), ←/→ collapse a group or go to the parent, Enter activates, Space
+  shows/hides, `L` locks, `G` GM-only, `F2` renames, Alt+↑/↓ move within the group, Del asks first,
+  Shift+F10 opens `LayerContextMenu`, Alt+1…8 jump to a group. **Every key the tree handles must
+  `preventDefault` + `stopPropagation`** — `editorKeyBlocked()` does not block a focused `div`, so
+  an unhandled Space would reach the window listener and switch tools. A **group's collapsed state
+  is component state, not `doc.groups[].collapsed`**: a view toggle must never be an undo step.
+  Rows are calm (eye · name · count at rest; lock / GM / move / delete on hover or focus; permanent
+  🔒 / GM badges), and the active layer's details are a card UNDER the list (`LayerDetailsCard`),
+  never inside the row. New testids: `layer-group-<group>`, `layer-context-menu`, `layermenu-*`,
+  `layer-delete-confirm`, `layer-details`; `layer-<id>` and every aria-label stayed.
+- **A texture layer's slot index is three things at once** (ED3a 4): the index in
+  `params.materials`, the `~m<i>` raster store, and the splat shader's slot. So removing or moving
+  a material has to renumber the stores — `paint/texturePaintActions.ts` `removeMaterialSlot` /
+  `moveMaterialSlot` do it through `editRasterMulti` plus the doc patch inside ONE history group,
+  copying tiles with `replaceTile` (only that fires `beforeWrite`, which is what undo captures) and
+  emptying the old tail store (save uploads every store a live layer owns, in range or not). A
+  locked or hidden layer refuses rather than half-applying. Automation `splat.removeMaterial` /
+  `splat.moveMaterial`; the Layers tab shows the row list (`MaterialList`), the Tool tab keeps the
+  compact swatch grid.
+- **Sea depth bands are a shader pass, not a raster** (AU5): the sea steps by distance from the
+  coast using the SAME signed field the coast FX read, so a map that never turns them on costs
+  nothing. `editor/core/theme/depthBands.ts` is the **reference** and the GLSL and WGSL in
+  `engine/shaders/terrain.ts` mirror it — change one, change all three. Look keys `depthBands`
+  (0..1 strength; **0 is off** and the Style switch flips it), `depthCount`, `depthSpacing`,
+  `depthStyle`, `depthShallow`, `depthDeep`, with each theme's shallow/deep taken from its own
+  water palette. The field saturates at 256 world px, so bands past that merge.
+  **A new look uniform must be appended to FOUR struct copies**, because the look group is shared:
+  `terrain.ts` (WGSL struct + the GLSL uniform list), `coastEdge.ts` `LOOK_UNIFORMS_WGSL` and
+  `freshwater.ts`'s own copy — plus `LOOK_UNIFORM_NAMES` and `TerrainLook.writeUniforms`.
 - **The top bar is eight controls** (`EditorTopBar`): Back · title block · Map ▾ · View ▾ · undo ·
   redo (+ History ▾) · output split button (+ its ▾), with ✦ Map chat joining in UI8. A split
   button's ▾ carries `data-split-of` so the audit counts it with its button, which is how the plan

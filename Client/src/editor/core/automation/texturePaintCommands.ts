@@ -6,7 +6,7 @@
 import { findLayer } from '../document/createDocument';
 import { MATERIALS, MAX_MATERIALS, getMaterial, splatRasterId } from '../paint/materials';
 import { MATERIAL_SCALE_MAX, MATERIAL_SCALE_MIN, SPLAT_TARGETS, materialScale, splatTarget, type SplatTarget } from '../paint/splat';
-import { ensureMaterialSlot, materialsOf, setLayerMaterials, slotSummary, texturePaintLayer } from '../paint/texturePaintActions';
+import { ensureMaterialSlot, materialsOf, moveMaterialSlot, removeMaterialSlot, setLayerMaterials, slotSummary, texturePaintLayer } from '../paint/texturePaintActions';
 import { TEXTURE_BRUSH_ID, TEXTURE_ERASER_ID } from '../tools/textureTools';
 import type { PointerSample } from '../tools/types';
 import { AutomationError, type AutomationContext, type CommandRegistry } from './registry';
@@ -113,6 +113,43 @@ export function registerTexturePaintCommands(r: CommandRegistry): void {
       const bad = a.materials.find((m) => !getMaterial(m));
       if (bad) throw new AutomationError(`Unknown material "${bad}". material.list has the ids.`);
       if (!(await setLayerMaterials(ed, layer.id, a.materials))) throw new AutomationError(ed.notice?.message ?? 'The material list was not changed.');
+      return { layerId: layer.id, slots: slotSummary(ed, findLayer(ed.doc, layer.id)!) };
+    },
+  });
+
+  // ED3a 4 (Plan/11 UI3): removing or moving a material in the MIDDLE of the list has to carry
+  // the painted weights with it - the slot index is both the list index and the `~m<i>` store.
+  r.register<{ layerId?: string; slot: number }>({
+    name: 'splat.removeMaterial',
+    description:
+      'Remove one material from a texture layer, moving every slot below it up one - painted weights included - as ONE undo step. The layer keeps at least one material.',
+    args: S.obj({ layerId: layerArg, slot: S.int(`Slot to remove, 0..${MAX_MATERIALS - 1}.`, { minimum: 0, maximum: MAX_MATERIALS - 1 }) }, ['slot']),
+    run: async (ctx, a) => {
+      const ed = ctx.editor();
+      const layer = layerOrThrow(ctx, a.layerId);
+      if (a.slot >= materialsOf(ed, layer).length) throw new AutomationError(`Slot ${a.slot} is past the end of the list (splat.getLayer has the slots).`);
+      if (!(await removeMaterialSlot(ed, layer.id, a.slot))) throw new AutomationError(ed.notice?.message ?? 'The material was not removed.');
+      return { layerId: layer.id, slots: slotSummary(ed, findLayer(ed.doc, layer.id)!) };
+    },
+  });
+
+  r.register<{ layerId?: string; from: number; to: number }>({
+    name: 'splat.moveMaterial',
+    description: 'Move a material to another slot, carrying its painted weights. One undo step.',
+    args: S.obj(
+      {
+        layerId: layerArg,
+        from: S.int(`Slot to move, 0..${MAX_MATERIALS - 1}.`, { minimum: 0, maximum: MAX_MATERIALS - 1 }),
+        to: S.int(`Where it ends up, 0..${MAX_MATERIALS - 1}.`, { minimum: 0, maximum: MAX_MATERIALS - 1 }),
+      },
+      ['from', 'to'],
+    ),
+    run: async (ctx, a) => {
+      const ed = ctx.editor();
+      const layer = layerOrThrow(ctx, a.layerId);
+      const n = materialsOf(ed, layer).length;
+      if (a.from >= n || a.to >= n) throw new AutomationError(`This layer has ${n} slots (0..${n - 1}).`);
+      if (!(await moveMaterialSlot(ed, layer.id, a.from, a.to))) throw new AutomationError(ed.notice?.message ?? 'The material was not moved.');
       return { layerId: layer.id, slots: slotSummary(ed, findLayer(ed.doc, layer.id)!) };
     },
   });

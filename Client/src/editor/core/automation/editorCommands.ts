@@ -12,7 +12,9 @@ import {
   MIN_CANVAS,
   findLayer,
 } from '../document/createDocument';
-import { RASTER_KINDS, type BlendMode, type Layer, type LayerKind, type MapMode, type UnitName } from '../document/types';
+import { RASTER_KINDS, type BlendMode, type Layer, type LayerGroup, type LayerKind, type MapMode, type UnitName } from '../document/types';
+import { showAllLayers, showOnlyLayer } from '../document/layerTree';
+import { layersOnActiveFloor } from '../battle/floors';
 import type { Path } from '../commands/commands';
 import type { PointerSample } from '../tools/types';
 import { AutomationError, type AutomationContext, type CommandRegistry, type ExportRequest, type NavigateTarget } from './registry';
@@ -230,6 +232,30 @@ export function registerEditorCommands(r: CommandRegistry): void {
       layerOrThrow(ctx, a.layerId);
       ctx.editor().setActiveLayer(a.layerId);
       return { activeLayerId: ctx.editor().activeLayerId };
+    },
+  });
+
+  // UI3 (Plan/11 §3.11): the Layers tab's "show only this layer" / "show all layers", which are
+  // also Alt+click on a row's eye. Scoped to the shown floor, like the panel, and ONE undo step.
+  r.register<{ layerId: string }>({
+    name: 'layer.showOnly',
+    description: 'Show this layer and hide every other one on the shown floor (one undo step).',
+    args: S.obj({ layerId }, ['layerId']),
+    run: async (ctx, a) => {
+      const layer = layerOrThrow(ctx, a.layerId);
+      const ed = ctx.editor();
+      const changed = await showOnlyLayer(ed, a.layerId, (g: LayerGroup) => layersOnActiveFloor(ed, g.layers), layer.name);
+      return { changed };
+    },
+  });
+
+  r.register({
+    name: 'layer.showAll',
+    description: 'Show every layer on the shown floor (one undo step).',
+    args: S.obj({}),
+    run: async (ctx) => {
+      const ed = ctx.editor();
+      return { changed: await showAllLayers(ed, (g: LayerGroup) => layersOnActiveFloor(ed, g.layers)) };
     },
   });
 

@@ -77,7 +77,7 @@ Status: ⬜ not started · 🟡 in progress · ✅ done · ⏭ skipped
 |---|---|---|---|---|---|---|
 | **1** | ✅ 2026-11-30 (leftovers: the Publish menu's auto-publish-on-leave toggle, which needs a setting that does not exist yet; a clickable "Performance mode" warning with Restore quality) | done | *Run Plan/11-ui-redesign.md Session 1.* | **UI0 + UI1.** Theme tokens and layout constants. The calm top bar (8 controls: Map ▾ + View ▾, History popover, Publish split button). The view cluster on the map. The progress-card stack, so the publish card never covers the minimap. Trimmed status bar with Ctrl+K and ? buttons. Menu key hints read from the keymap. **Done:** 7 controls and no chips at rest (was 12 + 3), T4 closed too - the first-run card generates a continent in one click. Choices: a split button's ▾ counts with its button (§3.7's own rule, marked `data-split-of`); the title still renames on click, the ▾ is its menu; `view-menu-chat-layout` is a disabled placeholder until UI8. Measured in `Plan/screenshots/ui-after/targets.json`: T1 7/≤8 ✅, T1-chips 0 ✅, T7 and T7-publish 0 ✅; T2 53 and T3 83 are UI2's | 4-6 h | The top bar shows 8 controls at rest; zoom, grid, minimap, Flat/Globe and the players eye sit on the map; the flows that used the old buttons pass |
 | **2** | ✅ 2026-11-30 | done | *Run Plan/11-ui-redesign.md Session 2.* | **UI2.** The right panel becomes tabs Tool · Layers · Style. Each tool shows ≤ 6 essentials plus More. The layer chip ("▣ Symbols ▾"). Selection cards. Look and Grid move into Style. Rail refinements: 12 groups, the Landmass wizard in the Land strip, Paint down to 6 tools. New maps open on Land. Store v3. **Done:** measured in `Plan/screenshots/ui-after/targets.json` - T2 53 → **7** (≤ 16) ✅ and T3 83 → **35** (≤ 46) ✅, with T1 7 and T7 0 still passing; every rail tool shows ≤ 6 controls (a new e2e walks all 34). Choices: essentials are a context so one "More" can span several components (extras open in place); the select tool's selection card keeps its own More; tabs unmount rather than hide; picking a tool brings the Tool tab forward; theme tiles stay swatches, not rendered thumbnails; grid *visibility* stayed in the view cluster (T8); "dock width" was not built - D6 chose fixed tabs. Fixed on the way: the v3 `merge` reached a `const` below the store, and the ReferenceError during persist's automatic hydration lost the whole record, consent included | 5-7 h | Every rail tool shows ≤ 6 controls at rest; the explore spec passes; perf is unchanged |
-| **3** | ⬜ ready | Session 2 ✅ | *Run Plan/11-ui-redesign.md Session 3.* | **UI3.** Layers: keyboard navigation, right-click menu, calm rows. The material list, including removing a material from the middle. **Sea depth bands**, controls and drawing. Mark ED9a 1 and AU5 ✅ | 3-5 h | Arrow keys, Space and F2 work in the Layers tab; the sea shows depth bands; you can remove a middle material |
+| **3** | ✅ 2026-11-30 | done | *Run Plan/11-ui-redesign.md Session 3.* | **UI3.** Layers: keyboard navigation (`role=tree`, roving tabindex), right-click menu, calm rows, and the active layer's details in a card under the list. The material list, with removing or moving a material from the middle - the painted weights go with it, in one undo step. **Sea depth bands**, controls and drawing, off the coast distance field (no new raster). ED9a 1 and 13, ED3a 4 and AU5 closed. Choices: a group's collapsed state is component state, not `doc.groups[].collapsed` (a view toggle must not be an undo step); `depthBands` is a 0..1 STRENGTH with 0 = off, so the switch is the on/off and the DM can still tune it; "Select everything on this layer" works on stamps layers and says why elsewhere (Session 5 owns cross-layer selection); "Duplicate layer" is present but disabled, as §3.11 says; the Tool tab keeps the compact material swatch grid (the row list would eat one of the brush's six essentials). New e2e `editor-layers-keyboard.spec.ts` (2 tests) plus depth-band pixels in `editor-look` and the slot renumber in `editor-phase3` | 3-5 h | Arrow keys, Space and F2 work in the Layers tab; the sea shows depth bands; you can remove a middle material |
 | **4** | ⬜ | Session 3 ✅ | *Run Plan/11-ui-redesign.md Session 4.* | **UI4, part 1.** Click inside a territory to edit it (live area). Double-click a label to edit it from any tool. Trace images get handles. A tip-shaped cursor for custom brushes and a density cursor for scatter. "Substituted" badges on Wonderdraft imports | 4-6 h | Each item has a passing flow; goldens are unchanged |
 | **5** | ⬜ | Session 4 ✅ | *Run Plan/11-ui-redesign.md Session 5.* | **UI4, part 2.** Select across layers, and snap guides (Alt turns them off). **Re-edit a river** after placing it (`doc.rivers`) | 4-6 h | You can move trees and towns on two layers together with guides, and drag a river's mouth to re-draw it |
 | **6** | ⬜ | Session 5 ✅ | *Run Plan/11-ui-redesign.md Session 6.* | **UI5 + UI6.** Asset browser: a Filters popover, "Mine" with rename / anchor / category / delete, and pack (.zip) upload. Command palette pickers (layer / theme / floor / use selection / pick on map), confirms, keys for any command. The **tour rewritten** for the new layout, with its first-open e2e | 4-6 h | Every document-changing command can be run from Ctrl+K; the new tour's 8 steps all point at real things |
@@ -1946,7 +1946,7 @@ right) → the selection card → the essentials → `More ▸`. Choices this se
   through `e2e/tests/flows/editorUi.ts`. Updated: editor-look, editor-grid, editor-output,
   editor-floors, editor, editor-atlas-usability, ui-audit (two new shots) and landmass.perf.
 
-### UI3 · Layers, materials, relief and depth `M`
+### UI3 · Layers, materials, relief and depth `M` — ✅ built 2026-11-30 (session 3)
 
 - `LayerTree` keyboard + context menu (ED9a 13).
 - `MaterialList` (reorder/replace live; remove disabled with "coming" until the data change).
@@ -1961,6 +1961,38 @@ right) → the selection card → the essentials → `More ▸`. Choices this se
 - Material removal from the middle of a texture layer (ED3a 4): renumber the slot stores
   `${layer}~m${i}` in one `multiRaster` undo step; the Remove item in the material list becomes live.
 - **Proves it:** a new flow `editor-layers-keyboard.spec.ts`; editor-elevation; editor-phase3.
+
+**As built.** `EditorLayerPanel` is a `role=tree` over the pure `editor/core/document/layerTree.ts`
+(row order, focus movement, per-layer item counts, what may move or be deleted — unit-tested in
+node), with `LayerContextMenu` and `LayerDetailsCard` beside it. Choices this session made:
+
+- **A group's collapsed state is component state**, not the `collapsed` field that already exists on
+  `doc.groups[]`. Writing the document would make showing a group an undo step, which is the
+  opposite of U4. The document field stays unused.
+- **Every key the tree handles stops propagating.** The editor's hotkeys listen on `window` and
+  `editorKeyBlocked()` does not block a focused `div`, so without that, Space would hide the layer
+  *and* switch tools.
+- **"Select everything on this layer" is real on stamps layers and says why elsewhere** (the item is
+  disabled with "stamps layers"): labels, paths and territories get their selection in Session 5, and
+  a menu item that silently does nothing is exactly what the AU pass was about. "Duplicate layer" is
+  disabled with "coming later", as §3.11 says.
+- **`depthBands` is a 0..1 strength, and 0 is off.** `LookField` has no boolean kind; rather than add
+  one for a single key, the Style switch flips the strength between 0 and 0.45, and the six keys the
+  plan names stay six — with the bonus that the DM can tune how strongly the bands tint. Each
+  theme's shallow / deep pair comes from its own WD water palette (lightest and darkest), so the
+  bands belong to the theme.
+- **The band maths live in three mirrored places**: `editor/core/theme/depthBands.ts` is the
+  reference (unit-tested, the way `paint/splat.ts` is for the splat shader), and the GLSL and WGSL in
+  `engine/shaders/terrain.ts` follow it. Adding the uniforms meant touching all four copies of the
+  shared `LookUniforms` struct (terrain WGSL + GLSL, `coastEdge.ts`, `freshwater.ts`) — worth knowing
+  before adding the next look key.
+- **The Tool tab keeps the swatch grid**; W5's row list (replace / move / remove per row) is the
+  Layers tab's. The grid is one of the texture brush's six essentials and a list of rows would fill
+  the panel.
+- **Material removal renumbers stores, and refuses rather than half-applying.** A locked or hidden
+  layer blocks raster edits, so `removeMaterialSlot` / `moveMaterialSlot` check first and notify.
+- AU5's other half — painting where the sea is deep — is now `AU9` in `checklist.txt`, together with
+  elevation brushes on the globe. The Style panel shows the row, disabled, with the reason.
 
 ### UI4 · Canvas interactions `XL`
 
@@ -2192,7 +2224,8 @@ in its window, then follow the matching branch:
 chat for that session. Everything is in this one window:
 
 ```
- PowerShell window after typing:  ...un-plan.ps1 -Talk 4
+ PowerShell window after typing:  ...
+un-plan.ps1 -Talk 4
 ┌──────────────────────────────────────────────────────────────────────────────────────┐
 │ Opening session 4 in this window. Scroll up to read its last message (its question). │
 │                                                                                       │

@@ -12,7 +12,7 @@ import { brushForKey } from '../tools/terrainTools';
 import type { PointerSample } from '../tools/types';
 import { layerMaterials, splatRasterId, splatSlotOf } from './materials';
 import { splatPixel } from './splat';
-import { setLayerMaterials, slotSummary } from './texturePaintActions';
+import { moveMaterialSlot, removeMaterialSlot, setLayerMaterials, slotSummary } from './texturePaintActions';
 
 class FakeServer implements ProjectApi {
   revision = 1;
@@ -246,5 +246,80 @@ describe('texture brush (multi-store strokes)', () => {
     expect(ed.raster.get(`${floorId}~m3`)!.tileCount).toBeGreaterThan(0);
     expect(slotSummary(ed, ed.activeLayer!)[3].tiles).toBeGreaterThan(0);
     expect(await setLayerMaterials(ed, floorId, ['nope'])).toBe(false);
+  });
+
+  // ED3a 4 (Plan/11 UI3). The slot index is BOTH the index in params.materials and the `~m<i>`
+  // store, so a removal from the middle has to carry every slot below it up one - otherwise
+  // "remove cobble" would silently repaint the map in whatever came after it.
+  it('removeMaterialSlot: a material from the middle takes its weights with it, as one undo step', async () => {
+    const ed = await open();
+    // One stripe per slot, in different places, so each slot's paint is identifiable.
+    for (let slot = 0; slot < 4; slot++) await paint(ed, slot, [400, 400 + slot * 600], [1600, 400 + slot * 600]);
+    const before = [0, 1, 2, 3].map((s) => ed.raster.get(splatRasterId(floorId, s))!.checksum());
+    const steps = ed.history.snapshot().labels.length;
+
+    const names = layerMaterials(ed.activeLayer!, ed.doc.mode);
+    expect(await removeMaterialSlot(ed, floorId, 1)).toBe(true);
+    expect(layerMaterials(ed.activeLayer!, ed.doc.mode)).toEqual(names.filter((_, i) => i !== 1));
+    // Slot 1 now holds what slot 2 held, slot 2 what slot 3 held, and the old tail is empty -
+    // a store a live layer owns is still uploaded on save, in range or not.
+    expect(ed.raster.get(splatRasterId(floorId, 0))!.checksum()).toBe(before[0]);
+    expect(ed.raster.get(splatRasterId(floorId, 1))!.checksum()).toBe(before[2]);
+    expect(ed.raster.get(splatRasterId(floorId, 2))!.checksum()).toBe(before[3]);
+    expect(ed.raster.get(splatRasterId(floorId, 3))!.tileCount).toBe(0);
+    expect(ed.history.snapshot().labels.length).toBe(steps + 1);
+
+    await ed.undo();
+    expect(layerMaterials(ed.activeLayer!, ed.doc.mode)).toEqual(names);
+    expect([0, 1, 2, 3].map((s) => ed.raster.get(splatRasterId(floorId, s))!.checksum())).toEqual(before);
+  });
+
+  it('removeMaterialSlot: slot 0 is the layer own store, and the last material cannot go', async () => {
+    const ed = await open();
+    await paint(ed, 0, [400, 400], [1600, 400]);
+    await paint(ed, 1, [400, 1000], [1600, 1000]);
+    const slot1 = ed.raster.get(splatRasterId(floorId, 1))!.checksum();
+    const names = layerMaterials(ed.activeLayer!, ed.doc.mode);
+    expect(await removeMaterialSlot(ed, floorId, 0)).toBe(true);
+    // Slot 0 IS `floorId` - the layer's own store - so the shift rewrites it in place.
+    expect(ed.raster.get(floorId)!.checksum()).toBe(slot1);
+    expect(layerMaterials(ed.activeLayer!, ed.doc.mode)).toEqual(names.slice(1));
+    expect(await setLayerMaterials(ed, floorId, ['snow'])).toBe(true);
+    expect(await removeMaterialSlot(ed, floorId, 0)).toBe(false);
+    expect(await removeMaterialSlot(ed, floorId, 4)).toBe(false);
+  });
+
+  it('moveMaterialSlot: a material carries its weights to its new slot, as one undo step', async () => {
+    const ed = await open();
+    for (let slot = 0; slot < 4; slot++) await paint(ed, slot, [400, 400 + slot * 600], [1600, 400 + slot * 600]);
+    const before = [0, 1, 2, 3].map((s) => ed.raster.get(splatRasterId(floorId, s))!.checksum());
+    const steps = ed.history.snapshot().labels.length;
+
+    const names = layerMaterials(ed.activeLayer!, ed.doc.mode);
+    expect(await moveMaterialSlot(ed, floorId, 3, 0)).toBe(true);
+    expect(layerMaterials(ed.activeLayer!, ed.doc.mode).slice(0, 4)).toEqual([names[3], names[0], names[1], names[2]]);
+    expect([0, 1, 2, 3].map((s) => ed.raster.get(splatRasterId(floorId, s))!.checksum())).toEqual([before[3], before[0], before[1], before[2]]);
+    expect(ed.history.snapshot().labels.length).toBe(steps + 1);
+
+    await ed.undo();
+    expect([0, 1, 2, 3].map((s) => ed.raster.get(splatRasterId(floorId, s))!.checksum())).toEqual(before);
+
+    // The other direction, and a no-op.
+    expect(await moveMaterialSlot(ed, floorId, 0, 2)).toBe(true);
+    expect(layerMaterials(ed.activeLayer!, ed.doc.mode).slice(0, 4)).toEqual([names[1], names[2], names[0], names[3]]);
+    expect([0, 1, 2, 3].map((s) => ed.raster.get(splatRasterId(floorId, s))!.checksum())).toEqual([before[1], before[2], before[0], before[3]]);
+    expect(await moveMaterialSlot(ed, floorId, 2, 2)).toBe(true);
+  });
+
+  it('a locked texture layer refuses a renumber rather than half-applying it', async () => {
+    const ed = await open();
+    await paint(ed, 2, [400, 400], [1600, 400]);
+    await ed.setLayer(floorId, { locked: true });
+    const names = layerMaterials(ed.activeLayer!, ed.doc.mode);
+    expect(await removeMaterialSlot(ed, floorId, 1)).toBe(false);
+    expect(await moveMaterialSlot(ed, floorId, 2, 0)).toBe(false);
+    expect(layerMaterials(ed.activeLayer!, ed.doc.mode)).toEqual(names);
+    // Nothing painted below the removal: no store to rewrite, so it is allowed.
+    expect(await removeMaterialSlot(ed, floorId, names.length - 1)).toBe(true);
   });
 });

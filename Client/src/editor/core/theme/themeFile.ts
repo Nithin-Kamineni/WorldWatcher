@@ -57,7 +57,7 @@ export const THEME_GROUP_LABELS: Record<ThemeGroup, string> = {
 
 /** Which look keys each group carries (palettes / paths / labels are not look keys). */
 export const GROUP_KEYS: Record<ThemeGroup, readonly LookKey[]> = {
-  water: ['waterTexture', 'waterHue', 'waterSaturation', 'waterValue', 'waterStain', 'waterSeed'],
+  water: ['waterTexture', 'waterHue', 'waterSaturation', 'waterValue', 'waterStain', 'waterSeed', 'depthBands', 'depthCount', 'depthSpacing', 'depthStyle', 'depthShallow', 'depthDeep'],
   coast: ['coastStyle', 'coastFxDistance', 'coastColour', 'glow', 'glowColour', 'outlineWidth', 'outlineColour', 'outlineBlend'],
   ground: ['groundTexture', 'groundColour', 'textureScale'],
   freshwater: ['freshwaterColour', 'freshwaterOutlineColour', 'freshwaterOutlineWidth', 'freshwaterGlow'],

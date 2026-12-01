@@ -1,4 +1,4 @@
-import { useEffect, useState, useSyncExternalStore, type ReactNode } from 'react';
+import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import Box from '@mui/material/Box';
 import Button from '@mui/material/Button';
 import ButtonBase from '@mui/material/ButtonBase';
@@ -20,6 +20,8 @@ import {
   BUILTIN_THEMES,
   COAST_STYLES,
   COAST_STYLE_LABELS,
+  DEPTH_STYLES,
+  DEPTH_STYLE_LABELS,
   GROUND_TEXTURES,
   WATER_TEXTURES,
   effectiveThemeId,
@@ -29,6 +31,7 @@ import {
   setLookPreview,
   setTheme,
   themeSwatches,
+  type LookSettings,
 } from '../../editor/core/theme';
 import type { Editor } from '../../editor/core/Editor';
 import type { GridSpec } from '../../editor/core/document/types';
@@ -57,6 +60,10 @@ import { ColourField, EnumField, GradeStops, NativeColour, NumberField } from '.
  *   `defaultValue`) and push live values through `setLookPreview` / `setGridPreview`, which the
  *   scene reads per frame; `onChangeCommitted` is the one write to history. Both previews are
  *   cleared when the tab unmounts. Do not turn any of them into controlled React state. */
+/** What the Depth bands switch turns on to the first time (a visible shelf without washing the
+ * water texture out). */
+const DEPTH_DEFAULT_STRENGTH = 0.45;
+
 export function StylePanel() {
   const editor = useEditor();
   const themeId = useSyncExternalStore((cb) => editor.subscribe(cb), () => editor.doc.themeId);
@@ -144,6 +151,7 @@ export function StylePanel() {
           <NumberField editor={editor} k="waterSaturation" look={look} />
           <NumberField editor={editor} k="waterValue" look={look} />
           <NumberField editor={editor} k="waterStain" look={look} />
+          <DepthBandsSection editor={editor} look={look} />
         </StyleSection>
       )}
       {atlas && (
@@ -170,6 +178,55 @@ export function StylePanel() {
       <StyleSection {...sectionProps('grid')} title="Grid" hint={gridHint(grid)}>
         <GridFields editor={editor} grid={grid} battlemap={mode === 'battlemap'} />
       </StyleSection>
+    </Box>
+  );
+}
+
+/** Sea depth bands (AU5, Plan/11 §3.4 and W6). The bands are stepped off the SAME signed coast
+ * distance field the coast FX read, so v1 stores no new raster - `editor/core/theme/depthBands.ts`
+ * is the reference the terrain shader mirrors.
+ *
+ * `depthBands` is the strength, and 0 is off: the switch flips it between 0 and the value it had
+ * (or the default), which is why the rest of the controls only appear once it is on. Painting
+ * depth by hand is a later data change, so that row is present but disabled rather than missing -
+ * the AU rule is that nothing is silently absent. */
+function DepthBandsSection({ editor, look }: { editor: Editor; look: LookSettings }) {
+  const on = look.depthBands > 0;
+  const last = useRef(look.depthBands || DEPTH_DEFAULT_STRENGTH);
+  if (on) last.current = look.depthBands;
+  return (
+    <Box sx={{ mt: 0.5, pt: 0.5, borderTop: 1, borderColor: 'editor.chromeBorder' }}>
+      <FormControlLabel
+        control={
+          <Switch
+            size="small"
+            checked={on}
+            data-testid="look-depth-toggle"
+            onChange={(_, v) => void setLook(editor, { depthBands: v ? last.current : 0 }, v ? 'Depth bands on' : 'Depth bands off')}
+          />
+        }
+        label={<Typography variant="caption">Depth bands</Typography>}
+      />
+      {on && (
+        <Stack spacing={0.5}>
+          <NumberField editor={editor} k="depthBands" look={look} />
+          <NumberField editor={editor} k="depthCount" look={look} />
+          <NumberField editor={editor} k="depthSpacing" look={look} unit=" px" />
+          <EnumField editor={editor} k="depthStyle" look={look} options={DEPTH_STYLES.map((d) => [d, DEPTH_STYLE_LABELS[d]])} testId="look-depth-style" />
+          <ColourField editor={editor} k="depthShallow" look={look} />
+          <ColourField editor={editor} k="depthDeep" look={look} />
+          <Typography variant="caption" color="text.secondary">
+            Measured from the coast; the sea beyond {look.depthCount * look.depthSpacing} px is all the deep colour.
+          </Typography>
+          <Tooltip title="Painting where the sea is deep needs a depth layer - a later step (checklist AU5).">
+            <FormControlLabel
+              disabled
+              control={<Switch size="small" checked={false} data-testid="look-depth-painted" />}
+              label={<Typography variant="caption">Follow painted depth (later)</Typography>}
+            />
+          </Tooltip>
+        </Stack>
+      )}
     </Box>
   );
 }

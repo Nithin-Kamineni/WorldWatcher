@@ -469,12 +469,28 @@ test('UI audit: atlas editor + Atlas page screenshots', async ({ page, scratch }
     await page.waitForTimeout(400);
     await shot('20-inspector-layers');
   });
+  // Plan/11 UI3: the layer right-click menu and the active layer's details card.
+  await step('20b layers: right-click menu', async () => {
+    const row = page.getByTestId('layer-land');
+    if (!(await row.isVisible())) throw new Error('the land layer row is not in the tree');
+    await row.click({ button: 'right' });
+    await page.waitForTimeout(400);
+    await shot('20b-layer-context-menu');
+    await page.keyboard.press('Escape');
+    await page.waitForTimeout(200);
+  });
   await step('21 inspector: Style tab', async () => {
     await page.getByTestId('inspector-tab-style').click();
     await page.waitForTimeout(400);
     await page.getByTestId('style-section-water').click().catch(() => undefined);
     await page.waitForTimeout(400);
     await shot('21-inspector-style');
+    // UI3 (AU5): the depth-band controls, open.
+    await page.getByTestId('look-depth-toggle').click().catch(() => undefined);
+    await page.waitForTimeout(600);
+    await shot('21b-style-depth-bands');
+    await page.getByTestId('look-depth-toggle').click().catch(() => undefined);
+    await page.waitForTimeout(300);
     await page.getByTestId('inspector-tab-tool').click();
     await page.waitForTimeout(200);
   });

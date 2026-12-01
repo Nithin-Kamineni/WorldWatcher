@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import Box from '@mui/material/Box';
 import Button from '@mui/material/Button';
 import IconButton from '@mui/material/IconButton';
+import ListItemText from '@mui/material/ListItemText';
 import ListSubheader from '@mui/material/ListSubheader';
 import Menu from '@mui/material/Menu';
 import MenuItem from '@mui/material/MenuItem';
@@ -11,9 +12,10 @@ import ToggleButtonGroup from '@mui/material/ToggleButtonGroup';
 import Tooltip from '@mui/material/Tooltip';
 import Typography from '@mui/material/Typography';
 import AddIcon from '@mui/icons-material/Add';
+import MoreHorizIcon from '@mui/icons-material/MoreHoriz';
 import type { Layer } from '../../editor/core/document/types';
 import { MATERIALS, MAX_MATERIALS, getMaterial, type MaterialDef } from '../../editor/core/paint/materials';
-import { ensureMaterialSlot, materialsOf, setLayerMaterials, texturePaintLayer } from '../../editor/core/paint/texturePaintActions';
+import { ensureMaterialSlot, materialsOf, moveMaterialSlot, removeMaterialSlot, setLayerMaterials, texturePaintLayer } from '../../editor/core/paint/texturePaintActions';
 import { TEXTURE_BRUSH_ID } from '../../editor/core/tools/textureTools';
 import { loadMaterialBitmap } from '../../editor/render/materialTextures';
 import { su } from '../../theme/uiScale';
@@ -66,15 +68,17 @@ export function TexturePaintOptions({ toolId }: { toolId: string }) {
   );
 }
 
-/** The material list on an active texture layer's row: clicking a swatch picks the texture brush
- * with that material. */
+/** The active texture layer's materials in the Layers tab (Plan/11 W5): one row per slot, with a
+ * per-row menu to replace, reorder or REMOVE it. Clicking a row picks the texture brush with that
+ * material. The Tool tab keeps the compact swatch grid (`MaterialPicker`) - it is one of the
+ * brush's six essentials, and a list of rows would eat the panel. */
 export function LayerMaterials({ layer }: { layer: Layer }) {
   const editor = useEditor();
   const brushOn = editor.activeToolId === TEXTURE_BRUSH_ID;
   const selected = brushOn ? Math.round(editor.toolOptions(TEXTURE_BRUSH_ID).material ?? 0) : null;
   return (
     <Box sx={{ px: 1, pb: 0.5 }} onClick={(e) => e.stopPropagation()} data-testid={`layer-materials-${layer.id}`}>
-      <MaterialPicker
+      <MaterialList
         layer={layer}
         selected={selected}
         onPick={(slot) => {
@@ -83,6 +87,146 @@ export function LayerMaterials({ layer }: { layer: Layer }) {
         }}
       />
     </Box>
+  );
+}
+
+/** A texture layer's slots as a vertical list (Plan/11 W5, ED3a 4). Remove and reorder are real:
+ * the slot index is also the `~m<i>` weight store, so `removeMaterialSlot` / `moveMaterialSlot`
+ * renumber the stores and patch the list in ONE undo step - the paint moves with the material. */
+export function MaterialList({ layer, selected, onPick }: { layer: Layer; selected: number | null; onPick: (slot: number) => void }) {
+  const editor = useEditor();
+  const list = materialsOf(editor, layer);
+  const [menu, setMenu] = useState<{ el: HTMLElement; slot: number } | null>(null);
+  const [library, setLibrary] = useState<{ el: HTMLElement; replace: number | null } | null>(null);
+  const close = () => setMenu(null);
+  const act = (fn: () => Promise<unknown>) => () => {
+    close();
+    void fn();
+  };
+  const slot = menu?.slot ?? 0;
+  const name = (id: string) => getMaterial(id)?.name ?? id;
+  return (
+    <Box sx={{ mt: 1 }} data-testid="material-list">
+      <Typography variant="caption" color="text.secondary" component="div">
+        Materials
+      </Typography>
+      <Stack sx={{ mt: 0.5 }}>
+        {list.map((id, i) => (
+          <Stack
+            key={i}
+            direction="row"
+            sx={{ alignItems: 'center', gap: 0.75, borderRadius: 1, px: 0.5, bgcolor: selected === i ? 'action.selected' : 'transparent', '&:hover': { bgcolor: selected === i ? 'action.selected' : 'action.hover' } }}
+          >
+            <Box
+              component="button"
+              type="button"
+              aria-label={`Material ${i + 1}: ${name(id)}`}
+              aria-pressed={selected === i}
+              data-testid={`material-row-${i}`}
+              onClick={(e: React.MouseEvent) => (e.stopPropagation(), onPick(i))}
+              onContextMenu={(e: React.MouseEvent<HTMLElement>) => {
+                e.preventDefault();
+                e.stopPropagation();
+                setMenu({ el: e.currentTarget, slot: i });
+              }}
+              sx={{ display: 'flex', alignItems: 'center', gap: 0.75, flex: 1, minWidth: 0, p: 0, py: 0.25, border: 0, bgcolor: 'transparent', cursor: 'pointer', color: 'inherit', font: 'inherit', textAlign: 'left' }}
+            >
+              <Box sx={{ width: su(20), height: su(20), borderRadius: 0.5, overflow: 'hidden', flexShrink: 0, outline: '1px solid', outlineColor: 'divider' }}>
+                <MaterialSwatch id={id} />
+              </Box>
+              <Typography variant="caption" noWrap sx={{ flex: 1, minWidth: 0 }}>
+                {name(id)}
+              </Typography>
+            </Box>
+            <Tooltip title={`More for ${name(id)}`}>
+              <IconButton size="small" aria-label={`More for ${name(id)}`} data-testid={`material-more-${i}`} onClick={(e) => (e.stopPropagation(), setMenu({ el: e.currentTarget, slot: i }))}>
+                <MoreHorizIcon sx={{ fontSize: su(16) }} />
+              </IconButton>
+            </Tooltip>
+          </Stack>
+        ))}
+      </Stack>
+      <Button
+        size="small"
+        startIcon={<AddIcon fontSize="small" />}
+        disabled={list.length >= MAX_MATERIALS}
+        data-testid="material-add"
+        onClick={(e) => (e.stopPropagation(), setLibrary({ el: e.currentTarget, replace: null }))}
+        sx={{ mt: 0.5 }}
+      >
+        Add material ({list.length} of {MAX_MATERIALS})
+      </Button>
+      <Menu
+        anchorEl={menu?.el ?? null}
+        open={!!menu}
+        onClose={close}
+        onClick={(e) => e.stopPropagation()}
+        slotProps={{ list: { dense: true, 'aria-label': 'Material actions' } as Record<string, unknown> }}
+        data-testid="material-menu"
+      >
+        <MenuItem dense data-testid="materialmenu-replace" onClick={(e) => setLibrary({ el: e.currentTarget, replace: slot })}>
+          <ListItemText>Replace…</ListItemText>
+        </MenuItem>
+        <MenuItem dense disabled={slot === 0} data-testid="materialmenu-up" onClick={act(() => moveMaterialSlot(editor, layer.id, slot, slot - 1))}>
+          <ListItemText>Move up</ListItemText>
+        </MenuItem>
+        <MenuItem dense disabled={slot >= list.length - 1} data-testid="materialmenu-down" onClick={act(() => moveMaterialSlot(editor, layer.id, slot, slot + 1))}>
+          <ListItemText>Move down</ListItemText>
+        </MenuItem>
+        <MenuItem
+          dense
+          disabled={list.length <= 1}
+          data-testid="materialmenu-remove"
+          title={list.length <= 1 ? 'A texture layer needs at least one material.' : 'Everything painted below it moves up a slot.'}
+          onClick={act(() => removeMaterialSlot(editor, layer.id, slot))}
+        >
+          <ListItemText>Remove material</ListItemText>
+        </MenuItem>
+      </Menu>
+      <MaterialLibraryMenu
+        anchorEl={library?.el ?? null}
+        open={!!library}
+        onClose={() => setLibrary(null)}
+        onChoose={(def) => {
+          const target = library;
+          setLibrary(null);
+          close();
+          if (!target) return;
+          void (async () => {
+            if (target.replace === null) {
+              const at = await ensureMaterialSlot(editor, layer.id, def.id);
+              if (at >= 0) onPick(at);
+            } else {
+              const next = [...list];
+              next[target.replace] = def.id;
+              await setLayerMaterials(editor, layer.id, next);
+            }
+          })();
+        }}
+      />
+    </Box>
+  );
+}
+
+/** The material library as a grouped menu, shared by the swatch grid and the list. */
+export function MaterialLibraryMenu({ anchorEl, open, onClose, onChoose }: { anchorEl: HTMLElement | null; open: boolean; onClose: () => void; onChoose: (def: MaterialDef) => void }) {
+  const groups = [...new Set(MATERIALS.map((m) => m.group))];
+  return (
+    <Menu anchorEl={anchorEl} open={open} onClose={onClose} onClick={(e) => e.stopPropagation()}>
+      {groups.flatMap((g) => [
+        <ListSubheader key={`h-${g}`} sx={{ lineHeight: su(28) + 'px' }}>
+          {g}
+        </ListSubheader>,
+        ...MATERIALS.filter((m) => m.group === g).map((m) => (
+          <MenuItem key={m.id} dense onClick={() => onChoose(m)} data-testid={`material-option-${m.id}`}>
+            <Box sx={{ width: su(20), height: su(20), mr: 1, borderRadius: 0.5, overflow: 'hidden', flexShrink: 0 }}>
+              <MaterialSwatch id={m.id} />
+            </Box>
+            {m.name}
+          </MenuItem>
+        )),
+      ])}
+    </Menu>
   );
 }
 
@@ -106,7 +250,6 @@ export function MaterialPicker({ layer, selected, onPick }: { layer: Layer; sele
       await setLayerMaterials(editor, layer.id, next);
     }
   };
-  const groups = [...new Set(MATERIALS.map((m) => m.group))];
   return (
     <Box sx={{ mt: 1 }} data-testid="material-picker">
       <Typography variant="caption" component="div">
@@ -153,21 +296,7 @@ export function MaterialPicker({ layer, selected, onPick }: { layer: Layer; sele
           </Tooltip>
         )}
       </Stack>
-      <Menu anchorEl={menu?.el ?? null} open={!!menu} onClose={() => setMenu(null)} onClick={(e) => e.stopPropagation()}>
-        {groups.flatMap((g) => [
-          <ListSubheader key={`h-${g}`} sx={{ lineHeight: su(28) + 'px' }}>
-            {g}
-          </ListSubheader>,
-          ...MATERIALS.filter((m) => m.group === g).map((m) => (
-            <MenuItem key={m.id} dense onClick={() => void choose(m)} data-testid={`material-option-${m.id}`}>
-              <Box sx={{ width: su(20), height: su(20), mr: 1, borderRadius: 0.5, overflow: 'hidden', flexShrink: 0 }}>
-                <MaterialSwatch id={m.id} />
-              </Box>
-              {m.name}
-            </MenuItem>
-          )),
-        ])}
-      </Menu>
+      <MaterialLibraryMenu anchorEl={menu?.el ?? null} open={!!menu} onClose={() => setMenu(null)} onChoose={(m) => void choose(m)} />
       {list.length >= MAX_MATERIALS && (
         <Button size="small" disabled sx={{ mt: 0.5 }}>
           {MAX_MATERIALS} materials is the most a layer holds

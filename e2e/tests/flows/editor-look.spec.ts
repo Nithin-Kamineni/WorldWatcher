@@ -1,7 +1,7 @@
 import '../perf/perf'; // window.__wwEditor typing
 import type { Page } from '@playwright/test';
 import { test, expect } from './scratch';
-import { openInspectorTab } from './editorUi';
+import { openInspectorTab, openStyleSection } from './editorUi';
 
 /** Phase 2 look: every coast style draws, and draws differently; the theme textures arrive; the
  * grade pass (vignette + paper) is in canvas space, so an export chunk matches the whole map.
@@ -107,6 +107,46 @@ for (const want of ['webgpu', 'webgl'] as const) {
     expect(hashes.size, 'distinct images per coast style').toBe(STYLES.length);
     for (const s of STYLES.filter((x) => x !== 'none')) expect(meanDiff(shots[s].mean, shots.none.mean), `${s} vs none`).toBeGreaterThan(0.3);
 
+    // Sea depth bands (AU5, Plan/11 UI3): the sea steps away from the coast, off the SAME signed
+    // distance field the coast FX read - no new raster. The island's east coast is near x 1250,
+    // so these three squares sit roughly 50 / 150 / 350 world px out, i.e. bands 1, 3 and the
+    // deepest (spacing 60, 4 bands; the field itself saturates at 256 px).
+    await run(page, [{ name: 'look.set', args: { coastStyle: 'none', glow: 0 } }]);
+    // One pixel per step along the row that crosses the island's east coast, so the test does not
+    // depend on where exactly the coast landed (the edge carries up to 28 px of noise).
+    const scanRow = async () => {
+      const r = await region(page, 1240, 512, 760, 1);
+      return Array.from({ length: 760 }, (_, i) => (r.bytes[i * 4] + r.bytes[i * 4 + 1] + r.bytes[i * 4 + 2]) / 3);
+    };
+    const offScan = await scanRow();
+    await run(page, [{ name: 'look.set', args: { depthBands: 1, depthCount: 4, depthSpacing: 60, depthStyle: 'steps', depthShallow: '#ffffff', depthDeep: '#000000' } }]);
+    const scan = await scanRow();
+    // Strength 1 replaces the water outright, so every sea pixel is one of the four band colours
+    // (255 / 170 / 85 / 0) - the proof that these are STEPS and not a gradient.
+    const levels = [255, 170, 85, 0];
+    const banded = scan.filter((v) => Math.min(...levels.map((l) => Math.abs(v - l))) < 6);
+    expect(banded.length / scan.length, 'sea pixels sitting on a band colour').toBeGreaterThan(0.9);
+    expect(new Set(banded.map((v) => levels.findIndex((l) => Math.abs(v - l) < 6))).size, 'distinct bands along the row').toBeGreaterThanOrEqual(3);
+    // ...and they only ever get deeper as the row runs out to sea.
+    const steps = banded.filter((v, i) => i > 0 && v > banded[i - 1] + 6);
+    expect(steps.length, 'bands never get shallower further out').toBe(0);
+    expect(banded[0], 'the band at the coast is the shallow colour').toBeGreaterThan(200);
+    expect(banded[banded.length - 1], 'the open sea is the deep colour').toBeLessThan(40);
+
+    // "Lines" leaves the water between the contours alone: a few dark contour pixels on a row that
+    // is otherwise the plain sea.
+    await run(page, [{ name: 'look.set', args: { depthStyle: 'lines' } }]);
+    const lineScan = await scanRow();
+    const dark = lineScan.filter((v) => v < 40).length;
+    expect(dark, 'contours are drawn').toBeGreaterThan(0);
+    expect(dark / lineScan.length, 'contours are lines, not a fill').toBeLessThan(0.2);
+    expect(lineScan.filter((v, i) => Math.abs(v - scan[i]) > 6).length, 'lines differ from soft steps').toBeGreaterThan(100);
+
+    // Off is exactly off: the same pixels as before the feature was touched.
+    await run(page, [{ name: 'look.set', args: { depthBands: 0 } }]);
+    expect(await scanRow(), 'depthBands 0 draws the unbanded sea').toEqual(offScan);
+    await run(page, [{ name: 'look.set', args: { coastStyle: 'hatch' } }]);
+
     // Vignette: darkens the canvas corner, leaves the centre alone.
     const corner0 = await region(page, 0, 0, 64, 64);
     const centre0 = await region(page, 992, 480, 64, 64);
@@ -141,5 +181,14 @@ for (const want of ['webgpu', 'webgl'] as const) {
     await expect.poll(() => page.evaluate(() => window.__wwEditor!.editor.doc.themeId)).toBe('worn');
     await page.keyboard.press('Control+z');
     await expect.poll(() => page.evaluate(() => window.__wwEditor!.editor.doc.themeId)).toBe('adventure');
+
+    // The depth-band controls are in Style > Water & depth, and the switch is the on/off
+    // (`depthBands` is the strength, 0 = off).
+    await openStyleSection(page, 'water');
+    await page.getByTestId('look-depth-toggle').click();
+    await expect.poll(() => page.evaluate(() => window.__wwEditor!.editor.doc.themeOverrides?.depthBands ?? 0)).toBeGreaterThan(0);
+    await expect(page.getByTestId('look-depthCount')).toBeVisible();
+    await page.getByTestId('look-depth-toggle').click();
+    await expect.poll(() => page.evaluate(() => window.__wwEditor!.editor.doc.themeOverrides?.depthBands ?? 0)).toBe(0);
   });
 }

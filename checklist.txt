@@ -125,7 +125,7 @@ AU4  ✅ New atlas map starts as open sea (and in the parchment themes the sea
         LOOKS like blank land - the likely root of the freshwater confusion).
         DONE 2026-11-30: top-of-canvas card "This map is all sea" with
         Generate a landmass… / Paint land by hand; shown until land exists.
-AU5  ⚠️ Elevation. DONE 2026-11-30 for land: one map-wide R8 `elevation`
+AU5  ✅ Elevation and sea depth. DONE 2026-11-30 for land: one map-wide R8 `elevation`
         layer (document/elevation.ts, water group, fixed id, atlas only),
         Raise / Lower terrain brushes (Q / Shift+Q, dabs ACCUMULATE - new
         maskTiles modes 'raise' / 'lower'), "Generate from land"
@@ -134,7 +134,23 @@ AU5  ⚠️ Elevation. DONE 2026-11-30 for land: one map-wide R8 `elevation`
         hill shading, contours with heavier index lines, optional height
         tint; clipped to the drawn coast). Display = layer params, toggled in
         the tool options; automation elevation.*; e2e editor-elevation.spec.ts.
-        OPEN: sea depth bands (planned: Plan/11-ui-redesign.md §3.4); globe view brushes (flat only for now).
+        SEA DEPTH BANDS DONE 2026-11-30 (UI3): the sea steps away from the
+        coast off the SAME signed distance field the coast FX read, so v1
+        stores no new raster - a shader pass in engine/shaders/terrain.ts
+        (GLSL + WGSL), look keys depthBands (0 = off, else strength) /
+        depthCount / depthSpacing / depthStyle (soft steps, lines, both) /
+        depthShallow / depthDeep, each theme's shallow + deep taken from its
+        own water palette. Controls in Style > Water & depth; reference maths
+        editor/core/theme/depthBands.ts (unit-tested, the shaders mirror it);
+        pixels in e2e editor-look.spec.ts. The distance field saturates at 256
+        world px, so bands past that merge - the panel says where the deep
+        colour starts. Painting depth by hand is AU9.
+AU9  ❌ The two halves AU5 did not build: PAINTED sea depth (a depth raster -
+        negative elevation or its own layer - feeding the same bands, so a DM
+        can say "this bay is deep"; the Style panel already shows the row,
+        disabled), and the elevation brushes on the globe (flat only - the
+        other brushes take the spherical cap, core/globe/globeBrush.ts).
+
 AU6  ⚠️ Tool-by-tool pass (e2e editor-atlas-explore.spec.ts, EXPLORE_DIR=...
         to run; every atlas tool on a sea map and a land map). DONE
         2026-11-30: texture brush makes its layer on first stroke; scatter /
@@ -199,7 +215,22 @@ AU8  ⚠️ Calm UI redesign of the atlas editor + Atlas page + Map chat (mock),
         (ED3a 5 - the data lands in UI4). Deviation: "dock width" in UI2's
         bullet list was not built - D6 chose fixed tabs at su(320), not the
         resizable splitter, so there is no dock to size.
-        UI3-UI10 ❌ not started - sessions 3-9 of Plan/11's Sessions table.
+        UI3 ✅ DONE 2026-11-30 (session 3): the Layers tab became a keyboard
+        tree with a right-click menu and calm rows, the active layer's details
+        moved into a card under the list (ED9a 13 / U10 / U12), a material can
+        be removed from the middle of a texture layer with its paint (ED3a 4),
+        the sea draws depth bands off the coast distance field (AU5), and
+        ED9a 1 closed as AU5's hill shading. New: document/layerTree.ts,
+        LayerContextMenu, LayerDetailsCard, theme/depthBands.ts, e2e
+        editor-layers-keyboard.spec.ts. Choices: a group's collapsed state is
+        component state, not doc.groups[].collapsed, because a view toggle
+        must not become an undo step; depthBands is a 0..1 STRENGTH with 0 =
+        off (the switch flips it), so the six keys stay six and the DM can
+        tune how strongly the bands tint; "Select everything on this layer"
+        works on stamps layers and says why elsewhere (Session 5 owns
+        cross-layer selection); "Duplicate layer" is present but disabled, as
+        §3.11 says.
+        UI4-UI10 ❌ not started - sessions 4-9 of Plan/11's Sessions table.
 AU7  ✅ The rail was ~40 tools in one strip, taller than the window. DONE
         2026-11-30: Wonderdraft-style - the rail shows 13 categories
         (tools/toolCategories.ts, unit-tested: every tool in exactly one), the
@@ -472,8 +503,16 @@ ED3a ❌ Phase 3 follow-ups: (1) a water-target colour layer draws OVER the
         p50 / p95 in node; big brushes at 100% zoom still exceed 4 ms (ED9a);
         colour brush at 2048 px unmeasured. (3) lasso on texture layers
         touches slot 0 only; lasso cut/copy/paste/mirror refused on RGBA
-        colour layers. (4) no "remove material from the middle" (swap
-        only; planned: Plan/11-ui-redesign.md §4 W5). (5) river parameters not
+        colour layers. (4) ✅ DONE 2026-11-30 (UI3): a material can be removed
+        from the MIDDLE of a texture layer, or moved, and the painted weights
+        go with it - paint/texturePaintActions.ts removeMaterialSlot /
+        moveMaterialSlot renumber the `<layer>~m<i>` stores and patch the list
+        in ONE undo step (editRasterMulti; a locked or hidden layer refuses
+        rather than half-applying). The Layers tab shows W5's row list with a
+        per-row menu (Replace / Move up / Move down / Remove); automation
+        splat.removeMaterial / splat.moveMaterial; tests texturePaint.test.ts
+        + e2e editor-phase3 (pixels, undo, reload) and
+        editor-layers-keyboard (the menu). (5) river parameters not
         stored - no re-edit (doc.rivers; planned: Plan/11-ui-redesign.md §7,
         built in UI4). ⚠️ UI2 2026-11-30: the river panel at least SAYS so now
         instead of leaving the DM to find out.
@@ -731,8 +770,10 @@ ED9  ✅ DONE 2026-11-29 (awaiting checkpoint): Phase 9 polish, soak and
         commit + minimap readback mid-drag). Verdict: heap compared by block
         floors per kind (same limits); soak paint confined so content
         saturates.
-ED9a ❌ Phase 9 follow-ups: (1) hillshade (P2) deferred by decision - now covered by AU5's
-        elevation hill shading (planned: Plan/11-ui-redesign.md §7, close in UI3). (2)
+ED9a ❌ Phase 9 follow-ups: (1) ✅ DONE 2026-11-30 (UI3): hillshade (P2),
+        deferred by decision, is AU5's elevation hill shading (Sobel slope
+        over +-1.5 texels, contours, height tint); D8 b keeps its controls in
+        the Elevation tool rather than Style. (2)
         palette forms with pickers (layer / theme / floor) so id-taking
         commands show; "reset all keys" from the palette has no confirm; keys
         bind to tools + page actions only (planned: Plan/11-ui-redesign.md §3.11). (3) print job is synchronous (no
@@ -752,9 +793,20 @@ ED9a ❌ Phase 9 follow-ups: (1) hillshade (P2) deferred by decision - now cover
         cancel yet. (11) no e2e for Back-button publish or the tour's
         first-open auto start (tour rewrite + its e2e planned: Plan/11-ui-redesign.md
         §9 UI6). (12) Send dialog: "Create map" is clickable
-        before the linked map loads as the default target. (13) layer panel
-        keyboard navigation + right-click (U10 / U12) (planned: Plan/11-ui-redesign.md
-        §3.11). (14) load-flaky in the
+        before the linked map loads as the default target. (13) ✅ DONE
+        2026-11-30 (UI3): the Layers tab is a role=tree with a roving
+        tabindex - arrows walk it (group headers included), left/right
+        collapse a group or go to the parent, Enter makes a layer active,
+        Space shows/hides, L locks, G is GM-only, F2 renames, Alt+arrows move
+        it inside its group, Del asks first, Shift+F10 / the Menu key opens
+        the right-click menu (Rename, Show only this layer, Show all, Lock,
+        GM-only, Move up/down, Select everything on this layer, Duplicate
+        (later), Delete), Alt+1..8 jump to a group. Rows are calm: eye, name
+        and count at rest, the rest on hover or focus, 🔒 / GM badges always.
+        The active layer's details moved OUT of the row into a card under the
+        list (LayerDetailsCard). Collapsed groups are view state, never an
+        undo step. Pure maths + tests in document/layerTree.ts; e2e
+        editor-layers-keyboard.spec.ts. (14) load-flaky in the
         8-way flows run, pass 9/9 alone: editor-docops minimap + title rename,
         editor-publish leave-the-editor publish (150 s), fog player view; in
         the shell's all-flows run (82/85), pass 11/11 alone: combat initiative

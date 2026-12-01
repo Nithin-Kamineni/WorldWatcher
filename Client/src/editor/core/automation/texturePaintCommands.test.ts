@@ -61,7 +61,7 @@ const weight = (slot: number, x: number, y: number) => editor.raster.get(slot ==
 describe('texture paint automation commands', () => {
   it('registers every command with a schema', () => {
     const names = registry.schema().map((c) => c.name);
-    for (const n of ['material.list', 'splat.getLayer', 'splat.setLayerMaterials', 'splat.paint', 'splat.erase']) expect(names).toContain(n);
+    for (const n of ['material.list', 'splat.getLayer', 'splat.setLayerMaterials', 'splat.removeMaterial', 'splat.moveMaterial', 'splat.paint', 'splat.erase']) expect(names).toContain(n);
   });
 
   it('material.list lists the 15 generated (Phase 7 added 3 floors) and 6 Wonderdraft materials', async () => {
@@ -105,6 +105,25 @@ describe('texture paint automation commands', () => {
     const layer = await run('splat.getLayer');
     expect((layer.slots as Array<{ material: string; tiles: number }>).every((s) => s.tiles === 0)).toBe(true);
     expect((layer.slots as Array<{ material: string }>).map((s) => s.material)).not.toContain('lava');
+  });
+
+  // ED3a 4 (Plan/11 UI3): the slot index is also the `~m<i>` store, so these carry the paint.
+  it('splat.removeMaterial / splat.moveMaterial renumber the slots, and refuse a bad slot', async () => {
+    await run('splat.setLayerMaterials', { materials: ['snow', 'ice', 'lava'] });
+    await run('splat.paint', { slot: 2, points: line(500, 500, 900, 500) });
+    const lava = weight(2, 700, 500);
+    expect(lava).toBeGreaterThan(0);
+
+    const moved = await run('splat.moveMaterial', { from: 2, to: 0 });
+    expect((moved.slots as Array<{ material: string }>).map((s) => s.material)).toEqual(['lava', 'snow', 'ice']);
+    expect(weight(0, 700, 500)).toBe(lava);
+
+    const removed = await run('splat.removeMaterial', { slot: 0 });
+    expect((removed.slots as Array<{ material: string }>).map((s) => s.material)).toEqual(['snow', 'ice']);
+    expect(weight(0, 700, 500)).toBe(0);
+
+    await expect(run('splat.removeMaterial', { slot: 5 })).rejects.toThrow(/past the end/);
+    await expect(run('splat.moveMaterial', { from: 0, to: 4 })).rejects.toThrow(/slots/);
   });
 
   it('splat.setLayerMaterials replaces the list; unknown ids and wrong layers are errors', async () => {

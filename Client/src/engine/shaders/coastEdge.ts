@@ -131,5 +131,8 @@ struct LookUniforms {
   uPatternInfo: vec4<f32>,
   uParams: vec4<f32>,
   uParams2: vec4<f32>,
+  uDepth: vec4<f32>,
+  uDepthShallow: vec4<f32>,
+  uDepthDeep: vec4<f32>,
 }
 `;

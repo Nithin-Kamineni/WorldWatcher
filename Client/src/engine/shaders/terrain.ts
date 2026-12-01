@@ -74,6 +74,9 @@ uniform vec4 uTexInfo;
 uniform vec4 uPatternInfo;
 uniform vec4 uParams;
 uniform vec4 uParams2;
+uniform vec4 uDepth;
+uniform vec4 uDepthShallow;
+uniform vec4 uDepthDeep;
 
 // Signed distance to the coast in world px (+ = sea), from any field encoding.
 float fieldDistance(vec2 world) {
@@ -165,6 +168,24 @@ void main() {
   vec3 hsv = rgb2hsv(water) + uWaterHsv.xyz;
   water = hsv2rgb(vec3(hsv.x, clamp(hsv.y, 0.0, 1.0), clamp(hsv.z, 0.0, 1.0)));
 
+  // 1b sea depth bands (AU5): step the sea colour by distance from the coast, off the same field
+  // the coast FX read. Mirrors editor/core/theme/depthBands.ts - change one, change both.
+  float dAmt = uDepth.x;
+  float dCount = max(uDepth.y, 1.0);
+  float dSpacing = max(uDepth.z, 1.0);
+  float dStyle = uDepth.w;
+  float du = sea / dSpacing;
+  float dw = clamp(max(fwidth(du), 1.0e-4) * 1.5, 0.001, 0.5);
+  float df = fract(du);
+  float dIdx = min(floor(du) + smoothstep(1.0 - dw, 1.0, df), dCount - 1.0);
+  float dq = dCount > 1.5 ? dIdx / (dCount - 1.0) : 0.0;
+  float dInside = step(0.5, du) * (1.0 - step(dCount - 0.5, du));
+  float dLine = (1.0 - smoothstep(0.0, max(dw, 0.02), min(df, 1.0 - df))) * dInside;
+  float dSteps = 1.0 - step(0.5, dStyle) * (1.0 - step(1.5, dStyle));
+  float dLines = step(0.5, dStyle);
+  water = mix(water, mix(uDepthShallow.rgb, uDepthDeep.rgb, dq), clamp(dAmt * dSteps, 0.0, 1.0));
+  water = mix(water, uDepthDeep.rgb, clamp(dAmt * dLines * dLine, 0.0, 1.0));
+
   // 3 land: ground texture colorized by the ground colour (Wonderdraft colorize.shader)
   vec2 gSize = max(uTexInfo.zw, vec2(1.0)) * scale;
   gSize *= coastWrapSize(gSize.x, wrapW) / gSize.x;
@@ -254,6 +275,9 @@ struct LookUniforms {
   uPatternInfo: vec4<f32>,
   uParams: vec4<f32>,
   uParams2: vec4<f32>,
+  uDepth: vec4<f32>,
+  uDepthShallow: vec4<f32>,
+  uDepthDeep: vec4<f32>,
 }
 
 @group(0) @binding(0) var<uniform> globalUniforms: GlobalUniforms;
@@ -375,6 +399,23 @@ fn mainFrag(@location(0) vUV: vec2<f32>, @location(1) vWorld: vec2<f32>) -> @loc
   let hsv = rgb2hsv(water) + L.uWaterHsv.xyz;
   water = hsv2rgb(vec3<f32>(hsv.x, clamp(hsv.y, 0.0, 1.0), clamp(hsv.z, 0.0, 1.0)));
 
+  // 1b sea depth bands (AU5) - mirrors editor/core/theme/depthBands.ts and the GLSL above.
+  let dAmt = L.uDepth.x;
+  let dCount = max(L.uDepth.y, 1.0);
+  let dSpacing = max(L.uDepth.z, 1.0);
+  let dStyle = L.uDepth.w;
+  let du = sea / dSpacing;
+  let dw = clamp(max(fwidth(du), 1.0e-4) * 1.5, 0.001, 0.5);
+  let df = fract(du);
+  let dIdx = min(floor(du) + smoothstep(1.0 - dw, 1.0, df), dCount - 1.0);
+  let dq = select(0.0, dIdx / (dCount - 1.0), dCount > 1.5);
+  let dInside = step(0.5, du) * (1.0 - step(dCount - 0.5, du));
+  let dLine = (1.0 - smoothstep(0.0, max(dw, 0.02), min(df, 1.0 - df))) * dInside;
+  let dSteps = 1.0 - step(0.5, dStyle) * (1.0 - step(1.5, dStyle));
+  let dLines = step(0.5, dStyle);
+  water = mix(water, mix(L.uDepthShallow.rgb, L.uDepthDeep.rgb, dq), clamp(dAmt * dSteps, 0.0, 1.0));
+  water = mix(water, L.uDepthDeep.rgb, clamp(dAmt * dLines * dLine, 0.0, 1.0));
+
   // 3 land
   let gSize0 = max(L.uTexInfo.zw, vec2<f32>(1.0)) * scale;
   let gSize = gSize0 * (coastWrapSize(gSize0.x, wrapW) / gSize0.x);
@@ -439,5 +480,8 @@ export const LOOK_UNIFORM_NAMES = [
   'uPatternInfo',
   'uParams',
   'uParams2',
+  'uDepth',
+  'uDepthShallow',
+  'uDepthDeep',
 ] as const;
 export type LookUniformName = (typeof LOOK_UNIFORM_NAMES)[number];

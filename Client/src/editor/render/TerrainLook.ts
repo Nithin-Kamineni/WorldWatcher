@@ -215,6 +215,11 @@ export class TerrainLook {
     // .w (Plan/10 GLB7): a globe map's width in world px - every shader on this group wraps its
     // noise lattices and texture repeats at the seam (coastEdge.ts coastNoiseW); 0 = flat.
     set('uParams2', u.outlineWidth, u.outlineBlend, u.textureScale, doc.canvas.projection === 'equirect' ? doc.canvas.width : 0);
+    // AU5 sea depth bands: strength, count, spacing (world px), style index. Reference maths and
+    // the reason there is no new raster: editor/core/theme/depthBands.ts.
+    set('uDepth', ...u.depth);
+    set('uDepthShallow', ...u.depthShallow, 0);
+    set('uDepthDeep', ...u.depthDeep, 0);
     g.update();
 
     const gg = this.gradeGroup!;

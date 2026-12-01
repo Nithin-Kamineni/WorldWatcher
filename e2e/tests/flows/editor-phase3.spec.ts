@@ -215,6 +215,61 @@ test('phase 3: materials + colour + river + lake -> undo -> reload, stores and p
   await expectSameImage(page, 'reload', full.png, (await settledCanvas(page)).png);
 });
 
+test('ED3a 4: removing a material from the middle carries the painted weights with it', async ({ page, scratch }) => {
+  test.setTimeout(180_000);
+  await seedConsent(page);
+  await page.goto(scratch.worldUrl('/atlas'));
+  await bridge(page);
+
+  const created = await run(page, [{ name: 'project.create', args: { worldId: scratch.world.id, name: 'E2E materials', width: 4096, height: 2048 } }]);
+  scratch.track('map-projects', created.results[0].result.projectId as string);
+  await run(page, [{ name: 'landmass.generate', args: { pattern: 'continent', seed: 4242 } }]);
+  await run(page, [{ name: 'camera.fit', args: {} }]);
+  const site = await findArea(page, 255, 640);
+
+  // Four materials, one stripe each, so every slot's paint is somewhere recognisable.
+  await run(page, [{ name: 'layer.add', args: { kind: 'texturePaint', name: 'Ground' } }]);
+  await run(page, [{ name: 'splat.setLayerMaterials', args: { materials: ['grass', 'sand', 'mud', 'rock'] } }]);
+  for (let slot = 0; slot < 4; slot++)
+    await run(page, [{ name: 'splat.paint', args: { slot, size: 200, points: [{ x: site.x - 400, y: site.y - 300 + slot * 200 }, { x: site.x + 400, y: site.y - 300 + slot * 200 }] } }]);
+  const painted = await settledCanvas(page);
+  const sig = await rasterSig(page);
+  const slotIds = Object.keys(sig).filter((k) => k.includes('~m'));
+  expect(slotIds.length, 'three sub-stores beside slot 0').toBeGreaterThanOrEqual(3);
+
+  // Remove the second material. The list shortens, and the paint below it moves up a slot - the
+  // picture is unchanged except where "sand" was (slot 1 now draws what slot 2 drew).
+  const removed = await run(page, [{ name: 'splat.removeMaterial', args: { slot: 1 } }]);
+  expect((removed.results[0].result.slots as Array<{ material: string }>).map((m) => m.material)).toEqual(['grass', 'mud', 'rock']);
+  const after = await rasterSig(page);
+  expect(after, 'the stores were rewritten').not.toEqual(sig);
+  expect((await diffImages(page, painted.png, (await settledCanvas(page)).png)).differing, 'the map changed where the removed material was').toBeGreaterThan(500);
+
+  // ONE undo step puts every store and every pixel back.
+  await run(page, [{ name: 'history.undo' }]);
+  expect(await rasterSig(page)).toEqual(sig);
+  await expectSameImage(page, 'material-remove-undo', painted.png, (await settledCanvas(page)).png);
+
+  // And it survives a save + reload (the emptied tail store must not come back).
+  await run(page, [{ name: 'splat.removeMaterial', args: { slot: 1 } }]);
+  const shifted = await rasterSig(page);
+  const shot = await settledCanvas(page);
+  expect((await run(page, [{ name: 'project.save' }])).results[0].result).toMatchObject({ saved: true });
+  await page.reload();
+  await bridge(page);
+  await expect.poll(async () => (await query(page, ['editorOpen'])).editorOpen, { timeout: 30_000 }).toBe(true);
+  await page.evaluate(() => window.__wwEditor!.editor.idle());
+  expect(await rasterSig(page)).toEqual(shifted);
+  await run(page, [{ name: 'camera.fit', args: {} }]);
+  // The stores come back byte for byte (above); the picture comes back to within the coast's own
+  // float noise - a reload recomputes the whole distance field in one pass instead of
+  // incrementally, which moves the coast FX by a fraction of a pixel along the shoreline. Hence a
+  // looser bound here than `expectSameImage`'s, but the same "no channel off by more than 2".
+  const back = await diffImages(page, shot.png, (await settledCanvas(page)).png);
+  expect(back.max, 'reload: largest channel difference').toBeLessThanOrEqual(2);
+  expect(back.differing / back.total, 'reload: share of pixels that differ at all').toBeLessThan(0.005);
+});
+
 test('phase 3: a land-clipped texture layer leaves the sea untouched; "all" paints it', async ({ page, scratch }) => {
   test.setTimeout(180_000);
   await seedConsent(page);

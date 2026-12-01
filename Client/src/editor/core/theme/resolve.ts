@@ -1,6 +1,7 @@
 /** Theme + overrides -> the full look, and the look -> shader uniform values. Pure, unit-tested
  * (resolve.test.ts). The renderer (editor/render) only ever reads `lookUniforms(resolveLook())`. */
 import { BUILTIN_THEMES } from './builtins';
+import { DEPTH_STYLE_INDEX } from './depthBands';
 import { FRESHWATER_DEFAULT, FRESHWATER_THEME_COLOURS } from './freshwater';
 import {
   COAST_STYLES,
@@ -111,7 +112,26 @@ const NEUTRAL_LOOK: LookSettings = {
   freshwaterOutlineColour: toHex(FRESHWATER_DEFAULT.outline, true),
   freshwaterOutlineWidth: 2,
   freshwaterGlow: 0.5,
+  // AU5: off by default - a map that never opens Style > Water & depth draws exactly as before.
+  depthBands: 0,
+  depthCount: 4,
+  depthSpacing: 60,
+  depthStyle: 'steps',
+  depthShallow: '#9fc6cf',
+  depthDeep: '#2d5570',
 };
+
+/** A theme's own shallow / deep pair, from its water palette (the painter's water colours):
+ * the lightest and darkest of them, so each theme's bands belong to it. A theme with fewer than
+ * two water colours gets its single colour lifted / dropped by a fifth. */
+function depthPair(theme: ThemeDef): { depthShallow: string; depthDeep: string } {
+  const lum = (c: Rgba) => c[0] * 0.299 + c[1] * 0.587 + c[2] * 0.114;
+  const sorted = [...theme.waterColours].sort((a, b) => lum(a) - lum(b));
+  if (sorted.length >= 2) return { depthShallow: toHex(sorted[sorted.length - 1]), depthDeep: toHex(sorted[0]) };
+  const base = sorted[0] ?? ([0.38, 0.56, 0.62, 1] as Rgba);
+  const lift = (f: number): Rgba => [Math.min(1, base[0] * f), Math.min(1, base[1] * f), Math.min(1, base[2] * f), 1];
+  return { depthShallow: toHex(lift(1.25)), depthDeep: toHex(lift(0.75)) };
+}
 
 /** A theme's look with no overrides. */
 export function themeLook(theme: ThemeDef): LookSettings {
@@ -139,6 +159,7 @@ export function themeLook(theme: ThemeDef): LookSettings {
     vignette: theme.vignetteStrength,
     freshwaterColour: toHex(fresh.fill, true),
     freshwaterOutlineColour: toHex(fresh.outline, true),
+    ...depthPair(theme),
   };
 }
 
@@ -214,6 +235,10 @@ export interface LookUniformValues {
   gradeStops: Float32Array;
   gradeCount: number;
   paper: number;
+  /** AU5 sea depth bands: strength, band count, spacing (world px), DEPTH_STYLES index. */
+  depth: [number, number, number, number];
+  depthShallow: [number, number, number];
+  depthDeep: [number, number, number];
 }
 
 export function lookUniforms(look: LookSettings): LookUniformValues {
@@ -245,6 +270,9 @@ export function lookUniforms(look: LookSettings): LookUniformValues {
     gradeStops: stops,
     gradeCount: Math.max(2, list.length),
     paper: look.paper,
+    depth: [look.depthBands, Math.max(1, Math.round(look.depthCount)), Math.max(1, look.depthSpacing), DEPTH_STYLE_INDEX[look.depthStyle] ?? 0],
+    depthShallow: rgb(look.depthShallow),
+    depthDeep: rgb(look.depthDeep),
   };
 }
 
