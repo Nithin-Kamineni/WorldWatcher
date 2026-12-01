@@ -269,7 +269,12 @@ AU8  ⚠️ Calm UI redesign of the atlas editor + Atlas page + Map chat (mock),
         the card says so. Editor.track() was added because an action that opens
         its own history group must be inside idle()/undo()'s wait - undo simply
         refuses while a group is open.
-        UI5-UI10 ❌ not started - sessions 6-9 of Plan/11's Sessions table.
+        UI5 + UI6 ✅ DONE 2026-12-01 (Session 6): the asset browser's Filters
+        popover, "Mine" (rename / anchor / category / delete) and .zip pack
+        upload; palette pickers, confirms and a key for any command; the tour
+        rewritten to 8 steps with a first-open e2e (closes ED4a 9's upload
+        half, ED9a 2 and ED9a 11's tour half).
+        UI7-UI10 ❌ not started - sessions 7-9 of Plan/11's Sessions table.
 AU7  ✅ The rail was ~40 tools in one strip, taller than the window. DONE
         2026-11-30: Wonderdraft-style - the rail shows 13 categories
         (tools/toolCategories.ts, unit-tested: every tool in exactly one), the
@@ -619,8 +624,12 @@ ED4a ❌ Phase 4 follow-ups: (1) community masks with a separate image
         nothing. ✅ DONE 2026-11-29 (ED9): rbush
         bulk-load for deltas >= 64. (9) editor-asset usage is local
         (localStorage) and placement doesn't count as use; ✅ catalogue
-        gzipped (ED9); no pack-zip upload or anchor/rename
-        UI for uploads (API supports it; planned: Plan/11-ui-redesign.md §4 W7). (10) document JSON grows ~100 B
+        gzipped (ED9); ✅ DONE 2026-12-01 (UI5): Upload ▾ > Pack (.zip)
+        (POST /editor-assets/upload-pack, services/pack_upload.py: zipped folder
+        = pack, same category guess as a folder drop, unsafe paths / zip bombs
+        refused) and "Mine" with Rename / Anchor / Category / Delete per tile
+        (AssetLibraryDialogs.tsx); the filters moved into a Filters popover.
+        (10) document JSON grows ~100 B
         per object (50k trees ~5 MB per autosave PATCH) - consider a
         compact encoding or tiles for objects.
 ED5  ✅ DONE 2026-11-29 (awaiting checkpoint): Phase 5 paths, shapes and
@@ -848,10 +857,13 @@ ED9  ✅ DONE 2026-11-29 (awaiting checkpoint): Phase 9 polish, soak and
 ED9a ❌ Phase 9 follow-ups: (1) ✅ DONE 2026-11-30 (UI3): hillshade (P2),
         deferred by decision, is AU5's elevation hill shading (Sobel slope
         over +-1.5 texels, contours, height tint); D8 b keeps its controls in
-        the Elevation tool rather than Style. (2)
-        palette forms with pickers (layer / theme / floor) so id-taking
-        commands show; "reset all keys" from the palette has no confirm; keys
-        bind to tools + page actions only (planned: Plan/11-ui-redesign.md §3.11). (3) print job is synchronous (no
+        the Elevation tool rather than Style. (2) ✅ DONE 2026-12-01 (UI6):
+        palette forms have pickers (layer / theme / floor / item with "use the
+        selection" and "Pick on the map…", automation/palettePickers.ts), a
+        command's `confirm` asks inside the palette first (reset all keys,
+        layer delete, snapshot restore), and Ctrl+Enter on any palette row
+        assigns it a key (`cmd.<name>` bindings with frozen arguments,
+        components/editor/paletteRun.ts). (3) print job is synchronous (no
         progress / cancel, fine to ~50 pages); PDF stored as asset_type
         'other' (a print type needs a CHECK migration). (4) custom brushes:
         no pressure-driven tip, no per-tool spacing. ✅ DONE 2026-11-30 (UI4 /
@@ -868,9 +880,10 @@ ED9a ❌ Phase 9 follow-ups: (1) ✅ DONE 2026-11-30 (UI3): hillshade (P2),
         template (planned: Plan/11-ui-redesign.md §4 W27). (10) big texture / colour brushes at 100% zoom still exceed
         the 4 ms rule (worker / GPU path); art LRU never drops pages used only
         by hidden layers / other floors; scatter + eraser strokes have no Esc
-        cancel yet. (11) no e2e for Back-button publish or the tour's
-        first-open auto start (tour rewrite + its e2e planned: Plan/11-ui-redesign.md
-        §9 UI6). (12) Send dialog: "Create map" is clickable
+        cancel yet. (11) no e2e for Back-button publish. ✅ DONE 2026-12-01
+        (UI6): the tour is rewritten for the calm layout (8 steps, targets
+        pinned by tourTargets.ts + editorTour.test.ts) and
+        editor-tour.spec.ts covers the first-open auto start. (12) Send dialog: "Create map" is clickable
         before the linked map loads as the default target. (13) ✅ DONE
         2026-11-30 (UI3): the Layers tab is a role=tree with a roving
         tabindex - arrows walk it (group headers included), left/right

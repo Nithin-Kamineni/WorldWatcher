@@ -886,7 +886,7 @@ Built 2026-11-30 after the DM called the editor unusable. Rules it set:
 
 The calm redesign of the atlas editor and the Atlas page, `UI` in `checklist.txt` (AU8), built in
 sessions from 2026-11-30. It **replaces Plan/06 §1 "Screen layout"** for atlas maps; battlemaps
-follow it where nothing is atlas-only (Plan/11 §3.12). Sessions 1 (UI0 + UI1) and 2 (UI2) done.
+follow it where nothing is atlas-only (Plan/11 §3.12). Sessions 1-6 (UI0-UI6) done.
 
 - **One home per control** (§3.1): view state lives on the canvas, item properties in the
   inspector, map operations in the Map menu, output in the Publish button. Keys and Ctrl+K are the
@@ -1064,6 +1064,31 @@ follow it where nothing is atlas-only (Plan/11 §3.12). Sessions 1 (UI0 + UI1) a
   - Automation: `river.add` now returns an `id`, plus `river.list` / `river.update` / `river.remove` /
     `river.select`; `counts` gained `rivers`. UI2's `river-no-edit` line is gone - new testids
     `river-selection`, `river-sel-*`, `select-all-layers`, `select-guides`.
+- **Asset browser** (UI5): facet filters sit in ONE Filters popover (`asset-filters`, a count
+  badge); **Mine** (`asset-view-mine`) is the custom library only, and each upload's ⋯ menu
+  (`asset-tile-menu`) does Rename / Anchor / Category / Delete through
+  `editor/core/assets/libraryActions.ts` + `AssetLibraryDialogs.tsx` (Delete asks first; a stamp still
+  placed on maps or snapshots is only hidden from the library, its image kept). **Upload ▾ > Pack (.zip)** posts to `POST /editor-assets/upload-pack`
+  (`services/pack_upload.py`): a zip whose entries share one top folder is that folder dropped,
+  else they go under the zip's name; the category guess is the folder drop's
+  (`packUpload.cases.json` is shared by vitest and pytest); unsafe paths and likely zip bombs are
+  refused. Uploads stay ONE global library (campaign_id NULL), so e2e deletes what it uploads.
+- **Every document-changing command runs from Ctrl+K** (UI6). `paletteForms.ts` detects pickers by
+  argument name + schema (`pickerFor`: layer of the right kinds / theme / floor / tool / item / asset
+  / art styles); a picker can hold a **sentinel** (`$selection`, `$active`, `$floor`) that
+  `palettePickers.ts` `createPickerResolver` resolves when the command RUNS. "Pick on the map…" arms
+  `core/tools/mapPick.ts`, which `CanvasInput` consults before the tool sees the press (pan / zoom
+  still work). A command may declare **`confirm(args, editor, env)`** in the registry - the palette
+  asks inside its own dialog (`palette-confirm`) before running (`hotkey.reset` with no binding, `layer.delete`,
+  `snapshot.restore`); the bridge never asks. **Ctrl+Enter on a palette row assigns it a key**:
+  binding id `cmd.<registry name>` with FROZEN arguments (sentinels kept, so "the selection" means
+  the selection when pressed) in `useEditorUiStore.commandKeys`; `paletteRun.ts` is the ONE run
+  path for a row, its form, its confirm and a bound key (one undo step, same message).
+- **The tour** (`editorTour.ts`) is the calm layout's 8 steps; every target is a constant in
+  `tourTargets.ts`, and `editorTour.test.ts` scans the component named for each one, so renaming a
+  testid fails a unit test instead of silently skipping a step. It auto-starts once per PC
+  (`shouldAutoStartTour`: not seen, not under `navigator.webdriver`); `editor-tour.spec.ts`
+  overrides webdriver to test that.
 
 ### Art and the asset catalogue (ART, Plan/09)
 

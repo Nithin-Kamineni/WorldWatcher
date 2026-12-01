@@ -143,8 +143,8 @@ test('tour: steps through the battlemap tour, Back and Finish; remembered as see
     await page.getByTestId('tour-next').click();
   }
   await expect(card).toBeHidden();
-  expect(seen).toEqual(expect.arrayContaining(['editor-canvas', 'editor-rail', 'tool-options', 'layer-panel', 'toolcat-walls', 'toolcat-lights', 'editor-preview-lighting', 'send-to-map', 'editor-undo', 'editor-help']));
-  expect(seen).not.toContain('toolcat-pins');
+  // Plan/11 UI6: the 8-step calm-layout tour; a battlemap sends instead of publishing.
+  expect(seen).toEqual(['editor-canvas', 'editor-rail', 'inspector-tab-tool', 'inspector-tab-layers', 'inspector-tab-style', 'view-cluster', 'send-to-map', 'status-palette']);
   expect(await page.evaluate(() => JSON.parse(localStorage.getItem('worldwatcher-editor-ui')!).state.editorTourSeen)).toBe(true);
   // tour.start (automation) runs it again; Esc ends it.
   await run(page, 'tour.start');
@@ -178,4 +178,51 @@ test('select (V) picks a wall: Del removes it, Ctrl+Z brings it back; the top-ba
   await expect(toggle).toHaveAttribute('aria-pressed', 'true');
   await toggle.click();
   await expect(toggle).toHaveAttribute('aria-pressed', 'false');
+});
+
+/** Plan/11 UI6: a command with arguments opens a form whose layer picker starts on the active
+ * layer; layer.delete asks first (its `confirm`) and runs as one undo step; Ctrl+Enter on a row
+ * assigns it a key (`cmd.*`), and that key runs the command. */
+test('palette: picker form, confirm before delete, and a key for any command', async ({ page, scratch }) => {
+  test.setTimeout(120_000);
+  await openNewBattlemap(page, scratch, 'E2E UX palette pickers');
+  const added = (await run(page, 'layer.add', { kind: 'colourPaint', name: 'E2E doomed' })) as { layerId: string };
+  const hasLayer = () => page.evaluate((id) => window.__wwEditor!.editor.doc.groups.some((g: { layers: Array<{ id: string }> }) => g.layers.some((l) => l.id === id)), added.layerId);
+  expect(await hasLayer()).toBe(true);
+  await focusCanvas(page);
+
+  await page.keyboard.press('Control+k');
+  const input = page.getByPlaceholder('Search, jump to, or look up anything…');
+  await input.fill('layer: delete');
+  await expect(page.getByRole('option').first()).toContainText('Layer: delete');
+  await page.keyboard.press('Enter');
+  const form = page.getByTestId('palette-form');
+  await expect(form).toBeVisible();
+  await expect(form.getByTestId('palette-field-layerId')).toContainText('E2E doomed');
+  await form.getByTestId('palette-form-run').click();
+  await expect(form.getByTestId('palette-confirm')).toContainText('Delete the layer "E2E doomed"');
+  expect(await hasLayer()).toBe(true);
+  await form.getByTestId('palette-confirm-run').click();
+  await expect(form).toBeHidden();
+  await expect.poll(hasLayer).toBe(false);
+  await focusCanvas(page);
+  await page.keyboard.press('Control+z');
+  await expect.poll(hasLayer).toBe(true);
+
+  // Ctrl+Enter on a row: assign a key, then the key runs the command.
+  const floors = () => page.evaluate(() => window.__wwEditor!.editor.doc.floors.length as number);
+  expect(await floors()).toBe(1);
+  await focusCanvas(page);
+  await page.keyboard.press('Control+k');
+  await input.fill('floor: add');
+  await expect(page.getByRole('option').first()).toContainText('Floor: add');
+  await page.keyboard.press('Control+Enter');
+  const dialog = page.getByTestId('assign-key-dialog');
+  await expect(dialog).toBeVisible();
+  await page.keyboard.press('Control+Alt+j');
+  await expect(dialog).toBeHidden();
+  expect(await floors()).toBe(1);
+  await focusCanvas(page);
+  await page.keyboard.press('Control+Alt+j');
+  await expect.poll(floors).toBe(2);
 });
