@@ -39,6 +39,8 @@ param(
   [int]$Unblock = 0,
   [int]$Skip = 0,
   [int]$Talk = 0,
+  [string]$Model = 'claude-opus-5-5',
+  [string]$Effort = 'medium',
   [switch]$NoBackup,
   [switch]$DryRun
 )
@@ -151,7 +153,7 @@ function Invoke-Session([int]$n, [int]$attempt) {
   $old = $ErrorActionPreference; $ErrorActionPreference = 'Continue'
   $started = Get-Date
   try {
-    & claude -p $prompt --dangerously-skip-permissions --output-format stream-json --verbose 2>&1 | ForEach-Object {
+    & claude -p $prompt --model $Model --effort $Effort --dangerously-skip-permissions --output-format stream-json --verbose 2>&1 | ForEach-Object {
       $text = "$_"
       $writer.WriteLine($text); $writer.Flush()
       if ($text -like '*"type":"result"*') { $script:lastResult = $text }
@@ -196,6 +198,18 @@ function Confirm-Pushed {
 # ---------------------------------------------------------------- preflight
 Say "Plan runner: $Plan, sessions $From-$To (session 10 only if leftovers). Run log: $RunLog" 'Cyan'
 if (-not (Get-Command claude -ErrorAction SilentlyContinue)) { throw 'claude (Claude Code) is not on PATH. Install it and sign in (run claude once), then retry.' }
+# Newer models need a newer Claude Code (Opus 5.5 needs 2.1.280+). Update before any session runs,
+# while no claude process is using the install.
+if (-not $DryRun) {
+  $check = (& claude -p 'Reply with the single word ok.' --model $Model --effort $Effort --output-format json 2>&1 | Out-String)
+  if ($check -match 'does not support this model|version [0-9.]+ or newer is required') {
+    Say "Claude Code is too old for $Model. Updating it (claude update)..." 'Yellow'
+    & claude update
+    $check = (& claude -p 'Reply with the single word ok.' --model $Model --effort $Effort --output-format json 2>&1 | Out-String)
+    if ($check -match 'does not support this model|version [0-9.]+ or newer is required') { throw "Claude Code still cannot run $Model after updating. Run  npm install -g @anthropic-ai/claude-code@latest  then retry." }
+  }
+  Say "Sessions run on $Model, effort $Effort." 'Cyan'
+}
 
 $pending = @(Get-Sessions | Where-Object { $_.N -ge $From -and $_.N -le $To -and -not $_.Done })
 Say ('Sessions still to run: ' + ($(if ($pending) { ($pending | ForEach-Object { $_.N }) -join ', ' } else { 'none' })))
@@ -220,7 +234,7 @@ if ($Talk -gt 0) {
   Write-Host 'this script then carries on with the remaining sessions by itself.' -ForegroundColor Cyan
   Write-Host ''
   $old = $ErrorActionPreference; $ErrorActionPreference = 'Continue'
-  try { & claude --resume $id --dangerously-skip-permissions } finally { $ErrorActionPreference = $old }
+  try { & claude --resume $id --model $Model --effort $Effort --dangerously-skip-permissions } finally { $ErrorActionPreference = $old }
   if ((Invoke-Git @('status', '--porcelain')).Out) {
     $null = Invoke-Git @('add', '-A')
     $null = Invoke-Git @('commit', '-m', "WIP: Plan/11 session $Talk after talking to it")
@@ -277,7 +291,7 @@ try {
     if ($ok) { Say "Session $n done: $($row.Status)" 'Green'; continue }
     if ($row.NeedsYou) { Say "Session $n needs you: $($row.Status)" 'Red' }
     else { Say "Session $n failed $MaxAttempts times. Logs: $LogDir" 'Red' }
-    if ($run -and $run.SessionId) { Say "Talk to that session:  claude --resume $($run.SessionId) --dangerously-skip-permissions" 'Yellow' }
+    if ($run -and $run.SessionId) { Say "Talk to that session:  claude --resume $($run.SessionId) --model $Model --effort $Effort --dangerously-skip-permissions" 'Yellow' }
     Say "When it is fixed:  ./scripts/run-plan.ps1 -Unblock $n    (or -Skip $n to leave it out)" 'Yellow'
     break
   }
