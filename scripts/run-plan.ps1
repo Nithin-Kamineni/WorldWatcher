@@ -200,13 +200,19 @@ Say "Plan runner: $Plan, sessions $From-$To (session 10 only if leftovers). Run 
 if (-not (Get-Command claude -ErrorAction SilentlyContinue)) { throw 'claude (Claude Code) is not on PATH. Install it and sign in (run claude once), then retry.' }
 # Newer models need a newer Claude Code (Opus 5.5 needs 2.1.280+). Update before any session runs,
 # while no claude process is using the install.
+function Test-ModelTooOld {
+  # claude writes warnings to stderr; with 'Stop' that would abort the script, so relax it here.
+  $old = $ErrorActionPreference; $ErrorActionPreference = 'Continue'
+  try { $out = (& claude -p 'Reply with the single word ok.' --model $Model --effort $Effort --output-format json 2>&1 | Out-String) }
+  finally { $ErrorActionPreference = $old }
+  return ($out -match 'does not support this model|version [0-9.]+ or newer is required')
+}
 if (-not $DryRun) {
-  $check = (& claude -p 'Reply with the single word ok.' --model $Model --effort $Effort --output-format json 2>&1 | Out-String)
-  if ($check -match 'does not support this model|version [0-9.]+ or newer is required') {
+  if (Test-ModelTooOld) {
     Say "Claude Code is too old for $Model. Updating it (claude update)..." 'Yellow'
-    & claude update
-    $check = (& claude -p 'Reply with the single word ok.' --model $Model --effort $Effort --output-format json 2>&1 | Out-String)
-    if ($check -match 'does not support this model|version [0-9.]+ or newer is required') { throw "Claude Code still cannot run $Model after updating. Run  npm install -g @anthropic-ai/claude-code@latest  then retry." }
+    $old = $ErrorActionPreference; $ErrorActionPreference = 'Continue'
+    try { & claude update 2>&1 | ForEach-Object { "$_" } } finally { $ErrorActionPreference = $old }
+    if (Test-ModelTooOld) { throw "Claude Code still cannot run $Model after updating. Run  npm install -g @anthropic-ai/claude-code@latest  then retry." }
   }
   Say "Sessions run on $Model, effort $Effort." 'Cyan'
 }
