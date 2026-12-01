@@ -1,17 +1,7 @@
-import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import Alert from '@mui/material/Alert';
-import Box from '@mui/material/Box';
 import Button from '@mui/material/Button';
-import Dialog from '@mui/material/Dialog';
-import DialogActions from '@mui/material/DialogActions';
-import DialogContent from '@mui/material/DialogContent';
-import DialogTitle from '@mui/material/DialogTitle';
-import FormControlLabel from '@mui/material/FormControlLabel';
-import MenuItem from '@mui/material/MenuItem';
 import Stack from '@mui/material/Stack';
-import Switch from '@mui/material/Switch';
-import TextField from '@mui/material/TextField';
 import ToggleButton from '@mui/material/ToggleButton';
 import Tooltip from '@mui/material/Tooltip';
 import Typography from '@mui/material/Typography';
@@ -19,11 +9,11 @@ import AutoAwesomeIcon from '@mui/icons-material/AutoAwesome';
 import HelpOutlineIcon from '@mui/icons-material/HelpOutlined';
 import LightbulbIcon from '@mui/icons-material/Lightbulb';
 import LightbulbOutlinedIcon from '@mui/icons-material/LightbulbOutlined';
-import PlayArrowIcon from '@mui/icons-material/PlayArrow';
 import type { Editor } from '../../editor/core/Editor';
-import { createAutomationRegistry } from '../../editor/core/automation';
-import { argsFromForm, classifyCommand, commandTitle, formFields, orderEditorEntries, pushRecent, shortDescription, type FormField } from '../../editor/core/automation/paletteForms';
-import { ACTION_BINDINGS } from '../../editor/core/keymap/bindings';
+import { classifyCommand, commandTitle, orderEditorEntries, pushRecent, shortDescription } from '../../editor/core/automation/paletteForms';
+import { ACTION_BINDINGS, commandBindingId } from '../../editor/core/keymap/bindings';
+import { registrySchema, runOrConfirm, setPaletteNavigate } from './paletteRun';
+import { AssignKeyDialog, EditorPaletteForm } from './EditorPaletteForm';
 import { lightUi, setLightPreview } from '../../editor/core/battle/lightActions';
 import { labelUi, setActivePreset } from '../../editor/core/labels/labelActions';
 import { overlayUi, setOverlayTemplate, type OverlayTemplates } from '../../editor/core/overlay/overlayActions';
@@ -45,29 +35,8 @@ import { openLandmassWizard } from '../../store/useLandmassWizardStore';
 import { shouldAutoStartTour, startEditorTour } from './editorTour';
 import { useLightUiVersion } from './lightUiHooks';
 
-/** The automation registry's schemas, for the palette (built once; running goes through the
- * app's runner, `runCommandsInApp`). */
-let schemaCache: ReturnType<ReturnType<typeof createAutomationRegistry>['schema']> | null = null;
-function registrySchema() {
-  if (!schemaCache) schemaCache = createAutomationRegistry().schema();
-  return schemaCache;
-}
-
 /** Page actions the palette shouldn't list twice: the binding (with its dialog) beats the command. */
 const ACTION_IDS = new Set(ACTION_BINDINGS.map((a) => a.id));
-
-async function runRegistryCommand(editor: Editor, name: string, args: Record<string, unknown>, navigate: (path: string) => void): Promise<string | null> {
-  const { runCommandsInApp } = await import('../../automation/rendererHost');
-  try {
-    const res = await runCommandsInApp([{ name, args }], { navigate });
-    if (!res.ok) return res.error ?? 'The command failed.';
-    const h = editor.history.snapshot();
-    editor.notify(res.steps ? `${h.labels[h.cursor - 1] ?? 'Done'} - Ctrl+Z undoes it` : `${commandTitle({ name })} - done`, 'success');
-    return null;
-  } catch (e) {
-    return e instanceof Error ? e.message : String(e);
-  }
-}
 
 /** Phase 9 chrome that hangs off the editor page: the command palette ("This page" = every tool,
  * action and automation command), its argument form, the `?` sheet, the tour, and the remembered
@@ -77,11 +46,13 @@ export function EditorUxHost({ actions, worldId, campaignId, ready }: { actions:
   const navigate = useNavigate();
   const navRef = useRef(navigate);
   navRef.current = navigate;
+  useEffect(() => setPaletteNavigate((p) => navRef.current(p)), []);
   const actionsRef = useRef(actions);
   actionsRef.current = actions;
   const keys = useEditorKeymap();
   const recent = useEditorUiStore((s) => s.recentPaletteCommands);
   const openForm = useEditorChromeStore((s) => s.openPaletteForm);
+  const openAssign = useEditorChromeStore((s) => s.openAssignKey);
 
   // ---- the palette's "This page" rows
   const registration = useMemo<PaletteRegistration>(() => {
@@ -114,25 +85,28 @@ export function EditorUxHost({ actions, worldId, campaignId, ready }: { actions:
       if (kind === 'hidden') continue;
       const id = `cmd:${c.name}`;
       const title = commandTitle(c);
+      const key = keys.keyFor(commandBindingId(c.name));
       rows.push({
         id,
         tier: 2,
         label: kind === 'form' ? `${title}…` : title,
-        sublabel: shortDescription(c.description),
+        sublabel: [key, shortDescription(c.description)].filter(Boolean).join(' - '),
         keywords: [c.name, 'command'],
         onSelect: () => {
           remember(id);
           if (kind === 'form') openForm({ name: c.name, title, description: c.description });
-          else
-            void runRegistryCommand(editor, c.name, {}, (p) => navRef.current(p)).then((err) => {
-              if (err) editor.notify(err, 'error');
-            });
+          else runOrConfirm(editor, c.name, {});
+        },
+        // Plan/11 UI6 (ED9a 2): a key for ANY command - a form command freezes its arguments first.
+        secondary: {
+          label: key ? `Change key (${key})…` : 'Assign key…',
+          onSelect: () => (kind === 'form' ? openForm({ name: c.name, title, description: c.description, mode: 'assign' }) : openAssign({ name: c.name, title, args: {}, summary: '' })),
         },
       });
     }
     const ordered = orderEditorEntries(rows, recent);
     return { commands: ordered.map(({ tier: _tier, ...cmd }) => cmd) };
-  }, [editor, keys, recent, openForm]);
+  }, [editor, keys, recent, openForm, openAssign]);
   usePaletteCommands('editor', registration);
 
   // ---- the tour: once, on the first editor open on this PC
@@ -155,7 +129,8 @@ export function EditorUxHost({ actions, worldId, campaignId, ready }: { actions:
   return (
     <>
       <CommandPalette worldId={worldId} campaignId={campaignId ?? undefined} />
-      <EditorPaletteForm navigate={(p) => navRef.current(p)} />
+      <EditorPaletteForm worldId={worldId} />
+      <AssignKeyDialog />
       <EditorShortcutsDialog />
       <TutorialOverlay />
     </>
@@ -193,109 +168,6 @@ function useRememberedToolChoices(editor: Editor): void {
       }
     });
   }, [editor]);
-}
-
-/** The palette's argument form: a 'form' command's simple arguments, generated from its schema. */
-function EditorPaletteForm({ navigate }: { navigate: (path: string) => void }) {
-  const editor = useEditor();
-  const req = useEditorChromeStore((s) => s.paletteForm);
-  const close = useEditorChromeStore((s) => s.closePaletteForm);
-  const cmd = useMemo(() => (req ? registrySchema().find((c) => c.name === req.name) : undefined), [req]);
-  const fields = useMemo<FormField[]>(() => (cmd ? formFields(cmd.args) : []), [cmd]);
-  const [values, setValues] = useState<Record<string, unknown>>({});
-  const [errors, setErrors] = useState<Record<string, string>>({});
-  const [busy, setBusy] = useState(false);
-
-  useEffect(() => {
-    if (!cmd) return;
-    const init: Record<string, unknown> = {};
-    for (const f of fields) if (f.default !== undefined) init[f.name] = f.kind === 'boolean' ? !!f.default : String(f.default);
-    setValues(init);
-    setErrors({});
-    setBusy(false);
-  }, [cmd, fields]);
-
-  if (!req || !cmd) return null;
-  const submit = (e?: FormEvent) => {
-    e?.preventDefault();
-    const { args, errors: errs } = argsFromForm(cmd.args, fields, values);
-    setErrors(errs);
-    if (Object.keys(errs).length) return;
-    setBusy(true);
-    void runRegistryCommand(editor, cmd.name, args, navigate).then((err) => {
-      setBusy(false);
-      if (err) setErrors({ _: err });
-      else close();
-    });
-  };
-  const set = (name: string, v: unknown) => setValues((x) => ({ ...x, [name]: v }));
-  return (
-    <Dialog open onClose={busy ? undefined : close} maxWidth="xs" fullWidth data-testid="palette-form" slotProps={{ paper: { sx: { borderRadius: 3 } } }}>
-      <Box component="form" onSubmit={submit} noValidate>
-        <DialogTitle sx={{ pb: 0.5 }}>{req.title}</DialogTitle>
-        <DialogContent>
-          <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
-            {shortDescription(req.description, 220)}
-          </Typography>
-          <Stack spacing={2}>
-            {fields.map((f, i) => {
-              const err = errors[f.name];
-              const help = err ?? f.description;
-              if (f.kind === 'boolean')
-                return (
-                  <FormControlLabel
-                    key={f.name}
-                    control={<Switch checked={values[f.name] === true} onChange={(_, v) => set(f.name, v)} slotProps={{ input: { 'data-testid': `palette-field-${f.name}` } as Record<string, unknown> }} />}
-                    label={
-                      <Box>
-                        <Typography variant="body2">{f.label}</Typography>
-                        {help && <Typography variant="caption" color={err ? 'error' : 'text.secondary'}>{help}</Typography>}
-                      </Box>
-                    }
-                  />
-                );
-              return (
-                <TextField
-                  key={f.name}
-                  select={f.kind === 'enum'}
-                  size="small"
-                  label={f.label}
-                  required={f.required}
-                  autoFocus={i === 0}
-                  value={(values[f.name] as string | undefined) ?? ''}
-                  onChange={(e) => set(f.name, e.target.value)}
-                  error={!!err}
-                  helperText={help}
-                  type={f.kind === 'number' || f.kind === 'integer' ? 'number' : 'text'}
-                  slotProps={{ htmlInput: { 'data-testid': `palette-field-${f.name}`, min: f.min, max: f.max, step: f.kind === 'integer' ? 1 : 'any' } }}
-                >
-                  {f.kind === 'enum' &&
-                    (f.options ?? []).map((o) => (
-                      <MenuItem key={String(o)} value={String(o)}>
-                        {String(o)}
-                      </MenuItem>
-                    ))}
-                </TextField>
-              );
-            })}
-          </Stack>
-          {errors._ && (
-            <Alert severity="error" sx={{ mt: 2 }} data-testid="palette-form-error">
-              {errors._}
-            </Alert>
-          )}
-        </DialogContent>
-        <DialogActions>
-          <Button onClick={close} disabled={busy}>
-            Cancel
-          </Button>
-          <Button type="submit" variant="contained" startIcon={<PlayArrowIcon />} disabled={busy} data-testid="palette-form-run">
-            {busy ? 'Running…' : 'Run'}
-          </Button>
-        </DialogActions>
-      </Box>
-    </Dialog>
-  );
 }
 
 /** Top bar "?": the keyboard shortcuts sheet (and from there, the tour). */

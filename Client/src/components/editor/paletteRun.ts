@@ -62,6 +62,16 @@ export async function queryRegistry<T>(name: string, args: Record<string, unknow
   return res.results[0].result as T;
 }
 
+/** The form fields of a registry command (pickers detected by its name). */
+export function formFieldsFor(cmd: { name: string; args: Parameters<typeof formFields>[0] }): FormField[] {
+  return formFields(cmd.args, cmd.name);
+}
+
+/** The command's `confirm` question for these final arguments, or null. */
+export function confirmFor(editor: Editor, name: string, args: Record<string, unknown>): string | null {
+  return paletteRegistry().confirmFor(name, args, editor, confirmEnv);
+}
+
 /** Run a command with final arguments: ask its `confirm` inside the palette first when it has a
  * question, else run. */
 export function runOrConfirm(editor: Editor, name: string, args: Record<string, unknown>): void {
