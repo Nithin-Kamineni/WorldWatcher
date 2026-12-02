@@ -108,8 +108,8 @@ Tick as you go. IDs refer to the background page.
 - [x] Tier 1
 
 ### S4 Climate and biomes
-- [ ] Seasons from tilt (RR13), winds and monsoons (RR11), currents (RR12), rain and rain shadow
-- [ ] Ice and its marks (RR3), sea ice (RR16), tides from moons (RR10)
+- [x] Seasons from tilt (RR13), winds and monsoons (RR11), currents (RR12), rain and rain shadow
+- [x] Ice and its marks (RR3), sea ice (RR16), tides from moons (RR10)
 - [ ] Soil fertility (RR18), soft biome edges (RR17), biome painting, forests, R4 mountain art from height
 - [ ] F3 biome tags feed encounter suggestions; F17 seasons toggle
 - [ ] Data maps and the map views switch (Physical / Political / Climate / ...)

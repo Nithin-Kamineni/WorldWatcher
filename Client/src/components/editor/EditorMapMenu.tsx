@@ -63,6 +63,7 @@ const REGEN_DONE: Record<RegenerateStage, string> = {
   relief: 'Relief regenerated - your coast is unchanged',
   features: 'Volcanoes, rock and ores regenerated',
   water: 'Rivers and lakes regenerated - land and heights unchanged',
+  climate: 'Climate and biomes regenerated - land, heights and rivers unchanged',
 };
 
 export function EditorMapMenu({ worldId, onNotice, onImportReport }: { worldId: string; onNotice: (msg: string, severity?: 'success' | 'info' | 'warning' | 'error') => void; onImportReport?: () => void }) {

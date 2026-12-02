@@ -27,7 +27,7 @@ const api = {
     const out = coords.map(([tx, ty]) => renderWorldTile(t, grid, tx, ty));
     return transfer(
       out,
-      out.flatMap((r) => [...(r.land ? [r.land.buffer as ArrayBuffer] : []), ...(r.elev ? [r.elev.buffer as ArrayBuffer] : []), ...(r.fresh ? [r.fresh.buffer as ArrayBuffer] : [])]),
+      out.flatMap((r) => [...(r.land ? [r.land.buffer as ArrayBuffer] : []), ...(r.elev ? [r.elev.buffer as ArrayBuffer] : []), ...(r.fresh ? [r.fresh.buffer as ArrayBuffer] : []), ...(r.paint ?? []).flatMap((p) => (p ? [p.buffer as ArrayBuffer] : []))]),
     );
   },
   preview(spec: WorldRunSpec): WorldPreview {

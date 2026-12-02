@@ -9,19 +9,23 @@
 import { ACTIVITY_LIST, ORES, ROCK_TYPES, VOLCANO_KINDS, VOLCANO_SETTINGS } from './featureLists';
 import type { Deposit, RockType, Volcano } from './features';
 import { normalizeWaterRecord, type WaterRecordData } from './waterRecord';
+import { normalizeClimateRecord, type ClimateRecordData } from './climateRecord';
 import { normalizeWorldSettings, type WorldProjection, type WorldSettings } from './settings';
 
 export const WORLDGEN_VERSION = 1;
 
-export type WorldStageId = 'plates' | 'relief' | 'water' | 'raster' | 'rivers';
+export type WorldStageId = 'plates' | 'relief' | 'climate' | 'water' | 'biomes' | 'raster' | 'paint' | 'rivers';
 
-export const WORLD_STAGE_IDS: readonly WorldStageId[] = ['plates', 'relief', 'water', 'raster', 'rivers'];
+export const WORLD_STAGE_IDS: readonly WorldStageId[] = ['plates', 'relief', 'climate', 'water', 'biomes', 'raster', 'paint', 'rivers'];
 
 export const WORLD_STAGE_LABELS: Record<WorldStageId, string> = {
   plates: 'Plates and crust',
   relief: 'Mountains, volcanoes, rock and ores',
+  climate: 'Seasons, winds, currents and rain',
   water: 'Rivers, lakes and erosion',
+  biomes: 'Biomes, forests and soil',
   raster: 'Writing land and height',
+  paint: 'Painting biomes',
   rivers: 'Laying rivers',
 };
 
@@ -66,6 +70,8 @@ export interface WorldgenRecord {
   /** S3: rivers, lakes, falls, deltas, wetlands and karst (waterRecord.ts). Absent on worlds made
    * before S3. */
   water?: WaterRecordData;
+  /** S4: climate, biomes, ice, tides and soil (climateRecord.ts). Absent on worlds made before S4. */
+  climate?: ClimateRecordData;
   /** Stage timings of the last run (ms). */
   stages: Array<{ id: WorldStageId; ms: number }>;
   /** ISO time of the last run. */
@@ -130,6 +136,7 @@ export function normalizeWorldgen(raw: unknown): WorldgenRecord | null {
       .filter((s) => (WORLD_STAGE_IDS as readonly unknown[]).includes(s.id))
       .map((s) => ({ id: s.id as WorldStageId, ms: num(s.ms) })),
     ...(normalizeWaterRecord(r.water) ? { water: normalizeWaterRecord(r.water) } : {}),
+    ...(normalizeClimateRecord(r.climate) ? { climate: normalizeClimateRecord(r.climate)! } : {}),
     generatedAt: typeof r.generatedAt === 'string' ? r.generatedAt : '',
   };
 }

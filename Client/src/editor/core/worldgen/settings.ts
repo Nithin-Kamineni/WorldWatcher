@@ -31,6 +31,23 @@ export interface WorldSettings {
   lakes: number;
   /** Plan 12 S3, 0..1: young and sharp .. old and worn (rivers carve valleys, ranges round off). */
   erosion: number;
+  /** Plan 12 S4: the world's mean surface temperature, °C (-5 ice age .. 30 hothouse; Earth 14). */
+  temperature: number;
+  /** S4, 0..1: arid .. soaked (0.5 = Earth-like rainfall). */
+  rainfall: number;
+  /** S4: axial tilt in degrees, 0..60 (Earth 23.5) - how wide the tropics and polar circles are and
+   * how harsh winters get. */
+  tilt: number;
+  /** S4: moons 0..4 (tides). */
+  moons: number;
+  /** S4, -1..1: less .. more ice than the temperature alone gives (ice caps and glaciers). */
+  iceCaps: number;
+  /** S4, flat maps only: the latitudes of the top and bottom edges, degrees (north +). A globe always
+   * spans 90..-90. */
+  latNorth: number;
+  latSouth: number;
+  /** S4: paint the biomes onto a texture layer ("Biomes") when the world is generated. */
+  paintBiomes: boolean;
 }
 
 export const WORLD_DEFAULTS: Omit<WorldSettings, 'seed'> = {
@@ -45,12 +62,23 @@ export const WORLD_DEFAULTS: Omit<WorldSettings, 'seed'> = {
   rivers: 0.5,
   lakes: 0.4,
   erosion: 0.45,
+  temperature: 14,
+  rainfall: 0.5,
+  tilt: 23.5,
+  moons: 1,
+  iceCaps: 0,
+  latNorth: 60,
+  latSouth: 20,
+  paintBiomes: true,
 };
 
 export const WORLD_LIMITS = {
   landPct: [5, 95],
   continents: [1, 12],
   plates: [4, 24],
+  temperature: [-5, 30],
+  tilt: [0, 60],
+  moons: [0, 4],
 } as const;
 
 const num = (v: unknown, d: number) => (typeof v === 'number' && Number.isFinite(v) ? v : d);
@@ -72,6 +100,14 @@ export function normalizeWorldSettings(p: Partial<WorldSettings> | null | undefi
     rivers: clamp(num(s.rivers, d.rivers), 0, 1),
     lakes: clamp(num(s.lakes, d.lakes), 0, 1),
     erosion: clamp(num(s.erosion, d.erosion), 0, 1),
+    temperature: clamp(num(s.temperature, d.temperature), WORLD_LIMITS.temperature[0], WORLD_LIMITS.temperature[1]),
+    rainfall: clamp(num(s.rainfall, d.rainfall), 0, 1),
+    tilt: clamp(num(s.tilt, d.tilt), WORLD_LIMITS.tilt[0], WORLD_LIMITS.tilt[1]),
+    moons: Math.round(clamp(num(s.moons, d.moons), WORLD_LIMITS.moons[0], WORLD_LIMITS.moons[1])),
+    iceCaps: clamp(num(s.iceCaps, d.iceCaps), -1, 1),
+    latNorth: clamp(num(s.latNorth, d.latNorth), -90, 90),
+    latSouth: clamp(num(s.latSouth, d.latSouth), -90, 90),
+    paintBiomes: typeof s.paintBiomes === "boolean" ? s.paintBiomes : d.paintBiomes,
   };
 }
 
@@ -96,4 +132,18 @@ export function lakesLabel(v: number): string {
 }
 export function erosionLabel(v: number): string {
   return v < 0.25 ? 'young, sharp' : v < 0.65 ? 'weathered' : 'old, worn';
+}
+
+/** S4 people-facing words. */
+export function temperatureLabel(c: number): string {
+  return c <= 2 ? "Ice age" : c <= 9 ? "Cold" : c <= 12 ? "Cool" : c < 17 ? "Temperate" : c < 22 ? "Warm" : "Hothouse";
+}
+export function rainfallLabel(v: number): string {
+  return v < 0.15 ? "arid" : v < 0.38 ? "dry" : v < 0.62 ? "Earth-like rain" : v < 0.85 ? "wet" : "soaked";
+}
+export function tiltLabel(deg: number): string {
+  return deg < 5 ? "no seasons" : deg < 15 ? "mild seasons" : deg < 32 ? "Earth-like seasons" : deg < 45 ? "harsh seasons" : "extreme seasons";
+}
+export function iceCapsLabel(v: number): string {
+  return v < -0.6 ? "almost none" : v < -0.2 ? "less" : v <= 0.2 ? "from temperature" : v <= 0.6 ? "more" : "much more";
 }

@@ -36,6 +36,9 @@ import { cosT } from '../props/math';
 import { meshDomain } from './mesh';
 import { normalizeWorldSettings, type WorldSettings } from './settings';
 import { finishProgress, startProgress, stageProgress, type ProgressHandle } from './worldgenProgress';
+import { BIOME_MATERIALS } from './biomes';
+import { allLayers } from '../document/createDocument';
+import { RASTER_SUB_SEPARATOR } from '../document/rasterIds';
 
 export interface WorldBuildResult {
   inputs: TileInputs;
@@ -130,7 +133,41 @@ function weightedShare(tiles: WorldTile[], grid: WorldMaskGrid, sphere: boolean)
   return total > 0 ? sum / (255 * total * grid.gridW) : 0;
 }
 
-const STAGES: WorldStageId[] = ['plates', 'relief', 'water', 'raster', 'rivers'];
+const STAGES: WorldStageId[] = ['plates', 'relief', 'climate', 'water', 'biomes', 'raster', 'paint', 'rivers'];
+
+/** S4: the layer the generator paints biomes on - marked `params.worldgenBiomes`. */
+export const BIOMES_LAYER_NAME = 'Biomes';
+export function biomesLayerId(editor: Editor): string | null {
+  for (const l of allLayers(editor.doc)) if (l.kind === 'texturePaint' && l.params.worldgenBiomes === true) return l.id;
+  return null;
+}
+
+/** S4: write the biome paint (one weight tile per slot per map tile) onto the Biomes texture layer,
+ * making the layer on first use. Replaces whatever the layer held: it belongs to the old world.
+ * Inside the caller's undo step. */
+export async function writeBiomePaint(editor: Editor, label: string, tiles: WorldTile[], progress?: ProgressHandle): Promise<string | null> {
+  const t0 = performance.now();
+  if (progress) stageProgress(progress, 'paint', 'start', 0);
+  let id = biomesLayerId(editor);
+  if (!id) id = await editor.addLayer('texturePaint', BIOMES_LAYER_NAME, { materials: [...BIOME_MATERIALS], target: 'land', materialScale: 0.25, worldgenBiomes: true });
+  else await editor.setLayer(id, { params: { ...(allLayers(editor.doc).find((l) => l.id === id)?.params ?? {}), materials: [...BIOME_MATERIALS] } }, label);
+  const layerId = id;
+  await editor.editRasterMulti(layerId, label, (store) => {
+    for (let m = 0; m < BIOME_MATERIALS.length; m++) {
+      const s = store(m === 0 ? layerId : `${layerId}${RASTER_SUB_SEPARATOR}m${m}`);
+      const keep = new Set<number>();
+      for (const t of tiles) {
+        const b = t.paint?.[m];
+        if (!b) continue;
+        s.replaceTile(t.key, b);
+        keep.add(t.key);
+      }
+      for (const key of [...s.keys()]) if (!keep.has(key)) s.replaceTile(key, null);
+    }
+  });
+  if (progress) stageProgress(progress, 'paint', 'done', performance.now() - t0);
+  return layerId;
+}
 
 /** S3: write the lakes (from the world tiles) and lay every river into the freshwater mask - one
  * raster edit, inside the caller's undo step - and record the rivers in `doc.rivers`. Replaces
@@ -220,6 +257,8 @@ export async function applyWorld(editor: Editor, input: Partial<WorldSettings>, 
         for (const key of [...s.keys()]) s.replaceTile(key, null);
         for (const t of tiles) if (t.elev) s.replaceTile(t.key, t.elev);
       });
+      if (settings.paintBiomes && tiles.some((t) => t.paint)) await writeBiomePaint(editor, opts.label ?? WORLD_LABEL, tiles, progress);
+      else stageProgress(progress, 'paint', 'done', 0);
       await writeWater(editor, opts.label ?? WORLD_LABEL, tiles, res.rivers ?? [], progress, abort.signal);
       await editor.patch(opts.label ?? WORLD_LABEL, [{ path: ['worldgen'], value: record }]);
       out.applied = okLand;
@@ -273,7 +312,7 @@ function raceAbort<T>(p: Promise<T>, signal: AbortSignal): Promise<T> {
   });
 }
 
-export type RegenerateStage = 'world' | 'relief' | 'features' | 'water';
+export type RegenerateStage = 'world' | 'relief' | 'features' | 'water' | 'climate';
 
 /** Redo one stage from `doc.worldgen`'s settings (see the header). */
 export async function regenerateWorldStage(editor: Editor, stage: RegenerateStage, opts: { newSeed?: number; signal?: AbortSignal } = {}): Promise<WorldOutcome> {
@@ -293,9 +332,16 @@ export async function regenerateWorldStage(editor: Editor, stage: RegenerateStag
   const grid = maskGridOf(land);
   const abort = new AbortController();
   opts.signal?.addEventListener('abort', () => abort.abort(), { once: true });
-  const stages: WorldStageId[] = stage === 'relief' ? ['plates', 'relief', 'water', 'raster'] : stage === 'water' ? ['plates', 'relief', 'water', 'raster', 'rivers'] : ['plates', 'relief', 'water'];
+  const stages: WorldStageId[] =
+    stage === 'relief'
+      ? ['plates', 'relief', 'climate', 'water', 'raster']
+      : stage === 'water'
+        ? ['plates', 'relief', 'climate', 'water', 'raster', 'rivers']
+        : stage === 'climate'
+          ? ['plates', 'relief', 'climate', 'water', 'biomes', 'raster', 'paint']
+          : ['plates', 'relief', 'climate', 'water'];
   const progress = startProgress(editor, stages, abort, sizeLabel(editor));
-  const label = stage === 'relief' ? 'Regenerate relief' : stage === 'water' ? 'Regenerate rivers and lakes' : 'Regenerate volcanoes, rock and ores';
+  const label = stage === 'relief' ? 'Regenerate relief' : stage === 'water' ? 'Regenerate rivers and lakes' : stage === 'climate' ? 'Regenerate climate and biomes' : 'Regenerate volcanoes, rock and ores';
   try {
     await asOneStep(editor, label, async () => {
       const built = await runBuild(editor, settings, grid, progress, abort.signal);
@@ -328,6 +374,15 @@ export async function regenerateWorldStage(editor: Editor, stage: RegenerateStag
         });
         record = { ...record, summary: { ...rec.summary, highestM: built.record.summary.highestM }, elevationPeakM: built.record.elevationPeakM };
       }
+      if (stage === 'climate') {
+        const tr0 = performance.now();
+        stageProgress(progress, 'raster', 'start', 0);
+        // only the biome paint is used; it is clipped to the land as it is NOW when drawn
+        const tiles = await runner.tiles(built.inputs, grid, { signal: abort.signal, onProgress: (d, t) => stageProgress(progress, 'raster', 'tick', d / t) });
+        stageProgress(progress, 'raster', 'done', performance.now() - tr0);
+        if (settings.paintBiomes) await writeBiomePaint(editor, label, tiles, progress);
+        else stageProgress(progress, 'paint', 'done', 0);
+      }
       if (stage === 'water') {
         const tr0 = performance.now();
         stageProgress(progress, 'raster', 'start', 0);
@@ -340,6 +395,12 @@ export async function regenerateWorldStage(editor: Editor, stage: RegenerateStag
         const { water: _fresh, ...rest } = record;
         void _fresh;
         record = rec.water ? { ...rest, water: rec.water } : rest;
+      }
+      if (stage !== 'climate') {
+        // only the climate stage rewrites the climate record (the paint on the map is the old one)
+        const { climate: _c, ...rest } = record;
+        void _c;
+        record = rec.climate ? { ...rest, climate: rec.climate } : rest;
       }
       await editor.patch(label, [{ path: ['worldgen'], value: record }]);
       out.applied = true;

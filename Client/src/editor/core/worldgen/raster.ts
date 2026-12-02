@@ -14,6 +14,7 @@
 import { cosT } from '../props/math';
 import { nearestCells, pixelPoint, type Mesh, type MeshDomain } from './mesh';
 import { renderLakeTile } from './water';
+import { vnoise } from '../paint/materialGen';
 import { crustAt, crustHeight, fbm3, hotspotAt, ridged3, sutureAt, type CellFields, type CrustSample, type TectonicModel } from './tectonics';
 
 export interface HeightGrid {
@@ -202,6 +203,8 @@ export interface WorldTile {
   elev: Uint8Array | null;
   /** S3: lake water for the freshwater mask; null = none. */
   fresh?: Uint8Array | null;
+  /** S4: biome paint, one R8 weight tile per Biomes-layer slot (BIOME_MATERIALS order); null = none. */
+  paint?: Array<Uint8Array | null>;
   /** Byte sum of the land coverage inside the map, weighted by row (cos latitude on a globe). */
   weighted: number;
 }
@@ -216,6 +219,9 @@ export interface TileInputs {
   seed: number;
   /** S3: the lake field (water.ts `lakeField`) - fills WorldTile.fresh. */
   lakes?: { width: number; height: number; d: Float32Array };
+  /** S4: biome paint weights at grid size (biomes.ts `BiomeResult.paint`): `planes` planes of
+   * width x height - fills WorldTile.paint. */
+  paint?: { width: number; height: number; planes: number; w: Uint8Array };
 }
 
 export function tileInputsOf(domain: MeshDomain, grid: HeightGrid, sea: number, peak: number, s: { roughness: number; seed: number }): TileInputs {
@@ -315,5 +321,94 @@ export function renderWorldTile(t: TileInputs, mg: WorldMaskGrid, tx: number, ty
     weighted += rowSum * rowW;
   }
   const fresh = t.lakes ? renderLakeTile(t.lakes, sphere, mg.gridW, mg.gridH, ts, tx, ty) : undefined;
-  return { key: ty * 65536 + tx, land: anyLand ? land : null, elev: anyElev ? elev : null, weighted, ...(fresh !== undefined ? { fresh } : {}) };
+  const paint = t.paint && anyLand ? renderPaintTile(t.paint, land, sphere, mg, tx, ty, t.seed) : undefined;
+  return { key: ty * 65536 + tx, land: anyLand ? land : null, elev: anyElev ? elev : null, weighted, ...(fresh !== undefined ? { fresh } : {}), ...(paint ? { paint } : {}) };
+}
+
+/** S4: one tile of every Biomes-layer slot. The grid's weights upsampled bilinearly; where biomes
+ * MIX (a weight strictly between 0 and 255) each is nudged by its own two-octave value noise from
+ * the pixel's whole-map position (periodic round a globe), then the slots are renormalised - so
+ * belts break into patches at mask scale and any tile / worker split gives the same bytes. Only
+ * land px are written (the layer clips to land when drawn anyway). */
+export function renderPaintTile(p: NonNullable<TileInputs['paint']>, land: Uint8Array, sphere: boolean, mg: WorldMaskGrid, tx: number, ty: number, seed: number): Array<Uint8Array | null> {
+  const ts = mg.tileSize;
+  const x0 = tx * ts;
+  const y0 = ty * ts;
+  const w = Math.min(ts, mg.gridW - x0);
+  const h = Math.min(ts, mg.gridH - y0);
+  const P = p.planes;
+  const G = p.width * p.height;
+  const out: Array<Uint8Array | null> = new Array(P).fill(null);
+  const sx = p.width / mg.gridW;
+  const sy = p.height / mg.gridH;
+  const period = sphere ? Math.max(4, Math.round(mg.gridW / 28)) : 1 << 16;
+  const lat = period / mg.gridW;
+  const wv = new Float64Array(P);
+  const nseed = (seed ^ 0x2b10e5) | 0;
+  for (let j = 0; j < h; j++) {
+    const my = y0 + j;
+    const gyf = Math.min(p.height - 1, Math.max(0, (my + 0.5) * sy - 0.5));
+    const gy0 = Math.floor(gyf);
+    const gy1 = Math.min(p.height - 1, gy0 + 1);
+    const fy = gyf - gy0;
+    for (let i = 0; i < w; i++) {
+      const q = j * ts + i;
+      if (!land[q]) continue;
+      const mx = x0 + i;
+      let gxf = (mx + 0.5) * sx - 0.5;
+      let gx0: number;
+      let gx1: number;
+      if (sphere) {
+        gxf = gxf < 0 ? gxf + p.width : gxf;
+        gx0 = Math.floor(gxf);
+        if (gx0 >= p.width) gx0 = 0;
+        gx1 = gx0 + 1 >= p.width ? 0 : gx0 + 1;
+      } else {
+        gxf = Math.min(p.width - 1, Math.max(0, gxf));
+        gx0 = Math.floor(gxf);
+        gx1 = Math.min(p.width - 1, gx0 + 1);
+      }
+      const fx = gxf - Math.floor(gxf);
+      const a0 = gy0 * p.width + gx0;
+      const a1 = gy0 * p.width + gx1;
+      const a2 = gy1 * p.width + gx0;
+      const a3 = gy1 * p.width + gx1;
+      let sum = 0;
+      let mixed = false;
+      for (let m = 0; m < P; m++) {
+        const o = m * G;
+        const a = p.w[o + a0];
+        const b = p.w[o + a1];
+        const c = p.w[o + a2];
+        const d = p.w[o + a3];
+        const v = a + (b - a) * fx + (c - a + (a - b + d - c) * fx) * fy;
+        wv[m] = v;
+        sum += v;
+        if (v > 0.5 && v < 254.5) mixed = true;
+      }
+      if (sum <= 0) continue;
+      if (mixed) {
+        sum = 0;
+        const lx = mx * lat;
+        const ly = my * lat;
+        for (let m = 0; m < P; m++) {
+          if (wv[m] <= 0) continue;
+          const nz = 0.65 * vnoise(lx, ly, period, nseed + m * 101) + 0.35 * vnoise(lx * 4, ly * 4, period * 4, nseed + m * 101 + 7);
+          const k = 0.25 + 1.5 * nz;
+          wv[m] *= k * k;
+          sum += wv[m];
+        }
+        if (sum <= 0) continue;
+      }
+      const scale = 255 / sum;
+      for (let m = 0; m < P; m++) {
+        const v = Math.round(wv[m] * scale);
+        if (v <= 0) continue;
+        let t = out[m];
+        if (!t) t = out[m] = new Uint8Array(ts * ts);
+        t[q] = v > 255 ? 255 : v;
+      }
+    }
+  }
+  return out;
 }

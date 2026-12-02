@@ -90,7 +90,7 @@ export function dismissProgress(editor: Editor): void {
 
 /** Overall 0..1 for the bar, each stage weighted by its usual share of the time. */
 export function overallFraction(s: WorldgenProgressState): number {
-  const w: Record<WorldStageId, number> = { plates: 0.12, relief: 0.28, water: 0.15, raster: 0.3, rivers: 0.15 };
+  const w: Record<WorldStageId, number> = { plates: 0.1, relief: 0.22, climate: 0.08, water: 0.13, biomes: 0.06, raster: 0.26, paint: 0.05, rivers: 0.1 };
   let total = 0;
   let done = 0;
   for (const st of s.stages) {

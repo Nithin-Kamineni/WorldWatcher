@@ -5,7 +5,9 @@
  *             and boundary uplift
  *   relief  - the height grid, the sea level that gives the exact land %, landmass stats, then
  *             rock types, volcanoes and ores
+ *   climate - (S4) seasons, winds, currents, rain, ice, sea ice, tides (climate.ts) - its rain feeds water
  *   water   - (S3) drainage, erosion, lakes, rivers, falls, deltas, wetlands, karst (water.ts)
+ *   biomes  - (S4) climate classes, biomes with soft edges, forests, soil (biomes.ts)
  *   raster  - (the caller) land + elevation tiles at the layers' mask size, `renderWorldTile`
  *
  * Every stage is a pure function of the spec, so "regenerate a stage" is "run the earlier stages
@@ -18,6 +20,9 @@ import { normalizeWorldSettings, type WorldProjection, type WorldSettings } from
 import { buildModel, cellStage, HEIGHT_UNIT_M, type CellFields, type TectonicModel } from './tectonics';
 import { waterStage, type WaterResult } from './water';
 import { waterRecord } from './waterRecord';
+import { climateStage, type ClimateResult } from './climate';
+import { biomeStage, BIOME_MATERIALS, type BiomeResult } from './biomes';
+import { climateFieldsOf, climateRecord, type ClimateFields } from './climateRecord';
 
 /** Cells of a full run and of the live previews. */
 export const WORLD_CELLS = 200_000;
@@ -47,6 +52,9 @@ export interface WorldBuild {
   features: FeatureResult;
   /** S3: the water stage; its `grid` (eroded) is what the elevation layer is drawn from. */
   water: WaterResult;
+  /** S4: climate (on the relief grid) and biomes (after water). */
+  climate: ClimateResult;
+  biomes: BiomeResult;
   /** Height units above the sea of the highest point after erosion (elevation byte 255). */
   peak: number;
   timings: Array<{ id: WorldStageId; ms: number }>;
@@ -79,14 +87,26 @@ export function buildWorld(input: WorldRunSpec, onStage?: StageListener): WorldB
   timings.push({ id: 'relief', ms });
   onStage?.('relief', 'done', ms);
   t0 = now();
+  onStage?.('climate', 'start', 0);
+  const climate = climateStage({ domain, grid, sea, settings: spec.settings, canvas: spec.canvas });
+  ms = now() - t0;
+  timings.push({ id: 'climate', ms });
+  onStage?.('climate', 'done', ms);
+  t0 = now();
   onStage?.('water', 'start', 0);
-  const water = waterStage({ domain, grid, sea, settings: spec.settings, canvas: spec.canvas, mesh, rock: features.rock, volcanoes: features.volcanoes });
+  const water = waterStage({ domain, grid, sea, settings: spec.settings, canvas: spec.canvas, mesh, rock: features.rock, volcanoes: features.volcanoes, rain: climate.rain, evap: climate.evap });
   let peak = 0;
   for (let i = 0; i < water.grid.h.length; i++) if (water.grid.h[i] - sea > peak) peak = water.grid.h[i] - sea;
   ms = now() - t0;
   timings.push({ id: 'water', ms });
   onStage?.('water', 'done', ms);
-  return { spec, model, mesh, cells, grid, sea, stats, features, water, peak, timings };
+  t0 = now();
+  onStage?.('biomes', 'start', 0);
+  const biomes = biomeStage({ domain, climate, water, canvas: spec.canvas, seed: spec.settings.seed, mesh, rock: features.rock });
+  ms = now() - t0;
+  timings.push({ id: 'biomes', ms });
+  onStage?.('biomes', 'done', ms);
+  return { spec, model, mesh, cells, grid, sea, stats, features, water, climate, biomes, peak, timings };
 }
 
 /** The grid a full run uses for a mask of `maskW` x `maskH`: a quarter of it, 64..2048 wide. */
@@ -136,6 +156,7 @@ export function worldRecord(b: WorldBuild, opts: { kmPerPx?: number | null; land
     deposits: b.features.deposits,
     rocks: b.features.rockShare,
     water: waterRecord(b.water, opts.kmPerPx ?? null),
+    climate: climateRecord(b.climate, b.biomes, spec.settings.tilt),
     stages: [...b.timings.map((t) => ({ id: t.id, ms: Math.round(t.ms) })), ...(opts.rasterMs != null ? [{ id: 'raster' as const, ms: Math.round(opts.rasterMs) }] : [])],
     generatedAt: opts.at ?? new Date().toISOString(),
   };
@@ -160,5 +181,14 @@ export function buildFingerprint(b: WorldBuild): string {
 
 /** The tile inputs of a build: the ERODED heights, the lakes, the peak after erosion. */
 export function buildTileInputs(b: WorldBuild): TileInputs {
-  return { ...tileInputsOf(b.model.domain, b.water.grid, b.sea, b.peak, b.spec.settings), lakes: { width: b.water.grid.width, height: b.water.grid.height, d: b.water.lakeField } };
+  return {
+    ...tileInputsOf(b.model.domain, b.water.grid, b.sea, b.peak, b.spec.settings),
+    lakes: { width: b.water.grid.width, height: b.water.grid.height, d: b.water.lakeField },
+    ...(b.spec.settings.paintBiomes ? { paint: { width: b.biomes.w, height: b.biomes.h, planes: BIOME_MATERIALS.length, w: b.biomes.paint } } : {}),
+  };
+}
+
+/** S4: the compact climate fields of a build (data maps, seasons view, probe). */
+export function buildClimateFields(b: WorldBuild): ClimateFields {
+  return climateFieldsOf(b.climate, b.biomes, b.water.lakeField, b.spec.projection, b.spec.canvas, b.spec.settings.tilt);
 }

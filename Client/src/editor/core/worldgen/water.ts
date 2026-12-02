@@ -149,6 +149,8 @@ export interface WaterResult {
   nominalKmPerPx: number;
   /** Erosion's deepest cut, metres. */
   maxCutM: number;
+  /** S4: wetland kind per grid px (0 none, 1 marsh, 2 fen, 3 mangrove) - the biome stage reads it. */
+  wetKind: Uint8Array;
 }
 
 export interface WaterInputs {
@@ -161,6 +163,12 @@ export interface WaterInputs {
   mesh?: Mesh;
   rock?: Uint8Array;
   volcanoes?: Volcano[];
+  /** S4: annual rain per grid px from the climate stage (rain units: 1 = 1,500 mm a year). When
+   * omitted the latitude-belt stand-in (`moistureProxy`) is used. */
+  rain?: Float32Array;
+  /** S4: open-water evaporation per grid px in the same units (from the climate's temperature);
+   * omitted = the latitude-belt stand-in. */
+  evap?: Float32Array;
 }
 
 // ------------------------------------------------------------------------------ helpers
@@ -411,7 +419,7 @@ function beltRain(lat: number, sphere: boolean): number {
 }
 
 /** km to the nearest sea per cell (chamfer distance over the grid, wrapping on a globe). */
-function seaDistanceKm(g: GridGeo, sea: Uint8Array): Float32Array {
+export function seaDistanceKm(g: GridGeo, sea: Uint8Array): Float32Array {
   const n = g.w * g.h;
   const d = new Float32Array(n).fill(1e9);
   const heap = new Heap(Math.max(1024, g.w * 4));
@@ -579,7 +587,7 @@ export function waterStage(inp: WaterInputs): WaterResult {
   const h = Float32Array.from(inp.grid.h);
   let dr = priorityFlood(g, h, level);
   const seaKm = seaDistanceKm(g, dr.sea);
-  const rain = moistureProxy(g, seaKm, sphere);
+  const rain = inp.rain && inp.rain.length === n ? inp.rain : moistureProxy(g, seaKm, sphere);
   let acc = accumulate(g, dr, rain);
   const maxCut = erode(g, h, level, dr, acc, settings.erosion);
   if (maxCut > 0) dr = priorityFlood(g, h, level);
@@ -643,7 +651,7 @@ export function waterStage(inp: WaterInputs): WaterResult {
     let e = 0;
     for (const c of L.cells) {
       const y = (c / W) | 0;
-      e += evapRate(g.latRow[y]) * g.cosRow[y];
+      e += (inp.evap && inp.evap.length === n ? inp.evap[c] : evapRate(g.latRow[y])) * g.cosRow[y];
     }
     L.evap = e;
   }
@@ -1270,6 +1278,7 @@ export function waterStage(inp: WaterInputs): WaterResult {
     threshold: T,
     nominalKmPerPx,
     maxCutM: Math.round(maxCut * HEIGHT_UNIT_M),
+    wetKind,
   };
 }
 
