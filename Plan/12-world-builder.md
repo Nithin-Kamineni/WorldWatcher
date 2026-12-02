@@ -93,10 +93,10 @@ Tick as you go. IDs refer to the background page.
 - [x] Tier 1 checks; screenshot review
 
 ### S2 World engine: plates and relief
-- [ ] Sphere cell mesh (~200k cells) in a worker; `doc.worldgen` with regenerate-a-stage
-- [ ] Plates, crust, collision mountains, continent shapes from plate history (RR1)
-- [ ] Volcano types and activity, hotspot chains (RR2); rock types and ores (RR4)
-- [ ] Exact land %, continent count and size spread, islands; writes land + elevation layers
+- [x] Sphere cell mesh (~200k cells) in a worker; `doc.worldgen` with regenerate-a-stage
+- [x] Plates, crust, collision mountains, continent shapes from plate history (RR1)
+- [x] Volcano types and activity, hotspot chains (RR2); rock types and ores (RR4)
+- [x] Exact land %, continent count and size spread, islands; writes land + elevation layers
 - [ ] Progress card with named stages; open the map early
 - [ ] F12 height map import (Map menu) and 16-bit export; R7 wizard on the engine
 - [ ] Tier 0 benchmark under budget; Tier 1

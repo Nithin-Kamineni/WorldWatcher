@@ -1,0 +1,101 @@
+/** Plan 12 S2: the world engine's commands (plates and relief). The same `applyWorld` the New map
+ * screen's recipe, the Ctrl+G wizard and the Map menu call, so a generated world is one "Generate
+ * world" undo step from anywhere (inside a batch it joins the batch's step). Pure. */
+import { applyWorld, regenerateWorldStage, type RegenerateStage } from '../worldgen/applyWorld';
+import { buildWorld } from '../worldgen/pipeline';
+import { previewFromBuild, previewSpec } from '../worldgen/preview';
+import { normalizeWorldgen } from '../worldgen/record';
+import { normalizeWorldSettings, WORLD_DEFAULTS, WORLD_LIMITS, type WorldSettings } from '../worldgen/settings';
+import { randomSeed } from '../procgen/landmass';
+import { landLayerId } from '../procgen/applyLandmass';
+import { AutomationError, type CommandRegistry } from './registry';
+import { S } from './schema';
+
+const D = WORLD_DEFAULTS;
+
+const SETTINGS = {
+  landPct: S.num(`${WORLD_LIMITS.landPct[0]}..${WORLD_LIMITS.landPct[1]}: share of the surface that is land, hit exactly. Default ${D.landPct}.`, { minimum: 5, maximum: 95 }),
+  continents: S.int(`1..12 major landmasses. Default ${D.continents}.`, { minimum: 1, maximum: 12 }),
+  sizeSpread: S.num(`0..1: continents all about equal .. one giant plus small ones. Default ${D.sizeSpread}.`, { minimum: 0, maximum: 1 }),
+  islands: S.num(`0..1: none .. many small islands. Default ${D.islands}.`, { minimum: 0, maximum: 1 }),
+  plates: S.int(`4..24 tectonic plates; ranges rise where they collide. Default ${D.plates}.`, { minimum: 4, maximum: 24 }),
+  volcanism: S.num(`0..1: none .. active (hotspot chains, arc and rift volcanoes). Default ${D.volcanism}.`, { minimum: 0, maximum: 1 }),
+  mountains: S.num(`0..1: low worn ranges .. towering young ones. Default ${D.mountains}.`, { minimum: 0, maximum: 1 }),
+  roughness: S.num(`0..1: smooth coasts .. fjords and peninsulas. Default ${D.roughness}.`, { minimum: 0, maximum: 1 }),
+  seed: S.int('0..4294967295. Same seed + settings = the same world on any machine. Omitted = a random seed (returned).', { minimum: 0, maximum: 4294967295 }),
+};
+
+type SettingsArgs = Partial<WorldSettings>;
+
+const settingsOf = (a: SettingsArgs): WorldSettings => normalizeWorldSettings({ ...D, ...a, seed: a.seed ?? randomSeed() });
+
+export function registerWorldCommands(r: CommandRegistry): void {
+  r.register<SettingsArgs>({
+    name: 'world.generate',
+    writes: ['land', 'elevation', 'layers'],
+    title: 'Generate world (plates and relief)',
+    description:
+      "World engine (Plan 12): plates, continental crust, mountains where plates collide, island arcs, hotspot volcano chains, rock types and ores - then land and elevation written at full size with the land % hit exactly. Replaces the map's land and heights; one undo step (\"Generate world\"). Atlas maps; a globe map (projection equirect) generates on the sphere. Returns the summary (land %, continents, islands, highest point), the seed and timings.",
+    args: S.obj(SETTINGS),
+    run: async (ctx, a) => {
+      const ed = ctx.editor();
+      if (ed.doc.mode !== 'atlas') throw new AutomationError('world.generate works on atlas maps only.');
+      if (!landLayerId(ed)) throw new AutomationError('This map has no land layer.');
+      const settings = settingsOf(a);
+      const out = await applyWorld(ed, settings);
+      if (out.cancelled) return { applied: false, cancelled: true };
+      if (!out.record) throw new AutomationError(ed.notice?.message ?? 'The world was not generated.');
+      return { applied: out.applied, settings, summary: out.record.summary, volcanoes: out.record.volcanoes.length, deposits: out.record.deposits.length, stages: out.record.stages, ms: Math.round(out.ms) };
+    },
+  });
+
+  r.register<SettingsArgs & { size?: number }>({
+    name: 'world.preview',
+    writes: [],
+    title: 'Preview a world',
+    description: 'Run the world engine at preview size without changing the map: land %, continents, islands, highest point and volcano count for these settings. Same seed + settings = the same world.',
+    args: S.obj({ ...SETTINGS, size: S.int('Preview long side in px (default 256).', { minimum: 64, maximum: 1024 }) }),
+    run: (ctx, a) => {
+      const ed = ctx.editor();
+      const settings = settingsOf(a);
+      const sphere = ed.doc.canvas.projection === 'equirect';
+      const long = a.size ?? 256;
+      const aspect = ed.doc.canvas.width / ed.doc.canvas.height;
+      const w = sphere ? long : aspect >= 1 ? long : Math.max(16, Math.round(long * aspect));
+      const h = sphere ? long / 2 : aspect >= 1 ? Math.max(16, Math.round(long / aspect)) : long;
+      const t0 = performance.now();
+      const p = previewFromBuild(buildWorld(previewSpec(settings, sphere ? 'sphere' : 'flat', aspect, w, h)), 0);
+      return { settings, landPercent: Math.round(p.land * 1000) / 10, continents: p.masses.length, islands: p.islands, highestM: p.highestM, volcanoes: p.volcanoes.length, ms: Math.round(performance.now() - t0) };
+    },
+  });
+
+  r.register<{ stage: RegenerateStage; seed?: number }>({
+    name: 'world.regenerate',
+    writesFor: (a) => (a.stage === 'features' ? [] : a.stage === 'relief' ? ['elevation'] : ['land', 'elevation', 'layers']),
+    writes: ['land', 'elevation', 'layers'],
+    title: 'Regenerate one stage of the world',
+    description:
+      "Redo one stage from the map's saved world settings (doc.worldgen): 'world' = everything (seed = a new seed, else the same world again), 'relief' = heights only, over the land as it is now (hand-edited coasts kept), 'features' = volcanoes, rock and ores only (nothing on the canvas changes). One undo step.",
+    args: S.obj({ stage: S.oneOf(['world', 'relief', 'features'], 'Which stage.'), seed: S.int("'world' only: a new seed.", { minimum: 0, maximum: 4294967295 }) }, ['stage']),
+    run: async (ctx, a) => {
+      const ed = ctx.editor();
+      if (!normalizeWorldgen(ed.doc.worldgen)) throw new AutomationError('This map has no world record - run world.generate first.');
+      const out = await regenerateWorldStage(ed, a.stage, { newSeed: a.seed });
+      return { applied: out.applied, cancelled: out.cancelled, summary: out.record?.summary ?? null, ms: Math.round(out.ms) };
+    },
+  });
+
+  r.register<{ lists?: boolean }>({
+    name: 'world.info',
+    writes: [],
+    title: 'World info',
+    description: "The map's world record (doc.worldgen): settings, summary, plates, rock shares, and - with lists: true - every volcano and ore deposit (image px). null when the engine never ran on this map.",
+    args: S.obj({ lists: S.bool('Include the volcano and deposit lists. Default false (counts only).') }),
+    run: (ctx, a) => {
+      const rec = normalizeWorldgen(ctx.editor().doc.worldgen);
+      if (!rec) return null;
+      const { volcanoes, deposits, ...rest } = rec;
+      return a.lists ? rec : { ...rest, volcanoes: volcanoes.length, deposits: deposits.length };
+    },
+  });
+}

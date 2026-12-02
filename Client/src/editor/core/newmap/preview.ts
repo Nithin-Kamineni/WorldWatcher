@@ -220,6 +220,35 @@ export function previewBase(input: PreviewInput): PreviewBase {
   };
 }
 
+/** Plan 12 S2: a base from masks someone else made - the world engine's preview
+ * (worldgen/preview.ts `previewMasks`) - so every view, the stats and the globe read it exactly
+ * like today's generator's. `input.land` only says "there is land"; the shape is the masks. */
+export function previewBaseFromMasks(input: PreviewInput, mask: Uint8Array, elev: Uint8Array): PreviewBase {
+  const { gridW: w, gridH: h, projection } = input;
+  const rw = rowWeights(h, projection);
+  let land = 0;
+  let total = 0;
+  for (let y = 0; y < h; y++) {
+    let row = 0;
+    for (let x = 0; x < w; x++) row += mask[y * w + x];
+    land += (row / 255) * rw[y];
+    total += w * rw[y];
+  }
+  const wrap = projection === 'equirect';
+  return {
+    w,
+    h,
+    projection,
+    mask,
+    waterLevel: 0.5,
+    landFraction: total ? land / total : 0,
+    elev,
+    seaDist: chamfer(w, h, (i) => mask[i] >= 128, wrap),
+    landDist: chamfer(w, h, (i) => mask[i] < 128, wrap),
+    input,
+  };
+}
+
 // ------------------------------------------------------------------------------ climate (stand-in)
 
 /** Mean temperature °C and moisture 0..1 per px (stand-ins until S4). */

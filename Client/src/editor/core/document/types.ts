@@ -13,6 +13,7 @@ import type { LabelItem, LabelPreset } from './labels';
 import type { OverlayItem } from './overlays';
 import type { PinItem } from './pins';
 import type { RiverItem } from './rivers';
+import type { WorldgenRecord } from '../worldgen/record';
 import type { ThemeExtras } from '../theme/themeExtras';
 
 /** Bump when the shape changes, and teach `migrate()` the step (tested against fixtures). */
@@ -196,6 +197,11 @@ export interface MapProjectDoc {
    * NOT a vector collection; edited with writeDoc (`['rivers']`) inside the raster edit's history
    * group. Omitted when empty, so an older map is simply raster-only. */
   rivers?: RiverItem[];
+  /** Plan 12 S2 (worldgen/record.ts): what the world engine made - settings, summary, plates,
+   * volcanoes, ores, rock shares - so a stage can be regenerated and later stages can read it. The
+   * cells themselves are rebuilt from the settings. writeDoc(['worldgen']) inside the generation's
+   * history group. Omitted on maps the engine never ran on. */
+  worldgen?: WorldgenRecord;
   raster: RasterSpec;
   /** A detail map (Phase 8, core/atlas/detailRect.ts): the parent project and the crop, in the
    * PARENT's image px. The breadcrumb walks `map_projects.parent_project_id`; this is for

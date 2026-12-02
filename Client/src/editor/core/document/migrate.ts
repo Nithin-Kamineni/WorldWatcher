@@ -9,6 +9,7 @@
  * Pure; `migrate.test.ts` runs it against stored fixtures. */
 import { createDocument, defaultGrid } from './createDocument';
 import { normalizeRivers } from './rivers';
+import { normalizeWorldgen } from '../worldgen/record';
 import { FRESHWATER_LAYER_ID } from './freshwater';
 import { ELEVATION_LAYER_ID } from './elevation';
 import { UNEXPLORED_LAYER_ID } from './unexplored';
@@ -214,6 +215,8 @@ export function migrate(raw: unknown): MapProjectDoc {
     // Plan/11 UI4 (document/rivers.ts): an older map has no `rivers`, so its water stays
     // raster-only - it is still there, it just cannot be re-drawn.
     ...(normalizeRivers(src.rivers).length ? { rivers: normalizeRivers(src.rivers) } : {}),
+    // Plan 12 S2: the world engine's record (worldgen/record.ts), when it ran on this map.
+    ...(normalizeWorldgen(src.worldgen) ? { worldgen: normalizeWorldgen(src.worldgen)! } : {}),
     raster: { tileSize: 512, scale: num(rasterRaw.scale, 0.5, 0.125, 1), tiles: migrateTiles(rasterRaw.tiles, layerIds) },
     ...(isObj(src.parent) && typeof src.parent.projectId === 'string' && isObj(src.parent.rect)
       ? {

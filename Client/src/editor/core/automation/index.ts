@@ -7,6 +7,7 @@ import { registerEditorCommands } from './editorCommands';
 import { registerFreshwaterCommands } from './freshwaterCommands';
 import { registerElevationCommands } from './elevationCommands';
 import { registerLandmassCommands } from './landmassCommands';
+import { registerWorldCommands } from './worldCommands';
 import { registerLookCommands } from './lookCommands';
 import { registerObjectCommands } from './objectCommands';
 import { registerPathCommands } from './pathCommands';
@@ -53,6 +54,7 @@ export function createAutomationRegistry(): CommandRegistry {
   const registry = new CommandRegistry();
   registerEditorCommands(registry);
   registerLandmassCommands(registry);
+  registerWorldCommands(registry);
   registerLookCommands(registry);
   registerTerrainCommands(registry);
   registerFreshwaterCommands(registry);
