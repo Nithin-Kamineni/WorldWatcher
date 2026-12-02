@@ -364,8 +364,14 @@ NM3  ✅ Engine core: sphere / flat cell mesh, plates + crust, boundary
         raster, features = RR1 RR2 RR4, doc.worldgen + regenerate a stage),
         worker pool + progress card, world.* commands, Ctrl+G on the engine
         (R7), New map World / Continent on the engine, F12 height map in / out.
-NM4  ❌ Drainage: priority flood, lakes / salt flats, flow accumulation,
-        river trees (split only in deltas), erosion.
+NM4  ✅ Drainage: priority flood, lakes / salt flats, flow accumulation,
+        river trees (split only in deltas), erosion. DONE 2026-12-02 (Plan 12
+        S3): editor/core/worldgen/water.ts + waterRecord.ts (doc.worldgen.water),
+        RR5 karst + caves, RR7 falls + rapids, RR8 navigable km, RR9 wetlands,
+        rivers laid + recorded in doc.rivers (re-drawable), regenerate water,
+        R3 click-a-source downhill rivers (procgen/downhill.ts). Rain is a
+        stand-in until NM5 (climate) replaces moistureProxy; wetlands, karst
+        and falls are data until NM5 data maps / NM7 pins draw them.
 NM5  ❌ Climate: tilt, wind belts, currents, moisture + rain shadow, climate
         classes, biome painting, forests, mountain art; progress card;
         doc.worldgen + regenerate one stage; data maps + map views.

@@ -7,6 +7,10 @@ import type { MapProjectDoc } from '../document/types';
 import { MemoryJournalStore } from '../io/journal';
 import { RIVER_UNDO_LABEL, setRiverRunner, syncRiverRunner } from '../procgen/applyRiver';
 import { RIVER_DEFAULTS } from '../procgen/river';
+import { landLayerId } from '../procgen/applyLandmass';
+import { downhillBusy } from '../procgen/applyDownhill';
+import { riversOf } from '../procgen/riverEdit';
+import { ELEVATION_LAYER_ID, ensureElevationLayer } from '../document/elevation';
 import { syncCodec } from '../raster/codec';
 import { registerBuiltinTools } from '../tools/builtinTools';
 import { riverDraftOf } from '../tools/riverTool';
@@ -144,6 +148,8 @@ describe('river tool', () => {
   const sample = (x: number, y: number, sx = x, sy = y): PointerSample => ({ x, y, sx, sy, pressure: 0.5, time: 0, button: 0, shift: false, alt: false, ctrl: false });
   const key = (k: string) => editor.activeTool!.onKey!(editor, { key: k, shift: false, alt: false, ctrl: false });
 
+  beforeEach(() => editor.setToolOptions('river', { downhill: 0 })); // classic: point by point
+
   it('click points, Backspace, Enter lays the same river as river.add', async () => {
     editor.setTool('river');
     expect(editor.activeLayerId).toBe(FRESHWATER_LAYER_ID);
@@ -228,5 +234,84 @@ describe('placed rivers (Plan/11 UI4)', () => {
     const bad = await batch([{ name: 'river.update', args: { id: 'rvnope', width: 20 } }]);
     expect(bad.ok).toBe(false);
     expect(bad.error).toMatch(/No placed river/);
+  });
+});
+
+describe('downhill rivers (Plan 12 R3)', () => {
+  const sample = (x: number, y: number, shift = false): PointerSample => ({ x, y, sx: x, sy: y, pressure: 0.5, time: 0, button: 0, shift, alt: false, ctrl: false });
+
+  /** Land on the left 3/4 of the map (the sea on the right); optional heights that rise to the
+   * top-left, with a valley along y = 1500 image px. */
+  async function landAndHeights(withHeight: boolean) {
+    const land = landLayerId(editor)!;
+    const s = editor.rasterFor(land);
+    const mw = s.maskWidth;
+    const mh = s.maskHeight;
+    const lw = Math.floor(mw * 0.75);
+    await editor.editRaster(land, 'land', (st) => st.writeRegion(0, 0, lw, mh, new Uint8Array(lw * mh).fill(255)));
+    if (!withHeight) return;
+    const id = ensureElevationLayer(editor)!;
+    expect(id).toBe(ELEVATION_LAYER_ID);
+    const e = editor.rasterFor(id);
+    const sc = e.scale;
+    const buf = new Uint8Array(lw * mh);
+    for (let my = 0; my < mh; my++)
+      for (let mx = 0; mx < lw; mx++) {
+        const y = my / sc;
+        const x = mx / sc;
+        buf[my * lw + mx] = Math.min(255, Math.round(Math.abs(y - 1500) / 8 + (3072 - x) / 40 + 1));
+      }
+    await editor.editRaster(id, 'heights', (st) => st.writeRegion(0, 0, lw, mh, buf));
+  }
+
+  it('one click on land lays a recorded river that runs down the valley to the sea', async () => {
+    await landAndHeights(true);
+    editor.setTool('river');
+    expect(editor.toolOptions('river').downhill).toBe(1);
+    const before = editor.history.snapshot().cursor;
+    editor.pointerDown(sample(600, 900));
+    expect(downhillBusy(editor) || riversOf(editor).length > 0).toBe(true);
+    editor.pointerDown(sample(700, 900)); // ignored while busy (or picks the new river up)
+    await editor.idle();
+    expect(riverDraftOf(editor).points).toHaveLength(0);
+    const rivers = riversOf(editor);
+    expect(rivers).toHaveLength(1);
+    const pts = rivers[0].points;
+    expect(pts[0]).toBe(600);
+    expect(pts[1]).toBe(900);
+    // It ends in the sea (x >= 3072), having come down to the valley.
+    expect(pts[pts.length - 2]).toBeGreaterThanOrEqual(3072);
+    expect(Math.abs(pts[pts.length - 1] - 1500)).toBeLessThan(64);
+    const h = editor.history.snapshot();
+    expect(h.cursor).toBe(before + 1);
+    expect(h.labels[h.cursor - 1]).toBe(RIVER_UNDO_LABEL);
+    expect(fresh().tileCount).toBeGreaterThan(0);
+    await editor.undo();
+    expect(riversOf(editor)).toHaveLength(0);
+  });
+
+  it('says why on the sea or on a map without height; Shift+click still drafts', async () => {
+    await landAndHeights(false);
+    editor.setTool('river');
+    editor.pointerDown(sample(3800, 1000));
+    await editor.idle();
+    expect(editor.notice?.message).toMatch(/Click on land/);
+    expect(riversOf(editor)).toHaveLength(0);
+    editor.pointerDown(sample(1000, 1000));
+    await editor.idle();
+    expect(riversOf(editor)).toHaveLength(1);
+    expect(editor.notice?.message).toMatch(/No height on this map yet/);
+    editor.pointerDown(sample(500, 300, true));
+    expect(riverDraftOf(editor).points).toHaveLength(1);
+  });
+
+  it('river.downhill runs the same path and reports the course', async () => {
+    await landAndHeights(true);
+    const res = await run('river.downhill', { x: 600, y: 900, width: 20 });
+    expect(res.changed).toBe(true);
+    expect(typeof res.id).toBe('string');
+    expect(res.points as number).toBeGreaterThanOrEqual(2);
+    expect(riversOf(editor)[0].width).toBe(20);
+    await expect(run('river.downhill', { x: 3900, y: 900 })).rejects.toThrow(/not on land/);
   });
 });

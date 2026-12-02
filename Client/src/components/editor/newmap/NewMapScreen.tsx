@@ -44,6 +44,7 @@ import {
   displaySize,
   engineLandSummary,
   engineReliefSummary,
+  engineWaterSummary,
   fmtNum,
   kindsInGroup,
   landSummary,
@@ -74,7 +75,7 @@ import { KIND_ICONS } from './kindIcons';
 import { AtlasPreview, BattleSchematic } from './PreviewPane';
 import { groundFlat } from './groundColours';
 import { SettingsGroup, SliderRow, StepperRow } from './SettingsGroup';
-import { WORLD_LIMITS, islandsLabel, spreadLabel, volcanismLabel } from '../../../editor/core/worldgen/settings';
+import { WORLD_LIMITS, erosionLabel, islandsLabel, lakesLabel, riversLabel, spreadLabel, volcanismLabel } from '../../../editor/core/worldgen/settings';
 import { ImportPane, PartOfWorldPane, TemplatesPane } from './StartFromPanes';
 
 const RAIL_W = su(200);
@@ -231,7 +232,7 @@ export function NewMapScreen({ onClose, worldId, campaignId, defaultKind, pxLong
   const kind = mapKind(kindId);
   const atlas = kind.flavour === 'atlas' ? (kind as AtlasKind) : null;
   const battle = kind.flavour === 'battle' ? (kind as BattleKind) : null;
-  const groups = atlas ? (atlas.generates ? ['land', 'relief', 'climate', 'size', 'look'] : ['size', 'look']) : battle ? [...(battle.presets.length > 1 ? ['layout'] : []), 'grid', 'look'] : [];
+  const groups = atlas ? (atlas.generates ? ['land', 'relief', ...(atlas.engine ? ['water'] : []), 'climate', 'size', 'look'] : ['size', 'look']) : battle ? [...(battle.presets.length > 1 ? ['layout'] : []), 'grid', 'look'] : [];
   const openGroup = group === null ? (groups[0] ?? null) : groups.includes(group) ? group : null;
 
   const pickKind = (id: MapKindId) => {
@@ -397,6 +398,17 @@ export function NewMapScreen({ onClose, worldId, campaignId, defaultKind, pxLong
             onChange={(v) => setWorld({ volcanism: v })}
             testId="new-map-volcanism"
           />
+          <SliderRow
+            label="Erosion"
+            value={settings.world.erosion}
+            display={erosionLabel(settings.world.erosion).replace(/^./, (c) => c.toUpperCase())}
+            min={0}
+            max={1}
+            step={0.05}
+            ends={['Young, sharp', 'Old, worn']}
+            onChange={(v) => setWorld({ erosion: v })}
+            testId="new-map-erosion"
+          />
           <Box>
             <Typography variant="body2" sx={{ mb: 0.5 }}>
               Mountains
@@ -414,6 +426,44 @@ export function NewMapScreen({ onClose, worldId, campaignId, defaultKind, pxLong
             Ground climbs inland from the coast with seeded mountain ridges - today&apos;s elevation generator, drawn as contours and hill shade in the editor.
           </Typography>
         </>
+      )}
+    </SettingsGroup>
+  );
+
+  // Plan 12 S3: engine kinds only - the other land kinds have no water stage yet.
+  const waterGroup = atlas?.generates && engine && (
+    <SettingsGroup {...groupProps('water')} title="Water" summary={settings.world ? engineWaterSummary(settings.world) : 'No land'}>
+      {settings.world ? (
+        <>
+          <SliderRow
+            label="Rivers"
+            value={settings.world.rivers}
+            display={riversLabel(settings.world.rivers).replace(/^./, (c) => c.toUpperCase())}
+            min={0}
+            max={1}
+            step={0.05}
+            ends={['Few, big', 'Dense']}
+            onChange={(v) => setWorld({ rivers: v })}
+            testId="new-map-rivers"
+          />
+          <SliderRow
+            label="Lakes"
+            value={settings.world.lakes}
+            display={lakesLabel(settings.world.lakes).replace(/^./, (c) => c.toUpperCase())}
+            min={0}
+            max={1}
+            step={0.05}
+            onChange={(v) => setWorld({ lakes: v })}
+            testId="new-map-lakes"
+          />
+          <Typography variant="caption" color="text.secondary">
+            Rivers run downhill, join on the way and split only in deltas; dry closed basins become salt lakes and salt flats. Every river can be re-drawn in the editor.
+          </Typography>
+        </>
+      ) : (
+        <Typography variant="body2" color="text.secondary">
+          No land - no rivers or lakes.
+        </Typography>
       )}
     </SettingsGroup>
   );
@@ -820,6 +870,7 @@ export function NewMapScreen({ onClose, worldId, campaignId, defaultKind, pxLong
                 <Box sx={{ borderTop: 1, borderColor: 'divider' }}>
                   {landGroup}
                   {reliefGroup}
+                  {waterGroup}
                   {climateGroup}
                   {sizeGroup}
                   {lookGroup}

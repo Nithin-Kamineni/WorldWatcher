@@ -45,6 +45,7 @@ beforeEach(async () => {
     { api, codec: syncCodec, journalStore: new MemoryJournalStore(), spill: new MemorySpillStore(), ramCapBytes: 256 << 20, diskCapBytes: 1 << 30, autosaveMs: 0 },
   );
   registerBuiltinTools(editor);
+  editor.setToolOptions('river', { downhill: 0 }); // these tests click courses point by point
   const r = await addRecordedRiver(editor, COURSE, { seed: 11, width: 24 });
   await editor.idle();
   riverId = r.id!;

@@ -1226,14 +1226,51 @@ people S6...) add to the same pipeline.
 - **`doc.worldgen` is the record, not the cells** (`record.ts`): settings, summary, plates,
   volcanoes, deposits, rock shares, stage times - a few kB. The cells are rebuilt from the
   settings (a second or two), which is what "regenerate a stage" does (`applyWorld.ts`
-  `regenerateWorldStage`: world / relief over the land as it is now / features only).
+  `regenerateWorldStage`: world / relief over the land as it is now / features only / water).
 - `applyWorld` = build on a worker, tiles across the pool (`workers/worldgenPool.ts`, imported by
-  EditorPage; Stop terminates the pool), land + elevation + record as ONE undo step "Generate
+  EditorPage; Stop terminates the pool), land + elevation + freshwater + rivers + record as ONE undo step "Generate
   world"; progress through `worldgenProgress.ts` to `WorldgenProgressCard` in the toasts column.
   Automation `world.generate` / `world.preview` / `world.regenerate` / `world.info`.
 - Tier 0 benchmark: `$env:WORLDGEN_BENCH=1; npx vitest run src/editor/core/worldgen/worldgen.bench.test.ts`
-  (budgets: build < 4 s, 32 tiles < 3 s single-threaded, preview < 400 ms; 2026-12-02: 2.0 s /
-  0.3 s / 0.23 s).
+  (budgets: build < 4 s, water stage < 1 s, 32 tiles < 3 s single-threaded, rivers laid < 6 s,
+  preview < 400 ms; 2026-12-02 after S3: 2.3 s (water 0.38 s) / 0.35 s / 0.18 s for 175 rivers /
+  0.3 s).
+
+**Water (S3, NM4)**, built 2026-12-02 - `worldgen/water.ts`, a stage after relief on the SAME
+height grid (no mesh):
+
+- **Priority flood gives every land cell ONE receiver** (steepest strictly-lower neighbour on the
+  filled surface, else the cell it was flooded from - acyclic because strictly lower = popped
+  earlier). One receiver is what makes rivers a tree that never splits; the ONLY splits are
+  delta distributaries (`distributaryOf` in the record). Reverse pop order = upstream first, which
+  is how flow, Strahler order and lakes-as-nodes are accumulated in one pass.
+- **Erosion** = implicit stream power along the receivers (flow normalised to a 1024 x 512 grid, so
+  a coarse preview erodes like the 8K run) + hillslope relaxation, land only, never below a floor
+  that keeps it land - the coast and the exact land % survive (pinned). The eroded grid is what
+  the elevation layer is drawn from (`buildTileInputs`); `WorldBuild.grid` stays the relief grid,
+  so S2's goldens did not move.
+- **Lakes**: raised regions deep / big enough (`settings.lakes`), smaller than ~a Caspian (bigger
+  basins are silted plains). Inflow vs evaporation: overflow = fresh lake with an outlet river;
+  short = `salt` (shrunk to its deepest part) or `salt-flat` (dry, record only). Rain is a
+  stand-in (`moistureProxy`: latitude belts x distance from the sea) **until S4's climate
+  replaces it** - swap it there, not by tuning thresholds.
+- **Rivers are `doc.rivers` items** laid by the river rasteriser into the freshwater mask, so every
+  generated river is picked up and re-drawn like a hand-laid one (ids `wg<seed36>.<n>`). A world
+  run REPLACES the map's freshwater and `doc.rivers` (they belonged to the old land); regenerate
+  'water' rewrites only them. Lakes come out of the world tiles (`WorldTile.fresh`).
+- `doc.worldgen.water` (`waterRecord.ts`) = per-river order / flow / length / course to the sea /
+  mouth / navigable km, lakes, falls and rapids (with the spot below them for S6 portage towns),
+  deltas, wetlands (marsh / fen / mangrove), karst (sinkholes, springs, caves - `underdark` ones
+  are where the Underdark kind connects). km use the map's km per px, else a nominal Earth-size
+  world (`nominalScale`). Wetlands, karst and falls are DATA for now - S4's data maps and S6's
+  pins draw them.
+- Golden `water.test.ts` (one for the stage). Settings `rivers` / `lakes` / `erosion`;
+  `world.regenerate {stage:'water'}`; Map menu "Regenerate rivers and lakes"; the New map
+  preview draws rivers and lakes (`stampPreviewWater`).
+- **R3 click-a-source** (river tool, Downhill switch): `procgen/downhill.ts` floods from the
+  clicked cell on a <= 1024-wide grid of the land / elevation / freshwater layers and lays the
+  path as a recorded river; it stops at the sea, a lake or another river. Shift+click keeps the
+  classic click-the-course draft.
 
 ### Art and the asset catalogue (ART, Plan/09)
 

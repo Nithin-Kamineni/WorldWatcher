@@ -88,9 +88,9 @@ export function dismissProgress(editor: Editor): void {
   emit(editor);
 }
 
-/** Overall 0..1 for the bar: stages weigh 15 / 35 / 50 %. */
+/** Overall 0..1 for the bar, each stage weighted by its usual share of the time. */
 export function overallFraction(s: WorldgenProgressState): number {
-  const w: Record<WorldStageId, number> = { plates: 0.15, relief: 0.35, raster: 0.5 };
+  const w: Record<WorldStageId, number> = { plates: 0.12, relief: 0.28, water: 0.15, raster: 0.3, rivers: 0.15 };
   let total = 0;
   let done = 0;
   for (const st of s.stages) {

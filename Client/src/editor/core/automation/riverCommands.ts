@@ -4,8 +4,13 @@
  *
  * Plan/11 UI4 (ED3a 5): a laid river is remembered in `doc.rivers`, so `river.list`,
  * `river.update` (move a point or change the bed - one "Re-draw river" step), `river.remove` and
- * `river.select` can reach it afterwards. Pure: no React, no Pixi. */
+ * `river.select` can reach it afterwards.
+ *
+ * Plan 12 R3: `river.downhill` is the river tool's Downhill click - trace from a source on land
+ * down to the sea (or the river / lake it meets) and lay it as a recorded river. Pure: no React,
+ * no Pixi. */
 import { riverParamsFor } from '../procgen/applyRiver';
+import { layDownhillRiver } from '../procgen/applyDownhill';
 import { addRecordedRiver, findRiver, redrawRiver, removeRiver, riversOf } from '../procgen/riverEdit';
 import { riverPoints } from '../document/rivers';
 import { selectRiver, selectedRiver } from '../tools/riverPick';
@@ -50,6 +55,34 @@ export function registerRiverCommands(r: CommandRegistry): void {
       const res = await addRecordedRiver(ed, points, p);
       if (!res.changed && ed.notice && /locked|hidden|Still applying|two points|too short/.test(ed.notice.message)) throw new AutomationError(`river.add: ${ed.notice.message}`);
       return { changed: res.changed, id: res.id, params: res.params, length: Math.round(res.length), samples: res.samples, tiles: res.tiles, worker: res.worker, ms: Math.round(res.ms) };
+    },
+  });
+
+  r.register<{ x: number; y: number } & Partial<Pick<RiverParams, 'width' | 'meander' | 'roughness' | 'fadeIn' | 'taper'>>>({
+    name: 'river.downhill',
+    writes: ['water', 'layers'],
+    description:
+      'River tool, Downhill: start a river at (x, y) on land and let it run downhill on its own (over the elevation layer; with no elevation, the shortest way) until it reaches the sea, another river or a lake, or the edge of a flat map - laid as one recorded "River" undo step, re-drawable with river.update. Returns its id and how many course points the trace kept.',
+    args: S.obj(
+      {
+        x: S.num('Source, world (image) px. Must be on land.'),
+        y: S.num('Source, world (image) px.'),
+        width: S.num(`Width at the mouth, world px. Default ${RIVER_DEFAULTS.width}.`, { minimum: RIVER_LIMITS.width.min, maximum: RIVER_LIMITS.width.max }),
+        meander: S.num(`World px the river wanders off the traced course. Default ${RIVER_DEFAULTS.meander}.`, { minimum: 0, maximum: RIVER_LIMITS.meander.max }),
+        roughness: S.num(`0..1 ragged banks. Default ${RIVER_DEFAULTS.roughness}.`, { minimum: 0, maximum: 1 }),
+        fadeIn: S.bool('Width ramps up from 0 at the source.'),
+        taper: S.bool('Narrow at the source, full width at the mouth.'),
+      },
+      ['x', 'y'],
+    ),
+    run: async (ctx, a) => {
+      requireAtlas(ctx);
+      const { x, y, ...p } = a;
+      const res = await layDownhillRiver(ctx.editor(), x, y, p);
+      if (res.status === 'sea' || res.status === 'no-land') throw new AutomationError('river.downhill: (x, y) is not on land - a river starts at its source.');
+      if (res.status === 'no-outlet') throw new AutomationError('river.downhill: water from there cannot reach the sea, a river or a lake.');
+      if (res.status === 'busy') throw new AutomationError('river.downhill: another downhill river is still being laid.');
+      return { changed: res.status === 'ok', id: res.id, points: res.points.length, params: res.params };
     },
   });
 

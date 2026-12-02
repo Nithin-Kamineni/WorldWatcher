@@ -38,7 +38,7 @@ export const TOOL_ESSENTIALS: Readonly<Record<string, readonly string[]>> = {
   freshwaterEraser: ['size', 'strength'],
   lake: ['size', 'roughness', 'detail'],
   // §6 lists "Taper", which rivers have never had; Roughness is the one a DM reaches for instead.
-  river: ['width', 'meander', 'roughness', 'commit'],
+  river: ['downhill', 'width', 'meander', 'roughness', 'commit'],
 
   // Phase 3 paint ('strength' is the slider the colour tools label "Opacity")
   textureBrush: ['materials', 'size', 'opacity', 'flow'],

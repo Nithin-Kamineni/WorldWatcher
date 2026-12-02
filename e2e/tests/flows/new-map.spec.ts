@@ -11,11 +11,11 @@ import { test, expect, type Scratch } from './scratch';
  * 3. Dungeon level with the "Three rooms" starting layout: walls, doors and lights.
  *
  * Writes go to a scratch world (deleted afterwards with every map in it).
- * NEW_MAP_SHOTS=<dir> keeps screenshots. */
+ * NEW_MAP_SHOTS=<dir> keeps screenshots; NEW_MAP_DARK=1 takes them in the dark theme. */
 
 const SHOTS = process.env.NEW_MAP_SHOTS;
 
-test.use({ channel: 'chromium', launchOptions: { args: ['--enable-gpu', '--ignore-gpu-blocklist', '--enable-unsafe-webgpu'] } });
+test.use({ channel: 'chromium', colorScheme: process.env.NEW_MAP_DARK ? 'dark' : 'light', launchOptions: { args: ['--enable-gpu', '--ignore-gpu-blocklist', '--enable-unsafe-webgpu'] } });
 
 async function seedConsent(page: Page) {
   await page.addInitScript(() => {
@@ -102,6 +102,12 @@ test.describe('new map screen', () => {
     await page.getByTestId('new-map-reroll').click();
     await expect(page.getByTestId('new-map-seed')).not.toHaveText(seed ?? '');
 
+    // Plan 12 S3: the Water group - closed it says its values, open it has Rivers and Lakes.
+    await expect(page.getByTestId('new-map-group-water')).toContainText(/rivers/i);
+    await page.getByTestId('new-map-group-water').click();
+    await expect(page.getByTestId('new-map-rivers')).toBeVisible();
+    await expect(page.getByTestId('new-map-lakes')).toBeVisible();
+    if (SHOTS) await page.waitForTimeout(600).then(() => page.screenshot({ path: `${SHOTS}/new-map-water.png` }));
     // Size: closed groups show their values; 4K keeps the test quick.
     await expect(page.getByTestId('new-map-group-size')).toContainText('40,000 km equator');
     await page.getByTestId('new-map-group-size').click();

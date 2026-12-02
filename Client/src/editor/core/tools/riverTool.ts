@@ -6,11 +6,17 @@
  * point; Esc cancels. Options (Wonderdraft's river panel): width, roughness, meander distance,
  * source fade-in, width tapering.
  *
+ * Plan 12 R3 - Downhill (option `downhill`, on by default): with no draft going, ONE click on land
+ * is the source and the river runs downhill on its own to the sea or the river / lake it meets
+ * (procgen/applyDownhill.ts), laid at once as a recorded "River" step. Shift+click still starts the
+ * classic click-the-course draft, so hand-drawn rivers stay one key away. Off = the classic tool.
+ *
  * The draft lives beside the editor (riverDraftOf), never in React state: a pointer move bumps
  * its version and the overlay redraws on the next frame (S1). */
 import type { Editor } from '../Editor';
 import { riverParamsFor, riverParamsFromOptions } from '../procgen/applyRiver';
 import { addRecordedRiver } from '../procgen/riverEdit';
+import { downhillBusy, layDownhillRiver } from '../procgen/applyDownhill';
 import { cancelRiverDrag, riverPointerDown, riverPointerMove, riverPointerUp, riverSelectionKey, riverUi, selectRiver } from './riverPick';
 import { landLayerId } from '../procgen/applyLandmass';
 import { RIVER_DEFAULTS, RIVER_LIMITS, type RiverPoint } from '../procgen/river';
@@ -64,6 +70,16 @@ export function commitRiverDraft(editor: Editor): Promise<boolean> {
   });
 }
 
+/** The Downhill switch is on (default on). */
+export function riverDownhillOn(editor: Editor): boolean {
+  return (editor.toolOptions(RIVER_TOOL_ID).downhill ?? 1) >= 0.5;
+}
+
+/** Lay a downhill river from (x, y) with the tool's current settings (Plan 12 R3). */
+export function layDownhillFromTool(editor: Editor, x: number, y: number) {
+  return layDownhillRiver(editor, x, y, riverParamsFromOptions(editor.toolOptions(RIVER_TOOL_ID)));
+}
+
 export function clearRiverDraft(editor: Editor): void {
   const d = riverDraftOf(editor);
   if (!d.points.length && !d.cursor) return;
@@ -86,7 +102,7 @@ export function riverTool(): Tool {
     label: 'River',
     hotkey: 'Shift+K',
     group: 'land',
-    hint: 'Click the source, then the course to the mouth. Enter or double-click lays it, Backspace undoes a point, Esc cancels. Click a river you have already laid to move its points or change it.',
+    hint: 'Downhill on: click a source on land and the river runs downhill to the sea on its own; Shift+click starts a river you click point by point. Downhill off: click the source, then the course to the mouth; Enter or double-click lays it, Backspace undoes a point, Esc cancels. Click a river you have already laid to move its points or change it.',
     cursor: 'crosshair',
     layerKinds: ['freshwater'],
     modes: ['atlas'],
@@ -112,6 +128,14 @@ export function riverTool(): Tool {
       // new one (Plan/11 UI4): its handles move, its settings are in the panel.
       if (!d.points.length && riverPointerDown(editor, s)) {
         lastScreen = null;
+        return;
+      }
+      // Plan 12 R3: one click is the source and the water finds its own way (Shift = classic).
+      if (!d.points.length && !s.shift && riverDownhillOn(editor)) {
+        lastScreen = null;
+        if (downhillBusy(editor)) return; // still tracing / laying the last one
+        selectRiver(editor, null);
+        void layDownhillFromTool(editor, s.x, s.y);
         return;
       }
       selectRiver(editor, null);
@@ -167,6 +191,7 @@ export function riverTool(): Tool {
 export function registerRiverTool(editor: Editor): void {
   editor.registerTool(riverTool());
   const o = editor.toolOptions(RIVER_TOOL_ID);
-  // The two switches are options too (0/1), but not sliders, so registerTool doesn't seed them.
-  if (o.fadeIn === undefined || o.taper === undefined) editor.setToolOptions(RIVER_TOOL_ID, { fadeIn: o.fadeIn ?? (RIVER_DEFAULTS.fadeIn ? 1 : 0), taper: o.taper ?? (RIVER_DEFAULTS.taper ? 1 : 0) });
+  // The switches are options too (0/1), but not sliders, so registerTool doesn't seed them.
+  if (o.fadeIn === undefined || o.taper === undefined || o.downhill === undefined)
+    editor.setToolOptions(RIVER_TOOL_ID, { fadeIn: o.fadeIn ?? (RIVER_DEFAULTS.fadeIn ? 1 : 0), taper: o.taper ?? (RIVER_DEFAULTS.taper ? 1 : 0), downhill: o.downhill ?? 1 });
 }

@@ -25,6 +25,12 @@ export interface WorldSettings {
   mountains: number;
   /** 0..1: smooth coasts .. fjords and peninsulas. */
   roughness: number;
+  /** Plan 12 S3, 0..1: few big rivers .. many (the flow a river starts at). */
+  rivers: number;
+  /** Plan 12 S3, 0..1: none .. many lakes (how shallow a basin may be and still hold one). */
+  lakes: number;
+  /** Plan 12 S3, 0..1: young and sharp .. old and worn (rivers carve valleys, ranges round off). */
+  erosion: number;
 }
 
 export const WORLD_DEFAULTS: Omit<WorldSettings, 'seed'> = {
@@ -36,6 +42,9 @@ export const WORLD_DEFAULTS: Omit<WorldSettings, 'seed'> = {
   volcanism: 0.5,
   mountains: 0.6,
   roughness: 0.55,
+  rivers: 0.5,
+  lakes: 0.4,
+  erosion: 0.45,
 };
 
 export const WORLD_LIMITS = {
@@ -60,6 +69,9 @@ export function normalizeWorldSettings(p: Partial<WorldSettings> | null | undefi
     volcanism: clamp(num(s.volcanism, d.volcanism), 0, 1),
     mountains: clamp(num(s.mountains, d.mountains), 0, 1),
     roughness: clamp(num(s.roughness, d.roughness), 0, 1),
+    rivers: clamp(num(s.rivers, d.rivers), 0, 1),
+    lakes: clamp(num(s.lakes, d.lakes), 0, 1),
+    erosion: clamp(num(s.erosion, d.erosion), 0, 1),
   };
 }
 
@@ -75,4 +87,13 @@ export function spreadLabel(v: number): string {
 }
 export function mountainsLabel(v: number): string {
   return v < 0.3 ? 'low, worn' : v < 0.7 ? 'high' : 'towering';
+}
+export function riversLabel(v: number): string {
+  return v < 0.2 ? 'few, big' : v < 0.6 ? 'some' : v < 0.85 ? 'many' : 'dense';
+}
+export function lakesLabel(v: number): string {
+  return v < 0.05 ? 'none' : v < 0.35 ? 'few' : v < 0.7 ? 'some' : 'many';
+}
+export function erosionLabel(v: number): string {
+  return v < 0.25 ? 'young, sharp' : v < 0.65 ? 'weathered' : 'old, worn';
 }

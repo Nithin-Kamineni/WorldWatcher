@@ -8,16 +8,21 @@
  * history group, so the whole generation is one undo step. Omitted on maps it never ran on. */
 import { ACTIVITY_LIST, ORES, ROCK_TYPES, VOLCANO_KINDS, VOLCANO_SETTINGS } from './featureLists';
 import type { Deposit, RockType, Volcano } from './features';
+import { normalizeWaterRecord, type WaterRecordData } from './waterRecord';
 import { normalizeWorldSettings, type WorldProjection, type WorldSettings } from './settings';
 
 export const WORLDGEN_VERSION = 1;
 
-export type WorldStageId = 'plates' | 'relief' | 'raster';
+export type WorldStageId = 'plates' | 'relief' | 'water' | 'raster' | 'rivers';
+
+export const WORLD_STAGE_IDS: readonly WorldStageId[] = ['plates', 'relief', 'water', 'raster', 'rivers'];
 
 export const WORLD_STAGE_LABELS: Record<WorldStageId, string> = {
   plates: 'Plates and crust',
   relief: 'Mountains, volcanoes, rock and ores',
+  water: 'Rivers, lakes and erosion',
   raster: 'Writing land and height',
+  rivers: 'Laying rivers',
 };
 
 export interface WorldPlateInfo {
@@ -58,6 +63,9 @@ export interface WorldgenRecord {
   deposits: Deposit[];
   /** Share of land by rock type. */
   rocks: Partial<Record<RockType, number>>;
+  /** S3: rivers, lakes, falls, deltas, wetlands and karst (waterRecord.ts). Absent on worlds made
+   * before S3. */
+  water?: WaterRecordData;
   /** Stage timings of the last run (ms). */
   stages: Array<{ id: WorldStageId; ms: number }>;
   /** ISO time of the last run. */
@@ -119,8 +127,9 @@ export function normalizeWorldgen(raw: unknown): WorldgenRecord | null {
       })),
     rocks: Object.fromEntries(Object.entries((r.rocks ?? {}) as Record<string, unknown>).filter(([k, v]) => (ROCK_TYPES as readonly string[]).includes(k) && typeof v === 'number')) as Partial<Record<RockType, number>>,
     stages: arr(r.stages)
-      .filter((s) => s.id === 'plates' || s.id === 'relief' || s.id === 'raster')
+      .filter((s) => (WORLD_STAGE_IDS as readonly unknown[]).includes(s.id))
       .map((s) => ({ id: s.id as WorldStageId, ms: num(s.ms) })),
+    ...(normalizeWaterRecord(r.water) ? { water: normalizeWaterRecord(r.water) } : {}),
     generatedAt: typeof r.generatedAt === 'string' ? r.generatedAt : '',
   };
 }

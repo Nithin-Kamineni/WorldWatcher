@@ -143,6 +143,8 @@ test('globe previews: stamp ghost across the seam, river course and laying, labe
   // ---- the river tool on the globe: a preview while clicking, then Enter lays it across the seam
   await page.keyboard.press('Shift+K');
   expect(await page.evaluate(() => window.__wwEditor!.editor.activeToolId)).toBe('river');
+  // Plan 12 S3: Downhill is on by default (one click = a whole river); this lays a course point by point.
+  await page.evaluate(() => window.__wwEditor!.editor.setToolOptions('river', { downhill: 0 }));
   expect((await one(page, 'globe.state')).shown).toBe(true);
   const beforeRiver = await shot(page);
   await page.mouse.click(box.x + cx - 90, box.y + cy - 20);

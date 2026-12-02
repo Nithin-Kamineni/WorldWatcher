@@ -31,6 +31,7 @@ type EngineModules = {
   createWorldPreviewer: (typeof import('../../../editor/workers/worldgenPool'))['createWorldPreviewer'];
   previewSpec: (typeof import('../../../editor/core/worldgen/preview'))['previewSpec'];
   previewMasks: (typeof import('../../../editor/core/worldgen/preview'))['previewMasks'];
+  stampPreviewWater: (typeof import('../../../editor/core/worldgen/preview'))['stampPreviewWater'];
 };
 let enginePromise: Promise<EngineModules> | null = null;
 const loadEngine = (): Promise<EngineModules> =>
@@ -38,7 +39,10 @@ const loadEngine = (): Promise<EngineModules> =>
     createWorldPreviewer: pool.createWorldPreviewer,
     previewSpec: pv.previewSpec,
     previewMasks: pv.previewMasks,
-  })));
+    stampPreviewWater: pv.stampPreviewWater,
+  })).then((m) => (engineMods = m)));
+/** The loaded engine modules, for synchronous use once a world preview has arrived. */
+let engineMods: EngineModules | null = null;
 
 const specKey = (spec: WorldRunSpec) => JSON.stringify([spec.settings, spec.projection, spec.aspect, spec.gridW, spec.gridH]);
 
@@ -244,7 +248,14 @@ export function AtlasPreview({ input, globeAvailable, unit, caption, blank = fal
   }, [syncInput]);
   const shown = input.world === undefined ? base : engine.base;
 
-  const rgba = useMemo(() => (shown ? renderPreview(shown, view) : null), [shown, view]);
+  const engineInfo = input.world === undefined ? null : engine.info;
+  const rgba = useMemo(() => {
+    if (!shown) return null;
+    const out = renderPreview(shown, view);
+    // S3: the engine's rivers and lakes on the Land and Height views
+    if (engineInfo && engineMods && (view === 'land' || view === 'height') && engineInfo.width === shown.w && engineInfo.height === shown.h) engineMods.stampPreviewWater(out, engineInfo, shown.projection === 'equirect');
+    return out;
+  }, [shown, view, engineInfo]);
   const stats = useMemo(() => (shown ? previewStats(shown) : null), [shown]);
 
   useEffect(() => {

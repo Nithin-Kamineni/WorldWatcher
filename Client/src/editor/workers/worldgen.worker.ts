@@ -3,8 +3,8 @@
  * tiles from that grid (the pool hands each worker one tile at a time); `preview` is the whole
  * engine at preview size for the New map screen and the Ctrl+G wizard. Results are transferred. */
 import { expose, transfer } from 'comlink';
-import { buildWorld, worldRecord, type StageListener, type WorldRunSpec } from '../core/worldgen/pipeline';
-import { renderWorldTile, tileInputsOf, type TileInputs, type WorldMaskGrid, type WorldTile } from '../core/worldgen/raster';
+import { buildTileInputs, buildWorld, worldRecord, type StageListener, type WorldRunSpec } from '../core/worldgen/pipeline';
+import { renderWorldTile, type TileInputs, type WorldMaskGrid, type WorldTile } from '../core/worldgen/raster';
 import type { WorldBuildResult } from '../core/worldgen/applyWorld';
 import { previewFromBuild, type WorldPreview } from '../core/worldgen/preview';
 
@@ -13,8 +13,9 @@ const inputs = new Map<number, TileInputs>();
 const api = {
   build(spec: WorldRunSpec, kmPerPx: number | null, onStage?: StageListener): WorldBuildResult {
     const b = buildWorld(spec, onStage ? (id, phase, ms) => void onStage(id, phase, ms) : undefined);
-    const result = { inputs: tileInputsOf(b.model.domain, b.grid, b.sea, b.stats.peak, b.spec.settings), record: worldRecord(b, { kmPerPx }) };
-    return result;
+    const inputs = buildTileInputs(b);
+    const result: WorldBuildResult = { inputs, record: worldRecord(b, { kmPerPx }), rivers: b.water.rivers };
+    return transfer(result, inputs.lakes ? [inputs.lakes.d.buffer as ArrayBuffer] : []);
   },
   setInputs(id: number, t: TileInputs): void {
     inputs.clear();
@@ -26,7 +27,7 @@ const api = {
     const out = coords.map(([tx, ty]) => renderWorldTile(t, grid, tx, ty));
     return transfer(
       out,
-      out.flatMap((r) => [...(r.land ? [r.land.buffer as ArrayBuffer] : []), ...(r.elev ? [r.elev.buffer as ArrayBuffer] : [])]),
+      out.flatMap((r) => [...(r.land ? [r.land.buffer as ArrayBuffer] : []), ...(r.elev ? [r.elev.buffer as ArrayBuffer] : []), ...(r.fresh ? [r.fresh.buffer as ArrayBuffer] : [])]),
     );
   },
   preview(spec: WorldRunSpec): WorldPreview {

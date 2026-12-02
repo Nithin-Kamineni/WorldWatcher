@@ -15,6 +15,7 @@ import {
   documentUnits,
   engineLandSummary,
   engineReliefSummary,
+  engineWaterSummary,
   hexPx,
   usesEngine,
   worldSettingsOf,
@@ -104,7 +105,10 @@ describe('world engine settings (Plan 12 S2)', () => {
 
   it('the presets read as named', () => {
     const w = (p: string) => applyPreset(mk('world'), p).world!;
-    expect(w('earth-like')).toEqual({ continents: 5, sizeSpread: 0.5, islands: 0.4, plates: 9, volcanism: 0.5 });
+    expect(w('earth-like')).toEqual({ continents: 5, sizeSpread: 0.5, islands: 0.4, plates: 9, volcanism: 0.5, rivers: 0.5, lakes: 0.4, erosion: 0.45 });
+    expect(w('dry-world').rivers).toBeLessThan(0.5);
+    expect(w('dry-world').lakes).toBeLessThan(0.4);
+    expect(w('ice-age').lakes).toBeGreaterThan(0.4);
     expect(w('supercontinent').continents).toBe(1);
     expect(w('many-islands')).toMatchObject({ continents: 8, islands: 0.9 });
     expect(w('ice-age').volcanism).toBeLessThan(0.5);
@@ -127,8 +131,11 @@ describe('world engine settings (Plan 12 S2)', () => {
     expect(engineLandSummary(s.land, s.world)).toBe('30% land · 5 continents · some islands');
     expect(engineLandSummary(s.land, { ...s.world!, continents: 1, islands: 0 })).toBe('30% land · 1 continent · no islands');
     expect(engineLandSummary(null, null)).toBe('No land');
-    expect(engineReliefSummary(s.world, 'rugged')).toBe('9 plates · some volcanoes · rugged');
-    expect(engineReliefSummary({ ...s.world!, volcanism: 0.9 }, 'some')).toBe('9 plates · active volcanoes · mountains');
+    expect(engineReliefSummary(s.world, 'rugged')).toBe('9 plates · some volcanoes · rugged, weathered');
+    expect(engineReliefSummary({ ...s.world!, volcanism: 0.9, erosion: 0.1 }, 'some')).toBe('9 plates · active volcanoes · mountains, young, sharp');
+    expect(engineWaterSummary(s.world)).toBe('Some rivers · some lakes');
+    expect(engineWaterSummary({ ...s.world!, rivers: 0.1, lakes: 0 })).toBe('Few, big rivers · no lakes');
+    expect(engineWaterSummary(null)).toBe('No land');
   });
 
   it('the preview input carries the engine settings for engine kinds only', () => {
@@ -261,6 +268,9 @@ describe('recipes', () => {
       islands: 0.4,
       plates: 9,
       volcanism: 0.5,
+      rivers: 0.5,
+      lakes: 0.4,
+      erosion: 0.45,
       mountains: RELIEF_MOUNTAINS.some,
       roughness: 0.55,
     });

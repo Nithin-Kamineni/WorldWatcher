@@ -23,6 +23,10 @@ export interface WorldPreview {
   highestM: number;
   /** Volcanoes in preview px. */
   volcanoes: Array<{ x: number; y: number; activity: string }>;
+  /** S3: river courses in preview px (flat [x0, y0, x1, y1, ...], source first) with their width in
+   * preview px, and lakes as a 0/1 mask per px. */
+  rivers: Array<{ points: number[]; width: number }>;
+  lakes: Uint8Array;
   ms: number;
 }
 
@@ -33,7 +37,13 @@ export function previewSpec(settings: WorldSettings, projection: WorldProjection
 export function previewFromBuild(b: WorldBuild, ms: number): WorldPreview {
   const { width, height } = b.grid;
   const heights = new Float32Array(width * height);
-  for (let i = 0; i < heights.length; i++) heights[i] = b.grid.h[i] - b.sea;
+  // the ERODED heights (what a full run writes)
+  for (let i = 0; i < heights.length; i++) heights[i] = b.water.grid.h[i] - b.sea;
+  const lakes = new Uint8Array(width * height);
+  for (let i = 0; i < lakes.length; i++) if (b.water.lakeField[i] > 0) lakes[i] = 1;
+  const sx = width / b.spec.canvas.width;
+  const sy = height / b.spec.canvas.height;
+  const rivers = b.water.rivers.map((r) => ({ points: r.points.map((v, k) => Math.round(v * (k % 2 ? sy : sx) * 10) / 10), width: Math.max(0.6, r.width * sx) }));
   const plates = new Uint8Array(width * height);
   const p = new Float64Array(3);
   const domain = meshDomain(b.spec.projection, b.spec.aspect);
@@ -46,13 +56,15 @@ export function previewFromBuild(b: WorldBuild, ms: number): WorldPreview {
     width,
     height,
     heights,
-    peak: b.stats.peak,
+    peak: b.peak,
     plates,
     land: b.stats.land,
     masses: b.stats.masses,
     islands: b.stats.islands,
-    highestM: Math.round((b.stats.peak * HEIGHT_UNIT_M) / 10) * 10,
+    highestM: Math.round((b.peak * HEIGHT_UNIT_M) / 10) * 10,
     volcanoes: b.features.volcanoes.filter((v) => v.kind !== 'atoll').map((v) => ({ x: v.x, y: v.y, activity: v.activity })),
+    rivers,
+    lakes,
     ms,
   };
 }
@@ -110,3 +122,39 @@ export const PLATE_COLOURS = [
   '#5e8c72',
   '#b18fb3',
 ];
+
+/** S3: freshwater on a preview image - lakes filled, rivers drawn ~1 px (wider for big ones), in
+ * place on an RGBA buffer of the preview's size (before any globe projection, so flat and globe
+ * both show it). Only land pixels are touched. */
+export function stampPreviewWater(rgba: Uint8ClampedArray, wp: Pick<WorldPreview, 'width' | 'height' | 'rivers' | 'lakes' | 'heights'>, wrap: boolean, colour: [number, number, number] = [74, 128, 176]): void {
+  const { width: w, height: h } = wp;
+  const put = (x: number, y: number, a: number) => {
+    let xi = Math.floor(x);
+    const yi = Math.floor(y);
+    if (yi < 0 || yi >= h) return;
+    if (xi < 0 || xi >= w) {
+      if (!wrap) return;
+      xi = ((xi % w) + w) % w;
+    }
+    const i = yi * w + xi;
+    if (wp.heights[i] <= 0) return;
+    const o = i * 4;
+    rgba[o] += (colour[0] - rgba[o]) * a;
+    rgba[o + 1] += (colour[1] - rgba[o + 1]) * a;
+    rgba[o + 2] += (colour[2] - rgba[o + 2]) * a;
+  };
+  for (let i = 0; i < wp.lakes.length; i++) if (wp.lakes[i]) put(i % w, (i / w) | 0, 0.95);
+  for (const r of wp.rivers) {
+    const a = Math.min(1, 0.45 + r.width * 0.35);
+    const p = r.points;
+    for (let k = 0; k + 3 < p.length; k += 2) {
+      const x0 = p[k];
+      const y0 = p[k + 1];
+      let x1 = p[k + 2];
+      const y1 = p[k + 3];
+      if (wrap && Math.abs(x1 - x0) > w / 2) x1 += x1 < x0 ? w : -w;
+      const n = Math.max(1, Math.ceil(Math.max(Math.abs(x1 - x0), Math.abs(y1 - y0)) * 1.5));
+      for (let s = 0; s <= n; s++) put(x0 + ((x1 - x0) * s) / n, y0 + ((y1 - y0) * s) / n, a);
+    }
+  }
+}

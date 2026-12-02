@@ -9,6 +9,14 @@
  *   - 'relief'   - the heights only, laid over the land AS IT IS NOW (hand-edited coasts are kept;
  *                  land the engine has as sea gets the lowest height)
  *   - 'features' - volcanoes, rock and ores only (nothing on the canvas changes)
+ *   - 'water'    - (S3) lakes and rivers only: the freshwater mask, `doc.rivers` and the water
+ *                  record are rewritten from the engine; land and heights stay as they are
+ *
+ * S3: a world run also writes WATER - the lakes into the freshwater mask (rendered beside the
+ * land tiles), then every river laid with the river rasteriser (the same bytes the river tool
+ * writes) and recorded in `doc.rivers`, so each one can be picked up and re-drawn like a
+ * hand-laid river. Generating replaces the map's freshwater and rivers: they belonged to the old
+ * land. All of it is inside the same undo step.
  *
  * Where the work runs is a `WorldgenRunner`: synchronous here (node tests), workers in the browser
  * (editor/workers/worldgenPool.ts installs them). Progress goes out through `worldgenProgress.ts`,
@@ -16,7 +24,10 @@
 import type { Editor } from '../Editor';
 import { ensureElevationLayer } from '../document/elevation';
 import { landLayerId } from '../procgen/applyLandmass';
-import { buildWorld, fullGridSize, WORLD_CELLS, worldRecord, type StageListener, type WorldRunSpec } from './pipeline';
+import { buildTileInputs, buildWorld, fullGridSize, WORLD_CELLS, worldRecord, type StageListener, type WorldRunSpec } from './pipeline';
+import { ensureFreshwaterLayer } from '../document/freshwater';
+import { riverItemParams, riverPoints, type RiverItem } from '../document/rivers';
+import { riverGeometry, riverRunner } from '../procgen/applyRiver';
 import { normalizeWorldgen, type WorldgenRecord, type WorldStageId } from './record';
 import { renderWorldTile, tileInputsOf, type TileInputs, type WorldMaskGrid, type WorldTile } from './raster';
 
@@ -29,6 +40,8 @@ import { finishProgress, startProgress, stageProgress, type ProgressHandle } fro
 export interface WorldBuildResult {
   inputs: TileInputs;
   record: WorldgenRecord;
+  /** S3: the rivers to lay (doc.rivers items, source first). */
+  rivers: RiverItem[];
 }
 
 export interface WorldgenRunner {
@@ -45,7 +58,7 @@ export function abortError(): Error {
 export const syncWorldgenRunner: WorldgenRunner = {
   async build(spec, kmPerPx, onStage) {
     const b = buildWorld(spec, onStage);
-    return { inputs: tileInputsOf(b.model.domain, b.grid, b.sea, b.stats.peak, b.spec.settings), record: worldRecord(b, { kmPerPx }) };
+    return { inputs: buildTileInputs(b), record: worldRecord(b, { kmPerPx }), rivers: b.water.rivers };
   },
   async tiles(inputs, grid, opts = {}) {
     const out: WorldTile[] = [];
@@ -117,7 +130,43 @@ function weightedShare(tiles: WorldTile[], grid: WorldMaskGrid, sphere: boolean)
   return total > 0 ? sum / (255 * total * grid.gridW) : 0;
 }
 
-const STAGES: WorldStageId[] = ['plates', 'relief', 'raster'];
+const STAGES: WorldStageId[] = ['plates', 'relief', 'water', 'raster', 'rivers'];
+
+/** S3: write the lakes (from the world tiles) and lay every river into the freshwater mask - one
+ * raster edit, inside the caller's undo step - and record the rivers in `doc.rivers`. Replaces
+ * the map's freshwater and rivers. */
+async function writeWater(editor: Editor, label: string, tiles: WorldTile[], rivers: RiverItem[], progress: ProgressHandle, signal: AbortSignal): Promise<void> {
+  const freshId = await ensureFreshwaterLayer(editor);
+  const geometry = riverGeometry(editor);
+  const rr = riverRunner();
+  const t0 = performance.now();
+  stageProgress(progress, 'rivers', 'start', 0);
+  await editor.editRasterAsync(freshId, label, async () => {
+    const work = new Map<number, Uint8Array>();
+    for (const t of tiles) if (t.fresh) work.set(t.key, t.fresh);
+    for (let i = 0; i < rivers.length; i++) {
+      if (signal.aborted) throw abortError();
+      const r = rivers[i];
+      const plan = await rr.plan(riverPoints(r), riverItemParams(r), geometry);
+      if (plan.stroke) {
+        const have: Array<[number, Uint8Array]> = [];
+        for (const k of plan.keys) {
+          const w = work.get(k);
+          if (w) have.push([k, w.slice()]); // copies: the worker transfers what it is handed
+        }
+        const out = await rr.run({ geometry, stroke: plan.stroke, tiles: have });
+        for (const [k, b] of out.tiles) work.set(k, b);
+      }
+      stageProgress(progress, 'rivers', 'tick', (i + 1) / Math.max(1, rivers.length));
+    }
+    return (s) => {
+      for (const key of [...s.keys()]) if (!work.has(key)) s.replaceTile(key, null);
+      for (const [k, b] of work) s.replaceTile(k, b);
+    };
+  });
+  await editor.patch(label, [{ path: ['rivers'], value: rivers.length ? rivers : undefined }]);
+  stageProgress(progress, 'rivers', 'done', performance.now() - t0);
+}
 
 /** Generate a whole world onto the map: land + elevation + doc.worldgen, one undo step. */
 export async function applyWorld(editor: Editor, input: Partial<WorldSettings>, opts: { signal?: AbortSignal; label?: string } = {}): Promise<WorldOutcome> {
@@ -140,7 +189,7 @@ export async function applyWorld(editor: Editor, input: Partial<WorldSettings>, 
   const progress = startProgress(editor, STAGES, abort, sizeLabel(editor));
   try {
     await asOneStep(editor, opts.label ?? WORLD_LABEL, async () => {
-      const res: { tiles?: WorldTile[]; record?: WorldgenRecord } = {};
+      const res: { tiles?: WorldTile[]; record?: WorldgenRecord; rivers?: RiverItem[] } = {};
       const land = editor.rasterFor(landId);
       const grid: WorldMaskGrid = maskGridOf(land);
       const sphere = editor.doc.canvas.projection === 'equirect';
@@ -156,6 +205,7 @@ export async function applyWorld(editor: Editor, input: Partial<WorldSettings>, 
         const rasterMs = performance.now() - tr0;
         stageProgress(progress, 'raster', 'done', rasterMs);
         res.tiles = tiles;
+        res.rivers = built.rivers;
         res.record = { ...built.record, summary: { ...built.record.summary, landPct: Math.round(weightedShare(tiles, grid, sphere) * 1000) / 10 }, stages: [...built.record.stages, { id: 'raster', ms: Math.round(rasterMs) }] };
         return (s) => {
           for (const t of tiles) s.replaceTile(t.key, t.land);
@@ -170,6 +220,7 @@ export async function applyWorld(editor: Editor, input: Partial<WorldSettings>, 
         for (const key of [...s.keys()]) s.replaceTile(key, null);
         for (const t of tiles) if (t.elev) s.replaceTile(t.key, t.elev);
       });
+      await writeWater(editor, opts.label ?? WORLD_LABEL, tiles, res.rivers ?? [], progress, abort.signal);
       await editor.patch(opts.label ?? WORLD_LABEL, [{ path: ['worldgen'], value: record }]);
       out.applied = okLand;
       out.record = record;
@@ -222,7 +273,7 @@ function raceAbort<T>(p: Promise<T>, signal: AbortSignal): Promise<T> {
   });
 }
 
-export type RegenerateStage = 'world' | 'relief' | 'features';
+export type RegenerateStage = 'world' | 'relief' | 'features' | 'water';
 
 /** Redo one stage from `doc.worldgen`'s settings (see the header). */
 export async function regenerateWorldStage(editor: Editor, stage: RegenerateStage, opts: { newSeed?: number; signal?: AbortSignal } = {}): Promise<WorldOutcome> {
@@ -242,9 +293,9 @@ export async function regenerateWorldStage(editor: Editor, stage: RegenerateStag
   const grid = maskGridOf(land);
   const abort = new AbortController();
   opts.signal?.addEventListener('abort', () => abort.abort(), { once: true });
-  const stages: WorldStageId[] = stage === 'relief' ? ['plates', 'relief', 'raster'] : ['plates', 'relief'];
+  const stages: WorldStageId[] = stage === 'relief' ? ['plates', 'relief', 'water', 'raster'] : stage === 'water' ? ['plates', 'relief', 'water', 'raster', 'rivers'] : ['plates', 'relief', 'water'];
   const progress = startProgress(editor, stages, abort, sizeLabel(editor));
-  const label = stage === 'relief' ? 'Regenerate relief' : 'Regenerate volcanoes, rock and ores';
+  const label = stage === 'relief' ? 'Regenerate relief' : stage === 'water' ? 'Regenerate rivers and lakes' : 'Regenerate volcanoes, rock and ores';
   try {
     await asOneStep(editor, label, async () => {
       const built = await runBuild(editor, settings, grid, progress, abort.signal);
@@ -276,6 +327,19 @@ export async function regenerateWorldStage(editor: Editor, stage: RegenerateStag
           }
         });
         record = { ...record, summary: { ...rec.summary, highestM: built.record.summary.highestM }, elevationPeakM: built.record.elevationPeakM };
+      }
+      if (stage === 'water') {
+        const tr0 = performance.now();
+        stageProgress(progress, 'raster', 'start', 0);
+        // only the lake raster is used; this pass's land / height tiles are thrown away
+        const tiles = await runner.tiles(built.inputs, grid, { signal: abort.signal, onProgress: (d, t) => stageProgress(progress, 'raster', 'tick', d / t) });
+        stageProgress(progress, 'raster', 'done', performance.now() - tr0);
+        await writeWater(editor, label, tiles, built.rivers, progress, abort.signal);
+      } else {
+        // only the water stage rewrites the water record (the rivers on the map are the old ones)
+        const { water: _fresh, ...rest } = record;
+        void _fresh;
+        record = rec.water ? { ...rest, water: rec.water } : rest;
       }
       await editor.patch(label, [{ path: ['worldgen'], value: record }]);
       out.applied = true;

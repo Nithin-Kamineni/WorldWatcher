@@ -17,7 +17,7 @@
  * (`worldSettingsOf`). The other land kinds keep today's landmass + elevation generators. */
 import type { LandmassPattern } from '../procgen/landmass';
 import type { BuiltinTemplateId } from '../templates/builtins';
-import { islandsLabel, normalizeWorldSettings, volcanismLabel, type WorldSettings } from '../worldgen/settings';
+import { erosionLabel, islandsLabel, lakesLabel, normalizeWorldSettings, riversLabel, volcanismLabel, WORLD_DEFAULTS, type WorldSettings } from '../worldgen/settings';
 
 export type MapKindId =
   'world' | 'continent' | 'kingdom' | 'hex-crawl' | 'point-crawl' | 'sea-chart' | 'city' | 'town' | 'underdark' | 'planar' | 'dungeon' | 'cave' | 'wilderness' | 'building' | 'ship' | 'part-of-world' | 'templates' | 'import';
@@ -68,6 +68,12 @@ export interface EngineSettings {
   plates: number;
   /** 0..1: none .. active. */
   volcanism: number;
+  /** Plan 12 S3, 0..1: few big rivers .. dense networks (the Water group). */
+  rivers: number;
+  /** Plan 12 S3, 0..1: none .. many lakes (the Water group). */
+  lakes: number;
+  /** Plan 12 S3, 0..1: young and sharp .. old and worn (the Relief group, as in the mockup). */
+  erosion: number;
 }
 
 export interface AtlasPreset {
@@ -147,7 +153,17 @@ export type MapKind = AtlasKind | BattleKind | StartKind;
 
 const EARTH = { tempShift: 0, wetness: 1 };
 const land = (landPct: number, pattern: LandmassPattern, roughness: number, detail: number): LandSettings => ({ landPct, pattern, roughness, detail });
-const world = (continents: number, sizeSpread: number, islands: number, plates: number, volcanism: number): EngineSettings => ({ continents, sizeSpread, islands, plates, volcanism });
+/** Water and erosion stay at the engine's defaults unless a preset says otherwise. */
+const world = (continents: number, sizeSpread: number, islands: number, plates: number, volcanism: number, water: Partial<Pick<EngineSettings, 'rivers' | 'lakes' | 'erosion'>> = {}): EngineSettings => ({
+  continents,
+  sizeSpread,
+  islands,
+  plates,
+  volcanism,
+  rivers: water.rivers ?? WORLD_DEFAULTS.rivers,
+  lakes: water.lakes ?? WORLD_DEFAULTS.lakes,
+  erosion: water.erosion ?? WORLD_DEFAULTS.erosion,
+});
 const blank = (theme: string): AtlasPreset => ({
   id: 'blank',
   name: 'Blank',
@@ -207,7 +223,8 @@ export const MAP_KINDS: readonly MapKind[] = [
         id: 'ice-age',
         name: 'Ice age',
         land: land(38, 'continent', 0.5, 5),
-        world: world(4, 0.5, 0.35, 9, 0.3),
+        // Glaciers scour basins and grind ranges down: more lakes, older-looking mountains.
+        world: world(4, 0.5, 0.35, 9, 0.3, { lakes: 0.7, erosion: 0.6 }),
         relief: 'rugged',
         theme: 'paper',
         climate: { tempShift: -12, wetness: 0.8 },
@@ -216,7 +233,8 @@ export const MAP_KINDS: readonly MapKind[] = [
         id: 'dry-world',
         name: 'Dry world',
         land: land(45, 'uniform', 0.55, 4),
-        world: world(3, 0.6, 0.2, 10, 0.6),
+        // Little rain: few, big rivers and few lakes (dry basins become salt flats).
+        world: world(3, 0.6, 0.2, 10, 0.6, { rivers: 0.15, lakes: 0.15 }),
         relief: 'some',
         theme: 'terra',
         climate: { tempShift: 6, wetness: 0.4 },
@@ -743,7 +761,16 @@ export function applyPreset(s: NewMapSettings, presetId: string): NewMapSettings
 // ------------------------------------------------------------------------------ world engine (S2)
 
 /** Engine settings for an engine preset that names none (WORLD_DEFAULTS' shape). */
-export const ENGINE_DEFAULTS: EngineSettings = { continents: 4, sizeSpread: 0.45, islands: 0.4, plates: 9, volcanism: 0.5 };
+export const ENGINE_DEFAULTS: EngineSettings = {
+  continents: 4,
+  sizeSpread: 0.45,
+  islands: 0.4,
+  plates: 9,
+  volcanism: 0.5,
+  rivers: WORLD_DEFAULTS.rivers,
+  lakes: WORLD_DEFAULTS.lakes,
+  erosion: WORLD_DEFAULTS.erosion,
+};
 
 /** Relief -> the engine's 0..1 mountains. */
 export const RELIEF_MOUNTAINS: Record<Relief, number> = { none: 0.1, some: 0.55, rugged: 0.9 };
@@ -766,6 +793,9 @@ export function worldSettingsOf(s: NewMapSettings): WorldSettings | null {
     islands: s.world.islands,
     plates: s.world.plates,
     volcanism: s.world.volcanism,
+    rivers: s.world.rivers,
+    lakes: s.world.lakes,
+    erosion: s.world.erosion,
     mountains: RELIEF_MOUNTAINS[s.relief],
     roughness: s.land.roughness,
   });
@@ -780,11 +810,19 @@ export function engineLandSummary(l: LandSettings | null, w: EngineSettings | nu
 
 const RELIEF_SHORT: Record<Relief, string> = { none: 'gentle', some: 'mountains', rugged: 'rugged' };
 
-/** Engine kinds' closed Relief line: "9 plates · some volcanoes · rugged". */
+/** Engine kinds' closed Relief line: "9 plates · some volcanoes · rugged, weathered". */
 export function engineReliefSummary(w: EngineSettings | null, relief: Relief): string {
   if (!w) return RELIEF_LABEL[relief];
   const v = volcanismLabel(w.volcanism);
-  return `${w.plates} plates · ${v === 'active' ? 'active volcanoes' : v} · ${RELIEF_SHORT[relief]}`;
+  return `${w.plates} plates · ${v === 'active' ? 'active volcanoes' : v} · ${RELIEF_SHORT[relief]}, ${erosionLabel(w.erosion)}`;
+}
+
+/** Engine kinds' closed Water line: "Some rivers · some lakes". */
+export function engineWaterSummary(w: EngineSettings | null): string {
+  if (!w) return 'No land';
+  const r = riversLabel(w.rivers);
+  const l = lakesLabel(w.lakes);
+  return `${r.replace(/^./, (c) => c.toUpperCase())} rivers · ${l === 'none' ? 'no' : l} lakes`;
 }
 
 export function presetsOf(kind: MapKind): Array<AtlasPreset | BattlePreset> {

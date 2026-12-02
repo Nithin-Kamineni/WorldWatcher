@@ -13,6 +13,7 @@
  * the grid (255), whose height in metres goes into doc.worldgen. */
 import { cosT } from '../props/math';
 import { nearestCells, pixelPoint, type Mesh, type MeshDomain } from './mesh';
+import { renderLakeTile } from './water';
 import { crustAt, crustHeight, fbm3, hotspotAt, ridged3, sutureAt, type CellFields, type CrustSample, type TectonicModel } from './tectonics';
 
 export interface HeightGrid {
@@ -199,6 +200,8 @@ export interface WorldTile {
   land: Uint8Array | null;
   /** null = flat (all zero). */
   elev: Uint8Array | null;
+  /** S3: lake water for the freshwater mask; null = none. */
+  fresh?: Uint8Array | null;
   /** Byte sum of the land coverage inside the map, weighted by row (cos latitude on a globe). */
   weighted: number;
 }
@@ -211,6 +214,8 @@ export interface TileInputs {
   peak: number;
   roughness: number;
   seed: number;
+  /** S3: the lake field (water.ts `lakeField`) - fills WorldTile.fresh. */
+  lakes?: { width: number; height: number; d: Float32Array };
 }
 
 export function tileInputsOf(domain: MeshDomain, grid: HeightGrid, sea: number, peak: number, s: { roughness: number; seed: number }): TileInputs {
@@ -309,5 +314,6 @@ export function renderWorldTile(t: TileInputs, mg: WorldMaskGrid, tx: number, ty
     }
     weighted += rowSum * rowW;
   }
-  return { key: ty * 65536 + tx, land: anyLand ? land : null, elev: anyElev ? elev : null, weighted };
+  const fresh = t.lakes ? renderLakeTile(t.lakes, sphere, mg.gridW, mg.gridH, ts, tx, ty) : undefined;
+  return { key: ty * 65536 + tx, land: anyLand ? land : null, elev: anyElev ? elev : null, weighted, ...(fresh !== undefined ? { fresh } : {}) };
 }

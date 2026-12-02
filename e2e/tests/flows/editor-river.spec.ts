@@ -156,6 +156,8 @@ test('river: mouse + automation -> undo -> redo -> reload, mask and pixels match
   await page.keyboard.press('Shift+K');
   await expect(page.getByTestId('tool-river')).toHaveAttribute('aria-pressed', 'true');
   await expect(page.getByTestId('river-options')).toBeVisible();
+  // Plan 12 S3: Downhill is on by default (one click = a whole river); this lays a course point by point.
+  await page.evaluate(() => window.__wwEditor!.editor.setToolOptions('river', { downhill: 0 }));
   for (const [x, y] of [
     [900, 500],
     [1300, 800],

@@ -28,6 +28,7 @@ import FileUploadIcon from '@mui/icons-material/FileUpload';
 import LandscapeIcon from '@mui/icons-material/Landscape';
 import TerrainIcon from '@mui/icons-material/Terrain';
 import WhatshotIcon from '@mui/icons-material/Whatshot';
+import WaterIcon from '@mui/icons-material/Water';
 import CropIcon from '@mui/icons-material/Crop';
 import CropFreeIcon from '@mui/icons-material/CropFree';
 import DriveFileRenameOutlineIcon from '@mui/icons-material/DriveFileRenameOutline';
@@ -51,6 +52,7 @@ import { useEditor, useEditorVersion } from './EditorContext';
 import { useEditorKeymap } from './editorKeymap';
 import { openLandmassWizard } from '../../store/useLandmassWizardStore';
 import { normalizeWorldgen } from '../../editor/core/worldgen/record';
+import { waterSummaryLine } from '../../editor/core/worldgen/waterRecord';
 import { regenerateWorldStage, type RegenerateStage } from '../../editor/core/worldgen/applyWorld';
 import { randomSeed } from '../../editor/core/procgen/landmass';
 import { HeightMapImportDialog } from './HeightMapImportDialog';
@@ -60,6 +62,7 @@ const REGEN_DONE: Record<RegenerateStage, string> = {
   world: 'World regenerated with a new seed',
   relief: 'Relief regenerated - your coast is unchanged',
   features: 'Volcanoes, rock and ores regenerated',
+  water: 'Rivers and lakes regenerated - land and heights unchanged',
 };
 
 export function EditorMapMenu({ worldId, onNotice, onImportReport }: { worldId: string; onNotice: (msg: string, severity?: 'success' | 'info' | 'warning' | 'error') => void; onImportReport?: () => void }) {
@@ -88,7 +91,14 @@ export function EditorMapMenu({ worldId, onNotice, onImportReport }: { worldId: 
       const out = await regenerateWorldStage(editor, stage, stage === 'world' ? { newSeed: randomSeed() } : {});
       if (out.applied) {
         const s = out.record?.summary;
-        editor.notify(stage === 'world' && s ? `${REGEN_DONE.world} - ${Math.round(s.landPct)}% land, ${s.continents} continent${s.continents === 1 ? '' : 's'}` : REGEN_DONE[stage], 'success');
+        const w = out.record?.water?.summary;
+        const msg =
+          stage === 'world' && s
+            ? `${REGEN_DONE.world} - ${Math.round(s.landPct)}% land, ${s.continents} continent${s.continents === 1 ? '' : 's'}`
+            : stage === 'water' && w
+              ? `${REGEN_DONE.water} - ${waterSummaryLine(w)}`
+              : REGEN_DONE[stage];
+        editor.notify(msg, 'success');
       } else if (out.cancelled) editor.notify('Regenerate cancelled - nothing changed', 'info');
     } catch (e) {
       onNotice(`Regenerate failed: ${e instanceof Error ? e.message : String(e)}`, 'error');
@@ -284,6 +294,15 @@ export function EditorMapMenu({ worldId, onNotice, onImportReport }: { worldId: 
                     <WhatshotIcon fontSize="small" />
                   </ListItemIcon>
                   <ListItemText primary="Regenerate volcanoes, rock and ores" secondary="Land and heights stay as they are" />
+                </MenuItem>,
+                <MenuItem key="world-regen-water" data-testid="map-menu-regen-water" disabled={!!worldBusy} onClick={() => void regenerate('water')} sx={{ pl: 4 }}>
+                  <ListItemIcon>
+                    <WaterIcon fontSize="small" />
+                  </ListItemIcon>
+                  <ListItemText
+                    primary="Regenerate rivers and lakes"
+                    secondary={world.water ? `Now ${waterSummaryLine(world.water.summary)} - replaces the map's freshwater` : "Land and heights stay - replaces the map's freshwater"}
+                  />
                 </MenuItem>,
               ]
             : []),

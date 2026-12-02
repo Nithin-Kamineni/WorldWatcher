@@ -32,7 +32,7 @@ import { createLandmassPreviewer, type PreviewResult } from '../../editor/worker
 import { createWorldPreviewer } from '../../editor/workers/worldgenPool';
 import { applyWorld, kmPerPxOf } from '../../editor/core/worldgen/applyWorld';
 import { PLATE_COLOURS, previewMasks, previewSpec, type WorldPreview } from '../../editor/core/worldgen/preview';
-import { islandsLabel, mountainsLabel, normalizeWorldSettings, spreadLabel, volcanismLabel, WORLD_LIMITS, type WorldSettings } from '../../editor/core/worldgen/settings';
+import { erosionLabel, islandsLabel, lakesLabel, mountainsLabel, normalizeWorldSettings, riversLabel, spreadLabel, volcanismLabel, WORLD_LIMITS, type WorldSettings } from '../../editor/core/worldgen/settings';
 import { hexToRgb, previewBaseFromMasks, renderPreview, type PreviewBase, type PreviewInput } from '../../editor/core/newmap/preview';
 import { effectiveThemeId, getTheme, themeSwatches } from '../../editor/core/theme/resolve';
 import type { Editor } from '../../editor/core/Editor';
@@ -515,6 +515,9 @@ function WorldBody({ editor, registerClose }: { editor: Editor; registerClose: (
                       testId="world-plates"
                     />
                     <SettingSlider label="Coastline roughness" hint="Smooth coasts .. fjords and peninsulas" initial={initial.roughness} min={0} max={1} step={0.01} format={pct} onChange={(v) => set({ roughness: v })} testId="world-roughness" />
+                    <SettingSlider label="Erosion" hint="Young sharp ranges .. old worn ones with river-cut valleys" initial={initial.erosion} min={0} max={1} step={0.01} format={erosionLabel} onChange={(v) => set({ erosion: v })} testId="world-erosion" />
+                    <SettingSlider label="Rivers" hint="A few big rivers .. dense networks; they join downhill and split only in deltas" initial={initial.rivers} min={0} max={1} step={0.01} format={riversLabel} onChange={(v) => set({ rivers: v })} testId="world-rivers" />
+                    <SettingSlider label="Lakes" hint="None .. many; dry closed basins become salt lakes and salt flats" initial={initial.lakes} min={0} max={1} step={0.01} format={lakesLabel} onChange={(v) => set({ lakes: v })} testId="world-lakes" />
                   </Stack>
                 </Collapse>
               </Box>
@@ -526,7 +529,7 @@ function WorldBody({ editor, registerClose }: { editor: Editor; registerClose: (
         <SeedField seed={seed} onSeed={setSeed} testId="world-seed" rerollTestId="world-reroll" />
         <Box sx={{ flex: 1 }} />
         <Typography variant="caption" color="text.secondary" sx={{ textAlign: 'right', maxWidth: su(220) }}>
-          Replaces this map’s land and heights (one undo step)
+          Replaces this map’s land, heights, rivers and lakes (one undo step)
         </Typography>
         <Button
           onClick={() => {
