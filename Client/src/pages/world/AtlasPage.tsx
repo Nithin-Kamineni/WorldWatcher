@@ -59,6 +59,12 @@ export function AtlasPage() {
   // Plan/10 GLB8: `?view=globe` opens a globe map on the globe (bookmarkable). The switch writes
   // it back (replace, so Back still leaves the page).
   const globe = searchParams.get('view') === 'globe';
+  // Plan 12 S9: `?at=x,y` - a search hit on this map, from another map's search.
+  const atParam = searchParams.get('at');
+  const initialAt = useMemo(() => {
+    const m = atParam ? /^(-?\d+(?:\.\d+)?),(-?\d+(?:\.\d+)?)$/.exec(atParam) : null;
+    return m ? { x: Number(m[1]), y: Number(m[2]) } : null;
+  }, [atParam]);
   const onGlobeChange = useCallback(
     (on: boolean) =>
       setSearchParams(
@@ -225,6 +231,7 @@ export function AtlasPage() {
           framed={false}
           globe={globe}
           onGlobeChange={onGlobeChange}
+          initialAt={initialAt}
         />
       </Suspense>
       {presenting && <PresentHint />}

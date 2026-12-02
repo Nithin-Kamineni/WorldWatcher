@@ -186,6 +186,23 @@ test('atlas globe: switch, ?view=globe, rotate, player preview hides what is und
   await page.getByTestId('atlas-globe-home').click();
   await expect.poll(async () => (await camera(page)).zoom, { timeout: 5000 }).toBeLessThan(1.01);
 
+  // ---- Plan 12 S9: zooming the globe in as far as it goes settles into the flat map (a
+  // crossfade, no page change), and zooming the flat map back out returns to the globe.
+  await page.mouse.move(cx, cy);
+  await expect(async () => {
+    await page.mouse.wheel(0, -500);
+    await page.waitForTimeout(60);
+    expect(await page.evaluate(() => (window as unknown as { __wwAtlas: GlobeHandle }).__wwAtlas.scene.mode)).toBe('flat');
+  }).toPass({ timeout: 20_000, intervals: [50] });
+  await expect(page.getByTestId('atlas-view-flat')).toHaveAttribute('aria-pressed', 'true');
+  await expect(async () => {
+    await page.mouse.wheel(0, 500);
+    await page.waitForTimeout(60);
+    expect(await page.evaluate(() => (window as unknown as { __wwAtlas: GlobeHandle }).__wwAtlas.scene.mode)).toBe('globe');
+  }).toPass({ timeout: 20_000, intervals: [50] });
+  await page.getByTestId('atlas-globe-home').click();
+  await expect.poll(async () => (await camera(page)).zoom, { timeout: 5000 }).toBeLessThan(1.01);
+
   // ---- 3. preview as players, still on the globe
   await page.getByTestId('atlas-player-toggle').click();
   await expect(page.getByTestId('atlas-player-banner')).toBeVisible();

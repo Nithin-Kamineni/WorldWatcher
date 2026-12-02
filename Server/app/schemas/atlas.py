@@ -159,6 +159,34 @@ class AtlasViewRead(BaseModel):
     #: None when the map has no Unexplored layer. Player-safe; the hidden COUNTS are not here (GM
     #: only, `/unexplored/summary`).
     unexplored: Optional[UnexploredInfo] = None
+    #: Plan 12 S9 (F18 living atlas): where the open sea is, 1:16 grayscale PNG (API-relative,
+    #: revision-busted; `&player=true` on player reads, where water under the blackout is 0), or
+    #: None when the map has no land layer (services/water_mask.py).
+    water_mask_url: Optional[str] = None
+
+
+class PlaceChainItem(BaseModel):
+    id: uuid.UUID
+    name: str
+
+
+class AtlasPlaceHit(BaseModel):
+    """Plan 12 S9 (F14): one hit of the world-wide place search (`GET /atlas/worlds/{id}/places`)
+    - a map, a pin (by its linked entity's LIVE name), a label or a named territory on any atlas
+    map of the world, with the chain of maps from the top level down to it, so the viewer can fly
+    there through every level."""
+    kind: Literal["map", "pin", "label", "territory"]
+    #: The item's id (pin / label / region), or the project id for kind 'map'.
+    id: str
+    name: str
+    #: Short: "Town", "Article · Settlements", "Kingdom", "Detail map".
+    subtitle: str
+    project_id: uuid.UUID
+    #: In that project's canvas px (a territory: its centroid). None for kind 'map'.
+    x: Optional[float] = None
+    y: Optional[float] = None
+    #: Top-level map first, ending with `project_id`.
+    chain: list[PlaceChainItem]
 
 
 class PlayerProjectRead(BaseModel):

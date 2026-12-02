@@ -1471,6 +1471,42 @@ lake evaporation now come from the climate; `moistureProxy` is only the fallback
   (`magic.generate` after `people.generate`, same step). e2e `editor-magic.spec.ts`
   (`MAGIC_DARK=1`), new-map "Continent with Magic".
 
+**Seamless zoom (S9, NM8)**, built 2026-12-02 - the Atlas page zooms from the page's map into
+its detail maps with no page change:
+
+- **The camera is re-rooted** (`components/atlas/seamless.ts`, pure, tested). Each detail map sits
+  in its parent by an axis-aligned affine (`placementOf`: its crop rect, or a globe child's frame
+  linearised at its centre - so `ax != ay` there). The viewer keeps the camera (`SeamCamera`,
+  with an `aspect` x stretch) in the px of the ROOT - the deepest map whose fade passed
+  `ENTER_AT` under the screen centre and whose tiles are in (`pickRoot`, leaves below
+  `LEAVE_AT`). Every map is placed on screen from it in doubles (`screenOf`), never through
+  one huge-scale container: 1:5000 would break 32-bit GPU maths. Animations run in TOP px
+  (`topViewToCamera` / `cameraToTopView`), so a re-root mid-flight changes nothing; pan deltas
+  are applied incrementally for the same reason.
+- **Crossfade / prefetch / release**: a child fades in from 0.5 to 1 screen px per PARENT RENDER
+  px (`fadeIn`); its pyramid is asked for from `PREFETCH_AT` (0.25) and dropped below
+  `RELEASE_AT` (0.125). `AtlasScene.setStack` draws one `BackgroundLayer` per map
+  (`updateRegion` takes the visible image rect directly); an opaque map covering the viewport
+  hides everything under it. Pins / territories / outlines are the ROOT's (`AtlasSceneData.rootId`
+  must match the camera's, else they are hidden; they fade in after a re-root). **New data must
+  mark the view dirty** - a re-root's pins otherwise sat at the map's corner until the next move.
+- Zoom limits come from the stack (`maxScale`: 4 screen px per px of the deepest published map on
+  screen); the globe hands over to the flat map when a zoom in passes 90% of its own max zoom, and
+  back below that picture / 1.6 (a crossfade in `AtlasScene.setMode`).
+- F14 search: `GET /atlas/worlds/{id}/places` (`services/atlas_places.py`; labels, territories,
+  map names, pins by their linked entity's NAME - never resolving every pin; player reads go
+  through `player_document` and drop blacked-out subtrees; LRU per (project, revision, side)).
+  `AtlasPlaceSearch` sits in the map key; picking walks the chain loading children, then flies
+  (`flyPath`, van Wijk & Nuij). A hit on another top-level map opens it with `?at=x,y`.
+  `AtlasZoomLadder` (right edge) = the root chain + the map fading in; a rung flies there.
+- F18 living atlas: `render/LivingAtlasLayer.ts` + `livingNoise.ts` (periodic integer-hash tiles,
+  golden), an `AtlasScene` overlay ticked at ~30 fps (`animOnly` frames), Present only,
+  `useAtlasViewerStore.livingAtlas` (off by default). Water from `GET /atlas/projects/{id}/water.png`
+  (`services/water_mask.py`, 1:16, 255 = sea; zero under the blackout on player reads).
+- Pixi's `resizeTo` hears only window resizes: the viewer's ResizeObserver calls `app.resize()`
+  (element fullscreen in Present used to keep the old canvas size). e2e `atlas-seamless.spec.ts`
+  (`SEAMLESS_SHOTS=<dir>`), hand-over in `atlas-globe.spec.ts`, `window.__wwAtlas.seamless()`.
+
 ### Art and the asset catalogue (ART, Plan/09)
 
 Built 2026-11-29 (Sessions A + B). The stamp catalogue is ~40k `editor_assets` rows plus ~200

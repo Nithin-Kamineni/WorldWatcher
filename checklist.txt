@@ -421,8 +421,33 @@ NM7  ✅ People: habitability, settlements, roads, kingdoms + provinces on
         (the writer filters); kingdoms preview is pixel-stepped; frontiers /
         marches (RR24) not built; e2e new-map "World: presets" fails on HEAD
         too (data-drawn stays 1 after the land slider) - pre-existing.
-NM8  ❌ Seamless zoom on the Atlas page: stacked pyramids, prefetch,
+NM8  ✅ Seamless zoom on the Atlas page: stacked pyramids, prefetch,
         crossfade, camera re-rooting; then globe -> flat hand-over.
+        DONE 2026-12-02 (Plan 12 S9): components/atlas/seamless.ts (pure,
+        tested) - every detail map sits in its parent by its crop rect or its
+        globe frame's local linearisation; the camera is kept in the px of the
+        ROOT (the deepest map fully faded in under the centre) and re-rooted
+        with no visible change; a child fades in over one zoom step (0.5 -> 1
+        screen px per parent render px), tiles asked for from 0.25 and let go
+        below 0.125; AtlasScene draws one BackgroundLayer per map
+        (BackgroundLayer.updateRegion), pins / territories / outlines are the
+        root's and fade in after a re-root. Globe zoomed to its limit hands
+        over to the flat map (crossfade) and back. F14: GET
+        /atlas/worlds/{id}/places (services/atlas_places.py, labels / pins by
+        entity name / territories / maps on every level, player-filtered,
+        per-revision LRU) + AtlasPlaceSearch in the map key; picking flies
+        (van Wijk path) through every level, a place on another top-level map
+        opens it with ?at=x,y. AtlasZoomLadder on the right edge (rungs fly).
+        F18 living atlas (Present only, off by default): LivingAtlasLayer
+        clouds + water glints masked by /atlas/projects/{id}/water.png (sea
+        under the blackout is 0 for players). Outline clicks fly into a
+        published detail map instead of opening its page. Leftovers: the
+        ladder / root follow the screen centre, not the pointer; a globe
+        child is drawn as wide as on its equirect parent (camera aspect)
+        rather than in its true shape; only the page's map and below are in
+        the stack (no zooming out above it - the breadcrumb does that); the
+        editor does not show children read-only yet; pins of a map's parent
+        vanish on entering it (only the root's pins draw).
 NM9  ❌ City / town generator (vectors), "Make a city map" from a pin.
 NM10 ❌ Dungeon / cave / wilderness / building / ship generators; point-crawl,
         hex-crawl, sea chart, Underdark, planar kinds.

@@ -23,6 +23,9 @@ interface AtlasViewerState {
    * the editor's GlobeChrome toggles). Both default off: the map should read edge to edge. */
   globeLighting: boolean;
   globeGraticule: boolean;
+  /** Plan 12 S9 (F18): moving water and cloud shadows in Present. Off by default. */
+  livingAtlas: boolean;
+  setLivingAtlas: (on: boolean) => void;
   toggleGroup: (projectId: string, layerId: string) => void;
   setGroupsHidden: (projectId: string, layerIds: string[]) => void;
   setShowTerritories: (projectId: string, on: boolean) => void;
@@ -54,6 +57,8 @@ export const useAtlasViewerStore = create<AtlasViewerState>()(
       legendOpen: true,
       globeLighting: false,
       globeGraticule: false,
+      livingAtlas: false,
+      setLivingAtlas: (on) => set({ livingAtlas: on }),
       toggleGroup: (projectId, layerId) =>
         set((s) => {
           const cur = resolveAtlasMapPrefs(s.maps[projectId]);
@@ -82,6 +87,7 @@ export const useAtlasViewerStore = create<AtlasViewerState>()(
           legendOpen: typeof p.legendOpen === 'boolean' ? p.legendOpen : true,
           globeLighting: typeof p.globeLighting === 'boolean' ? p.globeLighting : false,
           globeGraticule: typeof p.globeGraticule === 'boolean' ? p.globeGraticule : false,
+          livingAtlas: typeof p.livingAtlas === 'boolean' ? p.livingAtlas : false,
         };
       },
     },

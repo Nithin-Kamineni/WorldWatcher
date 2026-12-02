@@ -4,7 +4,7 @@
  *
  * Plan/10 GLB-S3: an "Unexplored 46%" row when the map has a blackout - the share from the light
  * view, the "hides N pins from players" line from the server's GM summary (never counted here). */
-import { memo, useMemo, useState } from 'react';
+import { memo, useMemo, useState, type ReactNode } from 'react';
 import Box from '@mui/material/Box';
 import ButtonBase from '@mui/material/ButtonBase';
 import IconButton from '@mui/material/IconButton';
@@ -38,6 +38,7 @@ export interface LegendGroup {
   hidden: boolean;
 }
 
+/** @deprecated the old this-map-only pin search; pass `searchSlot` (AtlasPlaceSearch) instead. */
 export interface LegendSearchItem {
   id: string;
   name: string;
@@ -60,8 +61,14 @@ interface Props {
   showTerritories: boolean;
   territoryCount: number;
   onToggleTerritories: () => void;
-  searchItems: LegendSearchItem[];
-  onPick: (pinId: string) => void;
+  /** Plan 12 S9: the search field (the viewer passes <AtlasPlaceSearch/>, which searches every
+   * map). While it has a query (`data-atlas-search-active="true"`) the key below steps aside for
+   * its results. */
+  searchSlot?: ReactNode;
+  /** @deprecated this map's pins only - used while `searchSlot` is absent. */
+  searchItems?: LegendSearchItem[];
+  /** @deprecated pairs with `searchItems`. */
+  onPick?: (pinId: string) => void;
   /** Plan/10 GLB-S3: the blackout's share + style (light view), null = no Unexplored layer. */
   unexplored?: UnexploredInfo | null;
   /** What the blackout hides from players (GM summary, server-counted); null while loading. */
@@ -79,7 +86,9 @@ const UNEXPLORED_SWATCH: Record<UnexploredInfo['style'], string> = {
 };
 const STYLE_NAME: Record<UnexploredInfo['style'], string> = { parchment: 'parchment', black: 'black', mist: 'mist' };
 
-function AtlasLegendImpl({ open, onOpenChange, groups, player, onToggleGroup, showTerritories, territoryCount, onToggleTerritories, searchItems, onPick, unexplored, hidden, stacked = false }: Props) {
+const NO_ITEMS: LegendSearchItem[] = [];
+
+function AtlasLegendImpl({ open, onOpenChange, groups, player, onToggleGroup, showTerritories, territoryCount, onToggleTerritories, searchSlot, searchItems = NO_ITEMS, onPick, unexplored, hidden, stacked = false }: Props) {
   const place = stacked
     ? ({ position: 'relative', pointerEvents: 'auto', alignSelf: 'flex-start', minHeight: 0 } as const)
     : ({ position: 'absolute', top: su(12), left: su(12) } as const);
@@ -116,7 +125,7 @@ function AtlasLegendImpl({ open, onOpenChange, groups, player, onToggleGroup, sh
       data-testid="atlas-legend"
       onPointerDown={(e) => e.stopPropagation()}
       onWheel={(e) => e.stopPropagation()}
-      sx={{ ...place, width: su(264), maxHeight: stacked ? '100%' : `calc(100% - ${su(24)}px)`, display: 'flex', flexDirection: 'column', borderRadius: `${su(12)}px`, overflow: 'hidden', border: 1, borderColor: 'divider', ...glass }}
+      sx={{ ...place, width: su(264), maxHeight: stacked ? '100%' : `calc(100% - ${su(24)}px)`, display: 'flex', flexDirection: 'column', borderRadius: `${su(12)}px`, overflow: 'hidden', border: 1, borderColor: 'divider', ...glass, '&:has([data-atlas-search-active="true"]) [data-legend-body]': { display: 'none' } }}
     >
       <Box sx={{ display: 'flex', alignItems: 'center', px: 1.5, pt: 1.1, pb: 0.75 }}>
         <Typography sx={{ fontFamily: DISPLAY_FONT, fontSize: su(15), fontWeight: 700, letterSpacing: '0.02em', flex: 1 }}>Map key</Typography>
@@ -127,6 +136,11 @@ function AtlasLegendImpl({ open, onOpenChange, groups, player, onToggleGroup, sh
         </Tooltip>
       </Box>
 
+      {searchSlot ? (
+        <Box data-testid="atlas-legend-search" sx={{ mx: 1.25, mb: 1, minHeight: 0, display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
+          {searchSlot}
+        </Box>
+      ) : (
       <Box sx={{ mx: 1.25, mb: 1, display: 'flex', alignItems: 'center', gap: 0.75, px: 1, height: su(32), borderRadius: `${su(8)}px`, bgcolor: 'action.hover', border: 1, borderColor: 'transparent', '&:focus-within': { borderColor: 'primary.main', bgcolor: 'background.paper' } }}>
         <SearchIcon sx={{ fontSize: su(17), color: 'text.secondary' }} />
         <InputBase
@@ -135,7 +149,7 @@ function AtlasLegendImpl({ open, onOpenChange, groups, player, onToggleGroup, sh
           placeholder="Search places"
           onKeyDown={(e) => {
             if (e.key === 'Enter' && hits[0]) {
-              onPick(hits[0].id);
+              onPick?.(hits[0].id);
               setQ('');
             } else if (e.key === 'Escape') setQ('');
           }}
@@ -148,15 +162,16 @@ function AtlasLegendImpl({ open, onOpenChange, groups, player, onToggleGroup, sh
           </IconButton>
         )}
       </Box>
+      )}
 
-      <Box sx={{ overflowY: 'auto', pb: 1 }}>
-        {q.trim() ? (
+      <Box data-legend-body sx={{ overflowY: 'auto', pb: 1 }}>
+        {!searchSlot && q.trim() ? (
           hits.length ? (
             hits.map((h) => (
               <ButtonBase
                 key={h.id}
                 onClick={() => {
-                  onPick(h.id);
+                  onPick?.(h.id);
                   setQ('');
                 }}
                 data-testid="atlas-search-hit"

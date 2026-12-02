@@ -22,12 +22,52 @@
 import { CanvasSource, CanvasTextMetrics, Container, Graphics, NineSliceSprite, Sprite, Text, TextStyle, Texture, type Application } from 'pixi.js';
 import { FrameRecorder } from '../../../engine/frameStats';
 import { BackgroundLayer, type BackgroundSource } from '../../../map/render/background';
-import type { FloorTransform } from '../../../utils/mapCanvasMath';
 import { DISPLAY_FONT } from '../../../theme/editorTokens';
 import type { PinGlyph } from '../../../editor/core/document/pins';
 import { MarkerTextures, type PinVisualState } from './pinTextures';
 import { AtlasGlobe, type GlobeMask } from './AtlasGlobe';
-import { dashSegments, declutterLabels, labelsAlwaysOn, type DetailOutline, type LabelBox, type Size, type StageView } from '../viewerMath';
+import { dashSegments, declutterLabels, labelsAlwaysOn, type DetailOutline, type LabelBox, type Size } from '../viewerMath';
+import type { ScreenPlacement } from '../seamless';
+
+/** The flat camera in ROOT px (Plan 12 S9: re-rooted - see seamless.ts): screen =
+ * (x * scale * aspect + view.x, y * scale + view.y). `aspect` is 1 except inside a globe's child. */
+export interface SceneView {
+  scale: number;
+  x: number;
+  y: number;
+  aspect?: number;
+  /** The map whose px these are (the root). Pins / territories / outlines only draw while the
+   * data is for this map, and fade in when it becomes so. */
+  rootId?: string;
+}
+
+/** Plan 12 S9: one map of the seamless stack - its published render placed on screen. */
+export interface SceneStackLayer {
+  id: string;
+  depth: number;
+  source: BackgroundSource | null;
+  world: Size;
+  /** World px per render px. */
+  renderScale: number;
+  placement: ScreenPlacement;
+  /** 0..1 (the crossfade). */
+  alpha: number;
+}
+
+/** Plan 12 S9 F18: a layer drawn above the maps and below the pins (the living atlas). */
+export interface SceneOverlay {
+  root: Container;
+  /** The root map's px -> screen, every camera change. */
+  place: (p: ScreenPlacement, viewport: Size) => void;
+  /** Advance an animation; true = draw another frame. */
+  tick?: (nowMs: number) => boolean;
+}
+
+interface StackNode {
+  layer: SceneStackLayer;
+  container: Container;
+  bg: BackgroundLayer;
+}
 
 export interface ScenePin {
   id: string;
@@ -58,6 +98,10 @@ export interface AtlasSceneData {
    * outlines, detail-map outlines and their names are masked out under it; the blackout itself is
    * baked into the player render. Null / absent = nothing hidden. */
   unexplored?: CanvasImageSource & { width: number; height: number } | null;
+  /** Plan 12 S9: the map these pins / territories / outlines belong to (the camera's root). */
+  rootId?: string;
+  /** Plan 12 S9: the page's map (the globe and the plate) when `world` is a detail map's. */
+  homeWorld?: Size;
 }
 
 export type AtlasViewMode = 'flat' | 'globe';
@@ -68,7 +112,9 @@ export interface SceneHover {
   outlineId: string | null;
 }
 
-const IDENTITY: FloorTransform = { pivot: { x: 0, y: 0 } };
+const ROOT_FADE_MS = 260;
+const MODE_FADE_MS = 320;
+const ANIM_FRAME_MS = 32;
 const HOVER_SCALE = 1.22;
 const HOVER_MS = 140;
 const LABELS_PER_FRAME = 10;
@@ -98,7 +144,7 @@ interface PinNode {
 
 export class AtlasScene {
   readonly recorder = new FrameRecorder(2048);
-  view: StageView = { scale: 1, x: 0, y: 0 };
+  view: SceneView = { scale: 1, x: 0, y: 0 };
   viewport: Size = { width: 1, height: 1 };
   /** The fit scale (labels turn on relative to it). */
   fitScale = 1;
@@ -111,7 +157,19 @@ export class AtlasScene {
 
   private app: Application | null = null;
   private res = 1;
+  /** Plan 12 S9: the stacked pyramids (one BackgroundLayer per map, parents first). */
   private worldRoot = new Container();
+  private stack = new Map<string, StackNode>();
+  private stackLayers: readonly SceneStackLayer[] = [];
+  private stackDirty = true;
+  /** Root-space items fade in after a re-root (the pins of the map you zoomed into). */
+  private rootFadeStart = 0;
+  private shownRoot: string | undefined = undefined;
+  /** Globe <-> flat crossfade (the hand-over). */
+  private modeFadeStart = 0;
+  private animOnly = false;
+  private overlay: SceneOverlay | null = null;
+  private overlayRoot = new Container();
   private shadow: NineSliceSprite | null = null;
   private screenRoot = new Container();
   private outlineG = new Graphics();
@@ -125,7 +183,6 @@ export class AtlasScene {
   private hoverLayer = new Container();
   private hoverSprite: Sprite | null = null;
   private hoverLabel: Text | null = null;
-  private background = new BackgroundLayer();
   private textures = new MarkerTextures();
   private data: AtlasSceneData | null = null;
   private nodes: PinNode[] = [];
@@ -171,9 +228,14 @@ export class AtlasScene {
     this.app = app;
     this.builtAt ??= performance.now();
     this.res = app.renderer.resolution;
-    this.background = new BackgroundLayer();
-    this.background.onChange = () => this.invalidate();
     this.worldRoot = new Container();
+    this.worldRoot.eventMode = 'none';
+    this.overlayRoot = new Container();
+    this.overlayRoot.eventMode = 'none';
+    // The old Application took the containers and tiles with it; the sources reload on demand.
+    for (const n of this.stack.values()) n.bg.onChange = () => {};
+    this.stack.clear();
+    this.stackDirty = true;
     this.screenRoot = new Container();
     this.outlineG = new Graphics();
     this.outlineLabels = new Container();
@@ -189,7 +251,6 @@ export class AtlasScene {
     this.labelTexts.clear();
     this.outlineTexts = [];
     app.stage.eventMode = 'none';
-    this.worldRoot.addChild(this.background.root);
     this.maskedRoot.addChild(this.outlineG, this.outlineLabels, this.hoverShape);
     this.screenRoot.addChild(this.maskedRoot, this.labelLayer, this.pinLayer, this.hoverLayer);
     this.shadow = new NineSliceSprite({
@@ -201,7 +262,8 @@ export class AtlasScene {
     });
     this.shadow.eventMode = 'none';
     this.globe.build(app);
-    app.stage.addChild(this.shadow, this.worldRoot, this.screenRoot, this.globe.root);
+    if (this.overlay) this.overlayRoot.addChild(this.overlay.root);
+    app.stage.addChild(this.shadow, this.worldRoot, this.overlayRoot, this.screenRoot, this.globe.root);
     this.applyModeVisibility();
     this.placedBase = null;
     if (this.data) this.applyData(this.data, null);
@@ -214,7 +276,8 @@ export class AtlasScene {
     cancelAnimationFrame(this.raf);
     this.raf = 0;
     // The Application's destroy takes every display object and texture with it; just forget them.
-    this.background.onChange = () => {};
+    for (const n of this.stack.values()) n.bg.onChange = () => {};
+    this.stack.clear();
     this.textures.forgetGpu();
     this.globe.teardown();
     this.app = null;
@@ -235,16 +298,164 @@ export class AtlasScene {
     } else {
       this.viewDirty = this.zoomDirty = true;
     }
+    // Plan 12 S9: a crossfade, never a hard switch (the globe hand-over).
+    this.modeFadeStart = this.app ? performance.now() : 0;
     this.applyModeVisibility();
     this.invalidate();
   }
 
+  /** 0..1 progress of the globe <-> flat crossfade (1 = done). */
+  private modeFade(now = performance.now()): number {
+    if (!this.modeFadeStart) return 1;
+    const t = Math.min(1, (now - this.modeFadeStart) / MODE_FADE_MS);
+    if (t >= 1) this.modeFadeStart = 0;
+    return t;
+  }
+
   private applyModeVisibility(): void {
     const g = this.mode === 'globe';
-    this.globe.root.visible = g;
-    this.worldRoot.visible = !g;
-    this.screenRoot.visible = !g;
-    if (this.shadow) this.shadow.visible = !g && !!this.data?.background;
+    const t = this.modeFade();
+    const e = t * t * (3 - 2 * t);
+    const fading = t < 1;
+    this.globe.root.visible = g || fading;
+    this.globe.root.alpha = g ? e : 1 - e;
+    const flatOn = !g || fading;
+    const flatAlpha = g ? 1 - e : e;
+    for (const c of [this.worldRoot, this.overlayRoot, this.screenRoot]) {
+      c.visible = flatOn;
+      c.alpha = flatAlpha;
+    }
+    if (this.shadow) {
+      this.shadow.visible = flatOn && !!this.data?.background;
+      this.shadow.alpha = flatAlpha;
+    }
+  }
+
+  /** Plan 12 S9: the seamless stack - every map on screen, parents first. A new array per camera
+   * move is expected (placements change); tiles are requested in the frame. */
+  setStack(layers: readonly SceneStackLayer[]): void {
+    this.stackLayers = layers;
+    this.stackDirty = true;
+    this.invalidate();
+  }
+
+  /** Plan 12 S9 F18: install / remove the overlay layer (null = none). */
+  setOverlay(o: SceneOverlay | null): void {
+    if (this.overlay === o) return;
+    if (this.overlay) this.overlayRoot.removeChild(this.overlay.root);
+    this.overlay = o;
+    if (o) this.overlayRoot.addChild(o.root);
+    this.stackDirty = true;
+    this.invalidate();
+  }
+
+  /** The top map's tiles are on screen (perf: first frame; `settled`). */
+  private topReady(): boolean {
+    for (const n of this.stack.values()) if (n.layer.depth === 0) return n.bg.ready;
+    return false;
+  }
+
+  /** Has this map real pixels yet? The viewer only re-roots into a map that has. */
+  layerReady(id: string): boolean {
+    return !!this.stack.get(id)?.bg.ready;
+  }
+
+  /** Ids of the maps drawn right now (e2e: what the stack holds). */
+  shownLayers(): Array<{ id: string; alpha: number; ready: boolean }> {
+    return [...this.stack.values()].filter((n) => n.container.visible).map((n) => ({ id: n.layer.id, alpha: n.container.alpha, ready: n.bg.ready }));
+  }
+
+  private syncStack(): void {
+    if (!this.app) return;
+    const wanted = new Set(this.stackLayers.map((l) => l.id));
+    for (const [id, n] of this.stack) {
+      if (wanted.has(id)) continue;
+      // Only the levels on screen hold tiles: a map let go frees its textures at once.
+      n.bg.onChange = () => {};
+      n.bg.destroy();
+      n.container.destroy({ children: true });
+      this.stack.delete(id);
+    }
+    const vp = this.viewport;
+    const covers = (l: SceneStackLayer) => {
+      const p = l.placement;
+      return p.x <= 0 && p.y <= 0 && p.x + l.world.width * p.sx >= vp.width && p.y + l.world.height * p.sy >= vp.height;
+    };
+    // A ready, opaque map covering the whole viewport hides every map under it (no tiles asked for).
+    let coverDepth = -1;
+    for (const l of this.stackLayers) if (l.alpha >= 0.999 && this.stack.get(l.id)?.bg.ready && covers(l)) coverDepth = Math.max(coverDepth, l.depth);
+    let order = 0;
+    for (const l of this.stackLayers) {
+      let n = this.stack.get(l.id);
+      if (!n) {
+        const container = new Container();
+        container.eventMode = 'none';
+        const bg = new BackgroundLayer();
+        bg.onChange = () => {
+          this.stackDirty = true;
+          this.invalidate();
+        };
+        container.addChild(bg.root);
+        n = { layer: l, container, bg };
+        this.stack.set(l.id, n);
+      }
+      n.layer = l;
+      if (n.container.parent !== this.worldRoot) this.worldRoot.addChildAt(n.container, Math.min(order, this.worldRoot.children.length));
+      else if (this.worldRoot.getChildIndex(n.container) !== order) this.worldRoot.setChildIndex(n.container, Math.min(order, this.worldRoot.children.length - 1));
+      order++;
+      const src = l.source;
+      n.bg.setSource(src, src ? this.fitFor(n, src, l.renderScale) : null);
+      const p = l.placement;
+      const inView = p.x < vp.width && p.y < vp.height && p.x + l.world.width * p.sx > 0 && p.y + l.world.height * p.sy > 0;
+      const shown = !!src && l.alpha > 0.003 && l.depth >= coverDepth && inView;
+      n.container.visible = shown;
+      n.container.alpha = l.alpha;
+      n.container.position.set(p.x, p.y);
+      n.container.scale.set(p.sx, p.sy);
+      // Prefetched (alpha 0, in view): ask for the coarse tiles too, so the fade starts on pixels.
+      if (src && inView && l.depth >= coverDepth) {
+        const k = l.renderScale;
+        n.bg.updateRegion(Math.sqrt(p.sx * p.sy) * k, {
+          minX: Math.max(0, -p.x / p.sx / k),
+          minY: Math.max(0, -p.y / p.sy / k),
+          maxX: Math.min(src.width, (vp.width - p.x) / p.sx / k),
+          maxY: Math.min(src.height, (vp.height - p.y) / p.sy / k),
+        });
+      }
+    }
+    // The plate's shadow sits under the top map.
+    const top = this.stackLayers.find((l) => l.depth === 0);
+    if (this.shadow) {
+      const on = !!top?.source && this.worldRoot.visible;
+      this.shadow.visible = on;
+      if (top && on) {
+        const p = top.placement;
+        this.shadow.position.set(p.x - SHADOW_PAD, p.y - SHADOW_PAD);
+        this.shadow.width = top.world.width * p.sx + SHADOW_PAD * 2;
+        this.shadow.height = top.world.height * p.sy + SHADOW_PAD * 2;
+      }
+    }
+  }
+
+  private fits = new WeakMap<StackNode, { src: BackgroundSource; k: number; fit: { scale: number; x: number; y: number; imageWidth: number; imageHeight: number } }>();
+  /** One fit object per (source, scale): `setSource` diffs by identity. */
+  private fitFor(n: StackNode, src: BackgroundSource, k: number) {
+    const cur = this.fits.get(n);
+    if (cur && cur.src === src && cur.k === k) return cur.fit;
+    const fit = { scale: k, x: 0, y: 0, imageWidth: src.width, imageHeight: src.height };
+    this.fits.set(n, { src, k, fit });
+    return fit;
+  }
+
+  /** The root map's px -> screen. */
+  rootPlacement(): ScreenPlacement {
+    const v = this.view;
+    return { sx: v.scale * (v.aspect ?? 1), sy: v.scale, x: v.x, y: v.y };
+  }
+
+  /** Screen px per root px along x (the camera may be anisotropic, see SceneView). */
+  private get sx(): number {
+    return this.view.scale * (this.view.aspect ?? 1);
   }
 
   // ------------------------------------------------------------------------------ inputs
@@ -253,11 +464,13 @@ export class AtlasScene {
     const prev = this.data;
     this.data = next;
     if (this.app) this.applyData(next, prev);
+    // New root-space items (a re-root's pins) are placed in the next frame, camera moved or not.
+    this.viewDirty = this.zoomDirty = true;
     this.invalidate();
   }
 
-  setView(view: StageView): void {
-    if (view.scale !== this.view.scale) this.zoomDirty = true;
+  setView(view: SceneView): void {
+    if (view.scale !== this.view.scale || (view.aspect ?? 1) !== (this.view.aspect ?? 1)) this.zoomDirty = true;
     this.view = view;
     this.viewDirty = true;
     this.invalidate();
@@ -291,20 +504,19 @@ export class AtlasScene {
 
   invalidate(): void {
     this.dirty = true;
+    this.animOnly = false;
     if (!this.raf && this.app) this.raf = requestAnimationFrame(this.frame);
   }
 
   // ------------------------------------------------------------------------------ data
 
   private applyData(next: AtlasSceneData, prev: AtlasSceneData | null): void {
-    if (next.background !== prev?.background || next.renderScale !== prev?.renderScale || next.world !== prev?.world || this.placedBase !== next.background) {
-      const src = next.background;
-      const fit = src ? { scale: next.renderScale, x: 0, y: 0, imageWidth: src.width, imageHeight: src.height } : null;
-      this.background.setSource(src, fit);
+    // The flat maps are the stack (setStack); `background` feeds the globe and the plate shadow.
+    if (this.placedBase !== next.background) {
       this.placedBase = next.background;
       this.viewDirty = true;
     }
-    this.globe.setSource(next.background, next.world);
+    this.globe.setSource(next.background, next.homeWorld ?? next.world);
     if (this.mode === 'globe') this.globe.ensureTexture();
     this.globe.setPins(next.pins);
     if (next.outlines !== prev?.outlines || next.territories !== prev?.territories) this.globe.setOutlines(next.outlines, next.territories);
@@ -395,36 +607,63 @@ export class AtlasScene {
     this.raf = 0;
     const app = this.app;
     if (!app || !this.dirty) return;
-    this.dirty = false;
     const t0 = performance.now();
+    // Plan 12 S9 F18: a frame wanted only by the living atlas runs at ~30 fps, not the panel's 240.
+    if (this.animOnly && t0 - this.lastFrameAt < ANIM_FRAME_MS) {
+      this.raf = requestAnimationFrame(this.frame);
+      return;
+    }
+    this.dirty = false;
+    this.animOnly = false;
     const v = this.view;
-    if (this.mode === 'globe') {
+    const fadingMode = this.modeFadeStart > 0;
+    if (fadingMode) {
+      this.applyModeVisibility();
+      if (this.modeFadeStart > 0) this.dirty = true;
+      this.viewDirty = true;
+    }
+    if (this.mode === 'globe' || fadingMode) {
       const dt = this.lastGlobeAt ? t0 - this.lastGlobeAt : 16.7;
       this.lastGlobeAt = t0;
       if (this.globe.update(this.viewport, dt, this.fitScale)) this.dirty = true;
       else this.lastGlobeAt = 0;
-    } else if (this.viewDirty) {
-      this.viewDirty = false;
-      this.worldRoot.scale.set(v.scale);
-      this.worldRoot.position.set(v.x, v.y);
-      // Whole device pixels keep the markers and labels crisp while panning.
-      this.screenRoot.position.set(Math.round(v.x * this.res) / this.res, Math.round(v.y * this.res) / this.res);
-      this.background.update(v, this.viewport, IDENTITY);
-      if (this.shadow) {
-        const w = this.data?.background ? this.data.world : null;
-        this.shadow.visible = !!w;
-        if (w) {
-          this.shadow.position.set(v.x - SHADOW_PAD, v.y - SHADOW_PAD);
-          this.shadow.width = w.width * v.scale + SHADOW_PAD * 2;
-          this.shadow.height = w.height * v.scale + SHADOW_PAD * 2;
+    }
+    if (this.mode === 'flat' || fadingMode) {
+      if (this.viewDirty || this.stackDirty) {
+        this.stackDirty = false;
+        this.syncStack();
+        this.overlay?.place(this.rootPlacement(), this.viewport);
+      }
+      if (this.viewDirty) {
+        this.viewDirty = false;
+        // Whole device pixels keep the markers and labels crisp while panning.
+        this.screenRoot.position.set(Math.round(v.x * this.res) / this.res, Math.round(v.y * this.res) / this.res);
+        if (this.zoomDirty || this.placedScale !== v.scale) {
+          this.zoomDirty = false;
+          this.placedScale = v.scale;
+          this.placeAll();
         }
+        this.cullLabels();
       }
-      if (this.zoomDirty || this.placedScale !== v.scale) {
-        this.zoomDirty = false;
-        this.placedScale = v.scale;
-        this.placeAll();
+      // Plan 12 S9: root-space items belong to one map. After a re-root they wait for that map's
+      // data, then fade in (the world's names give way to the kingdom's).
+      const match = !this.data?.rootId || !v.rootId || this.data.rootId === v.rootId;
+      if (match && this.shownRoot !== v.rootId) {
+        const first = this.shownRoot === undefined;
+        this.shownRoot = v.rootId;
+        this.rootFadeStart = first ? 0 : t0;
       }
-      this.cullLabels();
+      if (!match) this.screenRoot.alpha = 0;
+      else if (this.rootFadeStart) {
+        const t = Math.min(1, (t0 - this.rootFadeStart) / ROOT_FADE_MS);
+        this.screenRoot.alpha = t * (2 - t);
+        if (t < 1) this.dirty = true;
+        else this.rootFadeStart = 0;
+      } else if (!fadingMode) this.screenRoot.alpha = 1;
+      if (this.overlay?.tick?.(t0) && !this.dirty) {
+        this.dirty = true;
+        this.animOnly = true;
+      }
     }
     // Hover animation (ease-out), a few frames only.
     if (this.mode === 'flat' && this.hoverSprite && this.hoverT < 1) {
@@ -434,7 +673,7 @@ export class AtlasScene {
     }
     app.render();
     const now = performance.now();
-    if (this.firstPixelsAt === null && this.background.ready) this.firstPixelsAt = now;
+    if (this.firstPixelsAt === null && this.topReady()) this.firstPixelsAt = now;
     this.recorder.push(this.lastFrameAt ? now - this.lastFrameAt : 16.7, now - t0);
     this.lastFrameAt = now;
     this.framesRendered++;
@@ -445,13 +684,13 @@ export class AtlasScene {
   private placeAll(): void {
     const s = this.view.scale;
     const r = this.res;
-    for (const n of this.nodes) n.sprite.position.set(Math.round(n.pin.x * s * r) / r, Math.round(n.pin.y * s * r) / r);
+    for (const n of this.nodes) n.sprite.position.set(Math.round(n.pin.x * this.sx * r) / r, Math.round(n.pin.y * s * r) / r);
     const m = this.unexploredSprite;
     if (m && this.data) {
       // World px per mask px (16 at the default 1:2 raster), so the mask lines up with the render.
       const per = Math.max(1, Math.round(this.data.world.width / m.texture.width));
       m.position.set(0, 0);
-      m.width = m.texture.width * per * s;
+      m.width = m.texture.width * per * this.sx;
       m.height = m.texture.height * per * s;
     }
     this.layoutLabels();
@@ -490,7 +729,7 @@ export class AtlasScene {
     const m = this.markerSize;
     for (const n of this.nodes) {
       const p = n.pin;
-      const x = p.x * s;
+      const x = p.x * this.sx;
       const y = p.y * s;
       // Markers are obstacles that always win: a label never covers another pin.
       boxes.push({ id: `#${p.id}`, x: x - m * 0.34, y: y - m * 0.95, w: m * 0.68, h: m * 0.95, priority: 0, fixed: true });
@@ -517,9 +756,9 @@ export class AtlasScene {
     for (const n of this.nodes) {
       const p = n.pin;
       if (!this.keptLabels.has(p.id) || p.id === this.hover.pinId) continue;
-      const sx = p.x * s + v.x;
-      const sy = p.y * s + v.y;
-      if (sx < -margin - 400 || sy < -margin || sx > this.viewport.width + margin || sy > this.viewport.height + margin) continue;
+      const px = p.x * this.sx + v.x;
+      const py = p.y * s + v.y;
+      if (px < -margin - 400 || py < -margin || px > this.viewport.width + margin || py > this.viewport.height + margin) continue;
       let t = this.labelTexts.get(p.id);
       if (!t) {
         if (budget-- <= 0) {
@@ -533,7 +772,7 @@ export class AtlasScene {
         this.labelLayer.addChild(t);
         this.labelTexts.set(p.id, t);
       }
-      t.position.set(Math.round((p.x * s + dx) * r) / r, Math.round((p.y * s + dy) * r) / r);
+      t.position.set(Math.round((p.x * this.sx + dx) * r) / r, Math.round((p.y * s + dy) * r) / r);
       t.visible = true;
     }
   }
@@ -575,12 +814,12 @@ export class AtlasScene {
     const k = 1 + (HOVER_SCALE - 1) * e;
     const s = this.view.scale;
     const base = this.textures.get(node.pin.colour, node.pin.glyph, node.pin.state, this.markerSize, this.res).bitmap;
-    this.hoverSprite.position.set(node.pin.x * s, node.pin.y * s);
+    this.hoverSprite.position.set(node.pin.x * this.sx, node.pin.y * s);
     this.hoverSprite.width = base.cssW * k;
     this.hoverSprite.height = base.cssH * k;
     if (this.hoverLabel) {
       const { dx, dy } = this.labelOffset();
-      this.hoverLabel.position.set(Math.round(node.pin.x * s + dx * k + 2), Math.round(node.pin.y * s + dy * k));
+      this.hoverLabel.position.set(Math.round(node.pin.x * this.sx + dx * k + 2), Math.round(node.pin.y * s + dy * k));
       this.hoverLabel.alpha = e;
     }
   }
@@ -593,7 +832,7 @@ export class AtlasScene {
     if (!t || t.outline.length < 6) return;
     const s = this.view.scale;
     const pts = new Array<number>(t.outline.length);
-    for (let i = 0; i < t.outline.length; i++) pts[i] = t.outline[i] * s;
+    for (let i = 0; i < t.outline.length; i++) pts[i] = t.outline[i] * (i % 2 ? s : this.sx);
     const colour = parseInt(t.colour.slice(1), 16) || 0xffffff;
     g.poly(pts, true).fill({ color: colour, alpha: 0.14 });
     g.poly(pts, true).stroke({ color: 0x000000, alpha: 0.35, width: 4.5, join: 'round' });
@@ -611,7 +850,7 @@ export class AtlasScene {
     const s = this.view.scale;
     for (const o of list) {
       const hot = o.projectId === this.hover.outlineId;
-      const pts = o.points.map((v) => v * s);
+      const pts = o.points.map((v, i) => v * (i % 2 ? s : this.sx));
       if (hot) g.poly(pts, true).fill({ color: 0xfff3d6, alpha: 0.1 });
       const dashes = dashSegments(pts, 9, 6);
       // Dark under-stroke then a light dash: reads on any terrain.
@@ -646,18 +885,18 @@ export class AtlasScene {
     if (this.mode === 'globe') return this.globe.pinScreenPoint(id);
     const p = this.data?.pins.find((x) => x.id === id);
     if (!p) return null;
-    return { x: p.x * this.view.scale + this.view.x, y: p.y * this.view.scale + this.view.y };
+    return { x: p.x * this.sx + this.view.x, y: p.y * this.view.scale + this.view.y };
   }
 
   backgroundReady(): boolean {
-    return this.background.ready;
+    return this.topReady();
   }
 
   /** Resolves once the background shows real pixels (or there is none) and no frame is pending. */
   async settled(timeoutMs = 10000): Promise<boolean> {
     const t0 = performance.now();
     while (performance.now() - t0 < timeoutMs) {
-      const ready = this.mode === 'globe' ? this.globe.textureReady && !this.globe.camera.moving : this.background.ready;
+      const ready = this.mode === 'globe' ? this.globe.textureReady && !this.globe.camera.moving : this.topReady();
       if ((!this.data?.background || ready) && !this.raf) return true;
       await new Promise((r) => setTimeout(r, 30));
     }

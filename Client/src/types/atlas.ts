@@ -99,6 +99,29 @@ export interface AtlasView {
   /** Plan/10 GLB-S3: the blackout's share of the map's AREA (0..1; on a globe, of the sphere's
    * surface) and its style - the legend's "Unexplored 46%". Null = no Unexplored layer. */
   unexplored: UnexploredInfo | null;
+  /** Plan 12 S9 (F18 living atlas): where the sea is, 1:16 grayscale PNG (absolute URL, 255 =
+   * open water). On player reads water under the Unexplored blackout is 0, so the shimmer never
+   * outlines a hidden coast. Null = no land layer (the effect then draws clouds only). */
+  waterMaskUrl: string | null;
+}
+
+/** Plan 12 S9 (F14): one hit of the world-wide place search (`GET /atlas/worlds/{id}/places`):
+ * a map, a pin (by its linked entity's live name), a label or a named territory on ANY atlas map
+ * of the world, with its path up the chain so the viewer can fly there through every level. */
+export interface AtlasPlaceHit {
+  kind: 'map' | 'pin' | 'label' | 'territory';
+  /** The item's id (pin / label / region), or the project id for kind 'map'. */
+  id: string;
+  name: string;
+  /** "Town", "Bay map", "Landmark, tier 4"... - short, shown before the path. */
+  subtitle: string;
+  /** The map the place is on (the map itself for kind 'map'). */
+  projectId: string;
+  /** Where on that map, in its canvas px (a territory: its centroid). Null for kind 'map'. */
+  x: number | null;
+  y: number | null;
+  /** Top-level map first, ending with `projectId`. */
+  chain: Array<{ id: string; name: string }>;
 }
 
 export interface UnexploredInfo {

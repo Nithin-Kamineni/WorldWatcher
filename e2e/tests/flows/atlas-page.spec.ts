@@ -117,8 +117,9 @@ test('atlas page: hero, pins, preview, detail map, breadcrumb, territories, play
   expect(ov.explicit_hero_id).toBe(parent.id);
 
   // ---- search places -> fly to the pin
+  // Plan 12 S9: the search spans every map of the world - the pin's row, not the detail map's.
   await page.getByTestId('atlas-search').fill('virell');
-  await page.getByTestId('atlas-search-hit').first().click();
+  await page.locator('[data-testid="atlas-search-hit"][data-kind="pin"]').first().click();
   await expect(page.getByTestId('pin-preview-title')).toHaveText('Port Virell', { timeout: 5000 });
 
   // ---- open the detail map through its dashed outline (top edge), breadcrumb back
@@ -132,7 +133,14 @@ test('atlas page: hero, pins, preview, detail map, breadcrumb, territories, play
     await page.mouse.move(ep.x, ep.y);
     await expect(page.getByTestId('pin-preview-title')).toHaveText('Virell Harbour', { timeout: 3000 });
   }).toPass({ timeout: 30_000 });
+  // Plan 12 S9: a published detail map is flown into (seamless zoom), not opened on its own page.
   await page.mouse.click(ep.x, ep.y);
+  await expect
+    .poll(() => page.evaluate(() => (window.__wwAtlas as unknown as { seamless(): { rootId: string } }).seamless().rootId), { timeout: 20_000 })
+    .toBe(child.id);
+  await expect(page.getByTestId(`atlas-ladder-rung-${child.id}`)).toHaveAttribute('data-state', 'current');
+  // Its own page still has the breadcrumb.
+  await page.goto(scratch.worldUrl('/atlas/virell-harbour'));
   await expect(page).toHaveURL(/\/atlas\/virell-harbour/);
   // UI7: the breadcrumb is the header's eyebrow (ancestors only); the map itself is the title.
   await expect(page.getByTestId('atlas-breadcrumb')).toContainText('The Shattered Coast');

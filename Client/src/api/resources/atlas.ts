@@ -3,12 +3,12 @@
  * LIGHT on purpose: the Atlas viewer imports this, and it must not pull in the editor bundle - so
  * no imports from editor/core beyond the pure atlas/links + document/pins types. */
 import { apiGet, apiPost, apiPut, apiUrl } from '../client';
-import type { ApiAtlasView, ApiAtlasOverview, ApiUnexploredInfo, ApiUnexploredSummary, ApiBreadcrumbItem, ApiAtlasProjectCard, ApiEntitySearchHit, ApiPlayerProject, ApiResolvedLink } from '../types';
+import type { ApiAtlasPlaceHit, ApiAtlasView, ApiAtlasOverview, ApiUnexploredInfo, ApiUnexploredSummary, ApiBreadcrumbItem, ApiAtlasProjectCard, ApiEntitySearchHit, ApiPlayerProject, ApiResolvedLink } from '../types';
 import { adaptAtlasOverview, adaptAtlasProjectCard, adaptEntitySearchHit, adaptPlayerProject, adaptResolvedLink } from '../adapters';
 import { normalizePins, type PinEntityType, type PinLink } from '../../editor/core/document/pins';
 import { normalizeRegions } from '../../editor/core/document/vector';
 import type { ResolvedEntity } from '../../editor/core/atlas/links';
-import type { AtlasOverview, AtlasProjectCard, AtlasView, BreadcrumbItem, EntitySearchHit, PlayerProject, UnexploredInfo, UnexploredSummary } from '../../types/atlas';
+import type { AtlasOverview, AtlasPlaceHit, AtlasProjectCard, AtlasView, BreadcrumbItem, EntitySearchHit, PlayerProject, UnexploredInfo, UnexploredSummary } from '../../types/atlas';
 
 export async function getAtlasOverview(worldId: string): Promise<AtlasOverview> {
   return adaptAtlasOverview(await apiGet<ApiAtlasOverview>(`/atlas/worlds/${worldId}`));
@@ -68,7 +68,29 @@ export async function getAtlasView(projectId: string, opts: { player?: boolean }
     projection: r.projection === 'equirect' ? 'equirect' : 'flat',
     unexploredMaskUrl: r.unexplored_mask_url ? apiUrl(r.unexplored_mask_url) : null,
     unexplored: adaptUnexploredInfo(r.unexplored),
+    waterMaskUrl: r.water_mask_url ? apiUrl(r.water_mask_url) : null,
   };
+}
+
+/** Plan 12 S9 (F14): find a place on ANY atlas map of the world, every level. `player` searches
+ * only what THE player filter leaves (server-side). Empty `q` = no request, no hits. */
+export async function searchAtlasPlaces(worldId: string, q: string, opts: { player?: boolean; limit?: number } = {}): Promise<AtlasPlaceHit[]> {
+  if (!q.trim()) return [];
+  const rows = await apiGet<ApiAtlasPlaceHit[]>(`/atlas/worlds/${worldId}/places`, {
+    q,
+    ...(opts.player ? { player: 'true' } : {}),
+    ...(opts.limit ? { limit: opts.limit } : {}),
+  });
+  return rows.map((h) => ({
+    kind: h.kind,
+    id: h.id,
+    name: h.name,
+    subtitle: h.subtitle,
+    projectId: h.project_id,
+    x: h.x ?? null,
+    y: h.y ?? null,
+    chain: (h.chain ?? []).map((c) => ({ id: c.id, name: c.name })),
+  }));
 }
 
 function adaptUnexploredInfo(u: ApiUnexploredInfo | null | undefined): UnexploredInfo | null {

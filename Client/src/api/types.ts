@@ -1381,6 +1381,20 @@ export interface ApiAtlasView {
   unexplored_mask_url?: string | null;
   /** Plan/10 GLB-S3: the blackout's share of the map's area (0..1) + style; null = no layer. */
   unexplored?: ApiUnexploredInfo | null;
+  /** Plan 12 S9 (F18): API-relative path of the 1:16 open-sea PNG (255 = sea), or null = no land layer. */
+  water_mask_url?: string | null;
+}
+
+/** Plan 12 S9 (F14): `GET /atlas/worlds/{id}/places`. */
+export interface ApiAtlasPlaceHit {
+  kind: 'map' | 'pin' | 'label' | 'territory';
+  id: string;
+  name: string;
+  subtitle: string;
+  project_id: string;
+  x: number | null;
+  y: number | null;
+  chain: Array<{ id: string; name: string }>;
 }
 
 export interface ApiUnexploredInfo {

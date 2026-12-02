@@ -134,6 +134,21 @@ export class BackgroundLayer {
       maxX: Math.max(...corners.map((c) => c.x)),
       maxY: Math.max(...corners.map((c) => c.y)),
     };
+    this.showLevel(level, rect);
+  }
+
+  /** Plan 12 S9 (the Atlas's stacked pyramids): the caller already knows the visible rect in IMAGE
+   * px and the screen px per image px - a child map placed under an anisotropic, re-rooted camera
+   * has no single StageView to pass to `update`. */
+  updateRegion(screenPxPerImagePx: number, rect: { minX: number; minY: number; maxX: number; maxY: number }): void {
+    const src = this.source;
+    if (!src || src.kind !== 'pyramid' || !this.fit) return;
+    this.showLevel(pyramidLevelFor(screenPxPerImagePx, src.levels), rect);
+  }
+
+  private showLevel(level: number, rect: { minX: number; minY: number; maxX: number; maxY: number }): void {
+    const src = this.source;
+    if (!src || src.kind !== 'pyramid') return;
     this.currentLevel = level;
     if (level !== src.levels - 1) for (const [tx, ty] of tilesInRect(rect, level, src.width, src.height, src.tileSize)) this.request(level, tx, ty, false);
     // Only the current level shows over the base; others stay cached for a quick zoom back.

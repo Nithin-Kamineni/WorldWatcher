@@ -4,6 +4,10 @@
 - `/atlas/links/resolve`: live names / previews / faction colours for pin and territory links,
   across every campaign of the world (4R), redacted for players (6R) - services/atlas_links.py.
 - `/atlas/entities`: the pin picker's search, same scope.
+- `/atlas/worlds/{world_id}/places`: Plan 12 S9 world-wide place search (every atlas map, every
+  level, player-filtered on player reads) - services/atlas_places.py.
+- `/atlas/projects/{id}/water.png`: Plan 12 S9 open-sea mask for the living atlas -
+  services/water_mask.py.
 - `/atlas/projects/{id}/breadcrumb` and `/children`: nested detail maps (parent_project_id).
 - `/atlas/projects/{id}/player`: the document through THE player filter
   (services/atlas_visibility.py) plus the player render only - never the GM render, GM-only
@@ -27,12 +31,14 @@ from app.models import Article, Asset, Campaign, Creature, Faction, Map, Note, Q
 from app.models.map_projects import MapProject
 from app.schemas.atlas import (
     AtlasOverview,
+    AtlasPlaceHit,
     AtlasProjectCard,
     AtlasViewRead,
     BreadcrumbItem,
     EntitySearchHit,
     HeroUpdate,
     LinkResolveRequest,
+    PlaceChainItem,
     PlayerProjectRead,
     ResolvedLink,
     UnexploredHiddenCounts,
@@ -40,8 +46,8 @@ from app.schemas.atlas import (
     UnexploredSummary,
 )
 from app.services.atlas_links import resolve_links
-from app.services import unexplored_mask
-from app.services.atlas_visibility import player_document, rect_fully_unexplored, unexplored_hidden_counts
+from app.services import atlas_places, unexplored_mask, water_mask
+from app.services.atlas_visibility import gm_only_layer_ids, player_document, rect_fully_unexplored, unexplored_hidden_counts
 from app.services.map_publish import project_state, read_state
 
 router = APIRouter(prefix="/atlas", tags=["atlas"])
@@ -174,6 +180,150 @@ async def search_entities(
     return hits[:limit]
 
 
+#: Entities matched by name per kind before pins are scanned for links to them. Generous: a pin
+#: hit is only found through this set, and the result is cut to `limit` afterwards anyway.
+PLACE_ENTITY_CAP = 500
+PIN_TYPE_LABELS = {"article": "Article", "npc": "NPC", "faction": "Faction", "quest": "Quest", "map": "Map", "note": "Note", "project": "Map"}
+
+
+async def _entities_named(db: AsyncSession, world_id: uuid.UUID, pat: str, player: bool) -> set[tuple[str, str]]:
+    """(type, lower-case id) of every pin-linkable entity of the world whose name matches - the
+    same scope as `search_entities` (the world + every campaign of it). Notes never on player
+    reads (a note-linked pin is GM-only; the player filter has dropped those pins already)."""
+    camp_ids = list((await db.execute(select(Campaign.id).where(Campaign.world_id == world_id))).scalars().all())
+    out: set[tuple[str, str]] = set()
+
+    async def run(kind: str, stmt) -> None:
+        for i in (await db.execute(stmt.limit(PLACE_ENTITY_CAP))).scalars().all():
+            out.add((kind, str(i).lower()))
+
+    await run("article", select(Article.id).where(Article.world_id == world_id, Article.name.ilike(pat)))
+    await run("project", select(MapProject.id).where(MapProject.world_id == world_id, MapProject.name.ilike(pat)))
+    if camp_ids:
+        await run("npc", select(Creature.id).where(Creature.campaign_id.in_(camp_ids), Creature.category == "npc", Creature.name.ilike(pat)))
+        await run("faction", select(Faction.id).where(Faction.campaign_id.in_(camp_ids), Faction.name.ilike(pat)))
+        await run("quest", select(Quest.id).where(Quest.campaign_id.in_(camp_ids), Quest.name.ilike(pat)))
+        await run("map", select(Map.id).where(Map.campaign_id.in_(camp_ids), Map.name.ilike(pat)))
+        if not player:
+            await run("note", select(Note.id).where(Note.campaign_id.in_(camp_ids), Note.name.ilike(pat)))
+    return out
+
+
+async def _place_indexes(db: AsyncSession, rows: list, player: bool) -> dict[uuid.UUID, atlas_places.PlaceIndex]:
+    """Each project's searchable index, from the LRU when its revision is unchanged; documents are
+    loaded (one query) only for the misses."""
+    out: dict[uuid.UUID, atlas_places.PlaceIndex] = {}
+    missing = []
+    for r in rows:
+        hit = atlas_places.cached(r.id, r.revision, player)
+        if hit is not None:
+            out[r.id] = hit
+        else:
+            missing.append(r)
+    if missing:
+        docs = dict((await db.execute(
+            select(MapProject.id, MapProject.document).where(MapProject.id.in_([r.id for r in missing]))
+        )).all())
+        for r in missing:
+            idx = await run_in_threadpool(atlas_places.build_index, r.id, docs.get(r.id) or {}, player)
+            atlas_places.store(r.id, r.revision, player, idx)
+            out[r.id] = idx
+    return out
+
+
+@router.get("/worlds/{world_id}/places", response_model=list[AtlasPlaceHit])
+async def search_places(
+    world_id: uuid.UUID,
+    q: str = "",
+    player: bool = False,
+    limit: int = Query(20, ge=1, le=50),
+    db: AsyncSession = Depends(get_db),
+):
+    """Plan 12 S9 (F14): find a place anywhere in the world - every atlas map at every level
+    (parent_project_id chains): map names, labels, named territories and pins whose linked
+    entity's name matches. Case-insensitive substring; prefix matches first, then shallower maps,
+    then name.
+
+    `player=true` searches what players get and nothing more: each document goes through THE
+    player filter with its blackout (services/atlas_places.py builds the index from
+    `player_document`), pin names come from `resolve_links(player=True)`, and a detail map that
+    `/children?player=true` would drop - its rect entirely under its parent's blackout - is gone
+    with every map below it."""
+    await get_or_404(db, World, world_id)
+    ql = " ".join(q.split()).lower()
+    if not ql:
+        return []
+    rows = (await db.execute(
+        select(MapProject.id, MapProject.name, MapProject.parent_project_id, MapProject.revision)
+        .where(MapProject.world_id == world_id, MapProject.mode == "atlas")
+    )).all()
+    if not rows:
+        return []
+    by_id = {r.id: r for r in rows}
+    indexes = await _place_indexes(db, list(rows), player)
+
+    # Chains (top first), cut at a cycle or MAX_DEPTH like the breadcrumb.
+    chains: dict[uuid.UUID, list] = {}
+    for r in rows:
+        chain, seen, cur = [], set(), r
+        while cur is not None and cur.id not in seen and len(chain) < MAX_DEPTH:
+            seen.add(cur.id)
+            chain.append(cur)
+            cur = by_id.get(cur.parent_project_id) if cur.parent_project_id else None
+        chains[r.id] = list(reversed(chain))
+
+    # Player reads: a map is gone when any step down its chain lies entirely under the blackout.
+    def dropped(pid: uuid.UUID) -> bool:
+        chain = chains[pid]
+        for parent, child in zip(chain, chain[1:]):
+            under = indexes[parent.id].hidden_sampler()
+            if under is not None and rect_fully_unexplored(indexes[child.id].parent_rect, under):
+                return True
+        return False
+
+    live = [r for r in rows if not (player and dropped(r.id))]
+
+    def match(name: str) -> bool:
+        return ql in name.lower()
+
+    found: list[tuple[str, str, str, str, uuid.UUID, Optional[float], Optional[float]]] = []
+    for r in live:
+        if match(r.name):
+            found.append(("map", str(r.id), r.name, "Detail map" if r.parent_project_id else "Map", r.id, None, None))
+        idx = indexes[r.id]
+        for lab in idx.labels:
+            if match(lab.text):
+                found.append(("label", lab.id, lab.text, lab.subtitle, r.id, lab.x, lab.y))
+        for reg in idx.regions:
+            if match(reg.name):
+                found.append(("territory", reg.id, reg.name, reg.subtitle, r.id, reg.x, reg.y))
+
+    # Pins: entities by name first, then the pins that link to them; the live (and, for
+    # players, redacted) names of only those few come from the resolver.
+    entities = await _entities_named(db, world_id, f"%{ql}%", player)
+    if entities:
+        pin_hits = [(r.id, pin) for r in live for pin in indexes[r.id].pins if (pin.link_type, pin.link_id) in entities]
+        if pin_hits:
+            links = [{"type": pin.link_type, "id": pin.link_id} for _, pin in pin_hits]
+            resolved = {(x["type"], x["id"]): x for x in await resolve_links(db, world_id, links, player=player)}
+            for pid, pin in pin_hits:
+                res = resolved.get((pin.link_type, pin.link_id))
+                if not res or res.get("missing") or not res.get("name") or not match(res["name"]):
+                    continue
+                kind = PIN_TYPE_LABELS.get(pin.link_type, pin.link_type.title())
+                sub = f"{kind} · {pin.group}" if pin.group else kind
+                found.append(("pin", pin.id, res["name"], sub, pid, pin.x, pin.y))
+
+    found.sort(key=lambda h: (0 if h[2].lower().startswith(ql) else 1, len(chains[h[4]]), h[2].lower(), h[0], h[1]))
+    return [
+        AtlasPlaceHit(
+            kind=kind, id=item_id, name=name, subtitle=sub, project_id=pid, x=x, y=y,
+            chain=[PlaceChainItem(id=c.id, name=c.name) for c in chains[pid]],
+        )
+        for kind, item_id, name, sub, pid, x, y in found[:limit]
+    ]
+
+
 @router.get("/projects/{project_id}/breadcrumb", response_model=list[BreadcrumbItem])
 async def breadcrumb(project_id: uuid.UUID, db: AsyncSession = Depends(get_db)):
     """Root first, this project last (world -> region -> city). Stops on a cycle or at MAX_DEPTH."""
@@ -271,6 +421,37 @@ async def unexplored_png(project_id: uuid.UUID, db: AsyncSession = Depends(get_d
     return Response(content=png, media_type="image/png", headers={"Cache-Control": "private, max-age=60"})
 
 
+def _player_land(doc: dict) -> bool:
+    """Does the map have a land layer players get? (A GM-only land layer loses its tiles in the
+    player filter, so for players it is as good as none.)"""
+    layer = water_mask.land_layer(doc)
+    return layer is not None and layer.get("id") not in gm_only_layer_ids(doc)
+
+
+def _water_url(p: MapProject, player: bool) -> Optional[str]:
+    doc = p.document or {}
+    if not (_player_land(doc) if player else water_mask.land_layer(doc) is not None):
+        return None
+    return f"/atlas/projects/{p.id}/water.png?rev={p.revision}" + ("&player=true" if player else "")
+
+
+@router.get("/projects/{project_id}/water.png")
+async def water_png(project_id: uuid.UUID, player: bool = False, db: AsyncSession = Depends(get_db)):
+    """Plan 12 S9 (F18 living atlas): where the open sea is, 1:16 grayscale PNG (255 = sea, 0 =
+    land; freshwater is not sea) from the land tiles on disk - services/water_mask.py. On player
+    reads every px under the Unexplored blackout is 0, so the shimmer never traces a hidden coast.
+    A map without a land layer answers a 1x1 black PNG, like unexplored.png."""
+    p = await get_or_404(db, MapProject, project_id)
+    if p.mode != "atlas":
+        raise HTTPException(status_code=404, detail="not an atlas map")
+    doc = p.document or {}
+    if player and not _player_land(doc):
+        doc = {k: v for k, v in doc.items() if k != "groups"}  # no land layer -> the 1x1 answer
+    mask = await _load_mask(p) if player else None
+    png = await run_in_threadpool(water_mask.water_png, p.id, doc, mask)
+    return Response(content=png, media_type="image/png", headers={"Cache-Control": "private, max-age=60"})
+
+
 def canvas_projection(doc: dict) -> str:
     """Plan/10 GLB3: "equirect" for a 2:1 globe map (document.canvas.projection), else "flat"."""
     canvas = doc.get("canvas") if isinstance(doc, dict) else None
@@ -305,6 +486,7 @@ async def atlas_view(project_id: uuid.UUID, player: bool = False, db: AsyncSessi
         unexplored_mask_url=_mask_url(p),
         projection=canvas_projection(doc),
         unexplored=_unexplored_info(full, mask),
+        water_mask_url=_water_url(p, player),
     )
 
 
