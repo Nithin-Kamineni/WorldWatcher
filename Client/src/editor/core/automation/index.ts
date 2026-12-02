@@ -29,6 +29,7 @@ import { registerGridCommands } from './gridCommands';
 import { registerMeasureCommands } from './measureCommands';
 import { registerTraceCommands } from './traceCommands';
 import { registerDetailCommands } from './detailCommands';
+import { registerParentSyncCommands } from './parentSyncCommands';
 import { registerPinCommands } from './pinCommands';
 import { registerPublishCommands } from './publishCommands';
 import { registerVttCommands } from './vttCommands';
@@ -83,6 +84,7 @@ export function createAutomationRegistry(): CommandRegistry {
   registerPinCommands(registry); // Phase 8: pins, pin groups, territory factions, link.resolve
   registerPublishCommands(registry); // Phase 8: project.publish, atlas.setHero
   registerDetailCommands(registry); // Phase 8: detail.create / detail.repullTerrain, project.importWonderdraft
+  registerParentSyncCommands(registry); // Plan 12 S5: parent.pull / pushPlan / push / setPushUp
   registerVttCommands(registry); // Phase 7: vtt.preview / vtt.export / vtt.import (Universal VTT .dd2vtt)
   registerFloorCommands(registry); // Phase 7: floor.list / add / rename / move / remove / setActive
   registerSendCommands(registry); // Phase 7: project.sendToMap / project.saveToLibrary

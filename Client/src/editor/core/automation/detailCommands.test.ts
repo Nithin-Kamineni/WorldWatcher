@@ -62,6 +62,30 @@ describe('detail-map + Wonderdraft automation', () => {
     ed.dispose();
   });
 
+  it('detail.create with a centre + km: a frame on a globe, a rect on a flat map, mode from the zoom (Plan 12 S5)', async () => {
+    const globe = await open(createDocument({ mode: 'atlas', width: 8192, height: 4096, projection: 'equirect' }));
+    globe.doc.canvas.units = { name: 'km', perPixel: 40075 / 8192 };
+    const g = host(globe);
+    const res = await createAutomationRegistry().runBatch(g.h, [{ name: 'detail.create', args: { centre: { x: 4096, y: 1400 }, widthKm: 900, heightKm: 450 } }]);
+    expect(res.ok).toBe(true);
+    const call = g.calls[0] as { frame: { childWidth: number; childHeight: number; kmPerPx: number }; kind: string; mode: string; rect: { width: number } };
+    expect(call.kind).toBe('kingdom');
+    expect(call.frame.childWidth).toBe(8192);
+    expect(call.frame.childHeight).toBe(4096);
+    // World ~4.9 km/px -> 900 km on 8192 px is ~0.11 km/px: ~45x = refine.
+    expect(call.mode).toBe('refine');
+    globe.dispose();
+
+    const flat = await open(createDocument({ mode: 'atlas', width: 4096, height: 2048 }));
+    flat.doc.canvas.units = { name: 'km', perPixel: 2 };
+    const f = host(flat);
+    expect((await createAutomationRegistry().runBatch(f.h, [{ name: 'detail.create', args: { centre: { x: 2000, y: 1000 }, widthKm: 320, heightKm: 160, mode: 'resample' } }])).ok).toBe(true);
+    expect(f.calls[0]).toMatchObject({ rect: { x: 1920, y: 960, width: 160, height: 80 }, mode: 'resample', kind: 'province' });
+    // Neither a rect nor a km box: refused.
+    expect((await createAutomationRegistry().runBatch(f.h, [{ name: 'detail.create', args: {} }])).ok).toBe(false);
+    flat.dispose();
+  });
+
   it('detail.create refuses a battlemap and a bad resolution', async () => {
     const bm = await open(createDocument({ mode: 'battlemap', width: 1024, height: 1024 }));
     expect((await createAutomationRegistry().runBatch(host(bm).h, [{ name: 'detail.create', args: { rect: { x: 0, y: 0, width: 100, height: 100 } } }])).ok).toBe(false);

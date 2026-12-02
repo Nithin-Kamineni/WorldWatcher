@@ -49,6 +49,23 @@ router = APIRouter(prefix="/atlas", tags=["atlas"])
 MAX_DEPTH = 32
 
 
+_FRAME_KEYS = ("lat0", "lon0", "kmPerPx", "parentWidth", "parentHeight", "equatorKm", "childWidth", "childHeight")
+
+
+def _parent_frame(frame) -> Optional[dict]:
+    """Plan 12 S5: a globe child's frame (document.parent.frame, editor/core/atlas/geoFrame.ts),
+    so the parent can draw its TRUE outline. Only the projection numbers - geometry already implied
+    by parent_rect, so it is as player-safe as the rect. Anything malformed -> None (the rect)."""
+    if not isinstance(frame, dict) or frame.get("kind") != "globe":
+        return None
+    vals = {k: frame.get(k) for k in _FRAME_KEYS}
+    if not all(isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v) for v in vals.values()):
+        return None
+    if any(vals[k] <= 0 for k in ("kmPerPx", "parentWidth", "parentHeight", "equatorKm", "childWidth", "childHeight")):
+        return None
+    return {"kind": "globe", **{k: float(v) for k, v in vals.items()}}
+
+
 async def _cards(db: AsyncSession, projects: list[MapProject]) -> list[AtlasProjectCard]:
     if not projects:
         return []
@@ -74,6 +91,7 @@ async def _cards(db: AsyncSession, projects: list[MapProject]) -> list[AtlasProj
         rect = parent.get("rect") if isinstance(parent, dict) else None
         if isinstance(rect, dict) and all(isinstance(rect.get(k), (int, float)) for k in ("x", "y", "width", "height")):
             card.parent_rect = {k: float(rect[k]) for k in ("x", "y", "width", "height")}
+            card.parent_frame = _parent_frame(parent.get("frame"))
         out.append(card)
     return out
 

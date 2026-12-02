@@ -3,7 +3,8 @@ import { tileKey } from '../../../engine/maskTiles';
 import { createDocument } from '../document/createDocument';
 import { migrate } from '../document/migrate';
 import type { MapProjectDoc } from '../document/types';
-import { buildDetailDocument, PARENT_TRACE_LAYER_NAME, repullTargets, resampledRasterIds, resampleJobFor, withTrace } from './detailMap';
+import { buildDetailDocument, PARENT_TRACE_LAYER_NAME, repullTargets, reprojectTrace, resampledRasterIds, resampleJobFor, withTrace } from './detailMap';
+import { frameBounds, frameParentToChild, makeGlobeFrame } from './geoFrame';
 import { childCanvasSize, maskResampleSpec } from './detailRect';
 import { hashBytes, resampleTiles, type ResampleSource } from './detailResample';
 
@@ -156,5 +157,82 @@ describe('detail-map document', () => {
     child.groups.find((g) => g.id === 'terrain')!.layers.push({ id: 'colourPaint_own', kind: 'colourPaint', name: 'Mine', visible: true, locked: false, opacity: 1, blend: 'normal', gmOnly: false, params: { format: 'rgba', target: 'land' } });
     const t = repullTargets(parent, child, ['land'], ['land', 'freshwater', 'colourPaint_own']);
     expect(t.map((x) => x.rasterId).sort()).toEqual(['freshwater', 'land']);
+  });
+});
+
+describe('reprojected detail maps (Plan 12 S5)', () => {
+  const P = '33333333-3333-4333-8333-333333333333';
+
+  function globeParent(): MapProjectDoc {
+    const d = migrate(createDocument({ mode: 'atlas', width: 8192, height: 4096, projection: 'equirect' }));
+    d.groups.find((g) => g.id === 'paths')!.layers.push({ id: 'paths_a', kind: 'paths', name: 'Roads', visible: true, locked: false, opacity: 1, blend: 'normal', gmOnly: false, params: {} });
+    d.groups.find((g) => g.id === 'overlay')!.layers.push({ id: 'labels_a', kind: 'labels', name: 'Names', visible: true, locked: false, opacity: 1, blend: 'normal', gmOnly: false, params: {} });
+    d.paths = [{ id: 'p1', layer: 'paths_a', points: [4500, 1300, 4600, 1320], style: 'wd:dashed', colour: '#553311', width: 4 } as unknown as MapProjectDoc['paths'][number]];
+    d.labels = [
+      { id: 'lf', layer: 'labels_a', text: 'Silverrun', x: 4550, y: 1310, font: 'IM Fell DW Pica', size: 30, colour: '#000000', featureId: 'wg1.1' },
+      { id: 'lp', layer: 'labels_a', text: 'Plain', x: 4550, y: 1310, font: 'IM Fell DW Pica', size: 30, colour: '#000000' },
+      { id: 'lfar', layer: 'labels_a', text: 'Far sea', x: 100, y: 100, font: 'IM Fell DW Pica', size: 30, colour: '#000000', featureId: 'sea1' },
+    ];
+    d.rivers = [{ id: 'wg1.1', points: [4480, 1250, 4560, 1310, 4640, 1380], width: 6, roughness: 0.4, meander: 10, fadeIn: true, taper: true, seed: 5 }];
+    d.featureNames = { 'wg1.1': { kind: 'river', name: 'Silverrun', at: '2026-12-01T00:00:00.000Z' }, sea1: { kind: 'sea', name: 'Far sea', at: '2026-12-01T00:00:00.000Z' } };
+    return d;
+  }
+
+  it('a framed child is true km, flat, mapped through the frame, and keeps feature names', () => {
+    const parent = globeParent();
+    const frame = makeGlobeFrame(parent.canvas, { x: 4550, y: 1310 }, 1000, 500, { width: 8192, height: 4096 });
+    const plan = buildDetailDocument(parent, P, { x: 0, y: 0, width: 1, height: 1 }, '8k', { frame, mode: 'refine', kind: 'kingdom' });
+    const doc = plan.doc;
+    expect(plan.child).toEqual({ width: 8192, height: 4096 });
+    expect(doc.canvas.projection).toBeUndefined();
+    expect(doc.canvas.units).toEqual({ name: 'km', perPixel: frame.kmPerPx });
+    expect(doc.parent).toMatchObject({ projectId: P, rect: frameBounds(frame), mode: 'refine', kind: 'kingdom' });
+    expect(doc.parent!.frame).toEqual(frame);
+    const p = frameParentToChild(frame, 4500, 1300);
+    expect(doc.paths[0].points[0]).toBeCloseTo(p.x, 6);
+    expect(doc.paths[0].points[1]).toBeCloseTo(p.y, 6);
+    // The centre lands in the middle.
+    const c = frameParentToChild(frame, 4550, 1310);
+    expect(c.x).toBeCloseTo(4096, 0);
+    expect(doc.labels.map((l) => l.id)).toEqual(['lf']);
+    expect(doc.labels[0].size).toBeLessThanOrEqual(8192 / 12);
+    expect(doc.labels[0].size).toBeGreaterThanOrEqual(8192 / 200);
+    expect(Object.keys(doc.featureNames ?? {})).toEqual(['wg1.1']);
+    // Refine: the river comes along as a record with the same id.
+    expect(doc.rivers?.map((r) => r.id)).toEqual(['wg1.1']);
+    expect(migrate(JSON.parse(JSON.stringify(doc))).parent!.frame).toEqual(frame);
+  });
+
+  it('context mode copies no paths, territories or rivers', () => {
+    const parent = globeParent();
+    const frame = makeGlobeFrame(parent.canvas, { x: 4550, y: 1310 }, 4, 2, { width: 8192, height: 4096 });
+    const doc = buildDetailDocument(parent, P, { x: 0, y: 0, width: 1, height: 1 }, '8k', { frame, mode: 'context', kind: 'city' }).doc;
+    expect(doc.paths).toEqual([]);
+    expect(doc.regions).toEqual([]);
+    expect(doc.rivers).toBeUndefined();
+    expect(doc.parent!.mode).toBe('context');
+  });
+
+  it('reprojectTrace maps the frame centre to the image centre', () => {
+    const parent = globeParent();
+    const frame = makeGlobeFrame(parent.canvas, { x: 4550, y: 1310 }, 1000, 500, { width: 8192, height: 4096 });
+    const rect = frameBounds(frame);
+    const f = 1;
+    const w = rect.width;
+    const h = rect.height;
+    // A picture whose red = parent x - rect.x (mod 256), green = parent y - rect.y.
+    const src = new Uint8ClampedArray(w * h * 4);
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) src.set([x & 255, y & 255, 0, 255], (y * w + x) * 4);
+    const out = reprojectTrace(src, w, h, rect, f, frame, 512);
+    expect(out.width).toBe(512);
+    expect(out.height).toBe(256);
+    const o = (128 * 512 + 256) * 4;
+    expect(Math.abs(out.data[o] - ((4550 - rect.x) & 255))).toBeLessThanOrEqual(2);
+    expect(Math.abs(out.data[o + 1] - ((1310 - rect.y) & 255))).toBeLessThanOrEqual(2);
+  });
+
+  it('an unframed child records mode / kind only when given', () => {
+    const plain = buildDetailDocument(parentDoc(), P, { x: 1000, y: 500, width: 1000, height: 500 }, '2x', { mode: 'resample', kind: 'province' }).doc;
+    expect(plain.parent).toEqual({ projectId: P, rect: { x: 1000, y: 500, width: 1000, height: 500 }, mode: 'resample', kind: 'province' });
   });
 });

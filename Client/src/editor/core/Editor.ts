@@ -1193,6 +1193,15 @@ export class Editor implements EditorWrites {
     }, wait);
   }
 
+  private readonly savedListeners = new Set<(revision: number) => void>();
+
+  /** Plan 12 S5: called after every successful save (with the new revision) - push-up to the
+   * maps above runs from here, after the save, never inside it. */
+  onSaved(listener: (revision: number) => void): () => void {
+    this.savedListeners.add(listener);
+    return () => this.savedListeners.delete(listener);
+  }
+
   /** Upload changed tiles, then PATCH the document. Resolves true when saved. */
   save(): Promise<boolean> {
     if (this.saving) {
@@ -1266,6 +1275,13 @@ export class Editor implements EditorWrites {
         this.scheduleAutosave();
       }
       this.emit();
+      for (const fn of this.savedListeners) {
+        try {
+          fn(this.revision);
+        } catch {
+          // A listener (Plan 12 S5 push-up) must never fail a save that already landed.
+        }
+      }
       return true;
     } catch (e) {
       for (const [layer, keys] of drained) this.raster.get(layer)?.requeue('save', keys);

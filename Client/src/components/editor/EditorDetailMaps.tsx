@@ -1,52 +1,40 @@
-/** Nested detail maps in the editor (Phase 8, decided 10R + b). The chrome for
+/** Nested maps in the editor (Phase 8 detail maps, Plan 12 S5 "Part of my world"). The chrome for
  * editor/io/detailMapIo.ts:
  *
- * - `useDetailMapActions`: what the Map menu's "Detail maps" section runs - "Detail map from
- *   selection…" (a crop drag on the canvas), "Re-pull terrain from parent", "Open parent map".
- *   It was the top bar's own Detail map ▾ until Plan/11 UI1.
+ * - `useDetailMapActions` (detailMapActions.ts): what the Map menu's "Detail maps" section runs -
+ *   "Detail map from selection…" (opens the area picker), "Re-pull terrain from parent", "Open
+ *   parent map".
  * - `EditorBreadcrumb` (top bar, next to the title): world -> region -> city from
  *   GET /atlas/projects/{id}/breadcrumb, each ancestor a link to its editor.
- * - `EditorDetailHost` (over the canvas): the crop overlay, the "new detail map" dialog with
- *   progress, and the dashed outline + name of each child map (click -> open it). DOM, so never in
- *   an export; it follows the camera on animation frames only while something is shown.
+ * - `EditorDetailHost` (over the canvas): the area picker (partOfWorld/AreaPicker.tsx - it
+ *   replaced the crop drag + "New detail map" dialog in S5) and the dashed outline + name of each
+ *   child map (click -> open it): a globe child's TRUE outline from its frame
+ *   (`parent_frame` on GET /atlas/projects/{id}/children), else its rect. DOM, so never in an
+ *   export; it follows the camera on animation frames only while something is shown.
  *
  * Per-editor UI state lives in a WeakMap with listeners (useSyncExternalStore). */
-import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link as RouterLink, useNavigate } from 'react-router-dom';
 import Box from '@mui/material/Box';
 import Breadcrumbs from '@mui/material/Breadcrumbs';
-import Button from '@mui/material/Button';
-import Dialog from '@mui/material/Dialog';
-import DialogActions from '@mui/material/DialogActions';
-import DialogContent from '@mui/material/DialogContent';
-import DialogTitle from '@mui/material/DialogTitle';
-import LinearProgress from '@mui/material/LinearProgress';
 import Link from '@mui/material/Link';
-import Paper from '@mui/material/Paper';
-import TextField from '@mui/material/TextField';
-import ToggleButton from '@mui/material/ToggleButton';
-import ToggleButtonGroup from '@mui/material/ToggleButtonGroup';
 import Typography from '@mui/material/Typography';
-import Alert from '@mui/material/Alert';
-import { DETAIL_LATITUDE_WARN, rectMaxLatitude } from '../../editor/core/canvas/globeReady';
-import CropFreeIcon from '@mui/icons-material/CropFree';
 import NavigateNextIcon from '@mui/icons-material/NavigateNext';
 import ZoomInMapIcon from '@mui/icons-material/ZoomInMap';
 import MapIcon from '@mui/icons-material/MapOutlined';
 import { getAtlasBreadcrumb, getAtlasChildren } from '../../api/resources/atlas';
 import type { Editor } from '../../editor/core/Editor';
 import type { EditorScene } from '../../editor/render/EditorScene';
-import { childCanvasSize, DETAIL_RESOLUTIONS, rectFromDrag, type DetailResolution, type Rect } from '../../editor/core/atlas/detailRect';
-import { createDetailMap, type DetailProgress } from '../../editor/io/detailMapIo';
+import { pickerSpace } from '../../editor/core/atlas/areaPicker';
+import { frameOutline } from '../../editor/core/atlas/geoFrame';
+import { globeShown, onGlobeChange } from '../../editor/core/globe/globeState';
+import { createDetailMap, type CreateDetailInput, type DetailProgress } from '../../editor/io/detailMapIo';
 import { editorPath } from '../../routes/paths';
 import type { AtlasProjectCard, BreadcrumbItem } from '../../types/atlas';
 import { su } from '../../theme/uiScale';
-import { detailUi, updateDetailUi, useDetailUi, openProject } from './detailMapActions';
+import { cancelDetailPicker, detailUi, updateDetailUi, useDetailUi, openProject } from './detailMapActions';
 import { useEditor } from './EditorContext';
-
-function canvasEl(): HTMLCanvasElement | null {
-  return document.querySelector<HTMLCanvasElement>('canvas[data-testid="editor-canvas"]');
-}
+import { AreaPicker } from './partOfWorld/AreaPicker';
 
 /** Re-render on camera moves (rAF poll of camera.version) while `active`. */
 function useCameraVersion(editor: Editor, active: boolean): number {
@@ -67,14 +55,6 @@ function useCameraVersion(editor: Editor, active: boolean): number {
   }, [editor, active]);
   return v;
 }
-
-function screenRect(editor: Editor, r: Rect): { left: number; top: number; width: number; height: number } {
-  const a = editor.camera.worldToScreen({ x: r.x, y: r.y });
-  const b = editor.camera.worldToScreen({ x: r.x + r.width, y: r.y + r.height });
-  return { left: Math.min(a.x, b.x), top: Math.min(a.y, b.y), width: Math.abs(b.x - a.x), height: Math.abs(b.y - a.y) };
-}
-
-const fmtPx = (n: number) => n.toLocaleString('en-US');
 
 // ------------------------------------------------------------------------------ top bar
 
@@ -152,6 +132,8 @@ export function EditorDetailHost({
   const navigate = useNavigate();
   const [children, setChildren] = useState<AtlasProjectCard[]>([]);
   const atlas = editor.doc.mode === 'atlas';
+  const canvas = editor.doc.canvas;
+  const space = useMemo(() => pickerSpace(canvas), [canvas]);
 
   useEffect(() => {
     if (!atlas) return;
@@ -164,306 +146,118 @@ export function EditorDetailHost({
     };
   }, [editor, atlas, state.childrenVersion]);
 
-  const showing = state.cropping || !!state.rect || children.length > 0;
+  // The picker draws through the flat camera only: a globe shown while it is open closes it.
+  useEffect(() => {
+    if (!state.picking) return;
+    return onGlobeChange(editor, () => {
+      if (globeShown(editor)) cancelDetailPicker(editor);
+    });
+  }, [editor, state.picking]);
+
+  const showing = state.picking || children.length > 0;
   useCameraVersion(editor, showing);
 
-  // ---- the crop drag: window capture, so it beats the editor's own canvas listeners; wheel
-  // zoom and right / space panning keep working.
-  const drag = useRef<{ ax: number; ay: number } | null>(null);
-  useEffect(() => {
-    if (!state.cropping) return;
-    const toWorld = (e: PointerEvent) => {
-      const r = canvasEl()!.getBoundingClientRect();
-      return editor.camera.screenToWorld({ x: e.clientX - r.left, y: e.clientY - r.top });
-    };
-    const down = (e: PointerEvent) => {
-      // Over the canvas (whatever transparent overlay is on top of it), but not on chrome.
-      const el = canvasEl();
-      const t = e.target as Element | null;
-      if (e.button !== 0 || !el || t?.closest?.('button, a, input, [role="dialog"], [role="menu"], .MuiPaper-root')) return;
-      const r = el.getBoundingClientRect();
-      if (e.clientX < r.left || e.clientY < r.top || e.clientX > r.right || e.clientY > r.bottom) return;
-      e.preventDefault();
-      e.stopImmediatePropagation();
-      const p = toWorld(e);
-      drag.current = { ax: p.x, ay: p.y };
-      updateDetailUi(editor, { rect: rectFromDrag(p.x, p.y, p.x, p.y, editor.doc.canvas) });
-    };
-    const move = (e: PointerEvent) => {
-      if (!drag.current) return;
-      e.stopImmediatePropagation();
-      const p = toWorld(e);
-      updateDetailUi(editor, { rect: rectFromDrag(drag.current.ax, drag.current.ay, p.x, p.y, editor.doc.canvas) });
-    };
-    const up = (e: PointerEvent) => {
-      if (!drag.current) return;
-      e.stopImmediatePropagation();
-      const p = toWorld(e);
-      const rect = rectFromDrag(drag.current.ax, drag.current.ay, p.x, p.y, editor.doc.canvas);
-      drag.current = null;
-      updateDetailUi(editor, { rect, cropping: false, dialog: true });
-    };
-    const key = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape') return;
-      e.stopImmediatePropagation();
-      drag.current = null;
-      updateDetailUi(editor, { cropping: false, rect: null });
-    };
-    window.addEventListener('pointerdown', down, true);
-    window.addEventListener('pointermove', move, true);
-    window.addEventListener('pointerup', up, true);
-    window.addEventListener('keydown', key, true);
-    const el = canvasEl();
-    const prevCursor = el?.style.cursor ?? '';
-    if (el) el.style.cursor = 'crosshair';
-    return () => {
-      window.removeEventListener('pointerdown', down, true);
-      window.removeEventListener('pointermove', move, true);
-      window.removeEventListener('pointerup', up, true);
-      window.removeEventListener('keydown', key, true);
-      if (el) el.style.cursor = prevCursor;
-    };
-  }, [editor, state.cropping]);
-
   const open = useCallback((id: string) => void openProject(editor, navigate, worldId, id), [editor, navigate, worldId]);
+  const onCreate = useCallback(
+    async (input: CreateDetailInput, onProgress: (p: DetailProgress) => void) => {
+      const sc = scene();
+      if (!sc) throw new Error('The graphics are restarting - try again in a moment.');
+      const res = await createDetailMap(editor, sc, { worldId, campaignId }, input, onProgress);
+      // The card stays to offer "Open"; the outline shows behind it at once.
+      updateDetailUi(editor, { childrenVersion: detailUi(editor).childrenVersion + 1 });
+      onNotice(`Map "${input.name}" created.`, 'success');
+      return res.projectId;
+    },
+    [editor, scene, worldId, campaignId, onNotice],
+  );
 
   if (!atlas) return null;
-  const rect = state.rect;
-  const sr = rect ? screenRect(editor, rect) : null;
+  // The outlines hide under a globe (they are flat-camera DOM).
+  const flat = !globeShown(editor);
   return (
     <>
-      {/* Child map outlines: dashed, with a clickable name tag. */}
-      <Box sx={{ position: 'absolute', inset: 0, pointerEvents: 'none', overflow: 'hidden' }} data-testid="detail-outlines">
-        {children.map((c) => {
-          const s = screenRect(editor, c.parentRect!);
-          if (s.width < 6 || s.height < 6) return null;
-          return (
-            <Fragment key={c.id}>
-              <Box
-                data-testid="detail-outline"
-                data-child-id={c.id}
-                sx={{
-                  position: 'absolute',
-                  left: s.left,
-                  top: s.top,
-                  width: s.width,
-                  height: s.height,
-                  border: `${su(2)}px dashed rgba(255,255,255,0.95)`,
-                  outline: `${su(1)}px solid rgba(20,16,10,0.55)`,
-                  boxShadow: 'inset 0 0 0 1px rgba(20,16,10,0.35)',
-                  borderRadius: `${su(2)}px`,
-                }}
-              />
-              <Box
-                component="button"
-                type="button"
-                data-testid="detail-outline-name"
-                onClick={() => open(c.id)}
-                title={`Open the detail map "${c.name}"`}
-                sx={{
-                  position: 'absolute',
-                  left: s.left + su(4),
-                  top: s.top + su(4),
-                  maxWidth: Math.max(su(60), s.width - su(8)),
-                  pointerEvents: 'auto',
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: `${su(4)}px`,
-                  px: `${su(8)}px`,
-                  py: `${su(3)}px`,
-                  border: 0,
-                  borderRadius: `${su(12)}px`,
-                  bgcolor: 'rgba(24,20,14,0.78)',
-                  color: '#fff',
-                  font: 'inherit',
-                  fontSize: su(13),
-                  fontWeight: 600,
-                  cursor: 'pointer',
-                  backdropFilter: 'blur(4px)',
-                  boxShadow: '0 1px 4px rgba(0,0,0,0.35)',
-                  transition: 'background-color 120ms',
-                  '&:hover': { bgcolor: 'rgba(24,20,14,0.95)' },
-                }}
-              >
-                <ZoomInMapIcon sx={{ fontSize: su(14) }} />
-                <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{c.name}</span>
-              </Box>
-            </Fragment>
-          );
-        })}
-      </Box>
-
-      {/* The crop: dim outside, dashed frame, size readout. */}
-      {(state.cropping || state.dialog) && (
-        <Box sx={{ position: 'absolute', inset: 0, pointerEvents: 'none', overflow: 'hidden' }} data-testid="detail-crop-overlay">
-          {sr && (
-            <Box
-              data-testid="detail-crop-rect"
-              sx={{
-                position: 'absolute',
-                left: sr.left,
-                top: sr.top,
-                width: sr.width,
-                height: sr.height,
-                border: `${su(2)}px dashed #fff`,
-                boxShadow: '0 0 0 9999px rgba(10,12,18,0.45), inset 0 0 0 1px rgba(0,0,0,0.5)',
-              }}
-            >
-              {rect && (
-                <Box sx={{ position: 'absolute', right: 0, bottom: '100%', mb: `${su(4)}px`, px: `${su(6)}px`, py: `${su(1)}px`, borderRadius: `${su(4)}px`, bgcolor: 'rgba(0,0,0,0.7)', color: '#fff', fontSize: su(12), whiteSpace: 'nowrap', fontVariantNumeric: 'tabular-nums' }}>
-                  {fmtPx(rect.width)} × {fmtPx(rect.height)} px
-                </Box>
-              )}
-            </Box>
-          )}
-          {state.cropping && (
-            <Paper
-              elevation={6}
-              sx={{ position: 'absolute', top: su(12), left: '50%', transform: 'translateX(-50%)', px: 2, py: 1, display: 'flex', alignItems: 'center', gap: 1.5, pointerEvents: 'auto', borderRadius: `${su(20)}px` }}
-            >
-              <CropFreeIcon fontSize="small" color="primary" />
-              <Typography variant="body2">Drag a rectangle over the area to detail · Esc to cancel</Typography>
-              <Button size="small" onClick={() => updateDetailUi(editor, { cropping: false, rect: null })}>
-                Cancel
-              </Button>
-            </Paper>
-          )}
+      {/* Child map outlines: the true frame outline for a globe child (Plan 12 S5), else the rect;
+          dashed, with a clickable name tag. */}
+      {flat && (
+        <Box sx={{ position: 'absolute', inset: 0, pointerEvents: 'none', overflow: 'hidden' }} data-testid="detail-outlines">
+          {children.map((c) => (
+            <ChildOutline key={c.id} editor={editor} child={c} onOpen={open} />
+          ))}
         </Box>
       )}
-
-      {state.dialog && rect && (
-        <NewDetailDialog
-          rect={rect}
-          maxLatitude={editor.doc.canvas.projection === 'equirect' ? rectMaxLatitude(editor.doc.canvas, rect) : null}
-          parentName={editor.name}
-          onCancel={() => updateDetailUi(editor, { dialog: false, rect: null })}
-          onRecrop={() => updateDetailUi(editor, { dialog: false, rect: null, cropping: true })}
-          onCreate={async (name, resolution, onProgress) => {
-            const sc = scene();
-            if (!sc) throw new Error('The graphics are restarting - try again in a moment.');
-            const res = await createDetailMap(editor, sc, { worldId, campaignId }, { rect, name, resolution }, onProgress);
-            // The dialog stays to offer "Open"; the outline shows behind it at once.
-            updateDetailUi(editor, { childrenVersion: detailUi(editor).childrenVersion + 1 });
-            onNotice(`Detail map "${name}" created.`, 'success');
-            return res.projectId;
-          }}
-          onOpen={open}
-        />
-      )}
+      {state.picking && flat && <AreaPicker editor={editor} space={space} state={state} onCreate={onCreate} onOpen={open} />}
     </>
   );
 }
 
-function NewDetailDialog({
-  rect,
-  maxLatitude,
-  parentName,
-  onCancel,
-  onRecrop,
-  onCreate,
-  onOpen,
-}: {
-  rect: Rect;
-  /** Plan/10 GLB3: on a globe map, the crop's highest |latitude| (degrees); null on flat maps. */
-  maxLatitude: number | null;
-  parentName: string;
-  onCancel: () => void;
-  onRecrop: () => void;
-  onCreate: (name: string, res: DetailResolution, onProgress: (p: DetailProgress) => void) => Promise<string>;
-  onOpen: (id: string) => void;
-}) {
-  const [name, setName] = useState(`${parentName} detail`);
-  const [res, setRes] = useState<DetailResolution>('8k');
-  const [progress, setProgress] = useState<DetailProgress | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [created, setCreated] = useState<string | null>(null);
-  const sizes = useMemo(() => Object.fromEntries(DETAIL_RESOLUTIONS.map((r) => [r.id, childCanvasSize(rect, r.id)])) as Record<DetailResolution, { width: number; height: number }>, [rect]);
-  const size = sizes[res];
-  const zoom = size.width / rect.width;
-  const busy = !!progress && !created && !error;
-  const create = async () => {
-    setError(null);
-    setProgress({ phase: 'terrain', progress: 0, message: 'Starting…' });
-    try {
-      setCreated(await onCreate(name.trim() || `${parentName} detail`, res, setProgress));
-    } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
-      setProgress(null);
-    }
-  };
+function ChildOutline({ editor, child, onOpen }: { editor: Editor; child: AtlasProjectCard; onOpen: (id: string) => void }) {
+  const r = child.parentRect!;
+  const poly = child.parentFrame
+    ? frameOutline(child.parentFrame, 12)
+    : [
+        { x: r.x, y: r.y },
+        { x: r.x + r.width, y: r.y },
+        { x: r.x + r.width, y: r.y + r.height },
+        { x: r.x, y: r.y + r.height },
+      ];
+  const pts = poly.map((p) => editor.camera.worldToScreen(p));
+  let x0 = Infinity;
+  let y0 = Infinity;
+  let x1 = -Infinity;
+  let y1 = -Infinity;
+  for (const p of pts) {
+    x0 = Math.min(x0, p.x);
+    y0 = Math.min(y0, p.y);
+    x1 = Math.max(x1, p.x);
+    y1 = Math.max(y1, p.y);
+  }
+  const w = x1 - x0;
+  const h = y1 - y0;
+  if (w < 6 || h < 6) return null;
+  const local = pts.map((p) => `${(p.x - x0).toFixed(1)},${(p.y - y0).toFixed(1)}`).join(' ');
+  const s2 = su(2);
   return (
-    <Dialog open onClose={busy ? undefined : onCancel} maxWidth="xs" fullWidth data-testid="detail-dialog">
-      <DialogTitle sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-        <ZoomInMapIcon color="primary" />
-        New detail map
-      </DialogTitle>
-      <DialogContent sx={{ display: 'flex', flexDirection: 'column', gap: 2, pt: '8px !important' }}>
-        <Typography variant="body2" color="text.secondary">
-          A new map of the selected {fmtPx(rect.width)} × {fmtPx(rect.height)} px area of <b>{parentName}</b>. Land, water, paint, paths and territories come along; stamps and labels show as a
-          trace of the parent to draw over.
-        </Typography>
-        {maxLatitude !== null && maxLatitude > DETAIL_LATITUDE_WARN && (
-          <Alert severity="warning" data-testid="detail-polar-warning">
-            This crop reaches latitude {Math.round(maxLatitude)}°. Detail maps are flat, and near the poles a globe map is stretched sideways, so it will look wider than it is.
-          </Alert>
-        )}
-        <TextField label="Name" size="small" value={name} onChange={(e) => setName(e.target.value)} autoFocus disabled={busy || !!created} slotProps={{ htmlInput: { 'data-testid': 'detail-name' } }} />
-        <Box>
-          <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mb: 0.5 }}>
-            Resolution
-          </Typography>
-          <ToggleButtonGroup exclusive fullWidth size="small" value={res} onChange={(_, v: DetailResolution | null) => v && setRes(v)} disabled={busy || !!created}>
-            {DETAIL_RESOLUTIONS.map((r) => (
-              <ToggleButton key={r.id} value={r.id} data-testid={`detail-res-${r.id}`} sx={{ flexDirection: 'column', py: 0.75, lineHeight: 1.2, textTransform: 'none' }}>
-                <span style={{ fontWeight: 600 }}>{r.id === '8k' ? '8K' : r.id}</span>
-                <span style={{ fontSize: su(11), opacity: 0.75, fontVariantNumeric: 'tabular-nums' }}>
-                  {fmtPx(sizes[r.id].width)}×{fmtPx(sizes[r.id].height)}
-                </span>
-              </ToggleButton>
-            ))}
-          </ToggleButtonGroup>
-          <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 0.75 }}>
-            {zoom >= 1 ? `${zoom.toFixed(zoom >= 10 ? 0 : 1)}× the parent's detail` : 'Smaller than the parent (the crop is very large)'} · {size.width * size.height > 100e6 ? 'large map, slower to edit' : 'comfortable to edit'}
-          </Typography>
-        </Box>
-        {progress && !created && (
-          <Box>
-            <LinearProgress variant="determinate" value={Math.round(progress.progress * 100)} sx={{ height: su(6), borderRadius: su(3) }} />
-            <Typography variant="caption" color="text.secondary" data-testid="detail-progress">
-              {progress.message}
-            </Typography>
-          </Box>
-        )}
-        {created && (
-          <Alert severity="success" data-testid="detail-created" data-project-id={created}>
-            Created. Open it now, or keep working here - its outline shows on this map.
-          </Alert>
-        )}
-        {error && <Alert severity="error">{error}</Alert>}
-      </DialogContent>
-      <DialogActions>
-        {created ? (
-          <>
-            <Button onClick={onCancel}>Stay here</Button>
-            <Button variant="contained" onClick={() => onOpen(created)} data-testid="detail-open">
-              Open detail map
-            </Button>
-          </>
-        ) : (
-          <>
-            <Button onClick={onRecrop} disabled={busy}>
-              Re-select
-            </Button>
-            <Box sx={{ flex: 1 }} />
-            <Button onClick={onCancel} disabled={busy}>
-              Cancel
-            </Button>
-            <Button variant="contained" onClick={() => void create()} disabled={busy} data-testid="detail-create">
-              Create
-            </Button>
-          </>
-        )}
-      </DialogActions>
-    </Dialog>
+    <>
+      <Box data-testid="detail-outline" data-child-id={child.id} data-framed={child.parentFrame ? 'true' : 'false'} sx={{ position: 'absolute', left: x0, top: y0, width: w, height: h }}>
+        <svg width={w} height={h} style={{ position: 'absolute', inset: 0, overflow: 'visible' }} aria-hidden>
+          <polygon points={local} fill="none" stroke="rgba(20,16,10,0.55)" strokeWidth={s2 + 2} strokeLinejoin="round" />
+          <polygon points={local} fill="none" stroke="rgba(255,255,255,0.95)" strokeWidth={s2} strokeDasharray={`${su(8)} ${su(5)}`} strokeLinejoin="round" />
+        </svg>
+      </Box>
+      <Box
+        component="button"
+        type="button"
+        data-testid="detail-outline-name"
+        onClick={() => onOpen(child.id)}
+        title={`Open the map "${child.name}"`}
+        sx={{
+          position: 'absolute',
+          left: x0 + su(4),
+          top: y0 + su(4),
+          maxWidth: Math.max(su(60), w - su(8)),
+          pointerEvents: 'auto',
+          display: 'flex',
+          alignItems: 'center',
+          gap: `${su(4)}px`,
+          px: `${su(8)}px`,
+          py: `${su(3)}px`,
+          border: 0,
+          borderRadius: `${su(12)}px`,
+          bgcolor: 'rgba(24,20,14,0.78)',
+          color: '#fff',
+          font: 'inherit',
+          fontSize: su(13),
+          fontWeight: 600,
+          cursor: 'pointer',
+          backdropFilter: 'blur(4px)',
+          boxShadow: '0 1px 4px rgba(0,0,0,0.35)',
+          transition: 'background-color 120ms',
+          '&:hover': { bgcolor: 'rgba(24,20,14,0.95)' },
+        }}
+      >
+        <ZoomInMapIcon sx={{ fontSize: su(14) }} />
+        <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{child.name}</span>
+      </Box>
+    </>
   );
 }

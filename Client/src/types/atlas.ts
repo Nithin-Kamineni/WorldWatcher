@@ -3,6 +3,7 @@
  * exports share one type. */
 export type { ResolvedEntity } from '../editor/core/atlas/links';
 export type { PinEntityType, PinLink } from '../editor/core/document/pins';
+import type { GlobeFrame } from '../editor/core/atlas/geoFrame';
 
 export interface EntitySearchHit {
   type: import('../editor/core/document/pins').PinEntityType;
@@ -28,6 +29,8 @@ export interface AtlasProjectCard {
   childCount: number;
   /** Detail maps: the crop rect in the parent's canvas px (the viewer's dashed outline). */
   parentRect?: { x: number; y: number; width: number; height: number } | null;
+  /** Plan 12 S5: a globe child's frame (its true outline on the parent); null = the rect. */
+  parentFrame?: GlobeFrame | null;
   /** UI7: the revision the GM render was published at (null = never published). */
   publishedRevision?: number | null;
   /** UI7: saved since that publish - the card's "changed since publish" dot. */

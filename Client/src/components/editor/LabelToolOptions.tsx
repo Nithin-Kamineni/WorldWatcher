@@ -52,6 +52,18 @@ import { useEditor, useEditorVersion } from './EditorContext';
 import { NameGeneratorButton } from './NameGeneratorButton';
 import { SelectionCard } from './SelectionCard';
 import { ToolField } from './ToolFields';
+import { setLabelFeature, syncFeatureFromLabel } from '../../editor/core/atlas/featureActions';
+import type { FeatureKind } from '../../editor/core/document/featureNames';
+
+/** "Names a feature" choices ('region' is kept for features named elsewhere, e.g. by automation). */
+const FEATURE_OPTIONS: ReadonlyArray<[string, string]> = [
+  ['none', 'None'],
+  ['river', 'River'],
+  ['range', 'Range'],
+  ['sea', 'Sea'],
+  ['lake', 'Lake'],
+  ['region', 'Other'],
+];
 
 const DEG = 180 / Math.PI;
 
@@ -153,6 +165,28 @@ export function LabelToolOptions() {
             </Box>{' '}
             (Enter / double-click)
           </Typography>
+          {/* R9 (Plan 12 S5): a label that names a feature keeps that name on every map of the chain. */}
+          <Stack direction="row" sx={{ alignItems: 'center', gap: 1, mt: 0.5 }}>
+            <Typography variant="caption" color="text.secondary" sx={{ flex: 1 }}>
+              Names a feature
+            </Typography>
+            <Tooltip title="A river, range, sea or lake keeps one name on every map of the chain; renaming it here renames it everywhere" placement="left">
+              <Select
+                size="small"
+                variant="standard"
+                value={(sel.featureId && editor.doc.featureNames?.[sel.featureId]?.kind) || (sel.featureId ? 'region' : 'none')}
+                onChange={(e) => void setLabelFeature(editor, sel.id, e.target.value === 'none' ? null : (e.target.value as FeatureKind))}
+                inputProps={{ 'aria-label': 'Names a feature', 'data-testid': 'label-feature' }}
+                sx={{ fontSize: 'caption.fontSize', minWidth: su(90) }}
+              >
+                {FEATURE_OPTIONS.map(([v, l]) => (
+                  <MenuItem key={v} value={v} dense data-testid={`label-feature-${v}`}>
+                    {l}
+                  </MenuItem>
+                ))}
+              </Select>
+            </Tooltip>
+          </Stack>
         </SelectionCard>
       )}
       <Stack direction="row" sx={{ alignItems: 'center', gap: 0.5, '& > div:first-of-type': { flex: 1, minWidth: 0 } }}>
@@ -328,7 +362,7 @@ export function LabelToolOptions() {
             testId="label-name"
             onAccept={(text) => {
               if (labelUi(editor).edit) replaceEditText(editor, text);
-              else if (sel) void patchLabel(editor, sel.id, { text }, 'Generate label name');
+              else if (sel) void patchLabel(editor, sel.id, { text }, 'Generate label name').then((ok) => ok && syncFeatureFromLabel(editor, editor.vectorItem('labels', sel.id) ?? null));
               else editor.notify('Click the map to place a label, then generate its name.', 'info');
             }}
           />

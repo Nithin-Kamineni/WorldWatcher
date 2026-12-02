@@ -27,7 +27,7 @@ export interface PaletteCommandInfo {
 /** Commands that only read: running one from the palette would show nothing. */
 const QUERY = /\.(list|get|status|styles|presets|tables|metrics|cellAt|saved|location|getLayer|resolve|sample|distance|area|search|schema)$/;
 /** Never in the palette (debugging, raw document writes, navigation the palette already has). */
-const NEVER = /^(debug\.|doc\.(patch|query)$|view\.screenshot$|app\.navigate$|palette\.open$|project\.(open|create|list)$)/;
+const NEVER = /^(debug\.|doc\.(patch|query)$|view\.screenshot$|app\.navigate$|palette\.open$|project\.(open|create|list)$|detail\.create$)/;
 /** Arguments that are drawing, not choosing: a command needing one stays hidden (Plan/11 §3.11). */
 export const GEOMETRY_ARGS: ReadonlySet<string> = new Set(['points', 'polygon', 'rect']);
 
@@ -86,6 +86,8 @@ const ITEM_BY_PREFIX: Readonly<Record<string, ItemKind>> = {
   door: 'door',
   light: 'light',
   river: 'river',
+  // R9: a feature id is a river id when picked from the map (label-only features: feature.list).
+  feature: 'river',
 };
 
 /** Command prefix -> the layer kinds its `layer` / `layerId` may name (missing = any). */

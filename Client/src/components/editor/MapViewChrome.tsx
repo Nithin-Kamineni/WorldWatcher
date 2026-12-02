@@ -63,6 +63,7 @@ import { climateFieldsFor, climateFieldsKey } from '../../editor/core/worldgen/c
 import { normalizeWorldgen } from '../../editor/core/worldgen/record';
 import { useEditor } from './EditorContext';
 import { useEditorKeymap, withKey } from './editorKeymap';
+import { useDetailUi } from './detailMapActions';
 
 const spx = (n: number) => `${su(n)}px`;
 
@@ -129,7 +130,9 @@ export function MapViewSwitch() {
   const { loading } = useClimateFields(editor, key, look);
   const [climateAnchor, setClimateAnchor] = useState<HTMLElement | null>(null);
   const [seasonAnchor, setSeasonAnchor] = useState<HTMLElement | null>(null);
-  if (!viewsAvailable(editor, key)) return null;
+  // Plan 12 S5: the area picker's bar takes the top centre while it is open.
+  const picking = useDetailUi(editor).picking;
+  if (!viewsAvailable(editor, key) || picking) return null;
   const nextKey = keys.keyFor('view.nextMapView');
   const btnSx = {
     py: 0,

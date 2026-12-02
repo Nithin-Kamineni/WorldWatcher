@@ -18,6 +18,7 @@ import { allLayers, findLayer } from '../document/createDocument';
 import { DEFAULT_LINE_HEIGHT, NAME_KINDS, WD_REFERENCE_WIDTH, normalizeLabel, normalizePreset, presetStyle, type LabelItem, type LabelPreset, type NameKind } from '../document/labels';
 import { compareZ, newVectorId, type PathItem, type RegionItem } from '../document/vector';
 import type { Editor } from '../Editor';
+import { syncFeatureFromLabel } from '../atlas/featureActions';
 import { findLabelPreset, mapLabelPresets } from '../theme/labelPresets';
 import { setHiddenVectors, setLabelDraft, vectorDrafts } from '../vector/drafts';
 import { pathGeometry, regionGeometry } from '../vector/geometry';
@@ -931,7 +932,17 @@ export async function endLabelEdit(editor: Editor, commit: boolean): Promise<Lab
     await deleteLabels(editor, [e.id]);
     return null;
   }
-  const ok = await putLabel(editor, next, 'Edit label text');
+  // R9 (Plan 12 S5): a label naming a feature renames the feature too (and its other labels) -
+  // in the same undo step as the text.
+  const own = !!next.featureId && !editor.history.grouping;
+  if (own) editor.history.beginGroup({ label: 'Edit label text' });
+  let ok = false;
+  try {
+    ok = await putLabel(editor, next, 'Edit label text');
+    if (ok && next.featureId) await syncFeatureFromLabel(editor, next);
+  } finally {
+    if (own) await editor.history.endGroup();
+  }
   return ok ? next : (editor.vectorItem('labels', e.id) ?? null);
 }
 

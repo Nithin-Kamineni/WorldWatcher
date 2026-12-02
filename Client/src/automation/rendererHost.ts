@@ -36,11 +36,13 @@ import {
 } from '../editor/core/automation';
 import { exportMap } from '../editor/io/exporter';
 import { exportForAutomation } from '../editor/io/outputService';
-import type { ExportRequest } from '../editor/core/automation/registry';
+import type { DetailMapRequest, ExportRequest } from '../editor/core/automation/registry';
 import { publishMap } from '../editor/io/publisher';
 import { setAtlasHero } from '../api/resources/atlas';
 import { runWonderdraftImport } from '../api/resources/wonderdraft';
 import { createDetailMap, repullTerrain } from '../editor/io/detailMapIo';
+import { applyPushUp, exclusive, flowDown, planPushUp } from '../editor/io/parentSyncIo';
+import type { ParentSyncHost } from '../editor/core/automation/parentSyncCommands';
 import { exportVttFloor, importVttSource } from '../editor/io/vttIo';
 import { libraryForAutomation, sendForAutomation } from '../editor/io/battlemapSend';
 import type { SendToMapArgs } from '../editor/core/automation/sendCommands';
@@ -313,7 +315,7 @@ class BrowserAutomationHost implements AutomationHost {
   }
 
   /** `detail.create` (Phase 8): the editor's "Detail map from selection" path, without the dialog. */
-  async createDetailMap(editor: Editor, input: { rect: { x: number; y: number; width: number; height: number }; name: string; resolution: '8k' | '2x' | '4x' }): Promise<{ projectId: string; width: number; height: number }> {
+  async createDetailMap(editor: Editor, input: DetailMapRequest): Promise<{ projectId: string; width: number; height: number }> {
     const active = getActiveEditor();
     if (!active || active.editor !== editor) throw new AutomationError('The map is not on screen; open it first.');
     return createDetailMap(editor, active.scene, { worldId: active.worldId, campaignId: active.campaignId }, input, (p) => this.emit('detail.progress', { projectId: editor.projectId, ...p }));
@@ -322,6 +324,13 @@ class BrowserAutomationHost implements AutomationHost {
   async repullTerrain(editor: Editor): Promise<number> {
     return repullTerrain(editor, (p) => this.emit('detail.progress', { projectId: editor.projectId, ...p }));
   }
+
+  /** Plan 12 S5 (`parent.*`): the Map menu's sync, one at a time per editor (parentSyncIo.exclusive). */
+  readonly parentSync: ParentSyncHost = {
+    pull: (editor) => exclusive(editor, () => flowDown(editor)),
+    plan: (editor, decisions) => exclusive(editor, () => planPushUp(editor, decisions)),
+    push: (editor, decisions) => exclusive(editor, () => applyPushUp(editor, decisions)),
+  };
 
   /** `project.importWonderdraft` (Phase 8): the server job, polled; the row lands in the store. */
   async importWonderdraft(input: { path?: string; worldId?: string; campaignId?: string | null; name?: string; onMissing?: string }): Promise<{ projectId: string; report: unknown }> {

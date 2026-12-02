@@ -84,6 +84,7 @@ import type { Campaign } from '../types/campaign';
 import type { World } from '../types/world';
 import type { MapProjectSummary } from '../types/mapProject';
 import type { AtlasOverview, AtlasProjectCard, EntitySearchHit, PlayerProject, ResolvedEntity } from '../types/atlas';
+import { normalizeParentLink } from '../editor/core/document/parentLink';
 import type { Condition } from '../types/condition';
 import type { AbilityScores, Creature, CreatureCategory } from '../types/creature';
 import type {
@@ -1790,6 +1791,7 @@ export function adaptAtlasProjectCard(c: ApiAtlasProjectCard): AtlasProjectCard 
     updatedAt: c.updated_at,
     childCount: c.child_count,
     parentRect: c.parent_rect ?? null,
+    parentFrame: c.parent_rect && c.parent_frame ? (normalizeParentLink({ projectId: c.id, rect: c.parent_rect, frame: c.parent_frame })?.frame ?? null) : null,
     publishedRevision: c.published_revision ?? null,
     editedSincePublish: !!c.edited_since_publish,
   };

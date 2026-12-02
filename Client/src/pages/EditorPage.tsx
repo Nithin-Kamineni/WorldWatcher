@@ -26,6 +26,7 @@ import { LabelTextEditor } from '../components/editor/LabelTextEditor';
 import { TraceMiniBar } from '../components/editor/TraceMiniBar';
 import { EditorAtlasHost } from '../components/editor/EditorAtlasHost';
 import { EditorDetailHost } from '../components/editor/EditorDetailMaps';
+import { ParentSyncHost } from '../components/editor/ParentSyncDialog';
 import { WonderdraftReportDialog } from '../components/atlas/WonderdraftImportDialog';
 import { setNameSource } from '../editor/core/labels/names';
 import { createApiNameSource } from '../editor/names/apiNameSource';
@@ -432,6 +433,8 @@ function EditorWorkspace({ editor, meta }: { editor: Editor; meta: { campaignId:
           <EditorAtlasHost worldId={meta.worldId} />
           {/* Phase 8: detail maps - crop overlay, new-detail dialog, child outlines. */}
           <EditorDetailHost worldId={meta.worldId} campaignId={meta.campaignId} scene={() => handleRef.current?.scene} onNotice={show} />
+          {/* Plan 12 S5: parent edits flow down on open, child edits go up after each save. */}
+          <ParentSyncHost />
           {/* Plan/11 UI1: one column bottom-right - progress cards, minimap, globe options, view
               cluster - so none of them can land on another (T7). */}
           <EditorCanvasChrome run={runBinding} toasts={

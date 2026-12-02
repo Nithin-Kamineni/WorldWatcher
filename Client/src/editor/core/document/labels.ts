@@ -71,6 +71,9 @@ export interface LabelItem {
   preset?: string;
   /** Order inside the layer; ties break on id. Default 0. */
   z?: number;
+  /** R9 (Plan 12 S5, document/featureNames.ts): this label names a feature - a river (its river
+   * id), a range, a sea, a lake. Renaming the feature relabels it, on every map of the chain. */
+  featureId?: string;
 }
 
 export const DEFAULT_LINE_HEIGHT = 1.2;
@@ -177,6 +180,7 @@ export function normalizeLabel(raw: unknown): LabelItem | null {
   if (shadow) l.shadow = shadow;
   if (typeof raw.preset === 'string' && raw.preset) l.preset = raw.preset;
   if (finite(raw.z) && raw.z !== 0) l.z = raw.z;
+  if (typeof raw.featureId === 'string' && raw.featureId) l.featureId = raw.featureId;
   return l;
 }
 

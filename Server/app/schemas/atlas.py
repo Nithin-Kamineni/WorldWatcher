@@ -67,6 +67,9 @@ class AtlasProjectCard(BaseModel):
     #: A detail map's crop rect in its parent's canvas px (document.parent.rect), for the
     #: viewer's dashed outline. NULL for a top-level map or one without a rect.
     parent_rect: Optional[dict] = None
+    #: Plan 12 S5: a globe child's re-centred frame (document.parent.frame) for its true outline;
+    #: NULL = draw the rect (flat parents, detail maps made before S5).
+    parent_frame: Optional[dict] = None
     #: UI7: the revision the GM render was published at (NULL = never published) and whether the
     #: map was saved since - the Atlas cards' "changed since publish" dot.
     published_revision: Optional[int] = None

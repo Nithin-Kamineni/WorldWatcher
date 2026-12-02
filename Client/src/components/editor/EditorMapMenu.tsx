@@ -22,6 +22,9 @@ import Typography from '@mui/material/Typography';
 import ArrowDropDownIcon from '@mui/icons-material/ArrowDropDown';
 import AspectRatioIcon from '@mui/icons-material/AspectRatio';
 import CasinoIcon from '@mui/icons-material/Casino';
+import CheckIcon from '@mui/icons-material/Check';
+import DownloadingIcon from '@mui/icons-material/Downloading';
+import PublishIcon from '@mui/icons-material/Publish';
 import ContentCopyIcon from '@mui/icons-material/ContentCopy';
 import FileDownloadIcon from '@mui/icons-material/FileDownload';
 import FileUploadIcon from '@mui/icons-material/FileUpload';
@@ -46,6 +49,9 @@ import { su } from '../../theme/uiScale';
 import { duplicateProject, saveAsTemplate } from '../../editor/io/docOps';
 import { globeReadyHint, openCanvasSize, openGlobeReady, startCanvasCrop } from './canvasUi';
 import { useDetailMapActions } from './detailMapActions';
+import { openPushDialog, pullFromParent, useParentSyncBusy } from './parentSyncUi';
+import { setPushUp } from '../../editor/io/parentSyncIo';
+import { pushUpEnabled } from '../../editor/core/document/parentLink';
 import { MenuKey, MenuSection } from './MenuBits';
 import { NameDialog } from './ProjectOpsDialogs';
 import { unexploredMenuItems } from './unexploredMenuItems';
@@ -81,6 +87,7 @@ export function EditorMapMenu({ worldId, onNotice, onImportReport }: { worldId: 
   // Phase 9: duplicate / save as template ask for a name first.
   const [naming, setNaming] = useState<'duplicate' | 'template' | null>(null);
   const detail = useDetailMapActions(editor, navigate, worldId, onNotice);
+  const syncBusy = useParentSyncBusy(editor);
   // Plan 12 S2 / F12: the World section (atlas maps).
   const world = battle ? null : normalizeWorldgen(editor.doc.worldgen);
   const [importing, setImporting] = useState(false);
@@ -412,6 +419,48 @@ export function EditorMapMenu({ worldId, onNotice, onImportReport }: { worldId: 
               <SyncIcon fontSize="small" />
             </ListItemIcon>
             <ListItemText primary="Re-pull terrain from parent" secondary="Land, water and paint from the parent's saved map; paths, stamps and labels stay" />
+          </MenuItem>
+        )}
+        {/* Plan 12 S5: edits flow down on open and go up on save; these are the manual routes. */}
+        {!battle && detail.hasParent && (
+          <MenuItem
+            data-testid="parent-sync-pull"
+            disabled={!!syncBusy}
+            onClick={() => {
+              close();
+              void pullFromParent(editor);
+            }}
+          >
+            <ListItemIcon>
+              <DownloadingIcon fontSize="small" />
+            </ListItemIcon>
+            <ListItemText primary="Update from parent" secondary={syncBusy ?? "The map above's edits, where you haven't changed the same spot"} />
+          </MenuItem>
+        )}
+        {!battle && detail.hasParent && (
+          <MenuItem
+            data-testid="parent-sync-push"
+            disabled={!!syncBusy}
+            onClick={() => {
+              close();
+              void openPushDialog(editor);
+            }}
+          >
+            <ListItemIcon>
+              <PublishIcon fontSize="small" />
+            </ListItemIcon>
+            <ListItemText primary="Push to parent…" secondary="Your edits into every map above, shrunk to fit" />
+          </MenuItem>
+        )}
+        {!battle && detail.hasParent && (
+          <MenuItem
+            data-testid="parent-sync-auto"
+            role="menuitemcheckbox"
+            aria-checked={pushUpEnabled(editor.doc.parent)}
+            onClick={() => setPushUp(editor, !pushUpEnabled(editor.doc.parent))}
+          >
+            <ListItemIcon>{pushUpEnabled(editor.doc.parent) ? <CheckIcon fontSize="small" /> : null}</ListItemIcon>
+            <ListItemText primary="Update maps above automatically" secondary="On save, wherever nothing clashes" />
           </MenuItem>
         )}
 

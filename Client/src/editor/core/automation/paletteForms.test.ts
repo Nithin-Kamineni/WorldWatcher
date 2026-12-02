@@ -236,6 +236,6 @@ describe('pickers (Plan/11 UI6, ED9a 2)', () => {
     expect(unreachable).toEqual([]);
     expect(reachable).toBeGreaterThan(150);
     // The geometry list is drawing (strokes, polylines, polygons, the detail-map crop rect).
-    expect(geometry).toEqual(expect.arrayContaining(['stroke', 'land.paint', 'path.add', 'territory.add', 'wall.add', 'river.add', 'detail.create']));
+    expect(geometry).toEqual(expect.arrayContaining(['stroke', 'land.paint', 'path.add', 'territory.add', 'wall.add', 'river.add']));
   });
 });

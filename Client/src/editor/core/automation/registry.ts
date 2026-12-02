@@ -19,6 +19,8 @@ import type { Editor } from '../Editor';
 import { activityLogFor, batchLabel, type ActivityHistoryRef } from './activityLog';
 import { assertSupported, validate, type JsonSchema } from './schema';
 import type { WriteScope } from './writeScopes';
+import type { GlobeFrame } from '../atlas/geoFrame';
+import type { ChildMode, RungId } from '../atlas/scaleLadder';
 
 const now = (): number => (typeof performance !== 'undefined' ? performance.now() : Date.now());
 
@@ -94,6 +96,17 @@ export interface ExportOutcome {
   attribution?: string | null;
 }
 
+/** `detail.create`'s request to the host (= editor/io/detailMapIo.ts CreateDetailInput). */
+export interface DetailMapRequest {
+  rect: { x: number; y: number; width: number; height: number };
+  name: string;
+  resolution: '8k' | '2x' | '4x';
+  /** Plan 12 S5: a globe parent's re-centred frame (atlas/geoFrame.ts). */
+  frame?: GlobeFrame;
+  mode?: ChildMode;
+  kind?: RungId;
+}
+
 /** What the renderer (Client/src/automation) supplies. Tests supply a fake. */
 export interface AutomationHost {
   /** The editor that is open AND drawing, or null. */
@@ -123,9 +136,12 @@ export interface AutomationHost {
   setAtlasHero?(worldId: string | null, projectId: string | null): Promise<{ worldId: string; heroId: string | null; explicitHeroId: string | null }>;
   /** Phase 8 (`detail.create`, detailCommands.ts): crop the open atlas map into a child project
    * (editor/io/detailMapIo.ts createDetailMap). */
-  createDetailMap?(editor: Editor, input: { rect: { x: number; y: number; width: number; height: number }; name: string; resolution: '8k' | '2x' | '4x' }): Promise<{ projectId: string; width: number; height: number }>;
+  createDetailMap?(editor: Editor, input: DetailMapRequest): Promise<{ projectId: string; width: number; height: number }>;
   /** Phase 8 (`detail.repullTerrain`): re-resample the child's terrain from its parent, one undo step. */
   repullTerrain?(editor: Editor): Promise<number>;
+  /** Plan 12 S5 (`parent.*`, parentSyncCommands.ts): flow down / plan / push up the chain
+   * (editor/io/parentSyncIo.ts). */
+  parentSync?: import('./parentSyncCommands').ParentSyncHost;
   /** Phase 8 (`project.importWonderdraft`): run the server's import job; resolves the new project. */
   importWonderdraft?(input: { path?: string; worldId?: string; campaignId?: string | null; name?: string; onMissing?: string }): Promise<{ projectId: string; report: unknown }>;
   /** Phase 7 (`project.sendToMap`, sendCommands.ts): render every floor and send it to a campaign

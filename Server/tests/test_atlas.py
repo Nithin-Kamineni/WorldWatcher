@@ -355,3 +355,26 @@ async def test_unexplored_legend_and_summary_never_reach_players(client, ok, wor
     # Battlemaps have no Atlas summary.
     bm = await _project(client, ok, world, {"schemaVersion": 1, "mode": "battlemap", "raster": {"tileSize": 512, "tiles": []}}, name="Cellar", mode="battlemap")
     assert (await client.get(f"/atlas/projects/{bm['id']}/unexplored/summary")).status_code == 404
+
+
+async def test_children_carry_a_globe_childs_frame(client, ok, world):
+    """Plan 12 S5: /children carries document.parent.frame as parent_frame (the parent draws the
+    child's TRUE outline from it); a malformed frame, or none, leaves only the rect."""
+    parent = await _project(client, ok, world, {"schemaVersion": 1, "mode": "atlas", "raster": {"tileSize": 512, "tiles": []}}, name="Aerth")
+    frame = {"kind": "globe", "lat0": 38, "lon0": 12, "kmPerPx": 0.144, "parentWidth": 4096, "parentHeight": 2048,
+             "equatorKm": 40075, "childWidth": 8192, "childHeight": 5693}
+    rect = {"x": 2100, "y": 470, "width": 160, "height": 85}
+
+    def child(name, f):
+        par = {"projectId": parent["id"], "rect": rect, **({"frame": f} if f is not None else {})}
+        d = {"schemaVersion": 1, "mode": "atlas", "raster": {"tileSize": 512, "tiles": []}, "parent": par}
+        return _project(client, ok, world, d, name=name, parent_project_id=parent["id"])
+
+    await child("A Framed", frame)
+    await child("B Broken", {**frame, "kmPerPx": "x"})
+    await child("C Plain", None)
+    kids = {k["name"]: k for k in await ok(await client.get(f"/atlas/projects/{parent['id']}/children"))}
+    assert kids["A Framed"]["parent_frame"] == {"kind": "globe", **{k: float(v) for k, v in frame.items() if k != "kind"}}
+    assert kids["B Broken"]["parent_frame"] is None
+    assert kids["C Plain"]["parent_frame"] is None
+    assert kids["C Plain"]["parent_rect"] == {k: float(v) for k, v in rect.items()}

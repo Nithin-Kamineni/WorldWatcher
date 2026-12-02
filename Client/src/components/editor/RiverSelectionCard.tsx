@@ -1,13 +1,16 @@
+import { useState } from 'react';
 import Button from '@mui/material/Button';
 import Slider from '@mui/material/Slider';
 import Stack from '@mui/material/Stack';
 import Switch from '@mui/material/Switch';
+import TextField from '@mui/material/TextField';
 import FormControlLabel from '@mui/material/FormControlLabel';
 import Tooltip from '@mui/material/Tooltip';
 import Typography from '@mui/material/Typography';
 import { RIVER_LIMITS } from '../../editor/core/procgen/river';
 import { redrawRiver, removeRiver } from '../../editor/core/procgen/riverEdit';
 import { selectRiver, selectedRiver } from '../../editor/core/tools/riverPick';
+import { renameFeature } from '../../editor/core/atlas/featureActions';
 import { su } from '../../theme/uiScale';
 import { useEditor } from './EditorContext';
 import { SelectionCard } from './SelectionCard';
@@ -20,6 +23,36 @@ import { SelectionCard } from './SelectionCard';
  *
  * Shown by both the river tool's panel and the select tool's, so a river reads the same wherever
  * it was picked up. Each slider commits on release (one step per change, not one per pixel). */
+/** R9 (Plan 12 S5): the river's ONE name (doc.featureNames[river id]) - shared with every label
+ * naming it and with the parent / child maps it runs through. Commits on Enter or blur, one step. */
+function RiverNameField({ riverId }: { riverId: string }) {
+  const editor = useEditor();
+  const stored = editor.doc.featureNames?.[riverId]?.name ?? '';
+  const [draft, setDraft] = useState(stored);
+  const commit = () => {
+    if (draft.trim() && draft.trim() !== stored) void renameFeature(editor, riverId, 'river', draft, 'Rename river');
+    else setDraft(stored);
+  };
+  return (
+    <TextField
+      size="small"
+      variant="standard"
+      fullWidth
+      placeholder="Unnamed river"
+      value={draft}
+      onChange={(e) => setDraft(e.target.value)}
+      onBlur={commit}
+      onKeyDown={(e) => {
+        e.stopPropagation(); // typing must not switch tools
+        if (e.key === 'Enter') (e.target as HTMLInputElement).blur();
+        if (e.key === 'Escape') setDraft(stored);
+      }}
+      slotProps={{ htmlInput: { 'aria-label': 'River name', 'data-testid': 'river-sel-name', maxLength: 80 } }}
+      sx={{ mb: 0.5, '& input': { fontSize: 'body2.fontSize' } }}
+    />
+  );
+}
+
 export function RiverSelectionCard() {
   const editor = useEditor();
   const river = selectedRiver(editor);
@@ -85,6 +118,7 @@ export function RiverSelectionCard() {
         </>
       }
     >
+      <RiverNameField key={river.id} riverId={river.id} />
       {slider('width', 'Width', RIVER_LIMITS.width.min, 256, 1, 'Width at the mouth, world px')}
       {slider('meander', 'Meander distance', 0, 400, 2, 'How far it wanders off the clicked course')}
       {slider('roughness', 'Roughness', 0, 1, 0.05, 'Ragged banks')}
