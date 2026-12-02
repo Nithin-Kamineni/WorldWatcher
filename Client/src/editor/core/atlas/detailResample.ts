@@ -162,6 +162,118 @@ export function resampleTiles(job: ResampleJob, onlyKeys?: ReadonlySet<number>):
   return out;
 }
 
+/** A reprojected resample (Plan 12 S5, geoFrame.ts): each destination row reads ONE source row
+ * position `rows[3r]` and source x = `rows[3r+1] + rows[3r+2] * (col + 0.5) - 0.5` (mask px).
+ * `wrapX` wraps source columns (a globe parent); otherwise they clamp like `resampleTiles`. */
+export interface RowResampleJob {
+  source: ResampleSource;
+  dstWidth: number;
+  dstHeight: number;
+  rows: Float64Array;
+  wrapX: boolean;
+}
+
+const q8 = (s: number): [number, number] => {
+  const f = Math.floor(s);
+  let frac = Math.round((s - f) * 256);
+  let a = f;
+  if (frac === 256) {
+    a = f + 1;
+    frac = 0;
+  }
+  return [a, frac];
+};
+
+/** Same integer bilinear blend as `resampleTiles`, but the source position comes from `rows`.
+ * Byte-identical on every thread (float maths per row and column, one quantisation). Works a band
+ * of tile rows at a time: each destination row reads its two source rows once, whole. */
+export function resampleRows(job: RowResampleJob, onlyKeys?: ReadonlySet<number>): ResampledTiles {
+  const src = job.source;
+  const ts = src.tileSize;
+  const ch = src.channels;
+  const dw = Math.max(1, Math.round(job.dstWidth));
+  const dh = Math.max(1, Math.round(job.dstHeight));
+  const mw = src.maskWidth;
+  const mh = src.maskHeight;
+  const colOf = (x: number) => (job.wrapX ? ((x % mw) + mw) % mw : Math.max(0, Math.min(mw - 1, x)));
+  const rowOf = (y: number) => Math.max(0, Math.min(mh - 1, y));
+  const tilesX = Math.ceil(dw / ts);
+  const tilesY = Math.ceil(dh / ts);
+  const rowA = new Uint8Array(mw * ch);
+  const rowB = new Uint8Array(mw * ch);
+  const xa = new Int32Array(dw);
+  const xb = new Int32Array(dw);
+  const xw = new Int32Array(dw);
+  // Source tile rows that hold anything (the empty-band skip).
+  const srcRowsWithTiles = new Set<number>();
+  for (const k of src.tiles.keys()) srcRowsWithTiles.add(tileRowOfKey(k));
+  const out: ResampledTiles = [];
+  for (let ty = 0; ty < tilesY; ty++) {
+    const y0 = ty * ts;
+    const y1 = Math.min(dh, y0 + ts) - 1;
+    let lo = Infinity;
+    let hi = -Infinity;
+    for (let y = y0; y <= y1; y++) {
+      lo = Math.min(lo, job.rows[y * 3]);
+      hi = Math.max(hi, job.rows[y * 3]);
+    }
+    let bandHasSource = false;
+    for (let r = Math.floor(rowOf(Math.floor(lo)) / ts); r <= Math.floor(rowOf(Math.floor(hi) + 1) / ts); r++) if (srcRowsWithTiles.has(r)) bandHasSource = true;
+    if (!bandHasSource) continue;
+    const tiles: Array<Uint8Array | null> = new Array(tilesX).fill(null);
+    const any = new Uint8Array(tilesX);
+    for (let y = y0; y <= y1; y++) {
+      const [ya0, wy] = q8(job.rows[y * 3]);
+      readFullRow(src, rowOf(ya0), rowA);
+      readFullRow(src, rowOf(ya0 + 1), rowB);
+      const a = job.rows[y * 3 + 1];
+      const b = job.rows[y * 3 + 2];
+      for (let x = 0; x < dw; x++) {
+        const [s0, w] = q8(a + b * (x + 0.5) - 0.5);
+        xa[x] = colOf(s0) * ch;
+        xb[x] = colOf(s0 + 1) * ch;
+        xw[x] = w;
+      }
+      const wy0 = 256 - wy;
+      for (let tx = 0; tx < tilesX; tx++) {
+        if (onlyKeys && !onlyKeys.has(tileKey(tx, ty))) continue;
+        const x0 = tx * ts;
+        const x1 = Math.min(dw, x0 + ts) - 1;
+        let tile = tiles[tx];
+        let o = (y - y0) * ts * ch;
+        for (let x = x0; x <= x1; x++) {
+          const wx = xw[x];
+          const wx0 = 256 - wx;
+          const ia = xa[x];
+          const ib = xb[x];
+          for (let c = 0; c < ch; c++) {
+            const top = rowA[ia + c] * wx0 + rowA[ib + c] * wx;
+            const bot = rowB[ia + c] * wx0 + rowB[ib + c] * wx;
+            const v = (top * wy0 + bot * wy + 32768) >> 16;
+            if (v) {
+              if (!tile) tile = tiles[tx] = new Uint8Array(ts * ts * ch);
+              tile[o + c] = v;
+              any[tx] = 1;
+            }
+          }
+          o += ch;
+        }
+      }
+    }
+    for (let tx = 0; tx < tilesX; tx++) if (any[tx]) out.push([tileKey(tx, ty), tiles[tx]!]);
+  }
+  return out;
+}
+
+function tileRowOfKey(k: number): number {
+  return Math.floor(k / 65536);
+}
+
+/** One whole source row (all columns) into `out`; missing tiles read as zero. */
+function readFullRow(src: ResampleSource, y: number, out: Uint8Array): void {
+  readRow(src, y, 0, src.maskWidth - 1, out);
+}
+
 /** FNV-1a over bytes, for golden tests and quick equality. Integer-only. */
 export function hashBytes(bytes: Uint8Array, h = 0x811c9dc5): number {
   for (let i = 0; i < bytes.length; i++) {
@@ -176,7 +288,7 @@ export function hashBytes(bytes: Uint8Array, h = 0x811c9dc5): number {
 /** Over this many destination mask px a job runs in the worker (charter S2). */
 export const RESAMPLE_WORKER_PX = 256 * 1024;
 
-type Runner = (job: ResampleJob) => Promise<ResampledTiles>;
+type Runner = (job: ResampleJob | RowResampleJob) => Promise<ResampledTiles>;
 let runner: Runner | null | undefined;
 
 function workerRunner(): Runner | null {
@@ -216,9 +328,9 @@ export function setResampleRunner(r: Runner | null): void {
 }
 
 /** Resample in the worker when big (and one exists), else right here. Same bytes either way. */
-export async function runResample(job: ResampleJob): Promise<ResampledTiles> {
-  const px = job.target.dstWidth * job.target.dstHeight;
+export async function runResample(job: ResampleJob | RowResampleJob): Promise<ResampledTiles> {
+  const px = 'rows' in job ? job.dstWidth * job.dstHeight : job.target.dstWidth * job.target.dstHeight;
   const r = px > RESAMPLE_WORKER_PX ? workerRunner() : null;
   if (r) return r(job);
-  return resampleTiles(job);
+  return 'rows' in job ? resampleRows(job) : resampleTiles(job);
 }

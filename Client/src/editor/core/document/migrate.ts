@@ -7,6 +7,7 @@
  * a NEWER schema than this build understands is refused rather than silently down-converted.
  *
  * Pure; `migrate.test.ts` runs it against stored fixtures. */
+import { normalizeParentLink } from './parentLink';
 import { createDocument, defaultGrid } from './createDocument';
 import { normalizeRivers } from './rivers';
 import { normalizeWorldgen } from '../worldgen/record';
@@ -218,18 +219,7 @@ export function migrate(raw: unknown): MapProjectDoc {
     // Plan 12 S2: the world engine's record (worldgen/record.ts), when it ran on this map.
     ...(normalizeWorldgen(src.worldgen) ? { worldgen: normalizeWorldgen(src.worldgen)! } : {}),
     raster: { tileSize: 512, scale: num(rasterRaw.scale, 0.5, 0.125, 1), tiles: migrateTiles(rasterRaw.tiles, layerIds) },
-    ...(isObj(src.parent) && typeof src.parent.projectId === 'string' && isObj(src.parent.rect)
-      ? {
-          parent: {
-            projectId: src.parent.projectId,
-            rect: {
-              x: num(src.parent.rect.x, 0),
-              y: num(src.parent.rect.y, 0),
-              width: num(src.parent.rect.width, 0),
-              height: num(src.parent.rect.height, 0),
-            },
-          },
-        }
-      : {}),
+    // Plan 12 S5 (document/parentLink.ts): frame, mode, context and the sync base ride along.
+    ...(normalizeParentLink(src.parent) ? { parent: normalizeParentLink(src.parent)! } : {}),
   };
 }

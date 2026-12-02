@@ -13,6 +13,7 @@ import type { LabelItem, LabelPreset } from './labels';
 import type { OverlayItem } from './overlays';
 import type { PinItem } from './pins';
 import type { RiverItem } from './rivers';
+import type { ParentLink } from './parentLink';
 import type { WorldgenRecord } from '../worldgen/record';
 import type { ThemeExtras } from '../theme/themeExtras';
 
@@ -206,7 +207,7 @@ export interface MapProjectDoc {
   /** A detail map (Phase 8, core/atlas/detailRect.ts): the parent project and the crop, in the
    * PARENT's image px. The breadcrumb walks `map_projects.parent_project_id`; this is for
    * re-pulling terrain and drawing the child's outline on the parent. */
-  parent?: { projectId: string; rect: { x: number; y: number; width: number; height: number } };
+  parent?: ParentLink;
   /** Phase 8: what an import could not map (Plan/05 §5.2b: "kept in `raw`, never silently
    * dropped") - e.g. `raw.wonderdraft = { report, unknown }`. Kept whole by migrate(). */
   raw?: Record<string, unknown>;
