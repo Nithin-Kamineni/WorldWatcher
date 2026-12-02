@@ -1722,6 +1722,12 @@ CREATE INDEX IF NOT EXISTS ix_map_chat_sessions_project_id ON map_chat_sessions 
 -- Plan/11 UI10 (alembic f2b7d4a9c1e6): the chat's switches {generators, allowPython}.
 ALTER TABLE map_chat_sessions ADD COLUMN IF NOT EXISTS options JSONB NOT NULL DEFAULT '{}'::jsonb;
 
+-- Plan 12 S10 "At the table" (alembic a6c3e8f1d4b7): the world's calendar (NULL = the client's
+-- default) and each campaign's table state (clock, party, journey; opaque JSON the client owns).
+ALTER TABLE worlds ADD COLUMN IF NOT EXISTS calendar JSONB NULL;
+ALTER TABLE campaigns ADD COLUMN IF NOT EXISTS table_state JSONB NULL;
+ALTER TABLE campaigns ADD COLUMN IF NOT EXISTS table_state_updated_at TIMESTAMPTZ NULL;
+
 CREATE TABLE IF NOT EXISTS asset_tile_pyramids (
   asset_id  UUID    NOT NULL PRIMARY KEY REFERENCES assets (id) ON DELETE CASCADE,
   levels    INTEGER NOT NULL,

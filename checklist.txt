@@ -474,9 +474,23 @@ NM11 ✅ Economy, faiths, heraldry: F10 demographics, F11 resources + trade
         page or as map art; town.setFact not in the chat vocabulary; New map
         People group has no S7 settings; Make city map waits for NM9; ruins
         can't name rivers (no river names in the people input).
-NM12 ❌ At the table: small world calendar (date per campaign, extendable by
+NM12 ✅ At the table: small world calendar (date per campaign, extendable by
         the Calendar page), F1 travel planner, F2 party on the atlas, F4
         weather of the day.
+        DONE 2026-12-02 (Plan 12 S10): worlds.calendar + campaigns.table_state
+        (alembic a6c3e8f1d4b7, routers/table_top.py); utils/worldCalendar.ts
+        (presets, seasons by hemisphere, moons), weather.ts (seeded daily
+        weather from climate + season, 5e effects), travel.ts (terrain grid
+        from services/terrain_grid.py, days at 5e paces, per-day encounter
+        checks with RR27); Play date bar ‹ date › + calendar dialog + weather
+        chip/popover; Atlas Travel planner (place party, plan route, pace,
+        terrain bar, day list with Roll, Set out / Next day / Arrive) with the
+        party token, trail and route on the map; R8 Reveal by Path / Territory
+        / Cell + party trail revealed on open; R12 scale bar in days.
+        Left: party / route not drawn on the Atlas globe view; no "≈ days"
+        readout in the Atlas map key (no scale spot there); the editor's reveal
+        path draft does not show on the globe; party place names come from
+        linked pins only; midwinter day not editable in the calendar dialog.
 NM13 ❌ Outputs: F9 automatic legend, F7 in-world handout maps, F21 atlas
         book PDF.
 NM14 ✅ Magic stage (optional, off by default): RR29 ley lines on faults,

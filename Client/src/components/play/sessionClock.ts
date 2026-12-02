@@ -16,6 +16,9 @@ export interface SessionBarRecord {
   clockMinutes: number;
   /** The last weather roll's text, or null before the first. */
   weather: string | null;
+  /** The absolute world day (table state) the DMG roll was made for: it overrides that day's
+   * weather only and is ignored once the date moves. Null = a legacy roll, never shown as today's. */
+  weatherDay: number | null;
   /** Wall-clock ms the running timer ends at, or null when no timer runs. */
   timerEndsAt: number | null;
   /** The timer's length, remembered so one click restarts it. */
@@ -25,6 +28,7 @@ export interface SessionBarRecord {
 export const DEFAULT_SESSION_BAR_RECORD: SessionBarRecord = {
   clockMinutes: DEFAULT_CLOCK_MINUTES,
   weather: null,
+  weatherDay: null,
   timerEndsAt: null,
   timerMinutes: DEFAULT_TIMER_MINUTES,
 };
@@ -39,6 +43,7 @@ export function normalizeSessionBarRecord(raw: unknown): SessionBarRecord {
   return {
     clockMinutes: isFiniteNumber(r.clockMinutes) && r.clockMinutes >= 0 ? Math.floor(r.clockMinutes) : DEFAULT_CLOCK_MINUTES,
     weather: typeof r.weather === 'string' && r.weather.trim() ? r.weather : null,
+    weatherDay: isFiniteNumber(r.weatherDay) ? Math.floor(r.weatherDay) : null,
     timerEndsAt: isFiniteNumber(r.timerEndsAt) ? r.timerEndsAt : null,
     timerMinutes: isFiniteNumber(r.timerMinutes) && r.timerMinutes > 0 && r.timerMinutes <= 24 * 60 ? r.timerMinutes : DEFAULT_TIMER_MINUTES,
   };

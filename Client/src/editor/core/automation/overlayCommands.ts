@@ -10,6 +10,8 @@ import { ALL_FONT_FAMILIES } from '../labels/fonts';
 import { overlayGeometry } from '../overlay/geometry';
 import { BOX_STYLE_NAMES, CARTO_KINDS, addOverlay, clearFrame, deleteOverlays, orderOverlay, overlayCtx, overlayUi, patched, selectOverlay, setFrame, updateOverlay, type OverlayOrder } from '../overlay/overlayActions';
 import { UNIT_NAMES, scaleBarLength } from '../overlay/scaleBar';
+import { scaleBarDays } from '../overlay/scaleBarDays';
+import { isTravelPace, TRAVEL_PACES } from '../../../utils/travelPaces';
 import { AutomationError, type CommandRegistry } from './registry';
 import { S } from './schema';
 
@@ -71,10 +73,15 @@ const scaleBarFields = {
   fontSize: S.num('px.', { minimum: 4 }),
   fontColour: colour('Text colour.'),
   outline: S.any('Text outline: { width px, colour #rrggbb, opacity? } or null.'),
+  daysPace: S.oneOf(
+    TRAVEL_PACES.map((p) => p.id),
+    'Also say how many days of travel the bar is at this pace (a caption + day ticks under it; needs km / mi units or a globe map). Omit = off; overlay.update takes null to turn it off.',
+  ),
   opacity,
 };
 
 function checkColours(a: Args): void {
+  if (a.daysPace !== undefined && a.daysPace !== null && !isTravelPace(a.daysPace)) throw new AutomationError(`daysPace "${String(a.daysPace)}" is not one of ${TRAVEL_PACES.map((p) => p.id).join(', ')}.`);
   for (const k of ['tint', 'colour', 'fontColour']) if (a[k] !== undefined && !HEX.test(String(a[k]))) throw new AutomationError(`${k} "${String(a[k])}" is not #rrggbb.`);
   for (const k of ['colours']) if (Array.isArray(a[k]) && !(a[k] as unknown[]).every((c) => HEX.test(String(c)))) throw new AutomationError(`${k} must be three #rrggbb colours.`);
 }
@@ -118,7 +125,11 @@ export function overlayOut(ed: Editor, o: OverlayItem): Args {
     out.height = o.ry * 2;
   }
   const ctx = overlayCtx(ed);
-  if (o.kind === 'scaleBar') out.lengthPx = Math.round(scaleBarLength(o, ctx.perPixel) * 100) / 100;
+  if (o.kind === 'scaleBar') {
+    out.lengthPx = Math.round(scaleBarLength(o, ctx.perPixel) * 100) / 100;
+    const days = scaleBarDays(o, ctx);
+    if (days) out.days = { days: Math.round(days.days * 100) / 100, text: days.text, ticks: days.ticks.length };
+  }
   const b = overlayGeometry(o, ctx).bounds;
   out.bounds = { x: b.minX, y: b.minY, width: b.maxX - b.minX, height: b.maxY - b.minY };
   return out;
@@ -207,7 +218,7 @@ export function registerOverlayCommands(r: CommandRegistry): void {
     name: 'scaleBar.add',
     writes: ['cartography', 'layers'],
     description:
-      'Add a scale bar tied to the map units (doc.canvas.units): `segments` alternating blocks of `segmentUnits` units each, numbers above the ticks, the unit name after the last one. Unset fields get a nice default for this map. One undo step. Returns { id, layerId, item } (item.lengthPx = the bar in image px).',
+      'Add a scale bar tied to the map units (doc.canvas.units): `segments` alternating blocks of `segmentUnits` units each, numbers above the ticks, the unit name after the last one. `daysPace` (slow / normal / fast / mounted / boat / airship) adds travel days under it. Unset fields get a nice default for this map. One undo step. Returns { id, layerId, item } (item.lengthPx = the bar in image px; item.days = { days, text, ticks } when daysPace is on and the map has a real scale).',
     args: S.obj({ ...scaleBarFields, layer, select }, ['x', 'y']),
     run: (ctx, a) => add(ctx.editor(), 'scaleBar', a),
   });

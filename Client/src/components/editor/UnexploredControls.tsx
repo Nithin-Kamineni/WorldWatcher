@@ -36,8 +36,20 @@ import {
   type UnexploredStyle,
 } from '../../editor/core/document/unexplored';
 import type { Editor } from '../../editor/core/Editor';
+import { gridActive } from '../../editor/core/overlay/grid';
 import { hideArea, revealArea, setUnexploredLook, setUnexploredPreview, unexploredUi } from '../../editor/core/unexplored/unexploredActions';
-import { UNEXPLORED_HIDE_TOOL_ID, UNEXPLORED_REVEAL_TOOL_ID } from '../../editor/core/tools/unexploredTools';
+import {
+  REVEAL_BY,
+  REVEAL_BY_LABEL,
+  revealByOf,
+  revealDraft,
+  revealPathWidth,
+  setRevealBy,
+  setRevealPathWidth,
+  UNEXPLORED_HIDE_TOOL_ID,
+  UNEXPLORED_REVEAL_TOOL_ID,
+  type RevealBy,
+} from '../../editor/core/tools/unexploredTools';
 import { su } from '../../theme/uiScale';
 import { useEditor, useEditorVersion } from './EditorContext';
 import { useEditorKeymap, withKey } from './editorKeymap';
@@ -57,6 +69,65 @@ function useUnexploredShare(editor: Editor): number | null {
   const version = store?.version ?? -1;
   // eslint-disable-next-line react-hooks/exhaustive-deps
   return useMemo(() => (store ? unexploredFraction(store) : null), [store, version]);
+}
+
+const REVEAL_BY_CAPTION: Record<RevealBy, string | null> = {
+  brush: null,
+  path: 'Click points, double-click to finish - or click a drawn path',
+  territory: 'Click inside a territory',
+  cell: 'Click or drag across cells',
+};
+
+/** Plan 12 S10 R8: "Reveal by" (Brush | Path | Territory | Cell) and Path's band width - rendered
+ * above the generic size / softness rows, which EditorToolOptions hides where the mode doesn't use
+ * them (`unexploredFieldHidden`). */
+export function UnexploredRevealBy() {
+  const editor = useEditor();
+  useEditorVersion();
+  const by = revealByOf(editor);
+  const draftPts = revealDraft(editor).points.length / 2;
+  const long = Math.max(editor.doc.canvas.width, editor.doc.canvas.height);
+  const maxWidth = Math.max(64, Math.round(long * 0.1));
+  const width = Math.min(maxWidth, revealPathWidth(editor));
+  const gridless = by === 'cell' && !gridActive(editor.doc.canvas.grid);
+  const caption = REVEAL_BY_CAPTION[by];
+  return (
+    <Stack spacing={1} sx={{ mb: 1 }}>
+      <ToolField id="revealBy">
+        <Box>
+          <Typography variant="caption" color="text.secondary">
+            Reveal by
+          </Typography>
+          <ToggleButtonGroup exclusive size="small" fullWidth value={by} onChange={(_, v: RevealBy | null) => v && setRevealBy(editor, v)} aria-label="Reveal by" data-testid="unexplored-reveal-by">
+            {REVEAL_BY.map((b) => (
+              <ToggleButton key={b} value={b} data-testid={`unexplored-reveal-by-${b}`} sx={{ textTransform: 'none', px: 0.5 }}>
+                {REVEAL_BY_LABEL[b]}
+              </ToggleButton>
+            ))}
+          </ToggleButtonGroup>
+        </Box>
+      </ToolField>
+      {by === 'path' && (
+        <ToolField id="pathWidth">
+          <Box>
+            <Stack direction="row" sx={{ justifyContent: 'space-between' }}>
+              <Typography variant="caption">Path width</Typography>
+              <Typography variant="caption" color="text.secondary">
+                {Math.round(width)}px
+              </Typography>
+            </Stack>
+            <Slider size="small" aria-label="Reveal path width" min={8} max={maxWidth} step={4} value={width} onChange={(_, v) => setRevealPathWidth(editor, v as number)} data-testid="unexplored-path-width" />
+          </Box>
+        </ToolField>
+      )}
+      {caption && (
+        <Typography variant="caption" color="text.secondary" data-testid="unexplored-reveal-by-caption">
+          {by === 'path' && draftPts > 0 ? `${draftPts} point${draftPts === 1 ? '' : 's'} - double-click or Enter to finish, Esc to cancel, Backspace drops the last` : caption}
+          {gridless ? ' (no grid on this map: hexes of the Size below)' : ''}
+        </Typography>
+      )}
+    </Stack>
+  );
 }
 
 export function UnexploredToolOptions() {

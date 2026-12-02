@@ -39,8 +39,8 @@ import { TraceOptions } from './TraceOptions';
 import { PinToolOptions } from './PinToolOptions';
 import { FilterMaskOptions, LightToolOptions } from './LightToolOptions';
 import { WallToolOptions } from './WallToolOptions';
-import { UnexploredToolOptions } from './UnexploredControls';
-import { isUnexploredTool } from '../../editor/core/tools/unexploredTools';
+import { UnexploredRevealBy, UnexploredToolOptions } from './UnexploredControls';
+import { isUnexploredTool, unexploredFieldHidden } from '../../editor/core/tools/unexploredTools';
 import { isElevationTool } from '../../editor/core/tools/elevationTools';
 import { ElevationToolOptions } from './ElevationToolOptions';
 import { EditorToolStrip } from './EditorToolStrip';
@@ -61,18 +61,21 @@ export function EditorToolOptions() {
   if (!tool) return null;
   const o = editor.toolOptions();
   const spec = tool.options;
+  // Plan 12 S10 R8: the Unexplored tools hide the rows their "Reveal by" mode doesn't use.
+  const shown = (field: string) => !isUnexploredTool(tool.id) || !unexploredFieldHidden(editor, field);
   return (
     <Box sx={{ p: 1.5 }} data-testid="tool-options">
       <EditorToolStrip />
       <ToolHeader />
       <ToolFieldsHost toolId={tool.id}>
+        {isUnexploredTool(tool.id) && <UnexploredRevealBy />}
         {!spec || tool.id === 'territory' ? (
           <Typography variant="body2" color="text.secondary">
             {tool.hint}
           </Typography>
         ) : (
           <Stack spacing={1}>
-            {spec.size && (
+            {spec.size && shown('size') && (
               <ToolField id="size">
                 <Row label="Size" value={`${o.size}px`} hint="[ and ] resize the brush">
                   <Slider
@@ -101,7 +104,7 @@ export function EditorToolOptions() {
                 </Row>
               </ToolField>
             )}
-            {spec.extra?.map((x) => (
+            {spec.extra?.filter((x) => shown(x.key)).map((x) => (
               <ToolField key={x.key} id={x.key}>
                 <Tooltip title={x.hint ?? ''} placement="left">
                   <Box>

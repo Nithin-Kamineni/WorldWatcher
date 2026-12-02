@@ -15,7 +15,13 @@ import { SectionLayout } from '../../components/shell/SectionLayout';
 import { MapProjectList } from '../../components/editor/MapProjectList';
 import { NewMapDialog } from '../../components/editor/NewMapDialog';
 import { WonderdraftImportDialog } from '../../components/atlas/WonderdraftImportDialog';
-import { AtlasEditMenu, AtlasEyeToggle, AtlasHeroHeader, AtlasPresentButton, PresentHint } from '../../components/atlas/AtlasHeroChrome';
+import { AtlasEditMenu, AtlasEyeToggle, AtlasHeroHeader, AtlasPresentButton, AtlasTravelToggle, PresentHint } from '../../components/atlas/AtlasHeroChrome';
+import { travelOverlay, useTravelModel, type TravelMode } from '../../components/atlas/travel/travelModel';
+import type { AtlasMapPoint } from '../../components/atlas/AtlasViewer';
+import { useCampaignStore } from '../../store/useCampaignStore';
+import { useNavMemoryStore } from '../../store/useNavMemoryStore';
+import { useTableTopStore } from '../../store/useTableTopStore';
+import { pinTitle } from '../../editor/core/atlas/links';
 import { AtlasMapCards } from '../../components/atlas/AtlasMapCards';
 import { useWorldStore, getWorldById } from '../../store/useWorldStore';
 import { useMapProjectStore } from '../../store/useMapProjectStore';
@@ -33,6 +39,16 @@ import { prefetchAtlasView } from '../../components/atlas/atlasPrefetch';
  * is never loaded from here. */
 const loadViewer = () => import('../../components/atlas/AtlasViewer');
 const AtlasViewer = lazy(loadViewer);
+/** Plan 12 S10: the travel planner column - its own lazy chunk, loaded on the first "Travel". */
+const TravelPanel = lazy(() => import('../../components/atlas/travel/TravelPanel'));
+
+/** Drop route points closer than `tol` to the one before (a double-click's two clicks). */
+function tidyRoute(route: readonly number[], tol: number): number[] {
+  if (route.length < 2) return [...route];
+  const out = [route[0], route[1]];
+  for (let i = 2; i + 1 < route.length; i += 2) if (Math.hypot(route[i] - out[out.length - 2], route[i + 1] - out[out.length - 1]) > tol) out.push(route[i], route[i + 1]);
+  return out;
+}
 
 /** How much of the first card row peeks under the hero (W25: "there is more below"). */
 const CARDS_PEEK = su(190);
@@ -162,6 +178,126 @@ export function AtlasPage() {
 
   const onNavigate = useCallback((href: string) => navigate(href), [navigate]);
 
+  // ---- Plan 12 S10 (F1, F2): the travel planner and the party on the atlas.
+  const [travelOpen, setTravelOpen] = useState(false);
+  const [travelMode, setTravelMode] = useState<TravelMode>('idle');
+  const [rootProjectId, setRootProjectId] = useState<string | null>(null);
+  const allCampaigns = useCampaignStore((s) => s.campaigns);
+  const fetchCampaigns = useCampaignStore((s) => s.fetchCampaigns);
+  useEffect(() => {
+    void fetchCampaigns();
+  }, [fetchCampaigns]);
+  const worldCampaigns = useMemo(() => allCampaigns.filter((c) => c.worldId === worldId), [allCampaigns, worldId]);
+  const rememberedCampaign = useNavMemoryStore((s) => (worldId ? s.activeCampaignByWorldId[worldId] : undefined));
+  const setActiveCampaign = useNavMemoryStore((s) => s.setActiveCampaign);
+  const [pickedCampaign, setPickedCampaign] = useState<string | null>(null);
+  const travelCampaignId = [pickedCampaign, rememberedCampaign].find((id) => !!id && worldCampaigns.some((c) => c.id === id)) ?? worldCampaigns[0]?.id ?? null;
+  const travelModel = useTravelModel(worldId ?? '', travelCampaignId);
+  const placeParty = useTableTopStore((s) => s.placeParty);
+  const setDraftRoute = useTableTopStore((s) => s.setDraftRoute);
+  const loadTerrain = useTableTopStore((s) => s.loadTerrain);
+  const travelShown = travelOpen && !player && !presenting && !!shownId;
+  const viewRoot = rootProjectId ?? shownId ?? '';
+  useEffect(() => {
+    if (travelShown && viewRoot) void loadTerrain(viewRoot);
+  }, [travelShown, viewRoot, loadTerrain]);
+  useEffect(() => {
+    if (!travelShown) setTravelMode('idle');
+  }, [travelShown]);
+  const onRootChange = useCallback((id: string) => setRootProjectId(id), []);
+  useEffect(() => setRootProjectId(null), [shownId]);
+
+  const tableState = travelModel?.state ?? null;
+  const travelPlan = travelModel?.plan ?? null;
+  const overlay = useMemo(() => {
+    const o = travelOverlay(tableState, travelPlan, travelMode === 'route');
+    if (!o) return null;
+    // Closed planner: the party and its trail (and a running journey's road for the GM). The
+    // players preview: the party and its trail only.
+    if (player || (!travelShown && !tableState?.journey)) return o.party ? { ...o, route: [], dayEnds: [] } : null;
+    return o;
+  }, [tableState, travelPlan, travelMode, player, travelShown]);
+
+  /** The last click's tolerance in map px (Enter finishes with it). */
+  const clickTolRef = useRef(1);
+  const draftRef = useRef(tableState?.draftRoute ?? null);
+  draftRef.current = tableState?.draftRoute ?? null;
+  const finishRoute = useCallback(
+    (tol: number) => {
+      const d = draftRef.current;
+      if (travelCampaignId && d) setDraftRoute(travelCampaignId, { ...d, route: tidyRoute(d.route, tol) });
+      setTravelMode('idle');
+    },
+    [travelCampaignId, setDraftRoute],
+  );
+  const onMapClick = useCallback(
+    (pt: AtlasMapPoint): boolean => {
+      if (!travelShown || !travelCampaignId || travelMode === 'idle') return false;
+      clickTolRef.current = 4 * pt.pxPerScreenPx;
+      if (travelMode === 'place') {
+        const cid = travelCampaignId;
+        // Climate comes from the map's terrain: make sure it is in before the token lands.
+        void loadTerrain(pt.projectId).finally(() => placeParty(cid, pt.projectId, pt.x, pt.y));
+        if (draftRef.current) setDraftRoute(cid, null);
+        setTravelMode('idle');
+        return true;
+      }
+      const d = draftRef.current;
+      if (d && d.projectId === pt.projectId) setDraftRoute(travelCampaignId, { ...d, route: [...d.route, pt.x, pt.y] });
+      return true;
+    },
+    [travelShown, travelCampaignId, travelMode, loadTerrain, placeParty, setDraftRoute],
+  );
+  const onMapDoubleClick = useCallback(
+    (pt: AtlasMapPoint): boolean => {
+      if (!travelShown || travelMode !== 'route') return false;
+      finishRoute(4 * pt.pxPerScreenPx);
+      return true;
+    },
+    [travelShown, travelMode, finishRoute],
+  );
+  useEffect(() => {
+    if (!travelShown || travelMode === 'idle' || !travelCampaignId) return;
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.target as HTMLElement | null)?.closest?.('input, textarea, [contenteditable="true"]')) return;
+      if (e.key === 'Escape') {
+        if (travelMode === 'route') setDraftRoute(travelCampaignId, null);
+        setTravelMode('idle');
+      } else if (travelMode === 'route' && e.key === 'Enter') finishRoute(clickTolRef.current);
+      else if (travelMode === 'route' && e.key === 'Backspace') {
+        const d = draftRef.current;
+        if (d && d.route.length > 2) setDraftRoute(travelCampaignId, { ...d, route: d.route.slice(0, -2) });
+      } else return;
+      e.preventDefault();
+      e.stopPropagation();
+    };
+    window.addEventListener('keydown', onKey, true);
+    return () => window.removeEventListener('keydown', onKey, true);
+  }, [travelShown, travelMode, travelCampaignId, setDraftRoute, finishRoute]);
+
+  const mapName = useCallback(
+    (id: string) => overview?.maps.find((m) => m.id === id)?.name ?? crumbs.find((c) => c.id === id)?.name ?? (loadedView?.id === id ? loadedView.name : null) ?? useMapProjectStore.getState().projects.find((p) => p.id === id)?.name ?? 'another map',
+    [overview, crumbs, loadedView],
+  );
+  const party = tableState?.party ?? null;
+  // Where the party stands: the nearest linked pin with a name (within ~3% of the map), else px.
+  let partyPlace: string | null = null;
+  if (party && loadedView && loadedView.id === party.projectId) {
+    const reach = Math.max(loadedView.canvas.width || loadedView.width, loadedView.canvas.height || loadedView.height) * 0.03;
+    let best = reach;
+    for (const p of loadedView.pins) {
+      const d = Math.hypot(p.x - party.x, p.y - party.y);
+      if (d > best || !p.link) continue;
+      const t = pinTitle(p, resolver.get(p.link));
+      if (t.state === 'ok') {
+        best = d;
+        partyPlace = t.text;
+      }
+    }
+  }
+  const unitsView = loadedView && loadedView.id === (travelModel?.planProjectId ?? shownId) ? loadedView : null;
+  const travelMiles = unitsView ? unitsView.canvas.units?.name === 'mi' || unitsView.canvas.units?.name === 'ft' : false;
+
   if (!worldId) return null;
   const worldName = world?.name ?? '…';
   const isHeroExplicit = !!shownId && overview?.explicitHeroId === shownId;
@@ -187,6 +323,7 @@ export function AtlasPage() {
 
   const toolbar = shownId ? (
     <>
+      {!player && <AtlasTravelToggle on={travelOpen} onChange={setTravelOpen} />}
       <AtlasEyeToggle player={player} onChange={(on) => setPlayerPreview(worldId, on)} />
       <AtlasPresentButton onPresent={present} />
       <AtlasEditMenu
@@ -211,29 +348,60 @@ export function AtlasPage() {
         borderBottom: `1px solid ${t.palette.editor.chromeBorder}`,
         ...(projectId ? { flex: 1, minHeight: su(420) } : { height: `calc(100vh - ${TOP_BAR_HEIGHT}px - ${CARDS_PEEK}px)`, minHeight: su(380) }),
         '&:fullscreen': { height: '100vh', borderBottom: 0 },
+        display: 'flex',
       })}
     >
-      <Suspense fallback={<ViewerFallback />}>
-        <AtlasViewer
-          // One viewer per MAP: the player preview toggle refetches in place (Plan/10 GLB-S3), so
-          // the flat / globe camera survives it.
-          key={shownId}
-          worldId={worldId}
-          projectId={shownId}
-          player={player}
-          resolver={resolver}
-          onNavigate={onNavigate}
-          header={header}
-          toolbar={toolbar}
-          presenting={presenting}
-          editHref={editorPath(worldId, shownId)}
-          onLoaded={setLoadedView}
-          framed={false}
-          globe={globe}
-          onGlobeChange={onGlobeChange}
-          initialAt={initialAt}
-        />
-      </Suspense>
+      <Box sx={{ position: 'relative', flex: 1, minWidth: 0, height: '100%' }}>
+        <Suspense fallback={<ViewerFallback />}>
+          <AtlasViewer
+            // One viewer per MAP: the player preview toggle refetches in place (Plan/10 GLB-S3), so
+            // the flat / globe camera survives it.
+            key={shownId}
+            worldId={worldId}
+            projectId={shownId}
+            player={player}
+            resolver={resolver}
+            onNavigate={onNavigate}
+            header={header}
+            toolbar={toolbar}
+            presenting={presenting}
+            editHref={editorPath(worldId, shownId)}
+            onLoaded={setLoadedView}
+            framed={false}
+            globe={globe}
+            onGlobeChange={onGlobeChange}
+            initialAt={initialAt}
+            travel={overlay}
+            onMapClick={onMapClick}
+            onMapDoubleClick={onMapDoubleClick}
+            mapCursor={travelShown && travelMode !== 'idle' ? 'crosshair' : null}
+            onRootChange={onRootChange}
+          />
+        </Suspense>
+      </Box>
+      {travelShown && (
+        <Suspense fallback={<Box sx={{ width: su(340), flexShrink: 0 }} />}>
+          <TravelPanel
+            worldId={worldId}
+            model={travelModel}
+            campaigns={worldCampaigns}
+            campaignId={travelCampaignId}
+            onCampaignChange={(id) => {
+              setPickedCampaign(id);
+              setActiveCampaign(worldId, id);
+              setTravelMode('idle');
+            }}
+            mode={travelMode}
+            onModeChange={setTravelMode}
+            rootProjectId={viewRoot}
+            mapName={mapName}
+            mapHref={(id) => atlasPath(worldId, id)}
+            placeName={partyPlace}
+            miles={travelMiles}
+            onClose={() => setTravelOpen(false)}
+          />
+        </Suspense>
+      )}
       {presenting && <PresentHint />}
     </Box>
   ) : null;

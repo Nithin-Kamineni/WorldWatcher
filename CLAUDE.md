@@ -1507,6 +1507,35 @@ its detail maps with no page change:
   (element fullscreen in Present used to keep the old canvas size). e2e `atlas-seamless.spec.ts`
   (`SEAMLESS_SHOTS=<dir>`), hand-over in `atlas-globe.spec.ts`, `window.__wwAtlas.seamless()`.
 
+**At the table (S10, NM12)**, built 2026-12-02 - contract `types/tableTop.ts`:
+
+- **One date = one integer** (`AbsDay`, day 0 = 1st of the first month of `epochYear`), so the later
+  Calendar page and the F5 timeline extend the minimal calendar instead of replacing it.
+  `utils/worldCalendar.ts` (months, weekdays, era, moons, `seasonOf` by hemisphere - the solstice
+  is "Midwinter"); stored per WORLD in `worlds.calendar`, null = `DEFAULT_CALENDAR`.
+- **`campaigns.table_state`** (alembic `a6c3e8f1d4b7`, opaque JSONB, `routers/table_top.py`) holds the
+  in-game `minute`, party (map, x/y, trail, `revealedPoints`, climate), journey, draft route, home
+  climate, weather seed. The client normalises it (`utils/tableState.ts`, never throws) and
+  `store/useTableTopStore.ts` PUTs it debounced. A campaign with no state seeds its minute from the
+  Play bar's old local clock. The Play `SessionBar` date bar (`components/play/table/`) and the
+  Atlas planner's Next day are the SAME store action (`stepJourneyDay`).
+- **Weather** (`utils/weather.ts`) is a pure seeded function of climate x calendar day (integer
+  hashes, fronts persist a few days); climate = the party's (from the terrain grid) else the home
+  preset. The DMG roll is a today-only override in the local Play record (`weatherDay`).
+- **Travel** (`utils/travel.ts`, paces `utils/travelPaces.ts`): `GET /atlas/projects/{id}/terrain`
+  (`services/terrain_grid.py`, GM only, <= 512 cells wide, LRU per revision) = class bytes (land /
+  freshwater / biome paint argmax / elevation), roads, towns, km per px, latitudes. `planTravel`
+  cuts the route into days and seeds each day's encounter (RR27 distance from roads and towns).
+  The Atlas page's planner (`components/atlas/travel/`, lazy - never in the viewer chunk) and the
+  party / trail / route drawing (`render/TravelLayer.ts`, flat view, root map only) via
+  `AtlasViewer` props `travel` / `onMapClick` / `onMapDoubleClick`.
+- **R8**: the Unexplored tools have "Reveal by" Brush / Path / Territory / Cell
+  (`core/unexplored/revealShapes.ts`, one undo step each; automation `unexplored.revealPath` /
+  `revealTerritory` / `revealCell`). Opening an atlas map reveals any party trail past
+  `party.revealedPoints` (`components/editor/usePartyTrailReveal.ts`) and writes the count back.
+  **R12**: `ScaleBarItem.daysPace` adds a "≈ N days" caption and day ticks (`overlay/scaleBarDays.ts`).
+- e2e `table-top.spec.ts` (`TABLE_SHOTS=<dir>`), the R8 test in `editor-unexplored.spec.ts`.
+
 ### Art and the asset catalogue (ART, Plan/09)
 
 Built 2026-11-29 (Sessions A + B). The stamp catalogue is ~40k `editor_assets` rows plus ~200

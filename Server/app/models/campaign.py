@@ -23,6 +23,10 @@ class Campaign(Base):
     description: Mapped[Optional[str]] = mapped_column(Text)
     image_asset_id: Mapped[Optional[uuid.UUID]] = mapped_column(UUID(as_uuid=True), ForeignKey("assets.id"))
     ruleset: Mapped[Optional[str]] = mapped_column(Text)
+    # Plan 12 S10 (alembic a6c3e8f1d4b7): clock, party, journey, weather seed (client
+    # types/tableTop.ts TableState) - opaque JSON the client normalises. NULL = none yet.
+    table_state: Mapped[Optional[Any]] = mapped_column(JSONB)
+    table_state_updated_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 

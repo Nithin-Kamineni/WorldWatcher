@@ -18,7 +18,8 @@ interface PlaySessionStoreState {
   byCampaignId: Record<string, SessionBarRecord>;
   advance: (campaignId: string, deltaMinutes: number) => void;
   setClock: (campaignId: string, minutes: number) => void;
-  setWeather: (campaignId: string, weather: string) => void;
+  /** `day` = the absolute world day the DMG roll is for; null weather clears the override. */
+  setWeather: (campaignId: string, weather: string | null, day?: number | null) => void;
   startTimer: (campaignId: string, minutes?: number) => void;
   stopTimer: (campaignId: string) => void;
 }
@@ -44,7 +45,8 @@ export const usePlaySessionStore = create<PlaySessionStoreState>()(
         set((s) => ({ byCampaignId: patch(s.byCampaignId, campaignId, (c) => ({ clockMinutes: advanceClock(c.clockMinutes, deltaMinutes) })) })),
       setClock: (campaignId, minutes) =>
         set((s) => ({ byCampaignId: patch(s.byCampaignId, campaignId, () => ({ clockMinutes: advanceClock(minutes, 0) })) })),
-      setWeather: (campaignId, weather) => set((s) => ({ byCampaignId: patch(s.byCampaignId, campaignId, () => ({ weather })) })),
+      setWeather: (campaignId, weather, day = null) =>
+        set((s) => ({ byCampaignId: patch(s.byCampaignId, campaignId, () => ({ weather, weatherDay: weather === null ? null : day })) })),
       startTimer: (campaignId, minutes) =>
         set((s) => ({
           byCampaignId: patch(s.byCampaignId, campaignId, (c) => {

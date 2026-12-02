@@ -9,8 +9,6 @@ import Popover from '@mui/material/Popover';
 import Menu from '@mui/material/Menu';
 import MenuItem from '@mui/material/MenuItem';
 import Divider from '@mui/material/Divider';
-import ScheduleIcon from '@mui/icons-material/Schedule';
-import CloudOutlinedIcon from '@mui/icons-material/CloudOutlined';
 import TimerOutlinedIcon from '@mui/icons-material/TimerOutlined';
 import HistoryEduOutlinedIcon from '@mui/icons-material/HistoryEduOutlined';
 import EditNoteIcon from '@mui/icons-material/EditNote';
@@ -21,15 +19,12 @@ import { toEditorHtml } from '../world/richtext/bbcodeMigration';
 import { useNoteStore } from '../../store/useNoteStore';
 import { usePlaySessionStore, getSessionBarRecord } from '../../store/usePlaySessionStore';
 import { isQuickNoteHotkey } from '../../utils/hotkeys';
-import {
-  TIMER_PRESETS_MINUTES,
-  formatClock,
-  formatRemaining,
-  nextTimeOfDay,
-  previousSessionNote,
-  rollWeather,
-  DEFAULT_CLOCK_MINUTES,
-} from './sessionClock';
+import { useTableTopStore, selectCalendar, selectTableState } from '../../store/useTableTopStore';
+import { useWorldStore } from '../../store/useWorldStore';
+import { TIMER_PRESETS_MINUTES, formatRemaining, previousSessionNote } from './sessionClock';
+import { DateControl } from './table/DateControl';
+import { WeatherControl } from './table/WeatherControl';
+import { barButtonSx } from './table/barSx';
 import { thinScrollbarSx } from '../../theme/scrollbarSx';
 import type { Note } from '../../types/note';
 import { su } from '../../theme/uiScale';
@@ -41,9 +36,6 @@ interface SessionBarProps {
   /** Session + Narrative notes - where the recap finds last session's note. */
   switchableNotes: Note[];
 }
-
-/** Compact text button for the bar - one size, one look, so the row reads as one strip. */
-const barButtonSx = { minWidth: 0, px: 0.75, py: 0, height: su(26), fontSize: su(12.5), textTransform: 'none', whiteSpace: 'nowrap' } as const;
 
 /** The timer chip. Its own component so the once-a-second tick re-renders this button and
  * nothing else on the Play page (every store write re-renders a page - CLAUDE.md). */
@@ -106,22 +98,28 @@ function TimerControl({ campaignId }: { campaignId: string }) {
 
 /** The session bar along the top of the Play workspace (report.md section 3: advancing time,
  * weather, a recap and timers did not exist). One click each:
- *  - the in-game clock, +10 min / +1 h / +8 h (the menu on the clock skips to dawn/dusk);
- *  - weather, re-rolled on the DMG's d20 table;
+ *  - the world's date and time (Plan 12 S10, `table/DateControl`): "‹ 14 Highsun 1492 ›",
+ *    +10 min / +1 h / +8 h, the season and journey day; the date opens the calendar popover;
+ *  - today's weather from the party's (or the home) climate, `table/WeatherControl`, with the
+ *    DMG's d20 table as an override for today;
  *  - a real-time timer that one click starts at its last length;
  *  - Recap: last session's note, read in place;
  *  - Quick note (Ctrl+.): a line appended to the running session note without leaving Play.
- * State is per campaign in usePlaySessionStore. */
+ * The date, time and climate are server-backed per campaign (useTableTopStore, the calendar per
+ * world); the timer and the DMG roll stay local (usePlaySessionStore). */
 export function SessionBar({ worldId, campaignId, sessionNote, switchableNotes }: SessionBarProps) {
-  const byCampaignId = usePlaySessionStore((s) => s.byCampaignId);
-  const advance = usePlaySessionStore((s) => s.advance);
-  const setClock = usePlaySessionStore((s) => s.setClock);
-  const setWeather = usePlaySessionStore((s) => s.setWeather);
   const updateNote = useNoteStore((s) => s.updateNote);
-  const record = getSessionBarRecord(byCampaignId, campaignId);
-  const clock = formatClock(record.clockMinutes);
+  const loadTableState = useTableTopStore((s) => s.loadTableState);
+  const tableState = useTableTopStore(selectTableState(campaignId));
+  const calendar = useTableTopStore(selectCalendar(worldId));
+  const worldName = useWorldStore((s) => s.worlds.find((w) => w.id === worldId)?.name ?? '');
 
-  const [clockMenu, setClockMenu] = useState<HTMLElement | null>(null);
+  // Loads (and, for a campaign with no server state yet, seeds from the old local clock) the
+  // campaign's table state and its world's calendar.
+  useEffect(() => {
+    void loadTableState(campaignId, worldId);
+  }, [campaignId, worldId, loadTableState]);
+
   const [recapAnchor, setRecapAnchor] = useState<HTMLElement | null>(null);
   const [noteAnchor, setNoteAnchor] = useState<HTMLElement | null>(null);
   const [noteButton, setNoteButton] = useState<HTMLElement | null>(null);
@@ -164,7 +162,7 @@ export function SessionBar({ worldId, campaignId, sessionNote, switchableNotes }
         alignItems: 'center',
         gap: 0.5,
         px: 1,
-        minHeight: su(34),
+        minHeight: su(40),
         borderBottom: 1,
         borderColor: 'divider',
         overflowX: 'auto',
@@ -172,65 +170,13 @@ export function SessionBar({ worldId, campaignId, sessionNote, switchableNotes }
         ...thinScrollbarSx,
       }}
     >
-      {/* ---- clock ---- */}
-      <Tooltip title="In-game time - click for more">
-        <Button
-          size="small"
-          color="inherit"
-          startIcon={<ScheduleIcon sx={{ fontSize: su(16) }} />}
-          onClick={(e) => setClockMenu(e.currentTarget)}
-          sx={{ ...barButtonSx, fontWeight: 700, fontVariantNumeric: 'tabular-nums' }}
-        >
-          Day {clock.day} · {clock.time} · {clock.period}
-        </Button>
-      </Tooltip>
-      {[
-        { label: '+10m', minutes: 10, tip: 'Advance 10 minutes (a short scene)' },
-        { label: '+1h', minutes: 60, tip: 'Advance 1 hour (a short rest)' },
-        { label: '+8h', minutes: 480, tip: 'Advance 8 hours (a long rest)' },
-      ].map((step) => (
-        <Tooltip key={step.label} title={step.tip}>
-          <Button size="small" color="inherit" onClick={() => advance(campaignId, step.minutes)} sx={{ ...barButtonSx, color: 'text.secondary' }}>
-            {step.label}
-          </Button>
-        </Tooltip>
-      ))}
-      <Menu anchorEl={clockMenu} open={!!clockMenu} onClose={() => setClockMenu(null)}>
-        {[
-          { label: 'Skip to dawn (06:00)', hour: 6 },
-          { label: 'Skip to midday (12:00)', hour: 12 },
-          { label: 'Skip to dusk (19:00)', hour: 19 },
-          { label: 'Skip to midnight', hour: 0 },
-        ].map((item) => (
-          <MenuItem
-            key={item.label}
-            onClick={() => {
-              setClock(campaignId, nextTimeOfDay(record.clockMinutes, item.hour));
-              setClockMenu(null);
-            }}
-          >
-            {item.label}
-          </MenuItem>
-        ))}
-        <MenuItem onClick={() => { advance(campaignId, -60); setClockMenu(null); }}>Back 1 hour</MenuItem>
-        <Divider />
-        <MenuItem onClick={() => { setClock(campaignId, DEFAULT_CLOCK_MINUTES); setClockMenu(null); }}>Reset to day 1, 08:00</MenuItem>
-      </Menu>
+      {/* ---- date and time (Plan 12 S10) ---- */}
+      <DateControl worldId={worldId} worldName={worldName} campaignId={campaignId} cal={calendar} state={tableState} />
 
       <Divider orientation="vertical" flexItem sx={{ mx: 0.5, my: 0.75 }} />
 
       {/* ---- weather ---- */}
-      <Tooltip title="Roll new weather (DMG d20 table: temperature, wind, precipitation)">
-        <Button
-          size="small"
-          color="inherit"
-          startIcon={<CloudOutlinedIcon sx={{ fontSize: su(16) }} />}
-          onClick={() => setWeather(campaignId, rollWeather())}
-          sx={barButtonSx}
-        >
-          {record.weather ?? 'Roll weather'}
-        </Button>
-      </Tooltip>
+      <WeatherControl campaignId={campaignId} cal={calendar} state={tableState} />
 
       <Divider orientation="vertical" flexItem sx={{ mx: 0.5, my: 0.75 }} />
       <TimerControl campaignId={campaignId} />

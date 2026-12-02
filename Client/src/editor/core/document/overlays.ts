@@ -16,6 +16,8 @@
  *
  * Optional fields are omitted when default. Pure; `labels.test.ts`. */
 import { normalizeStroke, type LabelStroke } from './labels';
+import type { TravelPace } from '../../../types/tableTop';
+import { isTravelPace } from '../../../utils/travelPaces';
 
 export const OVERLAY_KINDS = ['box', 'frame', 'compass', 'windrose', 'scaleBar', 'trace'] as const;
 export type OverlayKind = (typeof OVERLAY_KINDS)[number];
@@ -142,6 +144,9 @@ export interface ScaleBarItem extends OverlayBase {
   fontSize: number;
   fontColour: string;
   outline?: LabelStroke | null;
+  /** Plan 12 S10 R12: also say how many days the bar is at this travel pace (a caption and day
+   * ticks under it, core/overlay/scaleBarDays.ts). Omitted = off. */
+  daysPace?: TravelPace;
 }
 
 export type TraceBlend = 'normal' | 'multiply' | 'screen' | 'overlay';
@@ -257,6 +262,7 @@ export function normalizeOverlay(raw: unknown): OverlayItem | null {
       };
       const outline = normalizeStroke(raw.outline);
       if (outline) o.outline = outline;
+      if (isTravelPace(raw.daysPace)) o.daysPace = raw.daysPace;
       base(raw, o);
       return o;
     }

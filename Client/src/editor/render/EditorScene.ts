@@ -48,6 +48,7 @@ import { LabelRenderer } from './LabelRenderer';
 import { GridRenderer } from './GridRenderer';
 import { TraceRenderer } from './TraceRenderer';
 import { MeasureRenderer } from './MeasureRenderer';
+import { RevealDraftRenderer } from './RevealDraftRenderer';
 import { PinRenderer } from './PinRenderer';
 import { WallRenderer } from './WallRenderer';
 import { LightRenderer } from './LightRenderer';
@@ -129,6 +130,8 @@ export class EditorScene {
   readonly trace: TraceRenderer;
   /** Phase 6: the measure tool's line in overlaySlots.measure (view-only). */
   readonly measure: MeasureRenderer;
+  /** Plan 12 S10 R8: the Reveal / Hide tools' path draft, also in overlaySlots.measure (view-only). */
+  readonly revealDraft: RevealDraftRenderer;
   /** Phase 8: atlas pins in overlaySlots.pins (constant screen size; never exported). */
   readonly pins: PinRenderer;
   /** Phase 7: walls + doors and the wall / door tools' chrome (editor-only; never exported). */
@@ -321,6 +324,7 @@ export class EditorScene {
     this.grid = new GridRenderer(editor);
     this.trace = new TraceRenderer(editor);
     this.measure = new MeasureRenderer(editor);
+    this.revealDraft = new RevealDraftRenderer(editor);
     this.pins = new PinRenderer(editor);
     this.walls = new WallRenderer(editor);
     this.regionRenderHooks.push(() => this.walls.beginRegionRender()); // walls never export
@@ -501,6 +505,7 @@ export class EditorScene {
     this.grid.build(os.gridUnder, os.gridOver);
     this.trace.build(os.traceUnder, os.traceOver);
     this.measure.build(os.measure);
+    this.revealDraft.build(os.measure);
     this.pins.build(app, os.pins);
     this.walls.build(app, os.pins, app.stage); // Phase 7: walls above the pins' slot contents, chrome on the stage
     this.lights.build(app, os.pins); // Phase 7: light handles / rings above the walls
@@ -539,6 +544,7 @@ export class EditorScene {
     this.grid.teardown();
     this.trace.teardown();
     this.measure.teardown();
+    this.revealDraft.teardown();
     this.pins.teardown();
     this.walls.teardown();
     this.lights.teardown();
@@ -735,6 +741,7 @@ export class EditorScene {
     this.grid.update();
     this.trace.update();
     this.measure.update();
+    this.revealDraft.update();
     this.pins.update();
     this.walls.update();
     this.lights.update(this.frameStart); // before the filters: night binds the light map

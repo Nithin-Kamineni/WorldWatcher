@@ -8,6 +8,7 @@ import type { LabelItem } from '../document/labels';
 import type { ScaleBarItem } from '../document/overlays';
 import type { UnitName } from '../document/types';
 import { labelLayout } from '../labels/layout';
+import { scaleBarDays } from './scaleBarDays';
 import type { AABB } from '../vector/geometry';
 
 /** What the bar says when its own unit label is empty: the map's unit, spelled out. */
@@ -16,7 +17,13 @@ export const UNIT_NAMES: Record<UnitName, string> = { mi: 'Miles', km: 'Kilometr
 interface UnitContext {
   perPixel: number;
   unit: UnitName;
+  /** R12 days line on globe maps without km / mi units. */
+  canvasWidth?: number;
+  equirect?: boolean;
 }
+
+/** R12: how far below the bar's bottom edge the day ticks reach (image px). */
+export const dayTickLength = (item: Pick<ScaleBarItem, 'height'>) => item.height * 0.45;
 
 export function scaleBarLength(item: Pick<ScaleBarItem, 'segments' | 'segmentUnits'>, perPixel: number): number {
   return perPixel > 0 ? (item.segments * item.segmentUnits) / perPixel : 0;
@@ -82,6 +89,13 @@ export function scaleBarLabels(item: ScaleBarItem, ctx: UnitContext): LabelItem[
     const last = out.length && show[show.length - 1] === item.segments ? out[out.length - 1] : null;
     const left = last ? last.x + textWidth(last) / 2 + gap * 1.5 : item.x + p.length + item.lineWidth + gap * 1.5;
     out.push({ ...probe, x: left + w / 2, y: last ? rowY : item.y });
+  }
+  // Plan 12 S10 R12: "≈ 3 days on foot (normal)" centred under the bar (below the day ticks).
+  const days = scaleBarDays(item, ctx);
+  if (days) {
+    const size = item.fontSize * 0.8;
+    const below = p.bottom + item.lineWidth / 2 + (days.ticks.length ? dayTickLength(item) : 0) + gap + size * 0.5;
+    out.push({ ...textLabel(item, `${item.id}:days`, days.text, item.x + p.length / 2, below), size });
   }
   return out;
 }

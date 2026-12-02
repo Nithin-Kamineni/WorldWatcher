@@ -9,6 +9,7 @@
  *      │  └─ hoverShape the hovered territory's highlight
  *      ├─ labels     pin labels (decluttered)
  *      ├─ pins       marker sprites, one shared bitmap per look (render/pinTextures.ts)
+ *      ├─ travel     Plan 12 S10: the party token, trail and route (render/TravelLayer.ts)
  *      └─ hover      the hovered pin, enlarged, and its label
  *
  * Plan/10 GLB8: on a globe map (`projection: 'equirect'`) `setMode('globe')` hides all of that and
@@ -28,6 +29,7 @@ import { MarkerTextures, type PinVisualState } from './pinTextures';
 import { AtlasGlobe, type GlobeMask } from './AtlasGlobe';
 import { dashSegments, declutterLabels, labelsAlwaysOn, type DetailOutline, type LabelBox, type Size } from '../viewerMath';
 import type { ScreenPlacement } from '../seamless';
+import { TravelLayer, type AtlasTravelOverlay } from './TravelLayer';
 
 /** The flat camera in ROOT px (Plan 12 S9: re-rooted - see seamless.ts): screen =
  * (x * scale * aspect + view.x, y * scale + view.y). `aspect` is 1 except inside a globe's child. */
@@ -181,6 +183,8 @@ export class AtlasScene {
   private labelLayer = new Container();
   private pinLayer = new Container();
   private hoverLayer = new Container();
+  /** Plan 12 S10: the party on the atlas. */
+  private travel: TravelLayer;
   private hoverSprite: Sprite | null = null;
   private hoverLabel: Text | null = null;
   private textures = new MarkerTextures();
@@ -217,6 +221,7 @@ export class AtlasScene {
       stroke: { color: '#1d1610', width: Math.max(2, labelPx * 0.22), join: 'round' },
       letterSpacing: 0.2,
     });
+    this.travel = new TravelLayer(labelPx);
     this.globe = new AtlasGlobe(this.textures, markerSize, labelPx, this.labelStyle);
     this.globe.onChange = () => this.invalidate();
   }
@@ -245,6 +250,7 @@ export class AtlasScene {
     this.labelLayer = new Container();
     this.pinLayer = new Container();
     this.hoverLayer = new Container();
+    this.travel.rebuild();
     this.hoverSprite = null;
     this.hoverLabel = null;
     this.nodes = [];
@@ -252,7 +258,7 @@ export class AtlasScene {
     this.outlineTexts = [];
     app.stage.eventMode = 'none';
     this.maskedRoot.addChild(this.outlineG, this.outlineLabels, this.hoverShape);
-    this.screenRoot.addChild(this.maskedRoot, this.labelLayer, this.pinLayer, this.hoverLayer);
+    this.screenRoot.addChild(this.maskedRoot, this.labelLayer, this.pinLayer, this.travel.root, this.hoverLayer);
     this.shadow = new NineSliceSprite({
       texture: new Texture({ source: new CanvasSource({ resource: plateShadowCanvas() }) }),
       leftWidth: SHADOW_SLICE,
@@ -469,6 +475,13 @@ export class AtlasScene {
     this.invalidate();
   }
 
+  /** Plan 12 S10: the party token, trail and route (null = none). Placed in the next frame. */
+  setTravel(next: AtlasTravelOverlay | null): void {
+    this.travel.setData(next);
+    this.viewDirty = this.zoomDirty = true;
+    this.invalidate();
+  }
+
   setView(view: SceneView): void {
     if (view.scale !== this.view.scale || (view.aspect ?? 1) !== (this.view.aspect ?? 1)) this.zoomDirty = true;
     this.view = view;
@@ -644,6 +657,7 @@ export class AtlasScene {
           this.placeAll();
         }
         this.cullLabels();
+        this.travel.syncVisible(v.rootId);
       }
       // Plan 12 S9: root-space items belong to one map. After a re-root they wait for that map's
       // data, then fade in (the world's names give way to the kingdom's).
@@ -697,6 +711,7 @@ export class AtlasScene {
     this.placeHover();
     this.drawHoverShape();
     this.drawOutlines();
+    this.travel.place(this.sx, s, r);
   }
 
   private labelWidth(text: string): number {
@@ -885,6 +900,14 @@ export class AtlasScene {
     if (this.mode === 'globe') return this.globe.pinScreenPoint(id);
     const p = this.data?.pins.find((x) => x.id === id);
     if (!p) return null;
+    return { x: p.x * this.sx + this.view.x, y: p.y * this.view.scale + this.view.y };
+  }
+
+  /** Plan 12 S10: the party token's screen position (CSS px relative to the canvas), or null
+   * while it is not drawn (no party on the root map, the globe). */
+  partyScreenPoint(): { x: number; y: number } | null {
+    const p = this.travel.partyPoint();
+    if (!p || this.mode === 'globe' || !this.travel.root.visible) return null;
     return { x: p.x * this.sx + this.view.x, y: p.y * this.view.scale + this.view.y };
   }
 

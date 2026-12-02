@@ -143,6 +143,8 @@ export function pickerFor(command: string, field: string, schema: JsonSchema | u
   if (field === 'pinId') return { type: 'item', item: 'pin', multiple: false };
   if (field === 'target' && command === 'label.fitToPath') return { type: 'item', item: 'fitTarget', multiple: false };
   if (field === 'with' && command === 'path.join') return { type: 'item', item: 'path', multiple: false };
+  // Plan 12 S10 R8: reveal a territory under the blackout
+  if (field === 'id' && command === 'unexplored.revealTerritory') return { type: 'item', item: 'territory', multiple: false };
   const item = ITEM_BY_PREFIX[prefix];
   if (item && (field === 'id' || field === 'ids')) return { type: 'item', item, multiple: field === 'ids' || isArray };
   return null;

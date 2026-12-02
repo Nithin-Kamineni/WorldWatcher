@@ -93,6 +93,34 @@ describe('unexplored.* automation', () => {
     expect(await run('unexplored.get')).toMatchObject({ layerId: UNEXPLORED_LAYER_ID, preview: true, tiles: 0 });
   });
 
+  it('Plan 12 S10 R8: revealPath (both point forms), revealTerritory, revealCell', async () => {
+    await run('unexplored.hideAll');
+    const p = await run('unexplored.revealPath', { points: [{ x: 200, y: 1000 }, { x: 1800, y: 1000 }], width: 200 });
+    expect(p.changed).toBe(true);
+    const f1 = p.fraction as number;
+    expect(f1).toBeLessThan(1);
+    const q = await run('unexplored.revealPath', { points: [200, 1500, 1800, 1500], width: 200, softness: 0 });
+    expect(q.fraction as number).toBeLessThan(f1);
+    await expect(run('unexplored.revealPath', { points: [1, 2, 3] })).rejects.toThrow(/even/);
+    await run('territory.add', { points: [{ x: 2600, y: 1200 }, { x: 3400, y: 1200 }, { x: 3400, y: 1800 }, { x: 2600, y: 1800 }], name: 'Ost' });
+    const t = await run('unexplored.revealTerritory', { id: editor.doc.regions[0].id });
+    expect(t.changed).toBe(true);
+    await expect(run('unexplored.revealTerritory', { id: 'nope' })).rejects.toThrow(/No territory/);
+    const c = await run('unexplored.revealCell', { x: 3800, y: 300 });
+    expect(c.changed).toBe(true);
+    const h = await run('unexplored.revealCell', { x: 3800, y: 300, hide: true });
+    expect(h.changed).toBe(true);
+    const labels = editor.history.snapshot().labels.filter((l) => /^(Hide|Reveal)/.test(l));
+    expect(labels).toEqual([
+      'Hide everything (via automation)',
+      'Reveal along path (via automation)',
+      'Reveal along path (via automation)',
+      'Reveal Ost (via automation)',
+      'Reveal cell (via automation)',
+      'Hide cell (via automation)',
+    ]);
+  });
+
   it('palette-friendly forms: hideAll / revealAll, and no area = the lasso selection', async () => {
     expect(await run('unexplored.hideAll')).toMatchObject({ changed: true, fraction: 1 });
     await expect(run('unexplored.reveal')).rejects.toThrow(/lasso/);

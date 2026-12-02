@@ -1531,3 +1531,45 @@ export interface ApiPackRescanResult {
   problems: string[];
   log: string;
 }
+
+// ---------------------------------------------------------------------------------------------
+// Plan 12 S10 "At the table" (routers: worlds calendar, campaigns table-state, atlas terrain).
+// `calendar` / `state` are opaque JSON here - utils/worldCalendar.ts `normalizeCalendar` and
+// utils/tableState.ts `normalizeTableState` turn them into domain shapes (types/tableTop.ts).
+
+export interface ApiWorldCalendar {
+  world_id: string;
+  calendar: Record<string, unknown> | null;
+}
+
+export interface ApiTableState {
+  campaign_id: string;
+  world_id: string;
+  state: Record<string, unknown> | null;
+  updated_at: string | null;
+}
+
+export interface ApiWorldTableState {
+  campaign_id: string;
+  campaign_name: string;
+  state: Record<string, unknown> | null;
+}
+
+/** GET /atlas/projects/{id}/terrain - decoded by utils/travel.ts `decodeTerrain`. */
+export interface ApiTerrainGrid {
+  project_id: string;
+  width: number;
+  height: number;
+  cell_px: number;
+  /** base64, width*height bytes (TERRAIN_CLASSES index). */
+  classes: string;
+  /** base64, width*height bytes (0..255 of peak_m). */
+  elevation: string;
+  peak_m: number;
+  roads: number[][];
+  towns: Array<{ x: number; y: number; tier: number }>;
+  km_per_px: number | null;
+  lat_top: number | null;
+  lat_bottom: number | null;
+  world: { temperature: number; rainfall: number } | null;
+}

@@ -35,7 +35,8 @@ import { boxMargins, boxTextureSource, frameMargins, frameTextureSource, nineSli
 import { BOX_TOOL_ID, CARTO_TOOL_ID, ROTATE_KNOB_PX, overlayHandles, overlayUi, selectedOverlay } from '../core/overlay/overlayActions';
 import { traceItem, traceSelection } from '../core/overlay/traceActions';
 import { TRACE_TOOL_ID } from '../core/tools/traceTool';
-import { scaleBarLabels, scaleBarParts } from '../core/overlay/scaleBar';
+import { dayTickLength, scaleBarLabels, scaleBarParts } from '../core/overlay/scaleBar';
+import { scaleBarDays } from '../core/overlay/scaleBarDays';
 import { vectorDrafts } from '../core/vector/drafts';
 import { RECOLOUR_GL_FRAGMENT, RECOLOUR_GL_VERTEX, RECOLOUR_WGSL } from '../../engine/shaders/objectRecolour';
 import { hexToRgb } from '../../engine/shaders/tint';
@@ -593,6 +594,14 @@ export class OverlayRenderer {
       const tick = o.height * 0.45;
       for (const x of p.ticks) g.moveTo(x, p.top - tick).lineTo(x, p.top);
       g.stroke({ width: o.lineWidth, color: line, cap: 'square' });
+    }
+    // Plan 12 S10 R12: a tick under the bar at each whole day of travel (the caption is a label).
+    const days = scaleBarDays(o, ctx);
+    if (days?.ticks.length) {
+      const w = Math.max(1, o.lineWidth * 0.75);
+      const down = dayTickLength(o);
+      for (const dx of days.ticks) g.moveTo(o.x + dx, p.bottom).lineTo(o.x + dx, p.bottom + down);
+      g.stroke({ width: w, color: tintNumber(o.fontColour), cap: 'square' });
     }
     const n: OverlayNode = { item: o, node: g, pending: false };
     const layer = this.layers.get(o.layer)?.layer;

@@ -258,3 +258,32 @@ test('unexplored: styles and the Map menu (hide everything is one undo step)', a
   await page.evaluate(() => window.__wwEditor!.editor.undo());
   await expect.poll(async () => (await one(page, 'unexplored.get')).fraction).toBe(1);
 });
+
+test('unexplored: R8 reveal along a path and by cell, each one undo step; Reveal by switch', async ({ page, scratch }) => {
+  test.setTimeout(180_000);
+  await seedConsent(page);
+  await page.goto(scratch.worldUrl('/atlas'));
+  await bridge(page);
+  const created = await run(page, [{ name: 'project.create', args: { worldId: scratch.world.id, name: 'E2E Reveal shapes', width: W, height: H } }]);
+  scratch.track('map-projects', created.results[0].result.projectId as string);
+  await page.waitForFunction(() => !!window.__wwEditor?.ready, null, { timeout: 30_000 });
+  await one(page, 'landmass.generate', { pattern: 'continent', seed: 7, waterLevel: 0.35 });
+  await one(page, 'unexplored.hideAll', {});
+  await expect.poll(async () => (await one(page, 'unexplored.get')).fraction).toBe(1);
+
+  await one(page, 'unexplored.revealPath', { points: [{ x: W * 0.1, y: H * 0.5 }, { x: W * 0.9, y: H * 0.5 }], width: H * 0.08 });
+  await expect.poll(async () => (await one(page, 'unexplored.get')).fraction).toBeLessThan(1);
+  const afterPath = (await one(page, 'unexplored.get')).fraction as number;
+  expect(afterPath).toBeGreaterThan(0.8);
+  await one(page, 'unexplored.revealCell', { x: W * 0.2, y: H * 0.2 });
+  await expect.poll(async () => (await one(page, 'unexplored.get')).fraction).toBeLessThan(afterPath);
+  await page.evaluate(() => window.__wwEditor!.editor.undo());
+  await expect.poll(async () => (await one(page, 'unexplored.get')).fraction).toBeCloseTo(afterPath, 5);
+  await page.evaluate(() => window.__wwEditor!.editor.undo());
+  await expect.poll(async () => (await one(page, 'unexplored.get')).fraction).toBe(1);
+
+  // The tool's "Reveal by" switch is on the canvas options panel.
+  await page.keyboard.press('f');
+  await expect(page.getByTestId('tool-options')).toContainText(/Reveal by/i);
+  if (SHOTS) await page.screenshot({ path: `${SHOTS}/reveal-by.png` });
+});

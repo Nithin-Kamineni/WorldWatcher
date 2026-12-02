@@ -23,6 +23,7 @@ import ArrowDropDownIcon from '@mui/icons-material/ArrowDropDown';
 import EditIcon from '@mui/icons-material/Edit';
 import FullscreenIcon from '@mui/icons-material/Fullscreen';
 import GroupsIcon from '@mui/icons-material/Groups';
+import HikingIcon from '@mui/icons-material/Hiking';
 import OpenInFullIcon from '@mui/icons-material/OpenInFull';
 import PublishIcon from '@mui/icons-material/Publish';
 import StarIcon from '@mui/icons-material/Star';
@@ -137,6 +138,38 @@ export function AtlasEyeToggle({ player, onChange }: { player: boolean; onChange
       >
         {player ? <GroupsIcon sx={{ fontSize: su(17) }} /> : <VisibilityOutlinedIcon sx={{ fontSize: su(17) }} />}
         {player ? 'Players' : 'GM'}
+      </ButtonBase>
+    </Tooltip>
+  );
+}
+
+/** Plan 12 S10 (F1, F2): opens the travel planner column (GM only - the page leaves it out of
+ * the players preview and Present). */
+export function AtlasTravelToggle({ on, onChange }: { on: boolean; onChange: (on: boolean) => void }) {
+  return (
+    <Tooltip title={on ? 'Close the travel planner' : 'Travel: place the party, plan a route, count the days and roll the road'}>
+      <ButtonBase
+        onClick={() => onChange(!on)}
+        aria-pressed={on}
+        aria-label={on ? 'Close the travel planner' : 'Open the travel planner'}
+        data-testid="atlas-travel-toggle"
+        sx={(t) => ({
+          ...controlSx(t),
+          px: 1.25,
+          gap: 0.75,
+          fontSize: su(12.5),
+          fontWeight: 600,
+          ...(on && {
+            bgcolor: alpha(t.palette.warning.main, 0.9),
+            color: t.palette.getContrastText(t.palette.warning.main),
+            borderColor: t.palette.warning.main,
+            '&:hover': { bgcolor: t.palette.warning.main },
+          }),
+          '&.Mui-focusVisible': { outline: `2px solid ${t.palette.primary.light}`, outlineOffset: 1 },
+        })}
+      >
+        <HikingIcon sx={{ fontSize: su(17) }} />
+        Travel
       </ButtonBase>
     </Tooltip>
   );

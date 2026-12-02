@@ -105,6 +105,20 @@ describe('overlay automation commands', () => {
     expect(styles.units.name).toBe(editor.doc.canvas.units.name);
   });
 
+  it('Plan 12 S10 R12: scaleBar.add / overlay.update take daysPace', async () => {
+    const s = await run('scaleBar.add', { x: 500, y: 3800, segments: 4, segmentUnits: 24, daysPace: 'normal' });
+    const unit = editor.doc.canvas.units.name;
+    expect(s.item.daysPace).toBe('normal');
+    if (unit === 'mi' || unit === 'km') expect(s.item.days.days).toBeCloseTo(unit === 'mi' ? 4 : 96 / (24 * 1.609344), 2);
+    await expect(run('scaleBar.add', { x: 500, y: 3800, daysPace: 'warp' })).rejects.toThrow();
+    const u = await run('overlay.update', { id: s.id, fields: { daysPace: 'boat' } });
+    expect(u.item.daysPace).toBe('boat');
+    await expect(run('overlay.update', { id: s.id, fields: { daysPace: 'warp' } })).rejects.toThrow(/daysPace/);
+    const off = await run('overlay.update', { id: s.id, fields: { daysPace: null } });
+    expect(off.item.daysPace).toBeUndefined();
+    expect(off.item.days).toBeUndefined();
+  });
+
   it('overlay.update merges fields and orders; overlay.delete; a batch is one step', async () => {
     const res = await batch([
       { name: 'compass.add', args: { x: 100, y: 100 } },

@@ -81,6 +81,7 @@ import { PIN_MARKER_SCREEN_PX, pinGlyph, pinGroupStyle, pinShownAtTier, type Pin
 import { chaikin, pointInPolygon, smoothRounds } from '../../editor/core/vector/polygon';
 import { globeZoomForFlat, imageToLonLat, tangentCamera } from '../../editor/core/globe/globeMath';
 import { AtlasScene, type AtlasSceneData, type SceneHover, type ScenePin, type SceneTerritory } from './render/AtlasScene';
+import type { AtlasTravelOverlay } from './render/TravelLayer';
 import { AtlasLegend, type LegendGroup } from './AtlasLegend';
 import { PinPreviewCard } from './PinPreviewCard';
 import { entityHref, prepareOpen } from './openEntity';
@@ -137,6 +138,26 @@ export interface AtlasViewerProps {
   presenting?: boolean;
   /** Plan 12 S9: a place to fly to once the map is up (`?at=x,y` - a search hit on another map). */
   initialAt?: { x: number; y: number } | null;
+  /** Plan 12 S10: the party token, trail and route, drawn while `travel.projectId` is the root. */
+  travel?: AtlasTravelOverlay | null;
+  /** Plan 12 S10: a click (not a drag) on the map, in the root map's px. Return true when it was
+   * used (placing the party, a route point), so pins / outlines don't also react. */
+  onMapClick?: (pt: AtlasMapPoint) => boolean;
+  /** Plan 12 S10: a double-click on the map (finishes a route); true = used. */
+  onMapDoubleClick?: (pt: AtlasMapPoint) => boolean;
+  /** Plan 12 S10: the cursor over the map while a page mode owns clicks ('crosshair'). */
+  mapCursor?: string | null;
+  /** Plan 12 S10: the map the camera is rooted in changed (seamless zoom into a detail map). */
+  onRootChange?: (projectId: string) => void;
+}
+
+/** A point on the map the viewer shows: px of `projectId` (the camera's root map; on the globe,
+ * the page's map) and how many of those px one screen px is (a click tolerance). */
+export interface AtlasMapPoint {
+  x: number;
+  y: number;
+  projectId: string;
+  pxPerScreenPx: number;
 }
 
 export type HoverTarget =
@@ -155,7 +176,7 @@ const HANDOVER_AT = 0.9;
 const HANDBACK = 1.6;
 const NO_CARDS: AtlasProjectCard[] = [];
 
-export default function AtlasViewer({ worldId, projectId, player = false, resolver, onNavigate, toolbar, editHref, onLoaded, framed = true, globe: globeProp, onGlobeChange, header, presenting = false, initialAt = null }: AtlasViewerProps) {
+export default function AtlasViewer({ worldId, projectId, player = false, resolver, onNavigate, toolbar, editHref, onLoaded, framed = true, globe: globeProp, onGlobeChange, header, presenting = false, initialAt = null, travel = null, onMapClick, onMapDoubleClick, mapCursor = null, onRootChange }: AtlasViewerProps) {
   const hostRef = useRef<HTMLDivElement | null>(null);
   const wrapRef = useRef<HTMLDivElement | null>(null);
   const sceneRef = useRef<AtlasScene | null>(null);
@@ -827,6 +848,32 @@ export default function AtlasViewer({ worldId, projectId, player = false, resolv
     if (sceneData) sceneRef.current?.setData(sceneData);
   }, [sceneData]);
 
+  // Plan 12 S10: the party on the atlas (the scene keeps it across a context-loss rebuild).
+  useEffect(() => {
+    sceneRef.current?.setTravel(travel);
+  }, [travel]);
+  useEffect(() => {
+    onRootChange?.(focusId);
+  }, [focusId, onRootChange]);
+  const onMapClickRef = useRef(onMapClick);
+  onMapClickRef.current = onMapClick;
+  const onMapDoubleClickRef = useRef(onMapDoubleClick);
+  onMapDoubleClickRef.current = onMapDoubleClick;
+  /** Screen px (relative to the canvas) -> a point on the root map (flat) or the page's map (globe). */
+  const mapPointAt = (sx: number, sy: number): AtlasMapPoint | null => {
+    if (bgState !== 'ready') return null;
+    const globe = globeOnRef.current ? sceneRef.current?.globe : null;
+    if (globe) {
+      const w = globe.screenToWorld(sx, sy);
+      return w ? { x: w.x, y: w.y, projectId, pxPerScreenPx: 1 / Math.max(1e-9, globe.localScale()) } : null;
+    }
+    const v = viewRef.current;
+    const vsx = v.scale * v.aspect;
+    return { x: (sx - v.x) / vsx, y: (sy - v.y) / v.scale, projectId: rootIdRef.current, pxPerScreenPx: 1 / Math.max(1e-9, v.scale) };
+  };
+  const mapPointAtRef = useRef(mapPointAt);
+  mapPointAtRef.current = mapPointAt;
+
   // Flat <-> globe: the camera follows across (the globe centres on the flat view's centre, flat
   // opens on the globe's centre at the same scale), unless it was never moved.
   useEffect(() => {
@@ -1059,6 +1106,11 @@ export default function AtlasViewer({ worldId, projectId, player = false, resolv
         }
         return;
       }
+      // Plan 12 S10: a page mode (place the party, plan a route) takes the click first.
+      if (onMapClickRef.current) {
+        const pt = mapPointAtRef.current(p.x, p.y);
+        if (pt && onMapClickRef.current(pt)) return;
+      }
       const t = hitTestRef.current(p.x, p.y);
       if (t) openTargetRef.current(t);
     };
@@ -1082,9 +1134,13 @@ export default function AtlasViewer({ worldId, projectId, player = false, resolv
       setHoverTarget(null, null);
     };
     const onDblClick = (e: MouseEvent) => {
+      const p = local(e);
+      if (onMapDoubleClickRef.current) {
+        const pt = mapPointAtRef.current(p.x, p.y);
+        if (pt && onMapDoubleClickRef.current(pt)) return;
+      }
       const gc = globeOnRef.current ? sceneRef.current?.globe.camera : null;
       if (!gc) return;
-      const p = local(e);
       if (gc.centreOn(p.x, p.y)) {
         globeMovedRef.current = true;
         setHoverTarget(null, null);
@@ -1375,7 +1431,7 @@ export default function AtlasViewer({ worldId, projectId, player = false, resolv
     >
       <Box
         ref={hostRef}
-        sx={{ position: 'absolute', inset: 0, cursor: dragging ? 'grabbing' : hover && hover.kind !== 'territory' ? 'pointer' : hover ? 'pointer' : 'grab' }}
+        sx={{ position: 'absolute', inset: 0, cursor: dragging ? 'grabbing' : mapCursor ? mapCursor : hover && hover.kind !== 'territory' ? 'pointer' : hover ? 'pointer' : 'grab' }}
       />
 
       {/* Vignette: frames the map like a printed plate. */}

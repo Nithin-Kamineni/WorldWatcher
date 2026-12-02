@@ -45,6 +45,7 @@ from app.api.routers import (
     sources,
     spells,
     table_formats,
+    table_top,
     tags,
     token_library,
     vtt,
@@ -95,6 +96,7 @@ api_router.include_router(map_templates.router)
 api_router.include_router(editor_themes.router)
 api_router.include_router(map_publish.router)
 api_router.include_router(atlas.router)
+api_router.include_router(table_top.router)  # Plan 12 S10: calendar, table state, terrain grid
 # Before jobs.router: its /jobs/wonderdraft-import paths must win over /jobs/{job_id}.
 api_router.include_router(wonderdraft.router)
 api_router.include_router(jobs.router)

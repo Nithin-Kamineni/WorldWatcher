@@ -71,6 +71,7 @@ import { ClimateProbeHost, MapViewSwitch } from '../components/editor/MapViewChr
 import { CanvasSizeHost } from '../components/editor/CanvasSizeDialog';
 import { editorOnlyHost, runPendingRecipe, setDocOpsUrlUpdater } from '../editor/io/docOps';
 import { useEditorCanvasKey, useLeaveBlocker } from '../components/editor/editorPageHooks';
+import { usePartyTrailReveal } from '../components/editor/usePartyTrailReveal';
 import { LazyChatDock } from '../components/editor/chat/LazyChatDock';
 import { EDITOR_CHAT_WIDTH } from '../theme/layout';
 import { WorldgenProgressCard } from '../components/editor/WorldgenProgressCard';
@@ -225,6 +226,8 @@ function EditorWorkspace({ editor, meta }: { editor: Editor; meta: { campaignId:
   const openImportReport = useCallback(() => setWdOpen(true), []);
 
   const show = useCallback((message: string, severity: Toast['severity'] = 'info') => setToast({ message, severity, key: Date.now() }), []);
+  // Plan 12 S10 R8: reveal what the party walked on this atlas map since it was last open.
+  usePartyTrailReveal(editor, meta.worldId, meta.mode);
 
   const unpublishRef = useRef<(() => void) | null>(null);
   useEffect(

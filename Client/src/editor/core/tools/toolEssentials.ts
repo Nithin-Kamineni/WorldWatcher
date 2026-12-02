@@ -65,15 +65,18 @@ export const TOOL_ESSENTIALS: Readonly<Record<string, readonly string[]>> = {
   box: ['texture', 'tint'],
   // §6 says "Mode + that mode's top 4"; `frame` takes the place of its "place" button, which the
   // tool has never had - you place by clicking the map.
-  cartography: ['mode', 'style', 'size', 'colour', 'frame'],
+  // Plan 12 S10 R12: `travelDays` = the scale bar's "Travel days" switch + pace.
+  cartography: ['mode', 'style', 'size', 'colour', 'frame', 'travelDays'],
   // §6's "Show intervals" switch does not exist; the panel's one toggle is "Measure area".
   measure: ['intervals', 'interval', 'clear'],
   trace: ['image', 'opacity', 'lock'],
 
   // Phase 8 pins and the unexplored blackout
   pin: ['group', 'link', 'glyph', 'gmOnly'],
-  unexploredReveal: ['size', 'playersSee', 'preview'],
-  unexploredHide: ['size', 'playersSee', 'preview'],
+  // Plan 12 S10 R8: `revealBy` (Brush | Path | Territory | Cell); `size` shows in Brush / Cell,
+  // `pathWidth` only in Path, so at most five render at once.
+  unexploredReveal: ['revealBy', 'size', 'pathWidth', 'playersSee', 'preview'],
+  unexploredHide: ['revealBy', 'size', 'pathWidth', 'playersSee', 'preview'],
 
   // Phase 7 battlemaps. `blocksSight` is the path / shape panels' switch, not the wall tool's -
   // a wall always blocks sight - and `kind` is the door's "Starts open".

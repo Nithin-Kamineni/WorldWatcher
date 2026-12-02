@@ -17,6 +17,10 @@ import { DEFAULT_FONT } from '../../editor/core/labels/fonts';
 import { textureTitle } from '../../editor/core/overlay/nineSlice';
 import { CARTO_MODES, CARTO_MODE_LABEL, clearFrame, commitOverlayField, overlayFieldValue as overlayValue, overlayLayerName, overlayUi, panelTarget, setCartoMode, setFrame, type CartoMode } from '../../editor/core/overlay/overlayActions';
 import { UNIT_NAMES, scaleBarLength } from '../../editor/core/overlay/scaleBar';
+import { daysKmPerPx, scaleBarDays } from '../../editor/core/overlay/scaleBarDays';
+import { overlayContextOf } from '../../editor/core/overlay/geometry';
+import { DEFAULT_PACE, isTravelPace, TRAVEL_PACES } from '../../utils/travelPaces';
+import type { TravelPace } from '../../types/tableTop';
 import { su } from '../../theme/uiScale';
 import { useEditor, useEditorVersion } from './EditorContext';
 import { NinePatchPicker, OverlayColour, OverlaySlider, OverlayText } from './OverlayFields';
@@ -233,6 +237,9 @@ function ScaleBarFields() {
           {segments * per} {units.name} = {Math.round(scaleBarLength({ segments, segmentUnits: per }, units.perPixel))} px · empty label = {UNIT_NAMES[units.name]}
         </Typography>
       </ToolField>
+      <ToolField id="travelDays">
+        <ScaleBarDaysField />
+      </ToolField>
       <ToolField id="size">
         <OverlaySlider editor={editor} kind="scaleBar" field="height" label="Height" min={2} max={256} step={1} fallback={24} hint="Bar height, image px" fmt={(v) => `${v}px`} />
       </ToolField>
@@ -266,6 +273,50 @@ function ScaleBarFields() {
           <OverlayColour editor={editor} kind="scaleBar" field="fontColour" label="Font colour" fallback="#2b2118" />
         </Stack>
       </ToolField>
+    </Box>
+  );
+}
+
+/** Plan 12 S10 R12: "Travel days" - a caption + day ticks under the bar at the chosen pace. */
+function ScaleBarDaysField() {
+  const editor = useEditor();
+  const stored = overlayValue<string | null>(editor, 'scaleBar', 'daysPace', null);
+  const pace = isTravelPace(stored) ? stored : null;
+  const [lastPace, setLastPace] = useState<TravelPace>(pace ?? DEFAULT_PACE);
+  const ctx = overlayContextOf(editor.doc);
+  const noScale = daysKmPerPx(ctx) === null ? 'This map has no real distance (its units are feet or metres) - set km or miles in the map size settings first' : null;
+  const segments = overlayValue<number>(editor, 'scaleBar', 'segments', 4);
+  const per = overlayValue<number>(editor, 'scaleBar', 'segmentUnits', 10);
+  const days = pace ? scaleBarDays({ segments, segmentUnits: per, daysPace: pace }, ctx) : null;
+  const set = (p: TravelPace | null) => {
+    if (p) setLastPace(p);
+    void commitOverlayField(editor, 'scaleBar', { daysPace: p }, p ? 'Scale bar travel days' : 'Scale bar travel days off');
+  };
+  return (
+    <Box sx={{ mt: 1 }}>
+      <Stack direction="row" sx={{ alignItems: 'center', gap: 1 }}>
+        <Tooltip title={noScale ?? 'Say under the bar how many days its length takes to travel'}>
+          <FormControlLabel
+            sx={{ mr: 0 }}
+            control={<Switch size="small" checked={!!pace} disabled={!!noScale && !pace} onChange={(_, on) => set(on ? lastPace : null)} slotProps={{ input: { 'aria-label': 'Travel days', 'data-testid': 'overlay-scaleBar-days' } as Record<string, unknown> }} />}
+            label={<Typography variant="caption">Travel days</Typography>}
+          />
+        </Tooltip>
+        {pace && (
+          <Select size="small" value={pace} onChange={(e) => set(e.target.value as TravelPace)} sx={{ flex: 1, fontSize: 'caption.fontSize' }} inputProps={{ 'aria-label': 'Travel pace', 'data-testid': 'overlay-scaleBar-pace' }}>
+            {TRAVEL_PACES.map((p) => (
+              <MenuItem key={p.id} value={p.id}>
+                {p.label} · {p.note}
+              </MenuItem>
+            ))}
+          </Select>
+        )}
+      </Stack>
+      {pace && (
+        <Typography variant="caption" color="text.secondary" component="div" data-testid="overlay-scaleBar-days-text">
+          {days ? days.text : noScale}
+        </Typography>
+      )}
     </Box>
   );
 }

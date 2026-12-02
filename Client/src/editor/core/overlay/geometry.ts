@@ -18,6 +18,8 @@ export interface OverlayContext {
   /** Map units per image px (`doc.canvas.units.perPixel`). */
   perPixel: number;
   unit: UnitName;
+  /** An equirect (globe) canvas - gives a scale bar's days line a nominal Earth scale (R12). */
+  equirect?: boolean;
 }
 
 export interface OverlayGeometry {
@@ -28,7 +30,7 @@ export interface OverlayGeometry {
   hole?: number[];
 }
 
-const ctxKey = (c: OverlayContext) => `${c.canvasWidth}x${c.canvasHeight}:${c.perPixel}:${c.unit}`;
+const ctxKey = (c: OverlayContext) => `${c.canvasWidth}x${c.canvasHeight}:${c.perPixel}:${c.unit}${c.equirect ? ':eq' : ''}`;
 const cache = new WeakMap<OverlayItem, { key: string; g: OverlayGeometry }>();
 
 /** Scale-bar length in image px: segments x segmentUnits map units. */
@@ -139,6 +141,8 @@ export function overlayHitDistance(item: OverlayItem, ctx: OverlayContext, x: nu
   return e && e.dist <= tol ? e.dist : null;
 }
 
-export function overlayContextOf(doc: { canvas: { width: number; height: number; units: { name: UnitName; perPixel: number } } }): OverlayContext {
-  return { canvasWidth: doc.canvas.width, canvasHeight: doc.canvas.height, perPixel: doc.canvas.units.perPixel, unit: doc.canvas.units.name };
+export function overlayContextOf(doc: { canvas: { width: number; height: number; units: { name: UnitName; perPixel: number }; projection?: string } }): OverlayContext {
+  const c: OverlayContext = { canvasWidth: doc.canvas.width, canvasHeight: doc.canvas.height, perPixel: doc.canvas.units.perPixel, unit: doc.canvas.units.name };
+  if (doc.canvas.projection === 'equirect') c.equirect = true; // R12: a globe has a nominal scale for the days line
+  return c;
 }
