@@ -95,6 +95,10 @@ interface EditorUiState {
    * Claude Code's own default (persisted). */
   chatModel: string | null;
   setChatModel: (model: string | null) => void;
+  /** Plan 12 S1 (NM2): the map chat's Protect land switch, per map project (persisted). A map
+   * with no entry uses the default: ON once it has land (components/editor/chat/chatProtect.ts). */
+  chatProtectLand: Record<string, boolean>;
+  setChatProtectLand: (projectId: string, on: boolean) => void;
   /** Session only (never persisted - a map never opens with the chat already mounted): whether
    * the dock is open, whether the inspector shows its Chat tab (the other tabs stay reachable
    * while the chat is open), and the layout Esc returns to from full screen. */
@@ -158,6 +162,8 @@ export const useEditorUiStore = create<EditorUiState>()(
       chatPanelWidth: CHAT_PANEL_WIDTH_DEFAULT,
       chatModel: null,
       setChatModel: (model) => set({ chatModel: sanitizeChatModel(model) }),
+      chatProtectLand: {},
+      setChatProtectLand: (projectId, on) => set((s) => ({ chatProtectLand: { ...s.chatProtectLand, [projectId]: on } })),
       chatOpen: false,
       chatTabSelected: false,
       chatPrevLayout: 'panel',
@@ -205,7 +211,8 @@ export const useEditorUiStore = create<EditorUiState>()(
       // commands. 3 (Plan/11 UI2): the inspector tab per mode, each tool's "More" state, the open
       // Style accordion; then (Plan/11 UI6, still v3 - additive) the keys assigned to palette
       // commands, and (Plan/11 UI8, additive) the map chat's layout and panel width, and (Plan/11
-      // Session 10, additive) publish-on-leave. No shape change to the older fields, so a v1 / v2 record passes through
+      // Session 10, additive) publish-on-leave, and (Plan 12 S1, additive) the map chat's per-map
+      // Protect land switches. No shape change to the older fields, so a v1 / v2 record passes through
       // and `merge` fills the new ones in (without `migrate` zustand would DROP the old record -
       // consent and all). Anything added here needs a line in `partialize` AND in `merge`.
       version: 3,
@@ -236,6 +243,7 @@ export const useEditorUiStore = create<EditorUiState>()(
         chatLayout: s.chatLayout,
         chatPanelWidth: s.chatPanelWidth,
         chatModel: s.chatModel,
+        chatProtectLand: s.chatProtectLand,
       }),
       // Tolerate records from before a field existed (CLAUDE.md "Both Play stores must
       // tolerate older persisted records" - same rule here): fill defaults, drop junk.
@@ -262,6 +270,7 @@ export const useEditorUiStore = create<EditorUiState>()(
           ...sanitizeInspectorUi(p as Record<string, unknown>),
           ...sanitizeCommandUi(p as Record<string, unknown>),
           ...sanitizeChatUi(p as Record<string, unknown>),
+          chatProtectLand: sanitizeProtectLand((p as Record<string, unknown>).chatProtectLand),
         };
       },
     },
@@ -301,6 +310,14 @@ export function sanitizeChatUi(p: Record<string, unknown>): Pick<EditorUiState, 
   const layout = typeof p.chatLayout === 'string' && (CHAT_LAYOUTS as readonly string[]).includes(p.chatLayout) ? (p.chatLayout as ChatLayout) : 'panel';
   const w = p.chatPanelWidth;
   return { chatLayout: layout, chatPanelWidth: typeof w === 'number' && Number.isFinite(w) ? clampChatWidth(w) : CHAT_PANEL_WIDTH_DEFAULT, chatModel: sanitizeChatModel(p.chatModel) };
+}
+
+/** Plan 12 S1: the per-map Protect land switches - booleans keyed by project id, junk dropped, at
+ * most 500 (the newest kept). An older record has none: every map uses the default. */
+export function sanitizeProtectLand(v: unknown): Record<string, boolean> {
+  if (!v || typeof v !== 'object' || Array.isArray(v)) return {};
+  const entries = Object.entries(v as Record<string, unknown>).filter(([k, b]) => typeof b === 'boolean' && k.length > 0 && k.length <= 64) as Array<[string, boolean]>;
+  return Object.fromEntries(entries.slice(-500));
 }
 
 /** The Plan/11 UI6 field: command keys, junk dropped, and only those the stored keymap still

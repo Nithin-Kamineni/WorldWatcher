@@ -146,6 +146,7 @@ async function add(ed: Editor, kind: 'box' | 'compass' | 'windrose' | 'scaleBar'
 export function registerOverlayCommands(r: CommandRegistry): void {
   r.register<Args>({
     name: 'box.add',
+    writes: ['cartography', 'layers'],
     description:
       'Add a 9-patch text box / cartouche like the box tool (Shift+X): centre, width, height, rotation, a WD box texture (or a frame for a big cartouche), tint, margin scale. Boxes draw under the labels, so a label on one sits on it. One undo step. Returns { id, layerId, item }.',
     args: S.obj({ ...boxFields, layer, select }, ['cx', 'cy', 'width', 'height']),
@@ -166,6 +167,7 @@ export function registerOverlayCommands(r: CommandRegistry): void {
 
   r.register<Args>({
     name: 'frame.set',
+    writes: ['cartography', 'layers'],
     description: `Turn the map frame on and/or restyle it (one per map, round the whole canvas, exported): texture (${FRAME_TEXTURES.join(', ')}), tint, scale (1 = about 3 % of the long edge), opacity. One undo step. Returns { item }.`,
     args: S.obj({ texture: S.oneOf(FRAME_TEXTURES), tint: colour('Tint.'), scale: S.num('Thickness multiplier, default 1.', { minimum: 0.05, maximum: 32 }), opacity, layer }),
     run: async (ctx, a) => {
@@ -187,6 +189,7 @@ export function registerOverlayCommands(r: CommandRegistry): void {
 
   r.register<Args>({
     name: 'compass.add',
+    writes: ['cartography', 'layers'],
     description: 'Add a compass rose like the Cartography tool: a catalogue compass stamp (`assetId`, see overlay.styles) or the built-in drawn rose; size, rotation, tint, custom colours. One undo step. Returns { id, layerId, item }.',
     args: S.obj({ ...compassFields, layer, select }, ['x', 'y']),
     run: (ctx, a) => add(ctx.editor(), 'compass', a),
@@ -194,6 +197,7 @@ export function registerOverlayCommands(r: CommandRegistry): void {
 
   r.register<Args>({
     name: 'windrose.add',
+    writes: ['cartography', 'layers'],
     description: 'Add windrose rhumb lines (WD windrose): `divisions` rays from the inner to the outer radius, fading out over `fadeOut`, optional circles. The default reach is past the map edge. One undo step. Returns { id, layerId, item }.',
     args: S.obj({ ...windroseFields, layer, select }, ['x', 'y']),
     run: (ctx, a) => add(ctx.editor(), 'windrose', a),
@@ -201,6 +205,7 @@ export function registerOverlayCommands(r: CommandRegistry): void {
 
   r.register<Args>({
     name: 'scaleBar.add',
+    writes: ['cartography', 'layers'],
     description:
       'Add a scale bar tied to the map units (doc.canvas.units): `segments` alternating blocks of `segmentUnits` units each, numbers above the ticks, the unit name after the last one. Unset fields get a nice default for this map. One undo step. Returns { id, layerId, item } (item.lengthPx = the bar in image px).',
     args: S.obj({ ...scaleBarFields, layer, select }, ['x', 'y']),
@@ -238,6 +243,7 @@ export function registerOverlayCommands(r: CommandRegistry): void {
 
   r.register<{ kind?: OverlayKind; layer?: string }>({
     name: 'overlay.list',
+    writes: [],
     description: 'Every overlay (optionally one `kind` and/or `layer`), bottom to top per layer. Each has its fields, `rotation` in degrees and `bounds`. Returns { total, overlays, selected }.',
     args: S.obj({ kind: S.oneOf(['box', 'frame', 'compass', 'windrose', 'scaleBar', 'trace']), layer: S.str('An overlays layer id.') }),
     run: async (ctx, a) => {
@@ -252,6 +258,7 @@ export function registerOverlayCommands(r: CommandRegistry): void {
 
   r.register<Record<string, never>>({
     name: 'overlay.styles',
+    writes: [],
     description: 'What the overlay commands accept: box textures (`boxes`, plus `frames` usable as cartouches), frame textures, the compass stamps in the catalogue ({ id, name, customColours }), fonts, and the map units the scale bar uses. Returns { boxes, frames, compasses, fonts, units }.',
     args: S.obj({}),
     run: async (ctx) => {

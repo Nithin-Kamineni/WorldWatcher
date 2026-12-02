@@ -19,6 +19,7 @@ import type { Path } from '../commands/commands';
 import type { PointerSample } from '../tools/types';
 import { AutomationError, type AutomationContext, type CommandRegistry, type ExportRequest, type NavigateTarget } from './registry';
 import { S } from './schema';
+import { scopeOfLayerKind } from './writeScopes';
 
 const ADDABLE_KINDS: LayerKind[] = ['colourPaint', 'texturePaint', 'stamps', 'paths', 'regions', 'labels', 'filter', 'lights', 'grid', 'frame', 'trace'];
 const BLENDS: BlendMode[] = ['normal', 'multiply', 'screen', 'overlay', 'softLight'];
@@ -160,6 +161,11 @@ export function registerEditorCommands(r: CommandRegistry): void {
 
   r.register<{ kind: LayerKind; name?: string; params?: Record<string, unknown> }>({
     name: 'layer.add',
+    writes: ['layers'],
+    writesFor: (a) => {
+      const s = scopeOfLayerKind(a?.kind ?? '');
+      return s ? [s, 'layers'] : ['layers'];
+    },
     description: 'Add a layer at the top of its group and make it active. Paint layers take params.colour ("#336633"). The atlas land layer already exists (one per map).',
     args: S.obj(
       {
@@ -422,6 +428,7 @@ export function registerEditorCommands(r: CommandRegistry): void {
 
   r.register<{ x?: number; y?: number; width?: number; height?: number; padding?: number }>({
     name: 'camera.fit',
+    writes: [],
     description: 'Fit a world rect in the view (default: the whole map).',
     args: S.obj({ x: S.num(), y: S.num(), width: S.num(undefined, { minimum: 1 }), height: S.num(undefined, { minimum: 1 }), padding: S.num('Screen px, default 32.', { minimum: 0 }) }),
     run: (ctx, a) => {

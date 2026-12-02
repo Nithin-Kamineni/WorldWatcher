@@ -43,6 +43,7 @@ export function labelFontMetrics(family: string, text?: string, size = 100) {
 export function registerLabelFontCommands(r: CommandRegistry): void {
   r.register<Record<string, never>>({
     name: 'font.list',
+    writes: [],
     description: `The label font families (Wonderdraft's 15; the first, ${DEFAULT_FONT}, is the default): family (what a label's \`font\` takes), id (the atlas file name), loaded (its MSDF atlas has arrived on this page - families load when a label uses them) and how many labels in the open map use it.`,
     args: S.obj({}),
     needsEditor: false,

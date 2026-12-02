@@ -86,6 +86,7 @@ async function toolStroke(ctx: AutomationContext, toolId: string, layerId: strin
 export function registerTexturePaintCommands(r: CommandRegistry): void {
   r.register<{ source?: 'generated' | 'wonderdraft' | 'bank' }>({
     name: 'material.list',
+    writes: [],
     description:
       'The material library: 12 generated procedural floor materials (grass, dry-grass, dirt, mud, sand, rock, cobble, snow, ice, forest-floor, swamp, lava), the Wonderdraft parchment grounds ("wd:Paper", ...) and 22 CC0 photo textures from the asset bank ("bank:lush-grass", "bank:cobbles", ...). Use the ids with splat.paint / splat.setLayerMaterials.',
     args: S.obj({ source: S.oneOf(['generated', 'wonderdraft', 'bank'], 'Only this source (bank = the asset bank CC0 photo textures, "bank:<name>").') }),
@@ -94,6 +95,7 @@ export function registerTexturePaintCommands(r: CommandRegistry): void {
 
   r.register<{ layerId?: string }>({
     name: 'splat.getLayer',
+    writes: [],
     description: 'A texture layer\'s material slots: slot index, material id and name, painted tile count, and the raster id of its weight store (slot 0 = the layer id, slot i = "<layerId>~m<i>").',
     args: S.obj({ layerId: layerArg }),
     run: (ctx, a) => {
@@ -104,6 +106,7 @@ export function registerTexturePaintCommands(r: CommandRegistry): void {
 
   r.register<{ layerId?: string; materials: string[] }>({
     name: 'splat.setLayerMaterials',
+    writes: ['ground', 'layers'],
     description:
       'Replace a texture layer\'s material list (1-16 ids from material.list; list index = slot). Changing an id re-skins what is already painted in that slot; slots past a shorter list are cleared in the same undo step. One undo step.',
     args: S.obj({ layerId: layerArg, materials: S.arr(S.str('Material id.'), 'Material ids, slot order.', { minItems: 1, maxItems: MAX_MATERIALS }) }, ['materials']),
@@ -179,6 +182,7 @@ export function registerTexturePaintCommands(r: CommandRegistry): void {
 
   r.register<PaintArgs>({
     name: 'splat.paint',
+    writes: ['ground', 'layers'],
     description:
       'Paint a material along a path with the multi-material texture brush: raises that material and lowers the others under the brush, so materials blend softly (grass -> sand -> mud). Pick it by `material` id (added to the layer\'s list if missing - its own undo step outside a batch) or by `slot`. One undo step for the stroke however many materials it touched.',
     args: S.obj({ ...strokeProps('brush'), material: S.str('Material id (material.list).'), slot: S.int('Slot index in the layer\'s list (splat.getLayer).', { minimum: 0, maximum: MAX_MATERIALS - 1 }) }, ['points']),

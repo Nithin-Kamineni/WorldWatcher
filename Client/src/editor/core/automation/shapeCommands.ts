@@ -211,6 +211,7 @@ export function registerShapeCommands(r: CommandRegistry): void {
 
   r.register<{ layer?: string; bbox?: { x: number; y: number; width: number; height: number }; limit?: number }>({
     name: 'shape.list',
+    writes: [],
     description:
       'Shapes, bottom to top per layer, optionally one `layer` and/or those whose bounds overlap `bbox` (world px). Each is { id, layer, kind, points, box (rotation in degrees), fill, border, z }. Returns { total, returned, shapes, selected }.',
     args: S.obj({

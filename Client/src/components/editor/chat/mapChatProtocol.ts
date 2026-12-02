@@ -145,6 +145,16 @@ export interface StoredChat {
   updatedAt: string;
 }
 
+/** Plan 12 S1: an area of the map the DM pointed at (editor/core/chat/chatArea.ts), image px. */
+export interface ChatAreaWire {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  /** 'the territory “Varn”', '12 selected stamps'. */
+  label: string;
+}
+
 // ------------------------------------------------------------------ editor -> backend
 
 export type ClientMessage =
@@ -165,6 +175,12 @@ export type ClientMessage =
       vocabulary: string;
       /** Settings > Map chat: a model name, or null for Claude Code's own default. */
       model?: string | null;
+      /** Plan 12 S1: the map's Protect land switch as it applies now (absent = unknown/off). The
+       * server adds "[Protect land: on]" to the turn so Claude does not plan land changes. */
+      protectLand?: boolean;
+      /** Plan 12 S1 ("point at it"): the DM's selection as a rectangle, image px. Claude keeps every
+       * change inside it. */
+      area?: ChatAreaWire | null;
     }
   /** Stop the running turn (the Claude Code process is ended; nothing on the map changes). */
   | { type: 'stop' }

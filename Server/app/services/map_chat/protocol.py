@@ -170,6 +170,36 @@ class StoredChat(_StoredChatBase, total=False):
 
 SCOPES = ("map", "visible", "selection")
 
+
+class ChatArea(TypedDict):
+    """Plan 12 S1 ("point at it"): the DM's selection as a rectangle, image px - the ``area`` of a
+    ``send`` (client ``ChatAreaWire``)."""
+
+    x: int
+    y: int
+    width: int
+    height: int
+    label: str
+
+
+def normalize_area(raw: Any) -> Optional[ChatArea]:
+    """A ``send``'s ``area``, checked: four finite numbers (rounded, width/height >= 1) and a short
+    label. Anything else is ignored (None) - an area only narrows a request, never widens it."""
+    if not isinstance(raw, dict):
+        return None
+    vals = []
+    for key in ("x", "y", "width", "height"):
+        v = raw.get(key)
+        if isinstance(v, bool) or not isinstance(v, (int, float)) or v != v or abs(v) > 1e7:
+            return None
+        vals.append(int(round(v)))
+    x, y, w, h = vals
+    if w < 1 or h < 1:
+        return None
+    label = raw.get("label")
+    label = " ".join(label.split())[:80] if isinstance(label, str) and label.strip() else "the selection"
+    return {"x": x, "y": y, "width": w, "height": h, "label": label}
+
 CLIENT_TYPES = (
     "hello", "status", "send", "stop", "query_result", "new_chat", "open_chat", "list_chats", "delete_chat", "record",
     "set_options",  # UI10 {chatId, options: Partial<MapChatOptions>}

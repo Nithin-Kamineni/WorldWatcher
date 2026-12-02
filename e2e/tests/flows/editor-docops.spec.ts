@@ -9,7 +9,7 @@ import { test, expect, type Scratch } from './scratch';
  * 2. Canvas size with an anchor: keep content shifts the land / a stamp / a label by the anchor
  *    offset (one undo step; undo/redo exact); scale content stretches them; a crop drops what is
  *    outside; the server's width / height follow; an automatic snapshot is kept first.
- * 3. Templates: New map > From template > Continent (built-in recipe) from the Atlas page, then
+ * 3. Templates: New map > Continent > the Continent preset (the old built-in) from the Atlas page, then
  *    Save as template + template.start from it gives the same land.
  * 4. The minimap: dragging its rectangle pans the camera; clicking jumps; minimap.set hides it.
  *
@@ -175,15 +175,19 @@ test.describe('editor docops', () => {
     await seedConsent(page);
     await page.goto(scratch.worldUrl('/atlas'));
     await page.getByTestId('atlas-new-map').first().click();
-    await page.getByTestId('new-map-from-template').click();
-    await page.getByTestId('template-builtin-continent').click();
+    // Plan 12 S1: the built-in Continent is a preset of the Continent kind now (random seed).
+    await page.getByTestId('new-map-kind-continent').click();
+    await page.getByTestId('new-map-preset-continent').click();
+    await page.getByTestId('new-map-group-size').click();
+    await page.getByTestId('new-map-px-8192').click();
     await page.getByTestId('new-map-name').fill('From the continent');
     await page.getByTestId('new-map-create').click();
     await page.waitForFunction(() => !!window.__wwEditor?.ready, null, { timeout: 60_000 });
     const projectId = await page.evaluate(() => window.__wwEditor!.editor.projectId);
     scratch.track('map-projects', projectId);
-    // The recipe runs once the map is open: land, the Adventure theme, a compass; one undo step.
-    await expect.poll(() => page.evaluate(() => window.__wwEditor!.editor.history.snapshot().labels), { timeout: 60_000 }).toEqual(['Template: Continent']);
+    // The recipe runs once the map is open: land, elevation, a compass (Adventure is the default
+    // theme, so no theme step); one undo step.
+    await expect.poll(() => page.evaluate(() => window.__wwEditor!.editor.history.snapshot().labels), { timeout: 60_000 }).toEqual(['New map: Continent']);
     const d = await doc(page);
     expect(d.themeId).toBe('adventure');
     expect(d.canvas).toMatchObject({ width: 8192, height: 4096 });

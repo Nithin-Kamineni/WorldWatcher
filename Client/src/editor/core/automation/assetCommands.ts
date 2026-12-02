@@ -77,6 +77,7 @@ const strs = (d: string) => S.arr(S.str(), d, { maxItems: 200 });
 export function registerAssetCommands(registry: CommandRegistry): void {
   registry.register<SearchArgs>({
     name: 'asset.search',
+    writes: [],
     description:
       'Search the stamp catalogue like the asset browser: every query token must match name/set/category/pack/tags (typos fall back to fuzzy). ' +
       'Ranked by source priority (community packs, your uploads, built-in Wonderdraft, generated, then the asset bank game-icons.net icons), then relevance + usefulness; favourites rank up.',
@@ -108,6 +109,7 @@ export function registerAssetCommands(registry: CommandRegistry): void {
 
   registry.register<{ ids: string[]; active?: number; add?: boolean }>({
     name: 'asset.pick',
+    writes: [],
     description:
       'Put stamps in the palette the stamp tool and scatter brushes place from (what clicking in the asset browser does). One id = a plain stamp; several = a mix. ' +
       '`add` appends to the current palette instead of replacing it.',
@@ -192,6 +194,7 @@ export function registerAssetCommands(registry: CommandRegistry): void {
 
   registry.register<Record<string, never>>({
     name: 'asset.styles',
+    writes: [],
     description:
       'The art styles (Plan/09): every known style { id, label, mode, house }, the open map\'s styles (`mapStyles` - its own artStyle, else the house style of its mode) and, from the catalogue, how many stamps each style has (`counts`).',
     args: S.obj({}),
@@ -210,6 +213,7 @@ export function registerAssetCommands(registry: CommandRegistry): void {
 
   registry.register<{ styles: string[] | null }>({
     name: 'project.setArtStyle',
+    writes: ['tags'],
     description: 'Set the map\'s art style ids (what the asset browser shows first), or null / [] for its mode\'s house style. One undo step.',
     args: S.obj({ styles: S.arr(S.str(), 'Style ids (see asset.styles); empty = the house style.', { maxItems: 32 }) }, ['styles']),
     async run(ctx, a) {
@@ -222,6 +226,7 @@ export function registerAssetCommands(registry: CommandRegistry): void {
 
   registry.register<{ tags?: string[] }>({
     name: 'project.setMapTags',
+    writes: ['tags'],
     description:
       'Say what the map is (Plan/09 ART7), as map-library tags - battlemap e.g. "site:dungeon", "site:tavern", "env:forest", "site:ship"; atlas e.g. "env:coast", "env:mountain". Drives asset.suggest and the browser "Suggested" strip. [] clears. One undo step. Returns { mapTags, kinds }.',
     args: S.obj({ tags: S.arr(S.str(), 'Tags (see asset.suggest `kinds`).', { maxItems: 16 }) }),
@@ -235,6 +240,7 @@ export function registerAssetCommands(registry: CommandRegistry): void {
 
   registry.register<{ limit?: number }>({
     name: 'asset.suggest',
+    writes: [],
     description: 'What the browser suggests for the open map: search terms from its map tags (project.setMapTags), plus the map kinds available for its mode. Returns { terms, kinds: [{tag, label}], mapTags }.',
     args: S.obj({ limit: S.int('Terms (default 10).', { minimum: 1, maximum: 40 }) }),
     run(ctx, a) {

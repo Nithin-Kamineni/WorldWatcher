@@ -82,6 +82,7 @@ async function placeOne(ctx: AutomationContext, a: PlaceArgs) {
 export function registerObjectCommands(r: CommandRegistry): void {
   r.register<PlaceArgs>({
     name: 'stamp.place',
+    writes: ['symbols', 'layers'],
     description:
       'Place one stamp (an editor_assets id - see the asset browser / catalogue) with its anchor at (x, y) world px, like a click of the stamp tool. rotation = degrees clockwise; scale multiplies the asset\'s default scale. Goes on `layer`, else the active / first stamps layer, else a new "Symbols" layer. One undo step. Returns { id, layerId, count }.',
     args: S.obj(
@@ -103,6 +104,7 @@ export function registerObjectCommands(r: CommandRegistry): void {
   // Plan/09 ART5: the procedural props (core/props) - client-side catalogue rows `gen:<id>:<seed>`.
   r.register<{ mode?: 'atlas' | 'battlemap'; category?: string }>({
     name: 'prop.list',
+    writes: [],
     description:
       'The procedural props (generated painted battlemap props and ink atlas symbols): { id, name, mode, style, category, sub, shadow, pxPerSquare, seeds, assetIds }. Place one with prop.place, or pick its assetIds with asset.pick - they are ordinary stamps ("gen:<id>:<seed>").',
     args: S.obj({ mode: S.oneOf(['atlas', 'battlemap']), category: S.str('Only this category.') }),
@@ -124,6 +126,7 @@ export function registerObjectCommands(r: CommandRegistry): void {
 
   r.register<Omit<PlaceArgs, 'asset'> & { prop: string; seed?: number }>({
     name: 'prop.place',
+    writes: ['symbols', 'layers'],
     description: 'Place one procedural prop (see prop.list) like stamp.place: `seed` picks the variant (default the first). On a battlemap it lands at grid size; flat decals get no drop shadow. One undo step. Returns { id, layerId, count, asset }.',
     args: S.obj(
       {
@@ -150,6 +153,7 @@ export function registerObjectCommands(r: CommandRegistry): void {
 
   r.register<ListArgs>({
     name: 'objects.list',
+    writes: [],
     description:
       'The objects on a stamps layer (default: the active / first one), optionally only those whose box overlaps `bbox` (world px). Each is { id, asset, x, y, rotation (degrees), scale, flipX, flipY, z, ... } as stored. Returns { layerId, total, returned, objects } - at most `limit` (default 1000).',
     args: S.obj({
@@ -192,6 +196,7 @@ export function registerObjectCommands(r: CommandRegistry): void {
 
   r.register<{ name?: string }>({
     name: 'objects.layer.add',
+    writes: ['layers'],
     description: 'Add a stamps layer (Objects group; Y-sorted, drop shadow on for battlemaps) and make it active. One undo step. Returns { layerId }.',
     args: S.obj({ name: S.str('Default "Symbols".') }),
     run: async (ctx, a) => ({ layerId: await ctx.editor().addLayer('stamps', a.name ?? 'Symbols') }),

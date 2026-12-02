@@ -119,6 +119,7 @@ export function registerScatterCommands(r: CommandRegistry): void {
 
   r.register<FillArgs>({
     name: 'scatter.fill',
+    writes: ['symbols', 'layers'],
     description:
       'Area / density fill (Shift+T): fill a region with the assets at the given density and spacing - one undo step ("Scatter 1,204 trees"). Never two anchors closer than the spacing, nor closer to existing objects (`avoid`). Deterministic: same region + options + seed = the same objects (ids too), so filling twice adds nothing. Big fills run in a worker (GPU when it passes its self-test). Returns the count, the spacing in px, the backend and timings.',
     args: FILL_ARGS,
@@ -133,6 +134,7 @@ export function registerScatterCommands(r: CommandRegistry): void {
 
   r.register<FillArgs>({
     name: 'scatter.preview',
+    writes: [],
     description: 'Count what scatter.fill would place with the same arguments, without changing the map (also reports the spacing in px and the backend).',
     args: FILL_ARGS,
     run: async (ctx, a) => {

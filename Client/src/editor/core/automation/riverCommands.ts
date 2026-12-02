@@ -39,6 +39,7 @@ function requireAtlas(ctx: AutomationContext): void {
 export function registerRiverCommands(r: CommandRegistry): void {
   r.register<RiverArgs>({
     name: 'river.add',
+    writes: ['water', 'layers'],
     description:
       "River tool: lay a river through the points (source first, mouth last) into the map's freshwater mask, as one undo step (\"River\"). A smooth spline through the points, wandering up to `meander` px off it, tapering and fading in from the source by default (Wonderdraft's river). Returns its id (river.update re-draws it later), the params and seed used, the river's length and the tiles it changed.",
     args: ARGS,
@@ -54,6 +55,7 @@ export function registerRiverCommands(r: CommandRegistry): void {
 
   r.register<RiverArgs>({
     name: 'river.preview',
+    writes: [],
     description:
       'Build a river without changing the map: returns its length, its bounds (world px, banks included), the widths at the source and the mouth, and the params + seed it would use. Same arguments as river.add.',
     args: ARGS,
@@ -94,6 +96,7 @@ export function registerRiverCommands(r: CommandRegistry): void {
 
   r.register<Record<string, never>>({
     name: 'river.list',
+    writes: [],
     description: 'Every river laid on this map since they became re-editable, oldest first: { id, points, width, roughness, meander, fadeIn, taper, seed }. A map drawn before that has none, and its water is raster-only.',
     args: S.obj({}),
     run: (ctx) => ({ rivers: riversOf(ctx.editor()).map(described), selected: selectedRiver(ctx.editor())?.id ?? null }),

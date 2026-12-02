@@ -28,7 +28,6 @@ import type { SnapshotRow, TemplateRow } from '../core/automation/docopsCommands
 import { applyResize, type ResizeExtras, type ResizeOutcome } from '../core/canvas/resizeCommand';
 import { applyGlobeReady, type GlobeReadyOptions, type GlobeReadyOutcome } from '../core/canvas/globeReadyCommand';
 import type { ResizePlan } from '../core/canvas/resize';
-import { builtinTemplate, type BuiltinTemplateId } from '../core/templates/builtins';
 import { requestEditorReload } from './editorReload';
 
 export const snapshotRow = (s: ApiSnapshot): SnapshotRow => ({ id: s.id, name: s.name, auto: s.auto, createdAt: s.created_at });
@@ -169,9 +168,11 @@ export interface CreationRecipe {
   done: string;
 }
 
-/** A recipe waiting for its new project's editor to open: a built-in (New map > From template) or
- * one the dialog built (`requestCreationRecipe`). */
-const pendingRecipes = new Map<string, BuiltinTemplateId | CreationRecipe>();
+/** A recipe waiting for its new project's editor to open (`requestCreationRecipe`). Plan 12 S1:
+ * the New map screen builds every one from its settings (editor/core/newmap/newMapPlan.ts) - the
+ * built-in templates are presets / starting layouts there; automation's `template.start` runs a
+ * built-in's commands itself. */
+const pendingRecipes = new Map<string, CreationRecipe>();
 
 /** New map, blank but with work to do on open (Plan/10 GLB-S3: generate land on the sphere). The
  * editor page runs it once the map is open and drawing (`runPendingRecipe`) - the same automation
@@ -180,44 +181,18 @@ export function requestCreationRecipe(projectId: string, recipe: CreationRecipe)
   pendingRecipes.set(projectId, recipe);
 }
 
-/** New map from a built-in (UI path): create the blank project and remember the recipe; the
- * editor page runs it once the map is open (`runPendingRecipe`). Resolves the new project. */
-export async function createFromBuiltin(id: BuiltinTemplateId, input: { worldId: string; campaignId: string | null; name: string }): Promise<{ projectId: string; worldId: string }> {
-  const t = builtinTemplate(id);
-  if (!t) throw new Error(`No built-in template "${id}".`);
-  const row = await useMapProjectStore.getState().create({
-    worldId: input.worldId,
-    campaignId: input.campaignId,
-    name: input.name.trim() || t.name,
-    mode: t.mode,
-    width: t.create.width,
-    height: t.create.height,
-    ...(t.create.units ? { units: t.create.units } : {}),
-    ...(t.create.pxPerSquare ? { pxPerSquare: t.create.pxPerSquare, feetPerSquare: 5 } : {}),
-  });
-  pendingRecipes.set(row.id, id);
-  return { projectId: row.id, worldId: row.worldId };
-}
-
 /** EditorPage, once the editor is open and drawing: run the recipe this project was created
- * with, as one undo step ("Template: <name>", or a creation recipe's own label), then save.
- * Resolves the toast to show, or null for other projects. */
+ * with, as one undo step (the recipe's own label), then save. Resolves the toast to show, or null
+ * for other projects. */
 export async function runPendingRecipe(editor: Editor, host: AutomationHost): Promise<string | null> {
   const pending = pendingRecipes.get(editor.projectId);
   if (!pending) return null;
   pendingRecipes.delete(editor.projectId);
   const { createAutomationRegistry } = await import('../core/automation');
-  if (typeof pending !== 'string') {
-    const res = await createAutomationRegistry().runBatch(host, pending.commands, { label: pending.label, source: 'new-map' });
-    if (!res.ok) throw new Error(`${pending.label} stopped at step ${res.failedIndex}: ${res.error}`);
-    await editor.save();
-    return pending.done;
-  }
-  const t = builtinTemplate(pending)!;
-  const res = await createAutomationRegistry().runBatch(host, t.commands, { label: `Template: ${t.name}`, source: 'template' });
-  if (!res.ok) throw new Error(`The "${t.name}" template stopped at step ${res.failedIndex}: ${res.error}`);
+  const res = await createAutomationRegistry().runBatch(host, pending.commands, { label: pending.label, source: 'new-map' });
+  if (!res.ok) throw new Error(`${pending.label} stopped at step ${res.failedIndex}: ${res.error}`);
   await editor.save();
-  return `Started from the “${t.name}” template - undo (Ctrl+Z) takes it back to a blank map`;
+  return pending.done;
 }
 
 /** The smallest AutomationHost for running a recipe on an open editor (no navigation). */

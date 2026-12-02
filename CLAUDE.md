@@ -1168,6 +1168,23 @@ follow it where nothing is atlas-only (Plan/11 §3.12). All ten sessions (UI0-UI
   - Tests: `test_map_chat_generators.py` (writes outside / reads outside / network / denied never runs,
     replay `generator_turn.jsonl` - `ReplayRunner` substitutes `{{chatId}}`),
     `editor-chat-generators.spec.ts` (recorded WS; `UI_CHAT_SHOTS_DIR` writes gen-01..04 shots).
+- **The chat's scope guard** (Plan 12 S1, NM2). Every command declares `writes` (scopes in
+  `automation/writeScopes.ts`; a vocabulary command without one fails `chatVocabulary.test.ts`).
+  `editor/core/chat/planScope.ts` turns a plan into effects ("Will change: territories (new
+  layer)"), starts a step UNTICKED when it writes a scope the DM's words didn't ask for
+  (`requestedScopes`), and locks land / elevation steps while **Protect land** is on
+  (`useEditorUiStore.chatProtectLand`, per project, default on once the map has land; a locked
+  layer protects its scope too) - and `guardedRunner` refuses such a batch as well. `world.describe`
+  (read-only, `chat/worldDescribe.ts`) gives Claude landmasses `L1..`, territories, rivers, pins
+  in < 4 kB. A selection becomes the composer's "Area" chip, sent as `area` -> an `[Area]` line.
+- **The New map screen** (Plan 12 S1, NM1): `NewMapDialog` is a thin wrapper around
+  `components/editor/newmap/NewMapScreen.tsx` - kind rail | settings | live preview. A kind is a
+  bundle of defaults (`editor/core/newmap/mapKinds.ts`), not a mode; presets pick random seeds;
+  `landSolve.ts` hits the asked land % by bisecting the water level; `newMapPlan.ts` builds the
+  creation recipe (`requestCreationRecipe`, one undo step "New map: <Kind>"), checked against the
+  registry for every kind x preset. Height / Biomes / Climate / Kingdoms previews are stand-ins
+  (`preview.ts`) until the world engine (S2-S6) replaces them. Built-in templates are no longer
+  listed as templates (automation `template.*` still has them).
 - **The Activity log is real** (ED1ba 5): `editor/core/automation/activityLog.ts`, a ring buffer
   per editor (WeakMap, 100 batches, args capped) written by **`CommandRegistry.runBatch`**, so the
   bridge, the palette, template recipes and later the chat can't forget to log. A batch follows an

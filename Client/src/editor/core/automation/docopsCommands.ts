@@ -226,6 +226,7 @@ export function registerDocopsCommands(r: CommandRegistry): void {
 
   r.register<{ position?: Anchor; x?: number; y?: number; markUnexplored?: boolean }>({
     name: 'canvas.makeGlobeReady',
+    writes: ['canvas'],
     description:
       "Make an atlas map a 2:1 globe map (Plan/10): pads the canvas to 2:1 (nothing is scaled or moved relative to itself; the padding is ocean), sets canvas.projection 'equirect', and by default marks the padding Unexplored. `position` (nw n ne w c e sw s se, default c) or the fractions `x` / `y` (0 = flush left / top, 1 = flush right / bottom) place the old map in the new space. A map that is already 2:1 just becomes a globe map. Saves and takes an automatic snapshot first, then ONE undo step. Returns { action: 'padded' | 'flipped' | 'unchanged', width, height, padding, markedPx }.",
     args: S.obj({

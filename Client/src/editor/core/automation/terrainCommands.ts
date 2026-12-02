@@ -86,6 +86,7 @@ export function registerTerrainCommands(r: CommandRegistry): void {
 
   r.register<BrushArgs>({
     name: 'land.paint',
+    writes: ['land'],
     description: 'Paint land onto the sea along a path with the land brush (always the land layer, whatever layer is active). One undo step. roughness gives a ragged coast.',
     args: brushArgs('brush'),
     run: (ctx, a) => toolStroke(ctx, 'landBrush', a),
@@ -93,6 +94,7 @@ export function registerTerrainCommands(r: CommandRegistry): void {
 
   r.register<BrushArgs>({
     name: 'land.erase',
+    writes: ['land'],
     description: 'Erase land back to sea along a path with the land eraser. One undo step.',
     args: brushArgs('eraser'),
     run: (ctx, a) => toolStroke(ctx, 'landEraser', a),
@@ -100,6 +102,7 @@ export function registerTerrainCommands(r: CommandRegistry): void {
 
   r.register<BrushArgs>({
     name: 'coast.raise',
+    writes: ['land'],
     description: 'Push the existing coastline out to sea along a path (noisy dilation; open sea far from land is unaffected). Repeat for more. One undo step.',
     args: brushArgs('brush'),
     run: (ctx, a) => toolStroke(ctx, 'raiseCoast', a),
@@ -107,6 +110,7 @@ export function registerTerrainCommands(r: CommandRegistry): void {
 
   r.register<BrushArgs>({
     name: 'coast.lower',
+    writes: ['land'],
     description: 'Pull the existing coastline back inland along a path (noisy erosion). One undo step.',
     args: brushArgs('brush'),
     run: (ctx, a) => toolStroke(ctx, 'lowerCoast', a),

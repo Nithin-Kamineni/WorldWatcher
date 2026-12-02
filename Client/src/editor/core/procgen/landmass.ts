@@ -529,6 +529,19 @@ export function renderGrid(params: LandmassParams, gridW: number, gridH: number,
   return { data, sum };
 }
 
+/** The raw height field of the whole grid (no threshold, row-major gridW x gridH) and how a
+ * water level maps onto it: a pixel is land when `height > waterLevel + levelOffset` (inverted
+ * maps: below). The New map screen solves "exact land %" on this (newmap/landSolve.ts) - one
+ * height pass, then bisection on the level, instead of re-rendering per guess. */
+export function heightField(params: LandmassParams, gridW: number, gridH: number, projection: LandmassProjection = 'flat'): { heights: Float64Array; levelOffset: number } {
+  const q = prepare(params, gridW, gridH, projection);
+  const H = heights(q, 0, 0, gridW, gridH);
+  const pw = gridW + 2;
+  const out = new Float64Array(gridW * gridH);
+  for (let y = 0; y < gridH; y++) out.set(H.subarray((y + 1) * pw + 1, (y + 1) * pw + 1 + gridW), y * gridW);
+  return { heights: out, levelOffset: q.level - q.p.waterLevel };
+}
+
 // ------------------------------------------------------------------------------ tiles
 
 export interface LandmassGrid {

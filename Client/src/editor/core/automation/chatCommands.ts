@@ -16,6 +16,7 @@ import { allLayers, findLayer } from '../document/createDocument';
 import { colourLayerFor } from '../paint/colourActions';
 import { COLOUR_TARGETS, colourTarget, isRgbaColourLayer, rgbaColourParams, type ColourTarget } from '../paint/colourLayer';
 import { landLayerId } from '../procgen/applyLandmass';
+import { describeEditorWorld } from '../chat/worldDescribe';
 import { DOCUMENT_KEYS, queryDocument } from './query';
 import { AutomationError, type CommandRegistry } from './registry';
 import { S } from './schema';
@@ -209,6 +210,7 @@ export interface ColourFromImageArgs {
 export function registerChatCommands(r: CommandRegistry): void {
   r.register<ElevationFromImageArgs>({
     name: 'elevation.fromImage',
+    writes: ['elevation', 'layers'],
     title: 'Elevation from an image',
     description:
       "Load a grey height map (white = high, black = sea level) from an image URL onto the elevation layer, as one undo step; heights show on land only. By default grey maps to height linearly (0..255). mode 'replace' (default) replaces all heights (outside rect = flat), 'add' raises by the image, 'subtract' lowers. threshold / softness turn it into a ramp instead (as land.fromImage). Atlas maps only.",
@@ -259,6 +261,7 @@ export function registerChatCommands(r: CommandRegistry): void {
 
   r.register<ColourFromImageArgs>({
     name: 'colour.fromImage',
+    writes: ['ground', 'layers'],
     title: 'Colour from an image',
     description:
       "Paint an RGB(A) picture (biomes, climate zones, a painted reference) onto a per-pixel colour layer, as one undo step. The picture's own transparency is kept; alpha (0..1, default 1) fades it all. mode 'over' (default) lays it over the paint already there, 'replace' replaces the paint inside rect. Uses layerId, else the active / first colour layer, else makes one (target land by default - the colour shows on land only; 'all' for land and sea). rect = where the image lands in image px (default the whole canvas).",
@@ -309,6 +312,7 @@ export function registerChatCommands(r: CommandRegistry): void {
 
   r.register<LandFromImageArgs>({
     name: 'land.fromImage',
+    writes: ['land'],
     title: 'Land from an image',
     description:
       "Load a grayscale land mask (white = land) from an image URL onto the land layer, as one undo step. mode 'replace' (default) replaces all land, 'add' unions, 'subtract' removes. rect = where the image lands in image px (default the whole canvas). Atlas maps only.",
@@ -369,6 +373,7 @@ export function registerChatCommands(r: CommandRegistry): void {
 
   r.register<{ size?: number }>({
     name: 'view.screenshot',
+    writes: [],
     title: 'Screenshot the map',
     description: 'The whole map rendered small (long edge `size` px, default 512) as a PNG: { mediaType, data (base64), width, height }. Changes nothing.',
     args: S.obj({ size: S.int('Long edge in px, 128..1024. Default 512.', { minimum: 128, maximum: 1024 }) }),
@@ -381,10 +386,23 @@ export function registerChatCommands(r: CommandRegistry): void {
 
   r.register<{ select?: string[] }>({
     name: 'doc.query',
+    writes: [],
     title: 'Describe the map',
     description: `The open map as data (what GET /automation/document serves): pick keys with select, e.g. ["canvas","theme","layers","counts"]. Keys: ${DOCUMENT_KEYS.join(', ')}. Changes nothing.`,
     args: S.obj({ select: S.arr(S.str(), 'Keys to return (default all).') }),
     needsEditor: false,
     run: (ctx, a) => queryDocument(ctx.host, a.select),
+  });
+
+  r.register<{ area?: { x: number; y: number; width: number; height: number } }>({
+    name: 'world.describe',
+    writes: [],
+    title: 'Describe the world',
+    description:
+      'The map for planning, compact JSON (< 4 kB): canvas, landmasses L1.. (largest first: area in units², centre, bbox in image px; small islands summarised), elevation peaks, rivers, territories, pins and labels. Optional area {x, y, width, height} limits it to a rectangle. Changes nothing.',
+    args: S.obj({
+      area: S.obj({ x: S.num('Image px.'), y: S.num('Image px.'), width: S.num('Image px.', { minimum: 1 }), height: S.num('Image px.', { minimum: 1 }) }, ['x', 'y', 'width', 'height']),
+    }),
+    run: (ctx, a) => describeEditorWorld(ctx.editor(), a.area ?? null),
   });
 }

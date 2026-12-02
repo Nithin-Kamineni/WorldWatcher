@@ -21,7 +21,7 @@ Claude is doing now; time left), `run-*.log` (each ticked item, a heartbeat ever
 
 | # | Session | What gets built | Type this in a new session | Status |
 |---|---|---|---|---|
-| S1 | New map screen + chat guard | One-screen New map (kind rail, grouped settings, live preview), presets with random seeds, sizes in km/mi; the map chat's scope guard and "Protect land" | `Plan 12 S1: build the S1 row of Plan/12-world-builder.md, then commit` | ❌ |
+| S1 | New map screen + chat guard | One-screen New map (kind rail, grouped settings, live preview), presets with random seeds, sizes in km/mi; the map chat's scope guard and "Protect land" | `Plan 12 S1: build the S1 row of Plan/12-world-builder.md, then commit` | ✅ 2026-12-02 (leftovers: no "Save as template" on the New map screen; new map from an image is guidance only; Climate settings only steer the preview until S4) |
 | S2 | World engine: plates and relief | Cell mesh on the sphere, plates, mountains from collisions, volcanoes, rock types and ores, exact land %, continent count; progress card; height map in/out; Ctrl+G wizard on the engine | `Plan 12 S2: build the S2 row of Plan/12-world-builder.md, then commit` | ❌ |
 | S3 | Water | Rivers downhill that split only in deltas, lakes, erosion, waterfalls and rapids, how far boats go, wetlands, caves; click-a-source rivers | `Plan 12 S3: build the S3 row of Plan/12-world-builder.md, then commit` | ❌ |
 | S4 | Climate and biomes | Seasons from tilt, winds and monsoons, currents, rain shadow, ice, sea ice, tides, soil, soft biome edges, biome painting, mountain art from height; encounter tags by biome; seasons toggle; map views | `Plan 12 S4: build the S4 row of Plan/12-world-builder.md, then commit` | ❌ |
@@ -36,7 +36,7 @@ Claude is doing now; time left), `run-*.log` (each ticked item, a heartbeat ever
 | S13 | Battle-style and other kinds | Dungeon, cave, wilderness, building, ship generators; hex-crawl, point-crawl, sea chart, Underdark, planar kinds | `Plan 12 S13: build the S13 row of Plan/12-world-builder.md, then commit` | ❌ |
 | S14 | Final pass | The one full perf + soak run, fixes from it, UI polish pass on every new screen, docs | `Plan 12 S14: build the S14 row of Plan/12-world-builder.md, then commit` | ❌ |
 
-Progress: 0 of 14 sessions done. The old estimate was 26-36 sessions plus the realism rules;
+Progress: 1 of 14 sessions done. The old estimate was 26-36 sessions plus the realism rules;
 this is 14, from bigger sessions and the tiered checks below. Order matters for S1-S7 (each
 engine stage needs the one before); S8-S13 can be reordered if you want something sooner.
 
@@ -85,12 +85,12 @@ UI vs backend) from the start of a session.
 Tick as you go. IDs refer to the background page.
 
 ### S1 New map screen + chat guard
-- [ ] Kind rail (worlds and lands / settlements / below and beyond / battle maps / start from)
-- [ ] Settings column: presets, one open group, closed groups show values; size in km or miles with km-per-pixel readout
-- [ ] Live preview (Land / Height / Biomes / Climate / Kingdoms tabs, flat + globe) on today's generator
-- [ ] Templates = your saved maps only; built-ins become presets with random seeds; flat maps can have land
-- [ ] Chat guard: commands declare what they write, plan card shows effects, out-of-scope steps unticked, "Protect land", `world.describe`, area scoping
-- [ ] Tier 1 checks; screenshot review
+- [x] Kind rail (worlds and lands / settlements / below and beyond / battle maps / start from)
+- [x] Settings column: presets, one open group, closed groups show values; size in km or miles with km-per-pixel readout
+- [x] Live preview (Land / Height / Biomes / Climate / Kingdoms tabs, flat + globe) on today's generator
+- [x] Templates = your saved maps only; built-ins become presets with random seeds; flat maps can have land
+- [x] Chat guard: commands declare what they write, plan card shows effects, out-of-scope steps unticked, "Protect land", `world.describe`, area scoping
+- [x] Tier 1 checks; screenshot review
 
 ### S2 World engine: plates and relief
 - [ ] Sphere cell mesh (~200k cells) in a worker; `doc.worldgen` with regenerate-a-stage

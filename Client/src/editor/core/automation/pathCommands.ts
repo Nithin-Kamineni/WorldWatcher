@@ -82,6 +82,7 @@ const out = (p: PathItem) => ({ ...p, pointCount: pointCount(p.points) });
 export function registerPathCommands(r: CommandRegistry): void {
   r.register<LookArgs & { points: number[]; layer?: string }>({
     name: 'path.add',
+    writes: ['paths', 'layers'],
     description:
       'Draw one path through `points` (Catmull-Rom spline through every control point), like finishing the path tool. Unset look fields use the path tool\'s current options for this map mode (atlas: dashed dark ink; battlemap: a dirt road one grid square wide). Goes on `layer`, else the active / first paths layer, else a new "Paths" layer. One undo step "Draw path". Returns the path { id, layer, points, style, ... , pointCount }.',
     args: S.obj({ points: pointsArg, ...lookProps, layer: S.str('A paths layer id.') }, ['points']),
@@ -134,6 +135,7 @@ export function registerPathCommands(r: CommandRegistry): void {
 
   r.register<{ layer?: string; bbox?: { x: number; y: number; width: number; height: number }; limit?: number }>({
     name: 'path.list',
+    writes: [],
     description:
       'The paths on the map (optionally one `layer`, and/or only those whose drawn bounds overlap `bbox`, world px), each as stored plus `pointCount`. Returns { total, returned, selected: { id, point } | null, paths } - at most `limit` (default 500).',
     args: S.obj({

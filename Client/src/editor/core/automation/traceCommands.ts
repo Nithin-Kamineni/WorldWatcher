@@ -33,6 +33,7 @@ const view = (t: TraceItem) => ({ id: t.id, layer: t.layer, assetId: t.assetId, 
 export function registerTraceCommands(r: CommandRegistry): void {
   r.register<Record<string, never>>({
     name: 'trace.list',
+    writes: [],
     description: 'The open map\'s trace images (reference pictures to trace over; never exported).',
     args: S.obj({}),
     run: (ctx) => ({ traces: traceItems(ctx.editor()).map(view) }),

@@ -391,6 +391,15 @@ async def test_ws_replayed_turn_end_to_end(client, ok, world, monkeypatch):
     project = await _project(client, ok, world)
     monkeypatch.setattr(status_mod, "get_status", lambda refresh=False: status_mod.make_status("ready", version="test"))
     monkeypatch.setattr(chat_session, "runner_factory", lambda: cli.ReplayRunner(FIXTURE))
+    # Plan 12 S1: what the turn is built from (Protect land + the area ride in the user message).
+    seen_requests = []
+    real_run_turn = cli.run_turn
+
+    async def recording_run_turn(req, runner, cb):
+        seen_requests.append(req)
+        return await real_run_turn(req, runner, cb)
+
+    monkeypatch.setattr(cli, "run_turn", recording_run_turn)
 
     sketch = np.full((60, 80, 3), 255, np.uint8)
     cv2.circle(sketch, (40, 30), 20, (0, 0, 0), -1)
@@ -404,8 +413,13 @@ async def test_ws_replayed_turn_end_to_end(client, ok, world, monkeypatch):
 
         ws.send_json({"type": "send", "chatId": chat_id, "text": "Make me a forested archipelago with a compass",
                       "images": [{"name": "isles.png", "role": "sketch", "mediaType": "image/png", "data": _png_b64(sketch)}],
-                      "scope": "map", "summary": "canvas 2048x1024, no land yet", "vocabulary": "landmass.generate {pattern, seed}"})
+                      "scope": "map", "summary": "canvas 2048x1024, no land yet", "vocabulary": "landmass.generate {pattern, seed}",
+                      "protectLand": False, "area": {"x": 10.4, "y": 20, "width": 300, "height": 200, "label": "the territory “Varn”"}})
         got = _until(ws, "turn_done", on_validate=lambda m: {"type": "query_result", "requestId": m["requestId"], "ok": True, "result": []})
+        req = seen_requests[-1]
+        assert req.protect_land is False
+        assert req.area == {"x": 10, "y": 20, "width": 300, "height": 200, "label": "the territory “Varn”"}
+        assert "[Protect land: off]" in cli.user_text(req) and "[Area] x=10, y=20, w=300, h=200" in cli.user_text(req)
         types = [m["type"] for m in got]
         assert types[:2] == ["user_message", "thinking"] and got[1]["text"] == "Reading your sketch…"
         assert got[0]["message"]["images"] == [{"id": "img1", "name": "isles.png", "role": "sketch"}]

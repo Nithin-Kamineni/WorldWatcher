@@ -1,0 +1,219 @@
+/** Plan 12 S1: New map settings -> what to create and the recipe that runs once the editor opens.
+ * The recipe is ordinary automation commands (the same the wizard, the palette and the AI bridge
+ * run), one undo step, so a new map can never do something the editor can't. Pure. */
+import { previewSize, type LandmassProjection } from '../procgen/landmass';
+import type { CommandCall } from '../automation/registry';
+import { builtinTemplate } from '../templates/builtins';
+import { solveWaterLevel } from './landSolve';
+import { canvasSize, documentUnits, hexPx, kmPerPixel, mapKind, reliefArgs, type MapKind, type NewMapSettings } from './mapKinds';
+import type { PreviewInput } from './preview';
+
+export interface NewMapCreate {
+  mode: 'atlas' | 'battlemap';
+  width: number;
+  height: number;
+  units?: { name: 'km' | 'mi'; perPixel: number };
+  pxPerSquare?: number;
+  feetPerSquare?: number;
+  projection?: 'equirect';
+}
+
+export interface NewMapRecipe {
+  label: string;
+  commands: CommandCall[];
+  done: string;
+}
+
+export interface NewMapPlan {
+  create: NewMapCreate;
+  /** null = nothing to run (a blank map in the default look). */
+  recipe: NewMapRecipe | null;
+  startUnexplored: boolean;
+}
+
+/** The grid the preview and the land solver work on: 256 px on the long side (a globe 256 x 128). */
+export function previewGrid(s: NewMapSettings): {
+  width: number;
+  height: number;
+  projection: LandmassProjection;
+} {
+  const kind = mapKind(s.kind);
+  const globe = kind.flavour === 'atlas' && kind.projection === 'equirect';
+  if (globe) return { width: 256, height: 128, projection: 'equirect' };
+  const c = canvasSize(s);
+  return { ...previewSize(c.width, c.height, 256), projection: 'flat' };
+}
+
+/** The preview's input for an atlas kind's settings (null for battle / start-from kinds). */
+export function previewInput(s: NewMapSettings, colours: PreviewInput['colours']): PreviewInput | null {
+  const kind = mapKind(s.kind);
+  if (kind.flavour !== 'atlas') return null;
+  const g = previewGrid(s);
+  return {
+    land: s.land
+      ? {
+          pattern: s.land.pattern,
+          roughness: s.land.roughness,
+          detail: s.land.detail,
+          seed: s.seed >>> 0,
+          landPct: s.land.landPct,
+        }
+      : null,
+    gridW: g.width,
+    gridH: g.height,
+    projection: g.projection,
+    canvasW: canvasSize(s).width,
+    kmPerPx: kmPerPixel(s),
+    relief: s.relief,
+    climate: s.climate,
+    latitudes: kind.latitudes,
+    realms: kind.realms,
+    colours,
+  };
+}
+
+/** The landmass params a settings object generates (null = no land). */
+export function landParams(s: NewMapSettings, waterLevel = 0.5) {
+  if (!s.land) return null;
+  return {
+    pattern: s.land.pattern,
+    roughness: s.land.roughness,
+    detail: s.land.detail,
+    waterLevel,
+    seed: s.seed >>> 0,
+    invert: false,
+  };
+}
+
+/** Solve the water level for the settings' land % on the preview grid. */
+export function solvedWaterLevel(s: NewMapSettings): { waterLevel: number; fraction: number } | null {
+  const p = landParams(s);
+  if (!p || !s.land) return null;
+  const g = previewGrid(s);
+  return solveWaterLevel(p, s.land.landPct / 100, g.width, g.height, g.projection);
+}
+
+/** Scale + shift a built-in layout's commands (authored at 140 px squares from the origin). */
+export function transformLayout(commands: readonly CommandCall[], k: number, offX: number, offY: number): CommandCall[] {
+  const r = (v: number) => Math.round(v * 1000) / 1000;
+  return commands.map((c) => {
+    const a = { ...(c.args as Record<string, unknown>) };
+    if (typeof a.x === 'number') a.x = r(a.x * k + offX);
+    if (typeof a.y === 'number') a.y = r(a.y * k + offY);
+    if (Array.isArray(a.points)) a.points = (a.points as number[]).map((v, i) => r(v * k + (i % 2 ? offY : offX)));
+    if (a.box && typeof a.box === 'object') {
+      const b = a.box as { cx: number; cy: number; rx: number; ry: number };
+      a.box = {
+        cx: r(b.cx * k + offX),
+        cy: r(b.cy * k + offY),
+        rx: r(b.rx * k),
+        ry: r(b.ry * k),
+      };
+    }
+    return { name: c.name, args: a };
+  });
+}
+
+/** A starting layout placed on the settings' grid: centred, whole squares. */
+export function layoutCommands(s: NewMapSettings): CommandCall[] {
+  if (!s.layout) return [];
+  const t = builtinTemplate(s.layout);
+  if (!t || !t.create.pxPerSquare) return [];
+  const sq = t.create.pxPerSquare;
+  const lw = Math.round(t.create.width / sq);
+  const lh = Math.round(t.create.height / sq);
+  const k = s.pxPerSquare / sq;
+  const ox = Math.max(0, Math.floor((s.squaresX - lw) / 2)) * s.pxPerSquare;
+  const oy = Math.max(0, Math.floor((s.squaresY - lh) / 2)) * s.pxPerSquare;
+  return transformLayout(t.commands, k, ox, oy);
+}
+
+/** Squares a layout needs (the grid can't go below it). */
+export function layoutSquares(layout: NewMapSettings['layout']): [number, number] | null {
+  const t = layout ? builtinTemplate(layout) : undefined;
+  if (!t?.create.pxPerSquare) return null;
+  return [Math.round(t.create.width / t.create.pxPerSquare), Math.round(t.create.height / t.create.pxPerSquare)];
+}
+
+const kindNoun = (kind: MapKind) => kind.title.toLowerCase();
+
+/** Everything Create does, from the settings. `waterLevel` = the solver's answer (pass it in when
+ * the screen already has it; otherwise it is solved here). */
+export function buildNewMapPlan(s: NewMapSettings, waterLevel?: number): NewMapPlan {
+  const kind = mapKind(s.kind);
+  const { width, height } = canvasSize(s);
+  if (kind.flavour === 'battle') {
+    const commands: CommandCall[] = [];
+    if (s.ground)
+      commands.push({
+        name: 'shape.add',
+        args: {
+          kind: 'rect',
+          box: { cx: width / 2, cy: height / 2, rx: width / 2, ry: height / 2 },
+          fill: { material: s.ground, colour: '#6b6256', opacity: 1 },
+          border: false,
+          select: false,
+        },
+      });
+    commands.push(...layoutCommands(s));
+    const preset = kind.presets.find((p) => p.id === s.preset);
+    const done = s.layout ? `Started from the “${preset?.name ?? s.layout}” layout - undo (Ctrl+Z) takes it back to an empty map` : `Laid the ${s.ground?.replace(/-/g, ' ')} ground - undo (Ctrl+Z) clears it`;
+    return {
+      create: {
+        mode: 'battlemap',
+        width,
+        height,
+        pxPerSquare: s.pxPerSquare,
+        feetPerSquare: 5,
+      },
+      recipe: commands.length ? { label: `New map: ${kind.title}`, commands, done } : null,
+      startUnexplored: false,
+    };
+  }
+  if (kind.flavour !== 'atlas') throw new Error(`"${kind.title}" is not made from settings.`);
+  const globe = kind.projection === 'equirect';
+  const commands: CommandCall[] = [];
+  if (s.theme !== 'adventure') commands.push({ name: 'theme.set', args: { themeId: s.theme } });
+  let landPct: number | null = null;
+  if (s.land) {
+    const wl = waterLevel ?? solvedWaterLevel(s)?.waterLevel ?? 0.5;
+    commands.push({ name: 'landmass.generate', args: landParams(s, wl)! });
+    landPct = Math.round(s.land.landPct);
+    const relief = reliefArgs(s.relief, s.seed >>> 0, width);
+    if (relief) commands.push({ name: 'elevation.generate', args: relief });
+  }
+  const hex = hexPx(s);
+  if (hex)
+    commands.push({
+      name: 'grid.set',
+      args: {
+        kind: 'hex',
+        hexOrientation: 'flat',
+        pxPerSquare: hex,
+        visible: true,
+      },
+    });
+  const preset = kind.presets.find((p) => p.id === s.preset);
+  if (preset?.compass && s.land)
+    commands.push({
+      name: 'compass.add',
+      args: {
+        x: Math.round(width * 0.9),
+        y: Math.round(height * 0.85),
+        size: Math.max(8, Math.round((420 * width) / 8192)),
+      },
+    });
+  const done =
+    landPct != null ? `Generated the ${kindNoun(kind)}${globe ? ' on the globe' : ''} (seed ${s.seed >>> 0}, ${landPct}% land) - undo (Ctrl+Z) takes it back to open sea` : `Set up the ${kindNoun(kind)} - undo (Ctrl+Z) takes it back`;
+  return {
+    create: {
+      mode: 'atlas',
+      width,
+      height,
+      units: documentUnits(s),
+      ...(globe ? { projection: 'equirect' as const } : {}),
+    },
+    recipe: commands.length ? { label: `New map: ${kind.title}`, commands, done } : null,
+    startUnexplored: s.startUnexplored,
+  };
+}

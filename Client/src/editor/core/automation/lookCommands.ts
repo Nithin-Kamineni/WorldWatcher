@@ -40,6 +40,7 @@ async function guard<T>(p: () => Promise<T>): Promise<T> {
 export function registerLookCommands(r: CommandRegistry): void {
   r.register<Record<string, never>>({
     name: 'theme.list',
+    writes: [],
     description: 'The built-in themes (id, name, coast style, swatches: water, land, coast, outline) and which one the open map uses.',
     args: S.obj({}),
     needsEditor: false,
@@ -54,6 +55,7 @@ export function registerLookCommands(r: CommandRegistry): void {
 
   r.register<{ themeId: string; keepOverrides?: boolean }>({
     name: 'theme.set',
+    writes: ['look'],
     description: 'Apply a theme to the open map (one undo step). By default its values replace every look override; keepOverrides keeps them on top.',
     args: S.obj({ themeId: S.oneOf(BUILTIN_THEMES.map((t) => t.id), 'Theme id (theme.list).'), keepOverrides: S.bool('Keep the current look overrides (default false).') }, ['themeId']),
     run: async (ctx, a) => {
@@ -66,6 +68,7 @@ export function registerLookCommands(r: CommandRegistry): void {
 
   r.register<LookOverrides>({
     name: 'look.set',
+    writes: ['look'],
     description:
       'Override parts of the theme for the open map (one undo step): coast style (none/solid/glow/ring/ripple/hatch/dashes), coastal FX distance, coast/glow/outline colours, outline width and blend, water texture/HSV/stain/seed (randomise = a new waterSeed), ground texture and colour, vignette, colour grading (gradeAmount + gradeStops), paper. Returns the resolved look.',
     args: LOOK_ARGS_SCHEMA,
@@ -79,6 +82,7 @@ export function registerLookCommands(r: CommandRegistry): void {
 
   r.register<{ keys?: LookKey[] }>({
     name: 'look.reset',
+    writes: ['look'],
     description: "Drop look overrides so the theme's values show again: all of them, or only `keys` (one undo step).",
     args: S.obj({ keys: S.arr(S.oneOf(LOOK_KEYS), 'Settings to reset (default all).', { minItems: 1 }) }),
     run: async (ctx, a) => {

@@ -26,6 +26,7 @@ function paramsOf(a: LandmassArgs): LandmassParams {
 export function registerLandmassCommands(r: CommandRegistry): void {
   r.register<LandmassArgs>({
     name: 'landmass.generate',
+    writes: ['land'],
     description:
       "Landmass wizard: generate land on the map's land layer from a seeded pattern, as one undo step (\"Generate landmass\"). mode 'replace' (default) replaces all land; 'add' unions it with the land already there. Returns the seed used, land %, land tile count and timings.",
     args: S.obj({ ...PARAMS, mode: S.oneOf(['replace', 'add'], "'replace' (default) or 'add' to existing land.") }),
@@ -49,6 +50,7 @@ export function registerLandmassCommands(r: CommandRegistry): void {
 
   r.register<LandmassArgs & { size?: number }>({
     name: 'landmass.preview',
+    writes: [],
     description:
       "Estimate a landmass without changing the map: renders the pattern at preview size (the map's aspect) and returns its land %. Use it to pick a water level before landmass.generate. Same seed + params = the same map.",
     args: S.obj({ ...PARAMS, size: S.int('Preview long side in px (default 256).', { minimum: 32, maximum: 1024 }) }),

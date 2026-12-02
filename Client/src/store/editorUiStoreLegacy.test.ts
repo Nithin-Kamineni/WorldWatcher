@@ -184,5 +184,18 @@ describe('useEditorUiStore - legacy records', () => {
     storage.setItem('worldwatcher-editor-ui', JSON.stringify({ version: 3, state: { chatModel: '--dangerously-skip-permissions' } }));
     await useEditorUiStore.persist.rehydrate();
     expect(useEditorUiStore.getState().chatModel).toBeNull();
+
+    // Plan 12 S1 (still v3, additive): Protect land per map. A record from before it has none
+    // (every map uses the default); junk entries are dropped; the setter persists.
+    expect(useEditorUiStore.getState().chatProtectLand).toEqual({});
+    storage.setItem('worldwatcher-editor-ui', JSON.stringify({ version: 3, state: { chatProtectLand: { p1: false, p2: 'yes', p3: true }, chatLayout: 'column' } }));
+    await useEditorUiStore.persist.rehydrate();
+    expect(useEditorUiStore.getState().chatProtectLand).toEqual({ p1: false, p3: true });
+    expect(useEditorUiStore.getState().chatLayout).toBe('column');
+    storage.setItem('worldwatcher-editor-ui', JSON.stringify({ version: 3, state: { chatProtectLand: ['p1'] } }));
+    await useEditorUiStore.persist.rehydrate();
+    expect(useEditorUiStore.getState().chatProtectLand).toEqual({});
+    useEditorUiStore.getState().setChatProtectLand('p9', false);
+    expect(JSON.parse(storage.getItem('worldwatcher-editor-ui')!).state.chatProtectLand).toEqual({ p9: false });
   });
 });

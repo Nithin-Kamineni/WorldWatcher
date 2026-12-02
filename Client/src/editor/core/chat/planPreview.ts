@@ -47,6 +47,24 @@ export interface StepView {
   ms?: number;
   error?: string;
   rerollable: boolean;
+  /** Plan 12 S1: what the step changes ("territories (new layer)"); '' = nothing on the map. */
+  effects?: string;
+  /** Plan 12 S1: the step writes something the DM did not ask for (it started unticked). */
+  scopeWarning?: string;
+  /** Plan 12 S1: why the step can't be ticked right now (Protect land, a locked layer). */
+  blocked?: string;
+}
+
+/** Plan 12 S1 (planScope.ts `createPlanGuard`): what each step writes, whether that is in the DM's
+ * request, and whether it is allowed at all. `effects` / `warning` are read when the card renders;
+ * the INITIAL ticks are decided once, at construction: a warned or blocked step starts unticked.
+ * `blocked` is also read live - a blocked step can't be ticked (the runner refuses it too). */
+export interface PlanGuard {
+  effects?(commands: PlanCommand[]): string;
+  /** The sum over several steps (the card header: what the ticked steps change together). */
+  planEffects?(steps: PlanCommand[][]): string;
+  warning?(commands: PlanCommand[]): string | null;
+  blocked?(commands: PlanCommand[]): string | null;
 }
 
 export type PreviewStatus = 'ready' | 'applying' | 'previewing' | 'failed' | 'kept' | 'discarded' | 'stopped';
@@ -110,31 +128,68 @@ export class PlanPreview {
   /** History cursor before the first step (when the runner reports it). */
   private baseCursor: number | null = null;
 
-  constructor(plan: MapChatPlan, runner: PlanRunner) {
+  private readonly guard: PlanGuard | null;
+
+  constructor(plan: MapChatPlan, runner: PlanRunner, opts: { guard?: PlanGuard | null } = {}) {
     this.plan = plan;
     this.runner = runner;
-    this.state = plan.steps.map((s, i) => ({
-      label: s.label,
-      commands: cloneCommands(s.commands).map((c, j) => (RANDOM_WHEN_UNSEEDED.has(c.name) && (c.args?.seed === undefined || c.args?.seed === null) ? { ...c, args: { ...c.args, seed: planSeed(plan.planId, i, j, 0) } } : c)),
-      ticked: true,
-      state: 'pending',
-      rerolls: 0,
-    }));
+    this.guard = opts.guard ?? null;
+    this.state = plan.steps.map((s, i) => {
+      const commands = cloneCommands(s.commands).map((c, j) => (RANDOM_WHEN_UNSEEDED.has(c.name) && (c.args?.seed === undefined || c.args?.seed === null) ? { ...c, args: { ...c.args, seed: planSeed(plan.planId, i, j, 0) } } : c));
+      return { label: s.label, commands, ticked: !this.guardSays(commands, 'blocked') && !this.guardSays(commands, 'warning'), state: 'pending' as StepRunState, rerolls: 0 };
+    });
+  }
+
+  private guardSays(commands: PlanCommand[], what: 'warning' | 'blocked'): string | null {
+    try {
+      return this.guard?.[what]?.(commands) ?? null;
+    } catch {
+      return null;
+    }
   }
 
   // ---------------------------------------------------------------------------- reading
 
   steps(): StepView[] {
-    return this.state.map((s, index) => ({
-      index,
-      label: s.label,
-      commands: s.commands,
-      ticked: s.ticked,
-      state: s.ticked ? s.state : s.state === 'skipped' ? 'skipped' : 'unticked',
-      ...(s.ms !== undefined ? { ms: s.ms } : {}),
-      ...(s.error ? { error: s.error } : {}),
-      rerollable: this.rerollable(s),
-    }));
+    return this.state.map((s, index) => {
+      let effects: string | undefined;
+      try {
+        effects = this.guard?.effects?.(s.commands);
+      } catch {
+        effects = undefined;
+      }
+      const scopeWarning = this.guardSays(s.commands, 'warning');
+      const blocked = this.guardSays(s.commands, 'blocked');
+      return {
+        index,
+        label: s.label,
+        commands: s.commands,
+        ticked: s.ticked,
+        state: s.ticked ? s.state : s.state === 'skipped' ? 'skipped' : 'unticked',
+        ...(s.ms !== undefined ? { ms: s.ms } : {}),
+        ...(s.error ? { error: s.error } : {}),
+        rerollable: this.rerollable(s),
+        ...(effects !== undefined ? { effects } : {}),
+        ...(scopeWarning ? { scopeWarning } : {}),
+        ...(blocked ? { blocked } : {}),
+      };
+    });
+  }
+
+  /** What the ticked steps change together ("land, territories (new layer)"); undefined without
+   * a guard (Plan 12 S1). */
+  effectsSummary(): string | undefined {
+    try {
+      return this.guard?.planEffects?.(this.state.filter((s) => s.ticked).map((s) => s.commands));
+    } catch {
+      return undefined;
+    }
+  }
+
+  /** Why step i can't be ticked right now, or null (Plan 12 S1). */
+  blockedReason(i: number): string | null {
+    const s = this.state[i];
+    return s ? this.guardSays(s.commands, 'blocked') : null;
   }
 
   subscribe(l: () => void): () => void {
@@ -181,6 +236,8 @@ export class PlanPreview {
     return this.enqueue(async () => {
       const s = this.step(i);
       if (s.ticked === on) return;
+      // A blocked step (Protect land, a locked layer) can't be ticked; the runner would refuse it.
+      if (on && this.guardSays(s.commands, 'blocked')) return;
       s.ticked = on;
       s.state = 'pending';
       this.bump();

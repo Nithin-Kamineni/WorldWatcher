@@ -18,6 +18,7 @@
 import type { Editor } from '../Editor';
 import { activityLogFor, batchLabel, type ActivityHistoryRef } from './activityLog';
 import { assertSupported, validate, type JsonSchema } from './schema';
+import type { WriteScope } from './writeScopes';
 
 const now = (): number => (typeof performance !== 'undefined' ? performance.now() : Date.now());
 
@@ -217,6 +218,11 @@ export interface AutomationCommand<A = never> {
    * ("This resets 4 custom keys."), or null to run straight away. UI only - `runBatch` never asks,
    * so the automation bridge is never blocked by it. */
   confirm?: (args: A, editor: Editor | null, env: ConfirmEnv) => string | null;
+  /** Plan 12 S1 (NM2): what the command writes (writeScopes.ts) - [] for a read-only command.
+   * Every map-chat vocabulary command declares it (chatVocabulary.test.ts). */
+  writes?: readonly WriteScope[];
+  /** Optional per-call refinement of `writes` (e.g. `layer.add` by kind). Must not throw. */
+  writesFor?: (args: A) => readonly WriteScope[];
   run(ctx: AutomationContext, args: A): unknown;
 }
 
@@ -292,9 +298,32 @@ export class CommandRegistry {
     }
   }
 
-  /** `GET /automation/schema`. */
-  schema(): Array<{ name: string; title?: string; description: string; args: JsonSchema; barrier: boolean; needsEditor: boolean }> {
-    return [...this.commands.values()].map((c) => ({ name: c.name, ...(c.title ? { title: c.title } : {}), description: c.description, args: c.args, barrier: !!c.barrier, needsEditor: c.needsEditor !== false }));
+  /** `GET /automation/schema`. `writes` is present only when the command declares it. */
+  schema(): Array<{ name: string; title?: string; description: string; args: JsonSchema; barrier: boolean; needsEditor: boolean; writes?: WriteScope[] }> {
+    return [...this.commands.values()].map((c) => ({
+      name: c.name,
+      ...(c.title ? { title: c.title } : {}),
+      description: c.description,
+      args: c.args,
+      barrier: !!c.barrier,
+      needsEditor: c.needsEditor !== false,
+      ...(c.writes ? { writes: [...c.writes] } : {}),
+    }));
+  }
+
+  /** Plan 12 S1: what this call writes - `writesFor(args)` when the command refines it, else its
+   * `writes`; undefined for an unknown command or one that declares nothing. */
+  writesOf(name: string, args?: unknown): readonly WriteScope[] | undefined {
+    const cmd = this.commands.get(name);
+    if (!cmd) return undefined;
+    if (cmd.writesFor) {
+      try {
+        return cmd.writesFor((args ?? {}) as never);
+      } catch {
+        // fall back to the static declaration
+      }
+    }
+    return cmd.writes;
   }
 
   /** Every problem with a batch, before anything runs. */

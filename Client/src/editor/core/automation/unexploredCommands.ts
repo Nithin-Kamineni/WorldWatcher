@@ -78,6 +78,7 @@ async function runArea(ctx: AutomationContext, reveal: boolean, a: AreaArgs) {
 export function registerUnexploredCommands(r: CommandRegistry): void {
   r.register<AreaArgs>({
     name: 'unexplored.reveal',
+    writes: ['unexplored', 'layers'],
     title: 'Reveal selection (unexplored)',
     description:
       'Reveal part of an ATLAS map to players (erase the Unexplored blackout): exactly one of all / rect / polygon ({x, y}[] image px) / territory (id) / selection (the lasso; also what no arguments mean). One undo step. Returns { changed, layerId, tiles, checksum, fraction (0..1 of the map still unexplored), look, preview }.',
@@ -96,6 +97,7 @@ export function registerUnexploredCommands(r: CommandRegistry): void {
 
   r.register<Record<string, never>>({
     name: 'unexplored.hideAll',
+    writes: ['unexplored', 'layers'],
     title: 'Hide everything (unexplored)',
     description: 'Put the whole ATLAS map under the Unexplored blackout (players see only what is revealed later). One undo step. = unexplored.hide {all: true}.',
     args: S.obj({}),
@@ -112,6 +114,7 @@ export function registerUnexploredCommands(r: CommandRegistry): void {
 
   r.register<Partial<UnexploredParams> & { label?: string }>({
     name: 'unexplored.setStyle',
+    writes: ['unexplored', 'layers'],
     title: 'Unexplored style…',
     description:
       'The blackout\'s look: style (parchment "terra incognita" - the default -, black or mist; what players see), edge 0..1 (softness of the torn edge), gmOpacity 0..1 (the GM\'s veil, default 0.55), label (words drawn faintly across it, e.g. "Terra incognita"; "" = none). One undo step. Returns the state like unexplored.get.',
@@ -148,6 +151,7 @@ export function registerUnexploredCommands(r: CommandRegistry): void {
 
   r.register<Record<string, never>>({
     name: 'unexplored.get',
+    writes: [],
     description: `The Unexplored layer: its id (null until first use; it is always "${UNEXPLORED_LAYER_ID}"), mask tile count, an order-independent checksum, the fraction of the map still unexplored (0..1), its look and whether "Preview as players" is on.`,
     args: S.obj({}),
     run: (ctx) => summary(ctx),

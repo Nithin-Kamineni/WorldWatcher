@@ -32,6 +32,7 @@ const flat = (pts: Args['points']) => pts.flatMap((p) => [p.x, p.y]);
 export function registerMeasureCommands(r: CommandRegistry): void {
   r.register<Args & { closed?: boolean }>({
     name: 'measure.distance',
+    writes: [],
     description:
       'Distance along a polyline in map units (like the measure tool, M): px, units, unit, and with a grid squares (px / cell size), feet (squares x feetPerSquare) and cells counted the grid\'s way (5e diagonals / hex steps). `closed` adds the leg back to the start. Nothing is written.',
     args: S.obj({ points: POINTS, closed: S.bool('Add the closing leg (default false).'), ...UNIT_ARGS }, ['points']),
@@ -45,6 +46,7 @@ export function registerMeasureCommands(r: CommandRegistry): void {
 
   r.register<Args>({
     name: 'measure.area',
+    writes: [],
     description: 'Area of the closed polygon through the points (3+) in map units² (and grid cells when a grid is set), like the measure tool\'s area mode. Nothing is written.',
     args: S.obj({ points: { ...POINTS, minItems: 3 }, ...UNIT_ARGS }, ['points']),
     needsEditor: false,

@@ -338,16 +338,26 @@ are ALWAYS globes. Open: F12 vs F13, R1-R12, push-up conflict rule, world
 calendar, magic geography, realism rules RR1-RR30 (plan sections 16-17); the
 realism list is final.
 
-NM1  ❌ New map screen: kind rail (world, continent, region, hex-crawl,
+NM1  ✅ New map screen: kind rail (world, continent, region, hex-crawl,
         point-crawl, sea chart, city, town, Underdark, dungeon, building,
         wilderness, ship, planar + my templates / imports / part of my world),
         templates = saved maps only, built-ins -> presets with random seeds,
         flat maps get land, size asked in miles/km, live land preview.
-NM2  ❌ Map chat guard: commands declare what they write, plan card shows
+        DONE 2026-12-02 (Plan 12 S1): editor/core/newmap (mapKinds, landSolve =
+        exact land % by bisection, newMapPlan recipe, preview stand-ins for
+        Height/Biomes/Climate/Kingdoms + globe), components/editor/newmap;
+        e2e new-map.spec.ts. Left: "Save as template" from the screen (the map
+        does not exist yet); new map from an image is guidance only.
+NM2  ✅ Map chat guard: commands declare what they write, plan card shows
         effects, out-of-scope steps start unticked, "Protect land" switch,
         world.describe, select-an-area scoping. (Found 2026-12-02: chat made 3
         kingdoms by hand-drawn territory.add polygons and re-ran
-        landmass.generate, which replaced the island.)
+        landmass.generate, which replaced the island.) DONE 2026-12-02:
+        automation/writeScopes.ts + `writes` on every vocabulary command,
+        chat/planScope.ts (effects, requestedScopes, Protect land, guarded
+        runner), world.describe (chat/worldDescribe.ts), Area chip
+        (chat/chatArea.ts) -> `[Area]` / `[Protect land]` in the turn;
+        e2e editor-chat-guard.spec.ts.
 NM3  ❌ Engine core: sphere / flat cell mesh, plates + crust, boundary
         mountains, hotspots, shelves, exact land %, landmass count + spread.
 NM4  ❌ Drainage: priority flood, lakes / salt flats, flow accumulation,

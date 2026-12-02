@@ -9,10 +9,11 @@
  * keeps its draft). No DOM here except the object URLs of attached pictures, created through an
  * injectable factory so node tests can run it. */
 import type { ActivitySourceKind } from '../../../editor/core/automation/activityLog';
-import { PlanPreview, type PlanRunner, type PreviewStatus } from '../../../editor/core/chat/planPreview';
+import { PlanPreview, type PlanGuard, type PlanRunner, type PreviewStatus } from '../../../editor/core/chat/planPreview';
+import { blockedReason, createPlanGuard, guardedRunner, requestFor, requestedScopes, type ProtectedScopes, type WritesLookup } from '../../../editor/core/chat/planScope';
 import { setChatPreviewBar } from './chatPreviewBus';
 import { initialChatState, reduceChat, type ChatLiveState, type ChatLocalEvent } from './chatState';
-import type { ClientMessage, MapChatOptions, MapChatPlan, PermissionDecision, ServerMessage, WireImage } from './mapChatProtocol';
+import type { ChatAreaWire, ClientMessage, MapChatOptions, MapChatPlan, PermissionDecision, ServerMessage, WireImage } from './mapChatProtocol';
 
 /** 'view' = a "Let Claude look" render of the map (no role chips; it is what it is). */
 export type AttachmentRole = 'sketch' | 'reference' | 'mood' | 'view';
@@ -78,6 +79,13 @@ export interface ChatLink {
   /** Refuse (or allow again) tool presses on the canvas. */
   guard(reason: string | null): void;
   notify(message: string, severity?: 'info' | 'success' | 'warning' | 'error'): void;
+  /** Plan 12 S1: what commands write and what is protected right now. Without it plans run
+   * unguarded (no effects line, nothing unticked) - the tests' fake links. */
+  scope?(): { writesOf: WritesLookup; protectedNow: () => ProtectedScopes };
+  /** Plan 12 S1: the Protect land switch as it applies now (sent with each message). */
+  protectLand?(): boolean;
+  /** Plan 12 S1: the area the editor's selection stands for, or null. */
+  area?(): ChatAreaWire | null;
 }
 
 /** The plans' outcome as `record` sends it. */
@@ -117,6 +125,9 @@ const browserUrls: UrlFactory = {
 };
 
 let attachSeq = 0;
+
+/** Identity of a chat area (the chip's ✕ dismisses exactly this one). */
+export const areaWireKey = (a: ChatAreaWire): string => `${a.x},${a.y},${a.width},${a.height}|${a.label}`;
 
 export class ChatSession {
   readonly projectId: string;
@@ -200,6 +211,20 @@ export class ChatSession {
 
   setScope(scope: ChatScope): void {
     this.scope = scope;
+    this.changed();
+  }
+
+  /** Plan 12 S1: the area the ✕ on the chip dismissed (its key); the next selection shows again. */
+  dismissedArea = '';
+
+  /** The area a send attaches: the selection's, unless the DM dismissed that one. */
+  currentArea(): ChatAreaWire | null {
+    const a = this.link?.area?.() ?? null;
+    return a && areaWireKey(a) !== this.dismissedArea ? a : null;
+  }
+
+  dismissArea(area: ChatAreaWire): void {
+    this.dismissedArea = areaWireKey(area);
     this.changed();
   }
 
@@ -349,6 +374,7 @@ export class ChatSession {
       this.dispatch({ type: 'turn_error', chatId: this.live.chat?.id ?? '', message: e instanceof Error ? e.message : String(e) });
       return false;
     }
+    const area = this.currentArea();
     const msg: ClientMessage = {
       type: 'send',
       chatId: this.live.chat?.id ?? null,
@@ -358,6 +384,8 @@ export class ChatSession {
       summary: link.summary(this.scope),
       vocabulary: link.vocabulary(),
       model: link.model(),
+      ...(link.protectLand ? { protectLand: link.protectLand() } : {}),
+      ...(area ? { area } : {}),
     };
     if (!this.sendMsg(msg)) {
       this.dispatch({ type: 'turn_error', chatId: this.live.chat?.id ?? '', message: "Not connected to WorldWatcher - your message wasn't sent. It is still in the box." });
@@ -465,7 +493,17 @@ export class ChatSession {
     let p = this.previews.get(plan.planId);
     if (p) return p;
     if (!this.link) return null;
-    p = new PlanPreview(plan, this.link.runner());
+    let runner = this.link.runner();
+    let guard: PlanGuard | null = null;
+    const scope = this.link.scope?.();
+    if (scope) {
+      // Plan 12 S1: what each step writes vs what the DM's message asked for, and what is
+      // protected. The runner refuses a protected write whatever the card says.
+      const req = requestFor(this.live.chat?.messages ?? [], plan.planId);
+      guard = createPlanGuard({ writesOf: scope.writesOf, requested: req ? requestedScopes(req.text, req.images) : 'all', protectedNow: scope.protectedNow });
+      runner = guardedRunner(runner, (calls) => blockedReason(calls, scope.writesOf, scope.protectedNow()));
+    }
+    p = new PlanPreview(plan, runner, { guard });
     this.previews.set(plan.planId, p);
     this.previewStatus.set(plan.planId, p.status);
     const preview = p;

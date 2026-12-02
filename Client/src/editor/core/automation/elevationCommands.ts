@@ -62,6 +62,7 @@ const strokeArgs = S.obj(
 export function registerElevationCommands(r: CommandRegistry): void {
   r.register<{ seed?: number; ruggedness?: number; steepness?: number; rangePx?: number }>({
     name: 'elevation.generate',
+    writes: ['elevation', 'layers'],
     description: 'Replace every height with one generated from the land: ground climbs inland from the coast, with seeded mountain ridges. Needs land. One undo step. Returns { applied, tiles, ms, ...summary }.',
     args: S.obj({
       seed: S.int('Shape seed, default 1.', { minimum: 0, maximum: 4294967295 }),
@@ -89,6 +90,7 @@ export function registerElevationCommands(r: CommandRegistry): void {
   });
   r.register<Partial<ElevationParams>>({
     name: 'elevation.display',
+    writes: ['look', 'layers'],
     description: 'Set how elevation is drawn: contours on/off, interval (height levels of 255 between lines), indexEvery (every Nth line heavier, 0 none), contourColour, contourOpacity, hillshade 0..1, tint 0..1. One undo step.',
     args: S.obj({
       contours: S.bool('Contour lines on/off.'),

@@ -417,25 +417,26 @@ test('atlas globe: unexplored legend + banner, search fly-to, territory hover, o
   expect(await hoverAt(page, seen!.x, seen!.y - 14)).toEqual({ kind: 'pin', id: 'pin_seen' });
 });
 
-/** Plan/10 GLB-S3 (mock-up 2): New Map > World (globe) > "Generate land now" creates the map AND
- * its land - the landmass wizard's own `landmass.generate`, run on the sphere once the editor
- * opens, one undo step, saved. */
-test('new map: World (globe) with "Generate land now" opens with land generated on the sphere', async ({ page, scratch }) => {
+/** Plan/10 GLB-S3, Plan 12 S1: New map > World (always a globe) creates the map AND its land - the
+ * landmass wizard's own `landmass.generate`, run on the sphere once the editor opens, one undo
+ * step, saved. */
+test('new map: a World opens with land generated on the sphere', async ({ page, scratch }) => {
   test.setTimeout(120_000);
   await page.goto(scratch.worldUrl('/atlas'));
   await page.getByTestId('atlas-new-map').click();
   await expect(page.getByTestId('new-map-dialog')).toBeVisible();
-  // Flat maps don't offer it; the globe does, checked, Continents by default.
-  await expect(page.getByTestId('new-map-generate-land')).toHaveCount(0);
-  await page.getByTestId('new-map-shape-globe').click();
-  await expect(page.getByTestId('new-map-generate-land')).toBeChecked();
-  await expect(page.getByTestId('new-map-land-pattern')).toHaveValue('continent');
-  await page.getByTestId('new-map-globe-4096').click();
+  // The atlas New map opens on World, Earth-like (continents), previewed on a globe.
+  await expect(page.getByTestId('new-map-kind-world')).toHaveAttribute('aria-current', 'true');
+  await expect(page.getByTestId('new-map-preset-earth-like')).toHaveAttribute('aria-checked', 'true');
+  await expect(page.getByTestId('new-map-pattern')).toHaveValue('continent');
+  await expect(page.getByTestId('new-map-preview')).toHaveAttribute('data-shape', 'globe');
+  await page.getByTestId('new-map-group-size').click();
+  await page.getByTestId('new-map-px-4096').click();
   await page.getByTestId('new-map-name').fill('Generated Globe');
   if (SHOTS) await page.screenshot({ path: `${SHOTS}/new-map-generate-land.png` });
   await page.getByTestId('new-map-create').click();
   await expect(page).toHaveURL(/\/editor\//);
-  await expect(page.getByText(/Generated continents on the globe \(seed \d+\)/)).toBeVisible({ timeout: 60_000 });
+  await expect(page.getByText(/Generated the world on the globe \(seed \d+, \d+% land\)/)).toBeVisible({ timeout: 60_000 });
 
   // Saved: the server's document is a globe with land tiles on its land layer.
   const rows = await scratch.api<{ items: Array<{ id: string; name: string }> }>('GET', `/map-projects?world_id=${scratch.world.id}`);

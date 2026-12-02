@@ -77,6 +77,7 @@ async function toolStroke(ctx: AutomationContext, toolId: 'freshwaterBrush' | 'f
 export function registerFreshwaterCommands(r: CommandRegistry): void {
   r.register<BrushArgs>({
     name: 'freshwater.paint',
+    writes: ['water', 'layers'],
     description:
       'Paint lakes / rivers along a path with the freshwater brush (always the map-wide freshwater mask, whatever layer is active; added on first use). Over the sea it draws nothing, so a river can run into the sea. One undo step. Returns { layerId, tiles, checksum }.',
     args: brushArgs('brush'),
@@ -92,6 +93,7 @@ export function registerFreshwaterCommands(r: CommandRegistry): void {
 
   r.register<Partial<LakeParams> & { x: number; y: number }>({
     name: 'lake.add',
+    writes: ['water', 'layers'],
     description:
       'Place a procedural lake centred at (x, y) world px - the lake tool\'s click. size = diameter in world px; roughness 0..1 = how far the shore wanders from a circle; detail 0..1 = small shore wiggles; seed picks the shape (same args = same bytes on any machine). Big lakes are rasterised in a worker. One undo step. Returns { changed, bounds (world px), layerId, tiles, checksum }.',
     args: S.obj(
@@ -131,6 +133,7 @@ export function registerFreshwaterCommands(r: CommandRegistry): void {
 
   r.register<Record<string, never>>({
     name: 'freshwater.get',
+    writes: [],
     description: 'The freshwater mask: its layer id (null until first use on an older map), tile count and an order-independent checksum of its bytes.',
     args: S.obj({}),
     run: (ctx) => summary(ctx),

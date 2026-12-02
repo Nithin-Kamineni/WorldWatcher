@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { createAutomationRegistry } from '../automation';
+import { isWriteScope } from '../automation/writeScopes';
 import { CHAT_VOCABULARY, READ_ONLY_QUERIES, VOCABULARY_BARRIERS, compactSignature, isReadOnlyQuery, shortDescription, vocabularyText } from './chatVocabulary';
 
 const registry = createAutomationRegistry();
@@ -20,6 +21,20 @@ describe('chatVocabulary', () => {
     for (const n of ['snapshot.create', 'project.publish', 'history.undo', 'doc.patch', 'project.open']) expect(CHAT_VOCABULARY).not.toContain(n);
   });
 
+  it('every vocabulary command declares what it writes; read-only queries write nothing (Plan 12 S1)', () => {
+    const missing = CHAT_VOCABULARY.filter((n) => !Array.isArray(schema.get(n)!.writes));
+    expect(missing, 'add `writes: [...]` to these commands\' registrations (automation/writeScopes.ts)').toEqual([]);
+    for (const n of CHAT_VOCABULARY) for (const w of schema.get(n)!.writes!) expect(isWriteScope(w), `${n}: ${w}`).toBe(true);
+    for (const n of READ_ONLY_QUERIES) expect(schema.get(n)!.writes, n).toEqual([]);
+    // the ones the guard leans on
+    expect(registry.writesOf('landmass.generate')).toEqual(['land']);
+    expect(registry.writesOf('territory.add')).toEqual(['territories', 'layers']);
+    expect(registry.writesOf('layer.add', { kind: 'labels' })).toEqual(['labels', 'layers']);
+    expect(registry.writesOf('layer.add', {})).toEqual(['layers']);
+    expect(registry.writesOf('no.such')).toBeUndefined();
+    expect(READ_ONLY_QUERIES).toContain('world.describe');
+  });
+
   it('read-only queries are not in the plan vocabulary', () => {
     for (const n of READ_ONLY_QUERIES) expect(CHAT_VOCABULARY, n).not.toContain(n);
     expect(isReadOnlyQuery('label.list')).toBe(true);
@@ -33,7 +48,7 @@ describe('chatVocabulary', () => {
     expect(sig.length).toBeLessThanOrEqual(220);
     expect(compactSignature(schema.get('land.fromImage')!.args)).toMatch(/^\{url:str, mode\?:'replace'\|'add'\|'subtract', rect\?:\{x:num, y:num/);
     expect(shortDescription('One. Two.')).toBe('One.');
-    expect(shortDescription('x'.repeat(300)).length).toBe(100);
+    expect(shortDescription('x'.repeat(300)).length).toBe(94);
   });
 
   it('the whole text stays small (< 12k chars) and names every command', () => {
@@ -42,5 +57,9 @@ describe('chatVocabulary', () => {
     for (const n of CHAT_VOCABULARY) expect(text).toContain(`\n${n} {`);
     expect(text).toMatch(/canvas\.makeGlobeReady \{.*\} BARRIER/);
     expect(text).toContain('READ-ONLY');
+    expect(text).toContain('world.describe');
+    // Plan 12 S1: the land / elevation writers are named, so Claude knows what Protect land refuses.
+    expect(text).toMatch(/\nLAND\/ELEVATION .*: landmass\.generate, land\.fromImage, .*elevation\.generate, elevation\.fromImage\.$/m);
+    expect(text).toContain('world.describe');
   });
 });

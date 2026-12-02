@@ -2,7 +2,9 @@ import { describe, expect, it } from 'vitest';
 import type { PlanRunner } from '../../../editor/core/chat/planPreview';
 import { chatPreviewBar } from './chatPreviewBus';
 import { APPLYING_GUARD, ATTACHMENT_RULE, ChatSession, MAX_ATTACHMENTS, PREVIEWING_GUARD, attachmentProblem, chatSessionFor, formatBytes, type ChatLink } from './chatSession';
-import type { ClientMessage, MapChatPlan, ServerMessage } from './mapChatProtocol';
+import type { ChatAreaWire, ClientMessage, MapChatPlan, ServerMessage } from './mapChatProtocol';
+import { PROTECT_LAND_REASON, protectedScopes } from '../../../editor/core/chat/planScope';
+import type { WriteScope } from '../../../editor/core/automation/writeScopes';
 
 const file = (name: string, type = 'image/png', size = 1000) => ({ name, type, size }) as unknown as File;
 
@@ -180,6 +182,60 @@ describe('ChatSession generators (Plan/11 UI10)', () => {
     t.session.markSaved('r1', 'Rivers');
     expect(t.session.savedRuns.get('r1')).toBe('Rivers');
   });
+
+  it('Plan 12 S1: sends Protect land and the area; guards plans by the request and the protection', async () => {
+    const writes: Record<string, WriteScope[]> = { 'landmass.generate': ['land'], 'territory.add': ['territories', 'layers'] };
+    let area: ChatAreaWire | null = { x: 10, y: 20, width: 300, height: 200, label: 'the territory “Varn”' };
+    const t = liveSession({
+      scope: () => ({ writesOf: (n) => writes[n], protectedNow: () => protectedScopes({ protectLand: true }) }),
+      protectLand: () => true,
+      area: () => area,
+    });
+    t.open();
+    t.server({ type: 'status', status: { state: 'ready', message: '' } });
+    t.server({ type: 'chat', chat: { id: 'c1', projectId: 'p', title: 't', messages: [], createdAt: '', updatedAt: '' } });
+    t.session.setDraftQuietly('make 3 kingdoms on the island');
+    await t.session.send();
+    expect(t.sent.at(-1)).toMatchObject({ type: 'send', protectLand: true, area: { x: 10, y: 20, width: 300, height: 200, label: 'the territory “Varn”' } });
+
+    const plan: MapChatPlan = {
+      planId: 'pk',
+      title: 'Kingdoms',
+      steps: [
+        { label: 'Island', commands: [{ name: 'landmass.generate', args: { seed: 3 } }] },
+        { label: 'Varn', commands: [{ name: 'territory.add', args: {} }] },
+      ],
+    };
+    t.server({ type: 'user_message', chatId: 'c1', message: { role: 'user', text: 'make 3 kingdoms on the island', at: '' } });
+    t.server({ type: 'assistant_message', chatId: 'c1', message: { role: 'assistant', text: 'Plan', at: '', plan } });
+    const p = t.session.previewFor(plan)!;
+    const steps = p.steps();
+    expect(steps[0]).toMatchObject({ ticked: false, scopeWarning: "Changes land - you didn't ask for that", blocked: PROTECT_LAND_REASON, effects: 'land' });
+    expect(steps[1]).toMatchObject({ ticked: true, effects: 'territories (new layer)' });
+    expect(steps[1].scopeWarning).toBeUndefined();
+
+    // the ✕ on the chip: this area is not sent; a new selection is
+    t.session.dismissArea(area);
+    expect(t.session.currentArea()).toBeNull();
+    area = { ...area, x: 11 };
+    expect(t.session.currentArea()?.x).toBe(11);
+  });
+
+  it('Plan 12 S1: the guarded runner refuses a protected step even when ticked', async () => {
+    let protect = false;
+    const t = liveSession({
+      scope: () => ({ writesOf: (n) => (n === 'landmass.generate' ? ['land'] : ['labels']), protectedNow: () => protectedScopes({ protectLand: protect }) }),
+    });
+    t.open();
+    t.server({ type: 'status', status: { state: 'ready', message: '' } });
+    t.server({ type: 'chat', chat: { id: 'c1', projectId: 'p', title: 't', messages: [{ role: 'user', text: 'make a new map', at: '' }], createdAt: '', updatedAt: '' } });
+    const p = t.session.previewFor(PLAN)!;
+    expect(p.steps().map((s) => s.ticked)).toEqual([true, true]); // "a new map" = everything in scope
+    protect = true; // the DM turned Protect land on after the card showed
+    t.session.applyPlan(PLAN);
+    await settle(() => p.status === 'failed');
+    expect(p.steps()[0].error).toBe(`Refused: ${PROTECT_LAND_REASON}`);
+  });
 });
 
 const PLAN: MapChatPlan = {
@@ -198,7 +254,7 @@ async function settle(done: () => boolean): Promise<void> {
 }
 
 /** A ChatSession over a fake socket and a fake runner (a history cursor it moves). */
-function liveSession() {
+function liveSession(extra: Partial<ChatLink> = {}) {
   const sent: ClientMessage[] = [];
   const guards: Array<string | null> = [];
   const merged: Array<{ n: number; label: string }> = [];
@@ -252,6 +308,7 @@ function liveSession() {
     look: async () => ({ name: 'map view.png', role: 'view', mediaType: 'image/png', data: 'VIEW' }),
     guard: (r) => void guards.push(r),
     notify: () => undefined,
+    ...extra,
   };
   const session = new ChatSession('p-live', fakeUrls());
   session.connect(link);

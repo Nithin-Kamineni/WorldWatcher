@@ -28,7 +28,7 @@ from app.models.map_chat import MapChatSession
 from app.models.map_projects import MapProject
 from app.services.map_chat import cli, generators, storage
 from app.services.map_chat import status as status_mod
-from app.services.map_chat.protocol import PLAN_ACTIONS, SCOPES
+from app.services.map_chat.protocol import PLAN_ACTIONS, SCOPES, normalize_area
 from app.services.map_chat.tools import normalize_options, run_tool
 
 TITLE_CHARS = 48
@@ -504,6 +504,8 @@ class ChatConnection:
                 {"slug": g["slug"], "name": g["name"], "description": g["description"]}
                 for g in await asyncio.to_thread(generators.list_generators)
             ],
+            protect_land=msg.get("protectLand") if isinstance(msg.get("protectLand"), bool) else None,
+            area=normalize_area(msg.get("area")),
         )
         turn = Turn(self, self.chat_id)
         turn.runner = runner

@@ -14,6 +14,7 @@ export function pathStyleList() {
 export function registerPathStyleCommands(r: CommandRegistry): void {
   r.register<Record<string, never>>({
     name: 'path.styles',
+    writes: [],
     description:
       'The path styles: id, label, textured (generated road / cobble / stream / cliff / wall, offered on both map modes) or a Wonderdraft strip, and period (one repeat of the pattern along the path, in path widths). Also the new-path defaults per map mode.',
     args: S.obj({}),

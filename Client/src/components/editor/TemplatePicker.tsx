@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import Alert from '@mui/material/Alert';
 import Box from '@mui/material/Box';
 import Chip from '@mui/material/Chip';
@@ -6,32 +6,39 @@ import CircularProgress from '@mui/material/CircularProgress';
 import IconButton from '@mui/material/IconButton';
 import Tooltip from '@mui/material/Tooltip';
 import Typography from '@mui/material/Typography';
-import AutoAwesomeIcon from '@mui/icons-material/AutoAwesome';
 import DeleteIcon from '@mui/icons-material/Delete';
 import { assetThumbUrl } from '../../api/client';
 import { deleteMapTemplate } from '../../api/resources/mapProjects';
 import type { TemplateRow } from '../../editor/core/automation/docopsCommands';
 import type { MapMode } from '../../editor/core/document/types';
-import { BUILTIN_TEMPLATES } from '../../editor/core/templates/builtins';
 import { listTemplates, onTemplatesChanged } from '../../editor/io/docOps';
 import { su } from '../../theme/uiScale';
 
-export type TemplatePick = { kind: 'builtin'; id: string; name: string } | { kind: 'saved'; id: string; name: string };
+export type TemplatePick = { kind: 'saved'; id: string; name: string };
 
 const fmt = (w: number, h: number) => `${w.toLocaleString('en-US')} × ${h.toLocaleString('en-US')}`;
 
-/** New map > From template (Phase 9): the 4 built-ins for this mode, then the user's own templates
- * (global, any world), as picture cards. Saved templates show their thumbnail when they have one. */
-export function TemplatePicker({ mode, value, onChange }: { mode: MapMode; value: TemplatePick | null; onChange: (pick: TemplatePick | null) => void }) {
+/** New map > My templates (Plan 12 S1, P4): the user's own saved templates only (global, any
+ * world, both modes unless `mode` is given), as picture cards. The built-in recipes are presets
+ * and starting layouts on the New map screen now. Saved templates show their thumbnail. */
+export function TemplatePicker({ mode, value, onChange, onCount }: { mode?: MapMode; value: TemplatePick | null; onChange: (pick: TemplatePick | null) => void; onCount?: (n: number) => void }) {
   const [saved, setSaved] = useState<TemplateRow[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [version, setVersion] = useState(0);
+  const countRef = useRef(onCount);
+  useEffect(() => {
+    countRef.current = onCount;
+  }, [onCount]);
   useEffect(() => onTemplatesChanged(() => setVersion((v) => v + 1)), []);
   useEffect(() => {
     let live = true;
     setSaved(null);
     listTemplates(mode)
-      .then((rows) => live && setSaved(rows))
+      .then((rows) => {
+        if (!live) return;
+        setSaved(rows);
+        countRef.current?.(rows.length);
+      })
       .catch((e: unknown) => {
         if (!live) return;
         setSaved([]);
@@ -42,17 +49,18 @@ export function TemplatePicker({ mode, value, onChange }: { mode: MapMode; value
     };
   }, [mode, version]);
 
-  const builtins = BUILTIN_TEMPLATES.filter((t) => t.mode === mode);
-  const card = (key: string, pick: TemplatePick, title: string, sub: string, art: { swatch?: string; thumb?: string | null }, badge?: string, onDelete?: () => void) => {
-    const selected = value?.kind === pick.kind && value.id === pick.id;
+  const card = (t: TemplateRow) => {
+    const pick: TemplatePick = { kind: 'saved', id: t.id, name: t.name };
+    const selected = value?.id === t.id;
+    const thumb = t.thumbnailAssetId ? assetThumbUrl(t.thumbnailAssetId, 480) : null;
     return (
       <Box
-        key={key}
+        key={t.id}
         component="button"
         type="button"
         role="radio"
         aria-checked={selected}
-        data-testid={`template-${pick.kind}-${pick.id}`}
+        data-testid={`template-saved-${t.id}`}
         onClick={() => onChange(selected ? null : pick)}
         sx={{
           position: 'relative',
@@ -72,33 +80,34 @@ export function TemplatePicker({ mode, value, onChange }: { mode: MapMode; value
           '&:hover .tpl-delete': { opacity: 1 },
         }}
       >
-        <Box sx={{ height: su(120), background: art.thumb ? `center / cover no-repeat url(${art.thumb})` : art.swatch ?? 'linear-gradient(135deg, #556 0%, #889 100%)' }} />
+        <Box sx={{ height: su(120), bgcolor: 'atlas.parchment', background: thumb ? `center / cover no-repeat url(${thumb})` : undefined }} />
         <Box sx={{ p: 1 }}>
           <Typography variant="subtitle2" noWrap>
-            {title}
+            {t.name}
           </Typography>
           <Typography variant="caption" color="text.secondary" sx={{ display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden', minHeight: '2.6em' }}>
-            {sub}
+            {t.description || `${fmt(t.width, t.height)} px · your template`}
           </Typography>
         </Box>
-        {badge && <Chip size="small" icon={<AutoAwesomeIcon />} label={badge} sx={{ position: 'absolute', top: 6, left: 6, bgcolor: 'rgba(0,0,0,0.55)', color: '#fff', '& .MuiChip-icon': { color: '#ffd666' } }} />}
-        {onDelete && (
-          <Tooltip title="Delete this template">
-            <IconButton
-              className="tpl-delete"
-              size="small"
-              component="span"
-              aria-label={`Delete template ${title}`}
-              onClick={(e) => {
-                e.stopPropagation();
-                onDelete();
-              }}
-              sx={{ position: 'absolute', top: 4, right: 4, opacity: 0, bgcolor: 'rgba(0,0,0,0.55)', color: '#fff', '&:hover': { bgcolor: 'rgba(0,0,0,0.8)' } }}
-            >
-              <DeleteIcon fontSize="small" />
-            </IconButton>
-          </Tooltip>
-        )}
+        <Chip size="small" label={t.mode === 'battlemap' ? 'Battle map' : 'Atlas'} sx={{ position: 'absolute', top: 6, left: 6, bgcolor: 'rgba(0,0,0,0.55)', color: '#fff' }} />
+        <Tooltip title="Delete this template">
+          <IconButton
+            className="tpl-delete"
+            size="small"
+            component="span"
+            aria-label={`Delete template ${t.name}`}
+            onClick={(e) => {
+              e.stopPropagation();
+              void deleteMapTemplate(t.id).then(() => {
+                if (value?.id === t.id) onChange(null);
+                setVersion((v) => v + 1);
+              });
+            }}
+            sx={{ position: 'absolute', top: 4, right: 4, opacity: 0, bgcolor: 'rgba(0,0,0,0.55)', color: '#fff', '&:hover': { bgcolor: 'rgba(0,0,0,0.8)' } }}
+          >
+            <DeleteIcon fontSize="small" />
+          </IconButton>
+        </Tooltip>
       </Box>
     );
   };
@@ -106,15 +115,7 @@ export function TemplatePicker({ mode, value, onChange }: { mode: MapMode; value
   return (
     <Box>
       <Box role="radiogroup" aria-label="Template" sx={{ display: 'grid', gridTemplateColumns: `repeat(auto-fill, minmax(${su(230)}px, 1fr))`, gap: 1.25 }}>
-        {builtins.map((t) => card(t.id, { kind: 'builtin', id: t.id, name: t.name }, t.name, t.description, { swatch: t.swatch }, 'Built-in'))}
-        {saved?.map((t) =>
-          card(t.id, { kind: 'saved', id: t.id, name: t.name }, t.name, t.description || `${fmt(t.width, t.height)} px · your template`, { thumb: t.thumbnailAssetId ? assetThumbUrl(t.thumbnailAssetId, 480) : null }, undefined, () => {
-            void deleteMapTemplate(t.id).then(() => {
-              if (value?.id === t.id) onChange(null);
-              setVersion((v) => v + 1);
-            });
-          }),
-        )}
+        {saved?.map(card)}
       </Box>
       {saved === null && (
         <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mt: 1 }}>
@@ -125,8 +126,8 @@ export function TemplatePicker({ mode, value, onChange }: { mode: MapMode; value
         </Box>
       )}
       {saved?.length === 0 && !error && (
-        <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 1 }}>
-          Your own templates show up here - in the editor, Map › Save as template.
+        <Typography variant="body2" color="text.secondary" sx={{ display: 'block', mt: 1 }}>
+          No templates yet. In the editor, Map › Save as template keeps a finished map here to start new ones from.
         </Typography>
       )}
       {error && (

@@ -67,6 +67,7 @@ function resolvedInfo(r: ResolvedEntity | undefined, l: PinLink) {
 export function registerPinCommands(r: CommandRegistry): void {
   r.register<{ x: number; y: number; link?: unknown; group?: string; glyph?: PinGlyph | null; gmOnly?: boolean }>({
     name: 'pin.add',
+    writes: ['pins', 'layers'],
     description:
       'Place an atlas pin at (x, y) world px (the marker\'s tip), like the pin tool (N). `link` points it at an article, NPC, faction, quest, battle map, note or detail map ({type, id}; the pin shows the entity\'s LIVE name - see link.resolve); without one it is flagged unlinked. Goes on `group` (a pins layer), else the active / first visible group, else a new "Pins" group. One undo step. Returns the pin.',
     args: S.obj({ x: S.num('World px.'), y: S.num('World px.'), link: linkSchema, group: S.str('A pin group (pins layer) id.'), glyph: glyphSchema, gmOnly: S.bool('Hidden from players (default false).') }, ['x', 'y']),
@@ -115,6 +116,7 @@ export function registerPinCommands(r: CommandRegistry): void {
 
   r.register<{ group?: string }>({
     name: 'pin.list',
+    writes: [],
     description: 'Every pin (optionally in one group) with its link, live name and state ("ok", "missing" = the entity was deleted, "unlinked", "loading"), glyph and GM-only flag, plus the pin groups. Returns { total, pins, groups }.',
     args: S.obj({ group: S.str('A pin group id.') }),
     run: async (ctx, a) => {
@@ -127,6 +129,7 @@ export function registerPinCommands(r: CommandRegistry): void {
 
   r.register<{ name: string; colour?: string; glyph?: PinGlyph; gmOnly?: boolean }>({
     name: 'pinGroup.add',
+    writes: ['pins', 'layers'],
     description: 'Add a pin group (a "pins" layer: its colour and glyph style every pin in it; GM-only hides the whole group from players) and make it active. Suggested: Cities, Dungeons, Quests, GM notes (GM-only). One undo step. Returns the group.',
     args: S.obj({ name: S.str('Group name.', { minLength: 1, maxLength: 80 }), colour: S.str('"#rrggbb".'), glyph: S.oneOf([...PIN_GLYPHS], 'The group\'s glyph ("pin" = by link type).'), gmOnly: S.bool('GM-only group (default false).') }, ['name']),
     run: async (ctx, a) => {
@@ -152,6 +155,7 @@ export function registerPinCommands(r: CommandRegistry): void {
 
   r.register<{ id: string; factionId: string | null; gmOnly?: boolean }>({
     name: 'territory.linkFaction',
+    writes: ['territories'],
     description:
       'Link a territory to a faction (any campaign of this world; it then draws in the faction\'s colour while keeping its own border style and opacity), or clear the link with factionId null. gmOnly marks a secret faction: players see the shape but neither the link nor the name. One undo step. Returns { id, factionId, gmOnly, colour }.',
     args: S.obj({ id: S.str('Territory id.'), factionId: { type: ['string', 'null'], description: 'A faction uuid, or null to clear.' }, gmOnly: S.bool('Secret faction.') }, ['id', 'factionId']),

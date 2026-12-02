@@ -96,6 +96,7 @@ function existing(ed: Editor, id: string): RegionItem {
 export function registerRegionCommands(r: CommandRegistry): void {
   r.register<AddArgs>({
     name: 'territory.add',
+    writes: ['territories', 'layers'],
     description:
       'Draw a territory (Wonderdraft region) through `points` (world px, >= 3, a closed polygon), like the territory tool (Y). Style fields default to the tool\'s remembered options. coastSnap: snap every point within `snapRadius` (default 32 px) of the coastline onto it (the distance field\'s zero contour), and where two consecutive points are both snapped the edge follows the coast the shorter way round instead of cutting straight across - as Shift does in the tool. Goes on `layer`, else the active / first regions layer, else a new "Regions" layer. One undo step. Returns the territory with its area (units² and px²), and how many points snapped.',
     args: S.obj({ points: S.arr(pt, 'At least 3.', { minItems: 3, maxItems: 100000 }), layer: S.str('A regions layer id.'), coastSnap: S.bool('Snap to the coast (default false).'), snapRadius: S.num('World px, default 32.', { minimum: 0, maximum: 4096 }), landOnly: S.bool('With coastSnap: keep the outline on land - the outline is densified and every point over water snaps onto the nearest coast whatever its distance, so a rough outline never bulges into the sea (default false).'), ...styleProps }, ['points']),
@@ -186,6 +187,7 @@ export function registerRegionCommands(r: CommandRegistry): void {
 
   r.register<{ layer?: string; withPoints?: boolean }>({
     name: 'territory.list',
+    writes: [],
     description: 'Every territory (optionally on one regions layer), bottom to top, each with its style, sort order and area in map units² and px² (Wonderdraft shows both). withPoints adds the stored outline as [{x, y}]. Returns { total, territories, selected }.',
     args: S.obj({ layer: S.str('A regions layer id.'), withPoints: S.bool('Include the outline points.') }),
     run: async (ctx, a) => {

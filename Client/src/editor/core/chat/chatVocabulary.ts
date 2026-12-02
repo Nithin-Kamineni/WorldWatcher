@@ -82,6 +82,7 @@ export const VOCABULARY_BARRIERS: readonly string[] = ['canvas.makeGlobeReady'];
 /** What `editor_query` may run (the backend relays it to the editor): commands that write
  * NOTHING - no document change, no undo step, no view state. Anything else is refused. */
 export const READ_ONLY_QUERIES: readonly string[] = [
+  'world.describe',
   'doc.query',
   'view.screenshot',
   'select.get',
@@ -125,9 +126,9 @@ export const isReadOnlyQuery = (name: string): boolean => READ_ONLY_QUERIES.incl
 /** Hand-written hints where the registry's description is too long or misses the point for a
  * planner. Replaces the description in the text. */
 const NOTES: Record<string, string> = {
-  'look.set': 'Override look keys of the current theme (e.g. waterColour, landColour, coastStyle, depthBands 0..1). theme.list shows themes.',
+  'look.set': 'Override theme look keys (e.g. waterColour, landColour, coastStyle, depthBands 0..1); see theme.list.',
   'land.fromImage': 'Land mask from an image URL (white = land), e.g. what sketch_to_land returns. replace / add / subtract.',
-  'elevation.fromImage': "Grey height map from an image URL (white = high), e.g. a script's output; grey -> height linearly. replace / add / subtract.",
+  'elevation.fromImage': "Grey height map from an image URL (white = high), e.g. a script's output. replace / add / subtract.",
   'colour.fromImage': "RGB(A) picture from an image URL onto a colour layer (made if missing), e.g. a script's biome map. over / replace, alpha.",
   'canvas.makeGlobeReady': 'BARRIER: pads the map to 2:1 and makes it a globe. Put it ALONE in the FIRST step.',
   'asset.pick': 'Choose the stamps (ids from asset_search / asset.search) that stamp.place and scatter.fill use next.',
@@ -138,7 +139,7 @@ const NOTES: Record<string, string> = {
   'project.setMapTags': 'Tag what the map is (e.g. "env:coast", "env:mountain"); drives asset.suggest.',
 };
 
-const DESC_MAX = 100;
+const DESC_MAX = 94;
 const SIG_MAX = 220;
 const ENUM_MAX = 6;
 
@@ -192,15 +193,19 @@ export function shortDescription(description: string): string {
 
 /** Anything with `schema()` - the registry, or a test double. */
 export interface VocabularySource {
-  schema(): Array<{ name: string; description: string; args: JsonSchema; barrier: boolean }>;
+  schema(): Array<{ name: string; description: string; args: JsonSchema; barrier: boolean; writes?: readonly string[] }>;
 }
 
 const HEADER = [
   'MAP CHAT VOCABULARY. A plan (propose_plan) is steps; each step is a label the DM reads plus commands {name, args} from this list only.',
-  'Each step becomes its own undo step while previewing, and the DM can untick, edit or re-roll any step, so keep steps small and independent where possible.',
+  'Each step is its own undo step while previewing; the DM can untick, edit or re-roll any, so keep steps small and independent.',
   'Coordinates are image px (0,0 = top-left of the canvas). Give an explicit seed to anything random so a replay is identical.',
   'Commands marked BARRIER must be alone in their own step, first in the plan.',
+  'Start with editor_query world.describe (landmasses L1...). Change only what was asked; other steps start unticked.',
 ].join('\n');
+
+/** The scopes the plan text names per command: the ones Protect land guards (planScope.ts). */
+const NAMED_WRITES = ['land', 'elevation'] as const;
 
 /** The vocabulary as compact text for the system prompt: `name {args}` + a one-line description,
  * then the read-only query names. Commands missing from `registry` are skipped. */
@@ -214,6 +219,8 @@ export function vocabularyText(registry: VocabularySource): string {
     lines.push(`${name} ${compactSignature(c.args)}${c.barrier ? ' BARRIER' : ''}`);
     lines.push(`  ${desc}`);
   }
+  const guarded = CHAT_VOCABULARY.filter((n) => NAMED_WRITES.some((w) => byName.get(n)?.writes?.includes(w)));
+  if (guarded.length) lines.push(`LAND/ELEVATION (only if asked; Protect land refuses): ${guarded.join(', ')}.`);
   lines.push('', `READ-ONLY (editor_query only, never in a plan): ${READ_ONLY_QUERIES.filter((n) => byName.has(n)).join(', ')}.`);
   return lines.join('\n');
 }

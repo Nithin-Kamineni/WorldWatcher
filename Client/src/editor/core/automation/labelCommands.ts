@@ -135,6 +135,7 @@ function needKind(kind: string): NameKind {
 export function registerLabelCommands(r: CommandRegistry): void {
   r.register<AddArgs>({
     name: 'label.add',
+    writes: ['labels', 'layers'],
     description:
       'Add a label like the label tool (X): `text` (verbatim, "\\n" for new lines) at anchor (x, y) - the centre of a straight label, the middle of an arc / spline. Style comes from `preset` (see label.presets; default the active preset) with any style fields on top. `curve` -1..1 bends it like Wonderdraft (+ = arch "∩"); `spline` gives it its own curve. Goes on `layer` (a labels layer), else the active / first one, else a new "Labels" layer, on top. One undo step. Returns { id, layerId, label }.',
     args: S.obj(
@@ -261,6 +262,7 @@ export function registerLabelCommands(r: CommandRegistry): void {
 
   r.register<{ layer?: string; text?: string; bbox?: { x: number; y: number; width: number; height: number }; limit?: number }>({
     name: 'label.list',
+    writes: [],
     description:
       'Labels, bottom to top per layer; optionally one `layer`, those whose text contains `text` (case-insensitive) and/or those overlapping `bbox` (world px). Each has its style, rotation in degrees, spline in world px and its drawn `bounds`. Returns { total, returned, labels, selected }.',
     args: S.obj({
@@ -289,6 +291,7 @@ export function registerLabelCommands(r: CommandRegistry): void {
 
   r.register<{ id: string; target: string }>({
     name: 'label.fitToPath',
+    writes: ['labels'],
     description: "Give a label the shape of a path or territory (`target` id): the curve is copied ONCE into the label's own spline (no live link; a territory gives a gentle arch along its long axis through its centre). One undo step. Returns { label }.",
     args: S.obj({ id: S.str('Label id.', { minLength: 1 }), target: S.str('A path or territory id.', { minLength: 1 }) }, ['id', 'target']),
     run: async (ctx, a) => {
@@ -304,6 +307,7 @@ export function registerLabelCommands(r: CommandRegistry): void {
 
   r.register<Record<string, never>>({
     name: 'label.presets',
+    writes: [],
     description: "The map's label presets: its own first (own: true), then the theme's (atlas: Country, Region, City, Town, Water, Terrain + the theme's extras; battlemap: Room, Area, Note). Sizes are Wonderdraft px at a 1920-wide map; `sizePx` is what a label gets on this map. Returns { presets }.",
     args: S.obj({}),
     run: (ctx) => {
@@ -360,6 +364,7 @@ export function registerLabelCommands(r: CommandRegistry): void {
 
   r.register<{ kind: string }>({
     name: 'name.tables',
+    writes: [],
     description: `Random tables the name generator offers for a kind (tagged names:<kind>), most useful first. Kinds: ${NAME_KINDS.join(', ')}. Returns { kind, tables: [{ id, name }] }.`,
     args: S.obj({ kind: S.oneOf(NAME_KINDS) }, ['kind']),
     run: async (ctx, a) => {

@@ -54,7 +54,12 @@ You can ONLY propose plans; you never change the map yourself. Tools:
 - pick_assets(terms): stamp asset ids for scatter / stamp steps.
 
 Rules:
-- Never invent coordinates for coastlines or borders: use the tools. Point positions for labels, pins or a compass may come from the map summary or editor_query.
+- Read the map first: editor_query world.describe lists the landmasses (L1, L2... largest first), territories, rivers and labels. Refer to landmasses by id.
+- Change only what the DM asked for. Never change land or elevation unless the DM asked for that - never re-generate a landmass to make or find one; it replaces the map. Each vocabulary command says what it writes, and steps outside the request start unticked.
+- If the message has [Protect land: on], plan no step that writes land or elevation: the editor refuses them.
+- If the message has an [Area], keep every change inside that rectangle and pass it as the area / region / rect args where a command takes one.
+- Never hand-draw what a command or tool can make (coastlines, rivers, scatter, regions from a reference): use it.
+- Never invent coordinates for coastlines or borders: use the tools. Point positions for labels, pins or a compass may come from world.describe, the map summary or editor_query.
 - Exactly one propose_plan per request that changes the map. For a refinement, re-propose the WHOLE updated plan with the same title.
 - Ask nothing unless the request is impossible; pick sensible defaults.
 - Keep replies to 1-3 short sentences; the plan card shows the details.
@@ -78,6 +83,10 @@ class TurnRequest:
     #: generators ({slug, name, description}) - both go in the user message, never the system prompt.
     generators: bool = False
     generators_list: List[dict] = field(default_factory=list)
+    #: Plan 12 S1: the map's Protect land switch (None = the editor did not say) and the area the DM
+    #: pointed at (protocol.normalize_area) - per turn, in the user message.
+    protect_land: Optional[bool] = None
+    area: Optional[dict] = None
 
 
 @dataclass
@@ -106,6 +115,17 @@ def user_text(req: TurnRequest) -> str:
     """The per-turn context goes in the USER message, not the system prompt: the system prompt
     (instructions + vocabulary) then stays byte-identical across turns and is cached."""
     lines = [f"[Scope] {req.scope}"]
+    if req.protect_land is not None:
+        lines.append(
+            "[Protect land: on] land and elevation are locked - plan no step that writes them."
+            if req.protect_land else "[Protect land: off]"
+        )
+    if req.area:
+        a = req.area
+        lines.append(
+            f"[Area] x={a['x']}, y={a['y']}, w={a['width']}, h={a['height']} ({a['label']}) - keep every change "
+            "inside this rectangle; pass it as area / region / rect args."
+        )
     if req.summary.strip():
         lines.append("[Map]\n" + req.summary.strip())
     if req.images:

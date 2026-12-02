@@ -29,6 +29,7 @@ function describe(g: GridSpec) {
 export function registerGridCommands(r: CommandRegistry): void {
   r.register<Record<string, never>>({
     name: 'grid.get',
+    writes: [],
     description: 'The open map\'s grid (doc.canvas.grid: kind, hexOrientation, pxPerSquare, feetPerSquare, visible, colour, opacity, lineWidth, offsets, aboveObjects, exported) and whether it is drawn.',
     args: S.obj({}),
     run: (ctx) => describe(ctx.editor().doc.canvas.grid),
@@ -36,6 +37,7 @@ export function registerGridCommands(r: CommandRegistry): void {
 
   r.register<GridPatch>({
     name: 'grid.set',
+    writes: ['cartography'],
     description: 'Change any grid fields (one undo step): type none / square / hex (+ hexOrientation flat / pointed), size, line width, colour, opacity, offset, above or below objects, include in exports. Returns the grid.',
     args: GRID_ARGS,
     run: async (ctx, a) => {
@@ -59,6 +61,7 @@ export function registerGridCommands(r: CommandRegistry): void {
 
   r.register<{ x: number; y: number }>({
     name: 'grid.cellAt',
+    writes: [],
     description: 'The grid cell under an image point: "square C7" / "hex C7" (column letters + row number), or "" with no grid.',
     args: S.obj({ x: S.num('Image px.'), y: S.num('Image px.') }, ['x', 'y']),
     run: (ctx, a) => ({ cell: cellLabel(ctx.editor().doc.canvas.grid, a.x, a.y) }),

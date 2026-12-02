@@ -267,7 +267,7 @@ test('map chat generators: opt-in, deny never runs, allow -> output -> land.from
   await expect(dock.getByTestId('chat-thinking')).toHaveCount(0);
 
   // ---- turn 2: Allow -> running -> ok with an output -> a land.fromImage plan step
-  await input.fill('Try again, an island');
+  await input.fill('Try again, an island with a compass');
   await input.press('Enter');
   await expect(dock.getByTestId('chat-permission')).toHaveAttribute('data-state', 'asking');
   await dock.getByTestId('chat-permission-allow').click();

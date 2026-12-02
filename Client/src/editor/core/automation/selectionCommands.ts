@@ -131,6 +131,7 @@ export function registerSelectionCommands(r: CommandRegistry): void {
 
   r.register<Record<string, never>>({
     name: 'select.get',
+    writes: [],
     description: 'The current object selection: { layerId, layers (per stamps layer), count, ids (first 2000), truncated, bounds (world px), guides (the smart guides a drag is snapped to right now) }.',
     args: S.obj({}),
     run: (ctx) => summary(ctx.editor()),

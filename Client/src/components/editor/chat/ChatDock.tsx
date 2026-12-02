@@ -36,6 +36,8 @@ import HistoryIcon from '@mui/icons-material/History';
 import MoreHorizIcon from '@mui/icons-material/MoreHoriz';
 import ReplayIcon from '@mui/icons-material/Replay';
 import TerminalIcon from '@mui/icons-material/Terminal';
+import CropFreeIcon from '@mui/icons-material/CropFree';
+import LockOutlinedIcon from '@mui/icons-material/LockOutlined';
 import SettingsOutlinedIcon from '@mui/icons-material/SettingsOutlined';
 import type { Editor } from '../../../editor/core/Editor';
 import { keyFromEvent } from '../../../editor/core/keymap/keys';
@@ -45,7 +47,7 @@ import { worldPath } from '../../../routes/paths';
 import { useRouteIds } from '../../../routes/useRouteIds';
 import { CHAT_LAYOUTS, useEditorUiStore, type ChatLayout } from '../../../store/useEditorUiStore';
 import { su } from '../../../theme/uiScale';
-import { useEditor } from '../EditorContext';
+import { useEditor, useEditorVersion } from '../EditorContext';
 import { editorKeyBlocked, editorKeyIndex, inOpenModal, useEditorKeymap, withKey } from '../editorKeymap';
 import { MenuKey, MenuSection } from '../MenuBits';
 import { ActivityPanel } from './ActivityPanel';
@@ -57,6 +59,8 @@ import { LOOK_EDGE, shrinkForWire } from './chatImages';
 import { chatVocabulary, checkPlan, createChatRunner, lookAtMap, mapSummary, runChatQuery } from './chatRunner';
 import { imageFiles, type ChatLink, type ChatSession, type DockTab } from './chatSession';
 import { CHAT_SUGGESTIONS } from './chatSuggestions';
+import { chatScopeFor, protectLandOn, setProtectLand } from './chatProtect';
+import { areaChipText, selectionArea } from '../../../editor/core/chat/chatArea';
 import { MapChatClient, mapChatUrl } from './mapChatClient';
 import type { MapChatStatusState } from './mapChatProtocol';
 import { useChatSession } from './useChatSession';
@@ -84,6 +88,9 @@ function linkFor(editor: Editor): ChatLink {
     look: () => lookAtMap(LOOK_EDGE),
     guard: (reason) => setPressGuard(editor, reason),
     notify: (message, severity) => editor.notify(message, severity),
+    scope: () => chatScopeFor(editor),
+    protectLand: () => protectLandOn(editor),
+    area: () => selectionArea(editor),
   };
   links.set(editor, link);
   return link;
@@ -130,6 +137,8 @@ function useChatConnection(editor: Editor, session: ChatSession): void {
 
 function ChatHeader({ layout, session }: { layout: ChatLayout; session: ChatSession }) {
   const keys = useEditorKeymap();
+  const editor = useEditor();
+  const protectLand = protectLandOn(editor, useEditorUiStore((s) => s.chatProtectLand));
   const navigate = useNavigate();
   const { worldId } = useRouteIds();
   const [anchor, setAnchor] = useState<HTMLElement | null>(null);
@@ -192,6 +201,26 @@ function ChatHeader({ layout, session }: { layout: ChatLayout; session: ChatSess
             <HistoryIcon fontSize="small" />
           </ListItemIcon>
           <ListItemText primary="Chat history" secondary="This map's conversations" />
+        </MenuItem>
+        <MenuSection label="Safety" />
+        <MenuItem
+          data-testid="chat-protect-land-toggle"
+          role="menuitemcheckbox"
+          aria-checked={protectLand}
+          onClick={() => {
+            close();
+            setProtectLand(editor, !protectLand);
+          }}
+          sx={{ alignItems: 'flex-start' }}
+        >
+          <ListItemIcon sx={{ mt: 0.25 }}>
+            <Switch size="small" checked={protectLand} tabIndex={-1} sx={{ ml: -1 }} slotProps={{ input: { 'aria-hidden': true } }} />
+          </ListItemIcon>
+          <ListItemText
+            primary="Protect land"
+            secondary="The chat can't change the coastline or elevation of this map"
+            slotProps={{ secondary: { sx: { whiteSpace: 'normal', maxWidth: 260 } } }}
+          />
         </MenuItem>
         <MenuSection label="Advanced" />
         <MenuItem
@@ -466,13 +495,76 @@ function Conversation({ session }: { session: ChatSession }) {
   );
 }
 
-/** UI10: a calm line above the composer while Claude may write generators; a click offers Off. */
-function GeneratorsLine({ session }: { session: ChatSession }) {
-  const [anchor, setAnchor] = useState<HTMLElement | null>(null);
-  const { generators, allowPython } = session.live.options;
-  if (!generators) return null;
+const contextChipSx = { fontSize: su(11), height: su(22), color: 'text.secondary', borderColor: 'editor.chromeBorder', maxWidth: '100%' } as const;
+
+/** Plan 12 S1: the calm line above the composer - what this message is bound by. "Land protected"
+ * (a click offers Off), "Area: <selection> ✕" (what a send will keep changes inside), and UI10's
+ * generators chip. Nothing shows when none applies. */
+function ContextLine({ session }: { session: ChatSession }) {
+  const editor = useEditor();
+  useEditorVersion(); // a selection change (the area) or the first land (the default) emits
+  const protectLand = protectLandOn(editor, useEditorUiStore((s) => s.chatProtectLand));
+  const area = session.currentArea();
+  const generators = session.live.options.generators;
+  if (!protectLand && !area && !generators) return null;
   return (
-    <Box sx={{ flex: '0 0 auto', px: 1.25, pt: 0.5, display: 'flex' }}>
+    <Box data-testid="chat-context-line" sx={{ flex: '0 0 auto', px: 1.25, pt: 0.5, display: 'flex', flexWrap: 'wrap', gap: 0.5, minWidth: 0 }}>
+      {protectLand && <ProtectLandChip editor={editor} />}
+      {area && (
+        <Tooltip disableInteractive title={`Changes are kept inside ${area.label} (x ${area.x}, y ${area.y}, ${area.width}×${area.height} px). ✕ sends to the whole map.`}>
+          <Chip
+            size="small"
+            variant="outlined"
+            icon={<CropFreeIcon sx={{ fontSize: `${su(14)}px !important` }} />}
+            label={areaChipText(area)}
+            data-testid="chat-area-chip"
+            onDelete={() => session.dismissArea(area)}
+            deleteIcon={<CloseIcon aria-label="Send to the whole map" data-testid="chat-area-clear" sx={{ fontSize: `${su(14)}px !important` }} />}
+            sx={contextChipSx}
+          />
+        </Tooltip>
+      )}
+      {generators && <GeneratorsChip session={session} />}
+    </Box>
+  );
+}
+
+function ProtectLandChip({ editor }: { editor: Editor }) {
+  const [anchor, setAnchor] = useState<HTMLElement | null>(null);
+  return (
+    <>
+      <Tooltip disableInteractive title="Protect land is on: the chat can't change the coastline or elevation of this map. Click to turn it off.">
+        <Chip
+          size="small"
+          variant="outlined"
+          icon={<LockOutlinedIcon sx={{ fontSize: `${su(13)}px !important` }} />}
+          label="Land protected"
+          data-testid="chat-protect-land-chip"
+          onClick={(e) => setAnchor(e.currentTarget)}
+          sx={contextChipSx}
+        />
+      </Tooltip>
+      <Menu anchorEl={anchor} open={!!anchor} onClose={() => setAnchor(null)} slotProps={{ paper: { sx: { minWidth: 220 } } }}>
+        <MenuItem
+          data-testid="chat-protect-land-off"
+          onClick={() => {
+            setAnchor(null);
+            setProtectLand(editor, false);
+          }}
+        >
+          <ListItemText primary="Turn Protect land off" secondary="The chat may then plan land and elevation changes" />
+        </MenuItem>
+      </Menu>
+    </>
+  );
+}
+
+/** UI10: a calm chip while Claude may write generators; a click offers Off. */
+function GeneratorsChip({ session }: { session: ChatSession }) {
+  const [anchor, setAnchor] = useState<HTMLElement | null>(null);
+  const { allowPython } = session.live.options;
+  return (
+    <>
       <Tooltip disableInteractive title="Claude may write and run Python scripts in this chat's scratch folder. Click to turn it off.">
         <Chip
           size="small"
@@ -481,7 +573,7 @@ function GeneratorsLine({ session }: { session: ChatSession }) {
           label={allowPython ? 'Generators on · python allowed' : 'Generators on · every run asked'}
           data-testid="chat-generators-on"
           onClick={(e) => setAnchor(e.currentTarget)}
-          sx={{ fontSize: su(11), height: su(22), color: 'text.secondary', borderColor: 'editor.chromeBorder' }}
+          sx={contextChipSx}
         />
       </Tooltip>
       <Menu anchorEl={anchor} open={!!anchor} onClose={() => setAnchor(null)} slotProps={{ paper: { sx: { minWidth: 220 } } }}>
@@ -505,7 +597,7 @@ function GeneratorsLine({ session }: { session: ChatSession }) {
           </MenuItem>
         )}
       </Menu>
-    </Box>
+    </>
   );
 }
 
@@ -575,7 +667,7 @@ export function ChatDock({ layout }: { layout: ChatLayout }) {
         <>
           <ChatNotice session={session} />
           <Conversation session={session} />
-          <GeneratorsLine session={session} />
+          <ContextLine session={session} />
           <ChatComposer session={session} />
         </>
       ) : (

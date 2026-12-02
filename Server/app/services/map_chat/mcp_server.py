@@ -64,7 +64,7 @@ TOOLS = [
     },
     {
         "name": "editor_query",
-        "description": "Run one READ-ONLY editor query (a query name from the vocabulary, e.g. label.list, territory.list, view.screenshot) and get its result.",
+        "description": "Run one READ-ONLY editor query (a query name from the vocabulary, e.g. world.describe - start with it -, label.list, territory.list, view.screenshot) and get its result.",
         "inputSchema": {
             "type": "object",
             "properties": {"name": _STR, "args": {"type": "object"}},

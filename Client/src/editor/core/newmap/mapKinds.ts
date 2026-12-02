@@ -1,0 +1,927 @@
+/** Plan 12 S1: the New map screen's model - pure data + pure maths, no React, no DOM.
+ *
+ * A KIND is what the DM is mapping (World, Continent, City, Dungeon level ...). It is a bundle of
+ * defaults, not a mode: the mode (atlas / battlemap), the projection (a World is always a globe),
+ * the real size it usually is, the pixel size, the grid, the theme, whether land is generated
+ * today, and its PRESETS. A preset is a set of setting values with a random seed - so "Continent"
+ * is a different continent every time (P2) - and the built-in Dungeon floor / Tavern are
+ * starting layouts of Dungeon level / Building (P4).
+ *
+ * Kinds with no generator yet (city, town, Underdark, planar, point-crawl, cave, wilderness, ship)
+ * still create a sensible blank map with their defaults and say so (`blankNote`); their
+ * generators come in S12 / S13. The recipe a settings object turns into is `newMapPlan.ts`. */
+import type { LandmassPattern } from '../procgen/landmass';
+import type { BuiltinTemplateId } from '../templates/builtins';
+
+export type MapKindId =
+  'world' | 'continent' | 'kingdom' | 'hex-crawl' | 'point-crawl' | 'sea-chart' | 'city' | 'town' | 'underdark' | 'planar' | 'dungeon' | 'cave' | 'wilderness' | 'building' | 'ship' | 'part-of-world' | 'templates' | 'import';
+
+export type KindGroupId = 'lands' | 'settlements' | 'beyond' | 'battle' | 'start';
+
+export const KIND_GROUPS: ReadonlyArray<{ id: KindGroupId; title: string }> = [
+  { id: 'lands', title: 'Worlds and lands' },
+  { id: 'settlements', title: 'Settlements' },
+  { id: 'beyond', title: 'Below and beyond' },
+  { id: 'battle', title: 'Battle maps' },
+  { id: 'start', title: 'Start from' },
+];
+
+export type SizeUnit = 'km' | 'mi';
+export type Relief = 'none' | 'some' | 'rugged';
+
+export const KM_PER_MI = 1.609344;
+
+export interface LandSettings {
+  /** 5..95: the share of the surface that is land - hit exactly (landSolve.ts). */
+  landPct: number;
+  pattern: LandmassPattern;
+  /** 0..1 coastline roughness. */
+  roughness: number;
+  /** 1..8 coastline detail (noise octaves): "Islands" in the UI - more detail breaks off more islets. */
+  detail: number;
+}
+
+/** Preview only until the climate engine (S4): shifts the Climate and Biomes previews. */
+export interface ClimateSettings {
+  /** °C added everywhere. */
+  tempShift: number;
+  /** Rainfall multiplier, 1 = Earth-like. */
+  wetness: number;
+}
+
+export interface AtlasPreset {
+  id: string;
+  name: string;
+  /** null = no land generated (an empty sea / blank sheet). */
+  land: LandSettings | null;
+  relief: Relief;
+  theme: string;
+  climate: ClimateSettings;
+  /** The old built-ins put a compass rose in a corner; their presets keep it. */
+  compass?: boolean;
+}
+
+export interface BattlePreset {
+  id: string;
+  name: string;
+  /** A starting layout (the old built-in Dungeon floor / Tavern's commands), or null = empty. */
+  layout: BuiltinTemplateId | null;
+  /** Squares across x down this preset starts at. */
+  squares: [number, number];
+  description?: string;
+}
+
+interface KindBase {
+  id: MapKindId;
+  group: KindGroupId;
+  title: string;
+  /** One line under the title. */
+  description: string;
+  /** Icon key for the rail (components/editor/newmap/kindIcons). */
+  icon: string;
+}
+
+export interface AtlasKind extends KindBase {
+  flavour: 'atlas';
+  mode: 'atlas';
+  projection: 'equirect' | 'flat';
+  /** Real size across (flat) or round the equator (globe), in km. null = a diagram with no distances. */
+  sizeKm: number | null;
+  defaultUnit: SizeUnit;
+  /** Width / height (globe: always 2). */
+  aspect: number;
+  /** Generates land today (landmass.generate at creation). */
+  generates: boolean;
+  /** Hex-crawl: a flat hex grid of this many miles per hex. */
+  hexMiles?: number;
+  startUnexplored: boolean;
+  /** Preview climate: the latitudes the map spans, north to south (globe: 90..-90). */
+  latitudes: [number, number];
+  /** Preview kingdoms: how many realms the stand-in floods. */
+  realms: number;
+  presets: AtlasPreset[];
+  /** Said plainly for kinds with no generator yet. */
+  blankNote?: string;
+}
+
+export interface BattleKind extends KindBase {
+  flavour: 'battle';
+  mode: 'battlemap';
+  /** Whole-map ground material (a shape under everything), or null for none. */
+  ground: string | null;
+  presets: BattlePreset[];
+  blankNote?: string;
+}
+
+export interface StartKind extends KindBase {
+  flavour: 'start';
+}
+
+export type MapKind = AtlasKind | BattleKind | StartKind;
+
+const EARTH = { tempShift: 0, wetness: 1 };
+const land = (landPct: number, pattern: LandmassPattern, roughness: number, detail: number): LandSettings => ({ landPct, pattern, roughness, detail });
+const blank = (theme: string): AtlasPreset => ({
+  id: 'blank',
+  name: 'Blank',
+  land: null,
+  relief: 'none',
+  theme,
+  climate: EARTH,
+});
+
+export const MAP_KINDS: readonly MapKind[] = [
+  {
+    id: 'world',
+    group: 'lands',
+    flavour: 'atlas',
+    mode: 'atlas',
+    title: 'World',
+    description: 'A whole planet, shown as a globe and flat.',
+    icon: 'world',
+    projection: 'equirect',
+    sizeKm: 40000,
+    defaultUnit: 'km',
+    aspect: 2,
+    generates: true,
+    startUnexplored: false,
+    latitudes: [90, -90],
+    realms: 8,
+    presets: [
+      {
+        id: 'earth-like',
+        name: 'Earth-like',
+        land: land(30, 'continent', 0.55, 5),
+        relief: 'some',
+        theme: 'adventure',
+        climate: EARTH,
+      },
+      {
+        id: 'many-islands',
+        name: 'Many islands',
+        land: land(18, 'archipelago', 0.6, 5),
+        relief: 'some',
+        theme: 'eastward',
+        climate: { tempShift: 3, wetness: 1.25 },
+      },
+      {
+        id: 'supercontinent',
+        name: 'Supercontinent',
+        land: land(35, 'pangaea', 0.5, 4),
+        relief: 'rugged',
+        theme: 'feudal',
+        climate: { tempShift: 2, wetness: 0.8 },
+      },
+      {
+        id: 'ice-age',
+        name: 'Ice age',
+        land: land(38, 'continent', 0.5, 5),
+        relief: 'rugged',
+        theme: 'paper',
+        climate: { tempShift: -12, wetness: 0.8 },
+      },
+      {
+        id: 'dry-world',
+        name: 'Dry world',
+        land: land(45, 'uniform', 0.55, 4),
+        relief: 'some',
+        theme: 'terra',
+        climate: { tempShift: 6, wetness: 0.4 },
+      },
+    ],
+  },
+  {
+    id: 'continent',
+    group: 'lands',
+    flavour: 'atlas',
+    mode: 'atlas',
+    title: 'Continent',
+    description: 'A few kingdoms on one landmass, with its seas.',
+    icon: 'continent',
+    projection: 'flat',
+    sizeKm: 5000,
+    defaultUnit: 'mi',
+    aspect: 2,
+    generates: true,
+    startUnexplored: false,
+    latitudes: [62, 22],
+    realms: 6,
+    presets: [
+      {
+        id: 'continent',
+        name: 'Continent',
+        land: land(40, 'continent', 0.55, 5),
+        relief: 'some',
+        theme: 'adventure',
+        climate: EARTH,
+        compass: true,
+      },
+      {
+        id: 'archipelago',
+        name: 'Archipelago',
+        land: land(22, 'archipelago', 0.6, 5),
+        relief: 'some',
+        theme: 'eastward',
+        climate: { tempShift: 4, wetness: 1.2 },
+        compass: true,
+      },
+      {
+        id: 'one-island',
+        name: 'One island',
+        land: land(30, 'island', 0.5, 5),
+        relief: 'some',
+        theme: 'adventure',
+        climate: EARTH,
+      },
+      {
+        id: 'coastal',
+        name: 'Coastal',
+        land: land(55, 'uniform', 0.65, 5),
+        relief: 'some',
+        theme: 'feudal',
+        climate: EARTH,
+      },
+      { ...blank('adventure'), name: 'Empty sea' },
+    ],
+  },
+  {
+    id: 'kingdom',
+    group: 'lands',
+    flavour: 'atlas',
+    mode: 'atlas',
+    title: 'Kingdom or region',
+    description: 'One realm, mostly land, with edges that run off the map.',
+    icon: 'kingdom',
+    projection: 'flat',
+    sizeKm: 1000,
+    defaultUnit: 'mi',
+    aspect: 1.5,
+    generates: true,
+    startUnexplored: false,
+    latitudes: [50, 38],
+    realms: 5,
+    presets: [
+      {
+        id: 'heartland',
+        name: 'Heartland',
+        land: land(88, 'uniform', 0.5, 5),
+        relief: 'some',
+        theme: 'feudal',
+        climate: EARTH,
+      },
+      {
+        id: 'coast-hinterland',
+        name: 'Coast and hinterland',
+        land: land(68, 'uniform', 0.55, 5),
+        relief: 'some',
+        theme: 'adventure',
+        climate: EARTH,
+      },
+      {
+        id: 'lakes-marsh',
+        name: 'Lakes and marsh',
+        land: land(76, 'uniform', 0.7, 6),
+        relief: 'none',
+        theme: 'worn',
+        climate: { tempShift: 0, wetness: 1.4 },
+      },
+      {
+        id: 'highlands',
+        name: 'Highlands',
+        land: land(90, 'uniform', 0.6, 5),
+        relief: 'rugged',
+        theme: 'feudal',
+        climate: { tempShift: -3, wetness: 1 },
+      },
+      blank('feudal'),
+    ],
+  },
+  {
+    id: 'hex-crawl',
+    group: 'lands',
+    flavour: 'atlas',
+    mode: 'atlas',
+    title: 'Hex-crawl',
+    description: 'A local area for exploration play: 6-mile hexes, starting unexplored.',
+    icon: 'hex',
+    projection: 'flat',
+    sizeKm: 120 * KM_PER_MI,
+    defaultUnit: 'mi',
+    aspect: 1.5,
+    generates: true,
+    hexMiles: 6,
+    startUnexplored: true,
+    latitudes: [50, 46],
+    realms: 3,
+    presets: [
+      {
+        id: 'frontier',
+        name: 'Wild frontier',
+        land: land(90, 'uniform', 0.5, 5),
+        relief: 'some',
+        theme: 'worn',
+        climate: EARTH,
+      },
+      {
+        id: 'coastal-frontier',
+        name: 'Coastal frontier',
+        land: land(65, 'uniform', 0.55, 5),
+        relief: 'some',
+        theme: 'adventure',
+        climate: EARTH,
+      },
+      blank('worn'),
+    ],
+  },
+  {
+    id: 'point-crawl',
+    group: 'lands',
+    flavour: 'atlas',
+    mode: 'atlas',
+    title: 'Point-crawl',
+    description: 'Sites joined by paths with travel times.',
+    icon: 'point',
+    projection: 'flat',
+    sizeKm: 60 * KM_PER_MI,
+    defaultUnit: 'mi',
+    aspect: 1.5,
+    generates: false,
+    startUnexplored: false,
+    latitudes: [50, 46],
+    realms: 2,
+    presets: [blank('worn')],
+    blankNote: 'Place sites with pins (N) and join them with paths (P).',
+  },
+  {
+    id: 'sea-chart',
+    group: 'lands',
+    flavour: 'atlas',
+    mode: 'atlas',
+    title: 'Sea chart',
+    description: 'Coasts, open water, rhumb lines and ports.',
+    icon: 'sea',
+    projection: 'flat',
+    sizeKm: 2000,
+    defaultUnit: 'mi',
+    aspect: 1.5,
+    generates: true,
+    startUnexplored: false,
+    latitudes: [42, 20],
+    realms: 3,
+    presets: [
+      {
+        id: 'island-waters',
+        name: 'Island waters',
+        land: land(18, 'archipelago', 0.6, 5),
+        relief: 'none',
+        theme: 'eastward',
+        climate: { tempShift: 3, wetness: 1.1 },
+      },
+      {
+        id: 'long-coast',
+        name: 'Long coast',
+        land: land(35, 'uniform', 0.6, 5),
+        relief: 'none',
+        theme: 'adventure',
+        climate: EARTH,
+      },
+      { ...blank('eastward'), name: 'Open sea' },
+    ],
+  },
+  {
+    id: 'city',
+    group: 'settlements',
+    flavour: 'atlas',
+    mode: 'atlas',
+    title: 'City',
+    description: 'Walls, gates, districts, streets, docks, a castle and a market.',
+    icon: 'city',
+    projection: 'flat',
+    sizeKm: 3 * KM_PER_MI,
+    defaultUnit: 'mi',
+    aspect: 1.5,
+    generates: false,
+    startUnexplored: false,
+    latitudes: [48, 46],
+    realms: 1,
+    presets: [blank('paper')],
+  },
+  {
+    id: 'town',
+    group: 'settlements',
+    flavour: 'atlas',
+    mode: 'atlas',
+    title: 'Town or village',
+    description: 'A crossroads, an inn, a temple and the farms around them.',
+    icon: 'town',
+    projection: 'flat',
+    sizeKm: 0.75 * KM_PER_MI,
+    defaultUnit: 'mi',
+    aspect: 1.5,
+    generates: false,
+    startUnexplored: false,
+    latitudes: [48, 46],
+    realms: 1,
+    presets: [blank('paper')],
+  },
+  {
+    id: 'underdark',
+    group: 'beyond',
+    flavour: 'atlas',
+    mode: 'atlas',
+    title: 'Underdark',
+    description: 'Tunnels, chambers, underground lakes and fungus forests.',
+    icon: 'underdark',
+    projection: 'flat',
+    sizeKm: 200 * KM_PER_MI,
+    defaultUnit: 'mi',
+    aspect: 1.5,
+    generates: false,
+    startUnexplored: true,
+    latitudes: [48, 46],
+    realms: 3,
+    presets: [blank('black-white')],
+  },
+  {
+    id: 'planar',
+    group: 'beyond',
+    flavour: 'atlas',
+    mode: 'atlas',
+    title: 'Planar diagram',
+    description: 'The Great Wheel, the Astral Sea or your own cosmos: linked planes, no distances.',
+    icon: 'planar',
+    projection: 'flat',
+    sizeKm: null,
+    defaultUnit: 'mi',
+    aspect: 1,
+    generates: false,
+    startUnexplored: false,
+    latitudes: [0, 0],
+    realms: 1,
+    presets: [blank('imagination')],
+    blankNote: 'Draw the planes with shapes (U), name them with labels (X) and link them with pins (N).',
+  },
+  {
+    id: 'dungeon',
+    group: 'battle',
+    flavour: 'battle',
+    mode: 'battlemap',
+    title: 'Dungeon level',
+    description: 'Rooms, corridors, doors, secrets and traps, in 5 ft squares.',
+    icon: 'dungeon',
+    ground: null,
+    presets: [
+      { id: 'empty', name: 'Empty', layout: null, squares: [40, 30] },
+      {
+        id: 'three-rooms',
+        name: 'Three rooms',
+        layout: 'dungeon',
+        squares: [24, 24],
+        description: 'Three flagstone rooms on a corridor, walled, with doors (one secret) and torches.',
+      },
+    ],
+  },
+  {
+    id: 'cave',
+    group: 'battle',
+    flavour: 'battle',
+    mode: 'battlemap',
+    title: 'Cave',
+    description: 'Natural caverns on a rock floor.',
+    icon: 'cave',
+    ground: 'rock',
+    presets: [{ id: 'empty', name: 'Empty', layout: null, squares: [40, 30] }],
+  },
+  {
+    id: 'wilderness',
+    group: 'battle',
+    flavour: 'battle',
+    mode: 'battlemap',
+    title: 'Wilderness',
+    description: 'A clearing, a river crossing, a road ambush.',
+    icon: 'wilderness',
+    ground: 'grass',
+    presets: [{ id: 'empty', name: 'Empty', layout: null, squares: [30, 20] }],
+  },
+  {
+    id: 'building',
+    group: 'battle',
+    flavour: 'battle',
+    mode: 'battlemap',
+    title: 'Building',
+    description: 'Taverns, temples, manors and towers; floors for each storey.',
+    icon: 'building',
+    ground: null,
+    presets: [
+      { id: 'empty', name: 'Empty', layout: null, squares: [24, 18] },
+      {
+        id: 'tavern',
+        name: 'Tavern',
+        layout: 'tavern',
+        squares: [18, 14],
+        description: 'A plank-floored common room with a kitchen, a front door, a hearth and lanterns.',
+      },
+    ],
+  },
+  {
+    id: 'ship',
+    group: 'battle',
+    flavour: 'battle',
+    mode: 'battlemap',
+    title: 'Ship',
+    description: 'Ships, airships and wagons, with decks as floors.',
+    icon: 'ship',
+    ground: 'water',
+    presets: [{ id: 'empty', name: 'Empty', layout: null, squares: [40, 16] }],
+  },
+  {
+    id: 'part-of-world',
+    group: 'start',
+    flavour: 'start',
+    title: 'Part of my world',
+    description: 'A detailed map of an area of one of your maps.',
+    icon: 'part',
+  },
+  {
+    id: 'templates',
+    group: 'start',
+    flavour: 'start',
+    title: 'My templates',
+    description: 'Start from a map you saved as a template.',
+    icon: 'templates',
+  },
+  {
+    id: 'import',
+    group: 'start',
+    flavour: 'start',
+    title: 'Import',
+    description: 'Bring in a Universal VTT file or a Wonderdraft map.',
+    icon: 'import',
+  },
+];
+
+const BY_ID = new Map(MAP_KINDS.map((k) => [k.id, k]));
+
+export function mapKind(id: MapKindId): MapKind {
+  const k = BY_ID.get(id);
+  if (!k) throw new Error(`No map kind "${id}".`);
+  return k;
+}
+
+export const kindsInGroup = (group: KindGroupId): MapKind[] => MAP_KINDS.filter((k) => k.group === group);
+
+/** The kind New map opens on: a World for atlas callers, a Dungeon level for battlemap ones. */
+export const initialKind = (mode: 'atlas' | 'battlemap'): MapKindId => (mode === 'battlemap' ? 'dungeon' : 'world');
+
+/** "No generator yet - starts blank with ..." for kinds that don't generate today, else null. */
+export function blankNote(kind: MapKind, s?: NewMapSettings): string | null {
+  if (kind.flavour === 'start') return null;
+  if (kind.flavour === 'atlas' && kind.generates) return null;
+  if (kind.flavour === 'battle' && kind.presets.length > 1) return null;
+  let defaults: string;
+  if (kind.flavour === 'battle') {
+    const sq = s ? `${s.squaresX} × ${s.squaresY}` : `${kind.presets[0].squares[0]} × ${kind.presets[0].squares[1]}`;
+    defaults = `${sq} squares${kind.ground ? `, ${kind.ground.replace(/-/g, ' ')} ground` : ''}`;
+  } else {
+    const size = kind.sizeKm == null ? 'no distances' : `${fmtNum(displaySize(kind.sizeKm, kind.defaultUnit))} ${kind.defaultUnit} across`;
+    defaults = `${size}, ${themeLabel(kind.presets[0].theme)} look${kind.startUnexplored ? ', unexplored' : ''}`;
+  }
+  const extra = kind.flavour === 'atlas' && kind.blankNote ? ` ${kind.blankNote}` : '';
+  return `No generator yet - starts blank with ${defaults}.${extra}`;
+}
+
+const THEME_NAMES: Record<string, string> = {
+  adventure: 'Adventure',
+  'black-white': 'Black & White',
+  eastward: 'Eastward',
+  feudal: 'Feudal',
+  imagination: 'Imagination',
+  paper: 'Paper',
+  pastel: 'Pastel',
+  terra: 'Terra',
+  worn: 'Worn',
+};
+export const themeLabel = (id: string): string => THEME_NAMES[id] ?? id;
+
+// ------------------------------------------------------------------------------ settings
+
+export interface NewMapSettings {
+  kind: MapKindId;
+  preset: string;
+  seed: number;
+  // atlas
+  land: LandSettings | null;
+  relief: Relief;
+  climate: ClimateSettings;
+  theme: string;
+  startUnexplored: boolean;
+  /** Real size across / round the equator, km (null on a diagram). */
+  sizeKm: number | null;
+  unit: SizeUnit;
+  /** Long side in px (globe: the width). */
+  pxLong: number;
+  /** Width / height (globe: 2). */
+  aspect: number;
+  // battle
+  layout: BuiltinTemplateId | null;
+  squaresX: number;
+  squaresY: number;
+  pxPerSquare: number;
+  ground: string | null;
+}
+
+export const DEFAULT_PX_PER_SQUARE = 140;
+
+/** A kind's settings at its first preset. `pxLong` comes from the hardware profile (8K, 4K on Low). */
+export function defaultSettings(kindId: MapKindId, opts: { pxLong: number; seed: number }): NewMapSettings {
+  const kind = mapKind(kindId);
+  const base: NewMapSettings = {
+    kind: kindId,
+    preset: '',
+    seed: opts.seed,
+    land: null,
+    relief: 'none',
+    climate: EARTH,
+    theme: 'adventure',
+    startUnexplored: false,
+    sizeKm: null,
+    unit: 'mi',
+    pxLong: opts.pxLong,
+    aspect: 1.5,
+    layout: null,
+    squaresX: 30,
+    squaresY: 30,
+    pxPerSquare: DEFAULT_PX_PER_SQUARE,
+    ground: null,
+  };
+  if (kind.flavour === 'atlas') {
+    Object.assign(base, {
+      sizeKm: kind.sizeKm,
+      unit: kind.defaultUnit,
+      aspect: kind.aspect,
+      startUnexplored: kind.startUnexplored,
+    });
+  } else if (kind.flavour === 'battle') {
+    base.ground = kind.ground;
+  }
+  if (kind.flavour === 'start') return base;
+  return applyPreset(base, kind.presets[0].id);
+}
+
+/** Apply a preset of the settings' kind (keeps the seed, size and name - a preset is a look and a
+ * shape, not a new map). Unknown ids leave the settings as they are. */
+export function applyPreset(s: NewMapSettings, presetId: string): NewMapSettings {
+  const kind = mapKind(s.kind);
+  if (kind.flavour === 'atlas') {
+    const p = kind.presets.find((x) => x.id === presetId);
+    if (!p) return s;
+    return {
+      ...s,
+      preset: p.id,
+      land: p.land ? { ...p.land } : null,
+      relief: p.relief,
+      theme: p.theme,
+      climate: { ...p.climate },
+    };
+  }
+  if (kind.flavour === 'battle') {
+    const p = kind.presets.find((x) => x.id === presetId);
+    if (!p) return s;
+    return {
+      ...s,
+      preset: p.id,
+      layout: p.layout,
+      squaresX: p.squares[0],
+      squaresY: p.squares[1],
+    };
+  }
+  return s;
+}
+
+export function presetsOf(kind: MapKind): Array<AtlasPreset | BattlePreset> {
+  return kind.flavour === 'start' ? [] : kind.presets;
+}
+
+// ------------------------------------------------------------------------------ size & scale
+
+export const GLOBE_WIDTHS = [4096, 8192, 16384] as const;
+export const FLAT_LONG_SIDES = [2048, 4096, 8192, 16384] as const;
+export const ASPECTS: ReadonlyArray<{ value: number; label: string }> = [
+  { value: 2, label: 'Wide 2:1' },
+  { value: 1.5, label: 'Landscape 3:2' },
+  { value: Math.SQRT2, label: 'Paper (A-size)' },
+  { value: 1, label: 'Square' },
+  { value: 2 / 3, label: 'Portrait 2:3' },
+];
+
+/** Canvas size in px. Globe: W x W/2. Flat atlas: the long side is `pxLong`. Battle: squares x px. */
+export function canvasSize(s: NewMapSettings): {
+  width: number;
+  height: number;
+} {
+  const kind = mapKind(s.kind);
+  if (kind.flavour === 'battle')
+    return {
+      width: s.squaresX * s.pxPerSquare,
+      height: s.squaresY * s.pxPerSquare,
+    };
+  if (kind.flavour === 'atlas' && kind.projection === 'equirect') return { width: s.pxLong, height: s.pxLong / 2 };
+  const a = s.aspect > 0 ? s.aspect : 1;
+  return a >= 1 ? { width: s.pxLong, height: Math.max(1, Math.round(s.pxLong / a)) } : { width: Math.max(1, Math.round(s.pxLong * a)), height: s.pxLong };
+}
+
+/** km -> the unit shown. */
+export const displaySize = (km: number, unit: SizeUnit): number => (unit === 'mi' ? km / KM_PER_MI : km);
+/** The unit typed -> km. */
+export const toKm = (value: number, unit: SizeUnit): number => (unit === 'mi' ? value * KM_PER_MI : value);
+
+/** Real km per canvas px (null on a diagram). */
+export function kmPerPixel(s: NewMapSettings): number | null {
+  if (s.sizeKm == null) return null;
+  const { width } = canvasSize(s);
+  return width > 0 ? s.sizeKm / width : null;
+}
+
+/** `units` for the document: the chosen unit per px. */
+export function documentUnits(s: NewMapSettings): {
+  name: SizeUnit;
+  perPixel: number;
+} {
+  const km = kmPerPixel(s);
+  // A diagram has no distances; it still needs a unit, so 1 px = 1 mi (nothing measures it).
+  if (km == null) return { name: 'mi', perPixel: 1 };
+  return { name: s.unit, perPixel: displaySize(km, s.unit) };
+}
+
+/** 4900 -> "4,900"; 4.86 -> "4.9"; 0.37 -> "0.37". */
+export function fmtNum(v: number): string {
+  if (!Number.isFinite(v)) return '-';
+  const a = Math.abs(v);
+  const digits = a >= 100 ? 0 : a >= 10 ? 1 : a >= 1 ? 1 : a >= 0.1 ? 2 : 3;
+  return v.toLocaleString('en-US', { maximumFractionDigits: digits });
+}
+
+/** "4.9 km per pixel", "0.37 mi per pixel", small scales in m / ft ("2.3 ft per pixel"). */
+export function perPixelText(kmPerPx: number | null, unit: SizeUnit, short = false): string {
+  const per = short ? '/px' : ' per pixel';
+  if (kmPerPx == null) return short ? 'no scale' : 'no distances';
+  const v = displaySize(kmPerPx, unit);
+  if (v >= 0.1) return `${fmtNum(v)} ${unit}${per}`;
+  if (unit === 'km') return `${fmtNum(kmPerPx * 1000)} m${per}`;
+  return `${fmtNum((kmPerPx / KM_PER_MI) * 5280)} ft${per}`;
+}
+
+/** "8,192 × 4,096 px · 4.9 km per pixel" (battle: "· 5 ft squares"). */
+export function scaleLine(s: NewMapSettings): string {
+  const { width, height } = canvasSize(s);
+  const px = `${width.toLocaleString('en-US')} × ${height.toLocaleString('en-US')} px`;
+  if (mapKind(s.kind).flavour === 'battle') return `${px} · ${s.pxPerSquare} px per 5 ft square`;
+  return `${px} · ${perPixelText(kmPerPixel(s), s.unit)}`;
+}
+
+const PLANETS: ReadonlyArray<{ name: string; km: number }> = [
+  { name: "the Moon's", km: 10921 },
+  { name: "Mercury's", km: 15329 },
+  { name: "Mars's", km: 21344 },
+  { name: "Earth's", km: 40075 },
+];
+
+/** "about Earth's size", "about Mars's size", "about 2.5 × Earth's size". */
+export function planetHint(equatorKm: number): string {
+  if (!(equatorKm > 0)) return '';
+  const earth = 40075;
+  if (equatorKm > earth * 1.15) return `about ${fmtNum(equatorKm / earth)} × Earth's size`;
+  if (equatorKm < PLANETS[0].km * 0.6) return 'smaller than the Moon';
+  let best = PLANETS[0];
+  let bestD = Infinity;
+  for (const p of PLANETS) {
+    const d = Math.abs(Math.log(equatorKm / p.km));
+    if (d < bestD) {
+      bestD = d;
+      best = p;
+    }
+  }
+  return `about ${best.name} size`;
+}
+
+/** Real places to compare an area with (km²). */
+export const AREA_COMPARISONS: ReadonlyArray<{ name: string; km2: number }> = [
+  { name: 'Manhattan', km2: 59 },
+  { name: 'Malta', km2: 316 },
+  { name: 'Mallorca', km2: 3640 },
+  { name: 'Cyprus', km2: 9251 },
+  { name: 'Wales', km2: 20779 },
+  { name: 'Ireland', km2: 84421 },
+  { name: 'Iceland', km2: 103000 },
+  { name: 'Great Britain', km2: 209331 },
+  { name: 'New Zealand', km2: 268021 },
+  { name: 'Japan', km2: 377975 },
+  { name: 'Spain', km2: 505990 },
+  { name: 'Madagascar', km2: 587041 },
+  { name: 'France', km2: 643801 },
+  { name: 'Texas', km2: 695662 },
+  { name: 'Mexico', km2: 1964375 },
+  { name: 'Greenland', km2: 2166086 },
+  { name: 'India', km2: 3287263 },
+  { name: 'Australia', km2: 7688287 },
+  { name: 'Europe', km2: 10180000 },
+  { name: 'Antarctica', km2: 14200000 },
+  { name: 'South America', km2: 17840000 },
+  { name: 'North America', km2: 24709000 },
+  { name: 'Africa', km2: 30370000 },
+  { name: 'Asia', km2: 44579000 },
+];
+
+/** The nearest real place by area (log scale): "about Africa". Empty for nothing. */
+export function areaComparison(km2: number): string {
+  if (!(km2 > 0)) return '';
+  let best = AREA_COMPARISONS[0];
+  let bestD = Infinity;
+  for (const c of AREA_COMPARISONS) {
+    const d = Math.abs(Math.log(km2 / c.km2));
+    if (d < bestD) {
+      bestD = d;
+      best = c;
+    }
+  }
+  if (km2 > AREA_COMPARISONS[AREA_COMPARISONS.length - 1].km2 * 1.6) return 'bigger than Asia';
+  return `about ${best.name}`;
+}
+
+/** "31 M km²", "640,000 km²", "12 mi²". */
+export function areaText(km2: number, unit: SizeUnit): string {
+  const v = unit === 'mi' ? km2 / (KM_PER_MI * KM_PER_MI) : km2;
+  if (v >= 1e6) return `${fmtNum(v / 1e6)} M ${unit}²`;
+  return `${Math.round(v).toLocaleString('en-US')} ${unit}²`;
+}
+
+/** The Size group's closed line: "40,000 km equator · 4.9 km/px". */
+export function sizeSummary(s: NewMapSettings): string {
+  const kind = mapKind(s.kind);
+  if (kind.flavour === 'battle') return `${s.squaresX} × ${s.squaresY} squares · ${s.pxPerSquare} px`;
+  const { width, height } = canvasSize(s);
+  if (s.sizeKm == null) return `${width.toLocaleString('en-US')} × ${height.toLocaleString('en-US')} px · no distances`;
+  const what = kind.flavour === 'atlas' && kind.projection === 'equirect' ? 'equator' : 'across';
+  return `${fmtNum(displaySize(s.sizeKm, s.unit))} ${s.unit} ${what} · ${perPixelText(kmPerPixel(s), s.unit, true)}`;
+}
+
+/** Hex-crawl: image px per hex (flat-to-flat) for the kind's hex size, clamped to grid.set's range. */
+export function hexPx(s: NewMapSettings): number | null {
+  const kind = mapKind(s.kind);
+  if (kind.flavour !== 'atlas' || !kind.hexMiles) return null;
+  const km = kmPerPixel(s);
+  if (!km) return null;
+  return Math.min(2048, Math.max(8, Math.round((kind.hexMiles * KM_PER_MI) / km)));
+}
+
+export const RELIEF_LABEL: Record<Relief, string> = {
+  none: 'No mountains',
+  some: 'Some mountains',
+  rugged: 'Rugged',
+};
+
+/** elevation.generate arguments for a relief setting (null = none). `width` = canvas px. */
+export function reliefArgs(
+  relief: Relief,
+  seed: number,
+  width: number,
+): {
+  seed: number;
+  ruggedness: number;
+  steepness: number;
+  rangePx: number;
+} | null {
+  if (relief === 'none') return null;
+  const rangePx = Math.min(8192, Math.max(64, Math.round((900 * width) / 8192)));
+  return relief === 'rugged' ? { seed, ruggedness: 0.85, steepness: 0.65, rangePx } : { seed, ruggedness: 0.5, steepness: 0.45, rangePx };
+}
+
+export function climateSummary(c: ClimateSettings): string {
+  const t = c.tempShift <= -8 ? 'Ice age' : c.tempShift <= -3 ? 'Cool' : c.tempShift >= 5 ? 'Hot' : c.tempShift >= 2 ? 'Warm' : 'Temperate';
+  const w = c.wetness <= 0.55 ? 'dry' : c.wetness < 0.85 ? 'drier' : c.wetness > 1.3 ? 'wet' : c.wetness > 1.1 ? 'wetter' : 'normal rain';
+  return `${t} · ${w}`;
+}
+
+export const PATTERN_LABEL: Record<LandmassPattern, string> = {
+  continent: 'Continents',
+  archipelago: 'Archipelago',
+  pangaea: 'One supercontinent',
+  island: 'One island',
+  uniform: 'Scattered',
+};
+
+export function landSummary(l: LandSettings | null): string {
+  if (!l) return 'No land';
+  const coast = l.roughness < 0.4 ? 'smooth coast' : l.roughness > 0.65 ? 'ragged coast' : 'rough coast';
+  return `${Math.round(l.landPct)}% land · ${PATTERN_LABEL[l.pattern]} · ${coast}`;
+}
+
+/** Rough wall-clock for "Create" (landmass + elevation at the canvas size), in seconds; 0 = instant. */
+export function createTimeHint(s: NewMapSettings): number {
+  const kind = mapKind(s.kind);
+  if (kind.flavour !== 'atlas' || !s.land) return 0;
+  const { width, height } = canvasSize(s);
+  const mp = (width * height) / (8192 * 4096);
+  const t = 4 + 10 * mp + (s.relief !== 'none' ? 8 * mp : 0);
+  return Math.max(3, Math.round(t / 5) * 5);
+}

@@ -177,6 +177,7 @@ export function registerGlobeCommands(r: CommandRegistry): void {
 
   r.register<Record<string, never>>({
     name: 'globe.state',
+    writes: [],
     title: 'Globe state',
     description: 'Whether the map has a globe and it shows, the globe camera (lon, lat, zoom), options and the globe texture (size, dirty tiles, last update / full redraw ms, GPU bytes, pins shown).',
     args: S.obj({}),

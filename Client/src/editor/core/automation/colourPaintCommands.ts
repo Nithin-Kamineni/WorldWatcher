@@ -102,6 +102,7 @@ async function colourStroke(ctx: AutomationContext, toolId: string, a: StrokeArg
 export function registerColourPaintCommands(r: CommandRegistry): void {
   r.register<{ target?: ColourTarget; name?: string; colour?: string }>({
     name: 'colour.addLayer',
+    writes: ['ground', 'layers'],
     description:
       'Add a per-pixel colour layer (Wonderdraft colour painter; RGBA at 1:4) and make it active. target: land (default - tints only the land, like the ground colour painter), water (only the sea), or all. One undo step. Returns its id.',
     args: S.obj({ target: S.oneOf(COLOUR_TARGETS, 'Default land.'), name: S.str('Layer name.'), colour: S.str('Swatch colour for the layer row, "#rrggbb".', { minLength: 6, maxLength: 7 }) }),
@@ -114,6 +115,7 @@ export function registerColourPaintCommands(r: CommandRegistry): void {
 
   r.register<StrokeArgs>({
     name: 'colour.paint',
+    writes: ['ground', 'layers'],
     description:
       'Paint colour along a path with the colour brush on a per-pixel colour layer: tip soft / hard / cloud, size, opacity (a cap - crossing the stroke never exceeds it), velocity (build-up; slower = more). One undo step. Overrides apply to this stroke only.',
     args: strokeArgs('brush', true),
@@ -129,6 +131,7 @@ export function registerColourPaintCommands(r: CommandRegistry): void {
 
   r.register<{ mode: FillMode; x?: number; y?: number; colour?: string; opacity?: number; tolerance?: number; layerId?: string; erase?: boolean }>({
     name: 'colour.fill',
+    writes: ['ground', 'layers'],
     description:
       'Bucket fill on a per-pixel colour layer. mode: land (all land), water (all sea), region (the connected area of similar colour on this layer, same side of the coast, from point x,y - needs x and y), selection (the lasso selection). opacity 0..1 (default 1 = replace), tolerance 0..1 for region (default 0.1). erase: remove paint instead. One undo step; big fills run in a worker.',
     args: S.obj(
@@ -183,6 +186,7 @@ export function registerColourPaintCommands(r: CommandRegistry): void {
 
   r.register<Record<string, never>>({
     name: 'palette.get',
+    writes: [],
     description: "The colour painter's palettes: the active theme's ground and water colours (Wonderdraft's own), recent colours, the brush colour, and each colour layer's target.",
     args: S.obj({}),
     run: (ctx) => {

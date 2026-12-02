@@ -133,6 +133,7 @@ export function registerOutputCommands(r: CommandRegistry): void {
 
   r.register<Record<string, never>>({
     name: 'theme.saved',
+    writes: [],
     title: 'List saved themes',
     description: 'The saved themes (global: every world sees them), plus the built-in ids theme.apply also takes.',
     args: S.obj({}),

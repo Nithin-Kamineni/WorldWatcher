@@ -27,11 +27,14 @@ import CasinoOutlinedIcon from '@mui/icons-material/CasinoOutlined';
 import CheckIcon from '@mui/icons-material/Check';
 import ChevronRightIcon from '@mui/icons-material/ChevronRight';
 import CloseIcon from '@mui/icons-material/Close';
+import WarningAmberOutlinedIcon from '@mui/icons-material/WarningAmberOutlined';
 import ImageOutlinedIcon from '@mui/icons-material/ImageOutlined';
+import LockOutlinedIcon from '@mui/icons-material/LockOutlined';
 import RadioButtonUncheckedIcon from '@mui/icons-material/RadioButtonUnchecked';
 import RemoveIcon from '@mui/icons-material/Remove';
 import VerticalAlignTopIcon from '@mui/icons-material/VerticalAlignTop';
 import type { PlanPreview, StepView } from '../../../editor/core/chat/planPreview';
+import { useEditorUiStore } from '../../../store/useEditorUiStore';
 import { su } from '../../../theme/uiScale';
 import { useEditor, useEditorVersion } from '../EditorContext';
 import { useEditorKeymap } from '../editorKeymap';
@@ -276,6 +279,17 @@ function ArgsField({ value, disabled, onApply, testid }: { value: Record<string,
 
 type Pending = { index: number; kind: 'untick' | 'reroll'; dependents: number[] };
 
+/** Plan 12 S1: one calm line under a step - out of the request (warning) or not allowed (blocked). */
+function ScopeNote({ text, tone, testid }: { text: string; tone: 'warning' | 'blocked'; testid: string }) {
+  const Icon = tone === 'blocked' ? LockOutlinedIcon : WarningAmberOutlinedIcon;
+  return (
+    <Box data-testid={testid} sx={{ display: 'flex', alignItems: 'flex-start', gap: 0.5, minWidth: 0, mt: 0.125 }}>
+      <Icon sx={{ fontSize: su(12), mt: `${su(1.5)}px`, flex: '0 0 auto', color: tone === 'blocked' ? 'text.secondary' : 'warning.main' }} />
+      <Typography sx={{ fontSize: su(11), lineHeight: 1.4, color: tone === 'blocked' ? 'text.secondary' : 'warning.main', wordBreak: 'break-word' }}>{text}</Typography>
+    </Box>
+  );
+}
+
 function StepRow({ preview, step, open, onToggleOpen, onAsk }: { preview: PlanPreview; step: StepView; open: boolean; onToggleOpen: () => void; onAsk: (p: Pending | null) => void }) {
   const status = preview.status;
   const busy = status === 'applying';
@@ -284,8 +298,11 @@ function StepRow({ preview, step, open, onToggleOpen, onAsk }: { preview: PlanPr
   const seed = seedOf(step);
   const previewing = status === 'previewing';
   const dependents = () => (previewing ? preview.dependentsOf(i) : []);
+  // Plan 12 S1: a blocked step (Protect land, a locked layer) can't be ticked; a ticked one that
+  // became blocked can still be unticked.
+  const blockedTick = !!step.blocked && !step.ticked;
   return (
-    <Box data-testid={`plan-step-${i}`} data-state={step.state} data-ticked={step.ticked}>
+    <Box data-testid={`plan-step-${i}`} data-state={step.state} data-ticked={step.ticked} data-blocked={step.blocked ? 'true' : undefined} data-scope-warning={step.scopeWarning ? 'true' : undefined}>
       <Box
         sx={{
           display: 'grid',
@@ -296,18 +313,23 @@ function StepRow({ preview, step, open, onToggleOpen, onAsk }: { preview: PlanPr
           opacity: step.ticked ? 1 : 0.55,
         }}
       >
-        <Checkbox
-          size="small"
-          checked={step.ticked}
-          disabled={busy || settled}
-          onChange={(_, on) => {
-            const deps = on ? [] : dependents();
-            if (!on && deps.length) onAsk({ index: i, kind: 'untick', dependents: deps });
-            else preview.setTicked(i, on);
-          }}
-          slotProps={{ input: { 'aria-label': `Include step ${i + 1}`, ...({ 'data-testid': `chat-step-tick-${i}` } as object) } }}
-          sx={{ p: 0, '& .MuiSvgIcon-root': { fontSize: su(18) } }}
-        />
+        <Tooltip disableInteractive title={blockedTick ? step.blocked! : ''}>
+          <span style={{ display: 'inline-flex' }}>
+            <Checkbox
+              size="small"
+              checked={step.ticked}
+              disabled={busy || settled || blockedTick}
+              {...(blockedTick ? { icon: <LockOutlinedIcon /> } : {})}
+              onChange={(_, on) => {
+                const deps = on ? [] : dependents();
+                if (!on && deps.length) onAsk({ index: i, kind: 'untick', dependents: deps });
+                else preview.setTicked(i, on);
+              }}
+              slotProps={{ input: { 'aria-label': blockedTick ? `Step ${i + 1} is blocked: ${step.blocked}` : `Include step ${i + 1}`, ...({ 'data-testid': `chat-step-tick-${i}` } as object) } }}
+              sx={{ p: 0, '& .MuiSvgIcon-root': { fontSize: su(18) } }}
+            />
+          </span>
+        </Tooltip>
         <Box sx={{ display: 'grid', placeItems: 'center' }}>
           {step.state === 'pending' && status === 'ready' ? (
             <Typography sx={{ fontSize: su(11), color: 'text.secondary', fontVariantNumeric: 'tabular-nums' }}>{i + 1}</Typography>
@@ -323,6 +345,13 @@ function StepRow({ preview, step, open, onToggleOpen, onAsk }: { preview: PlanPr
             <Mono title={commandsText(step)}>{commandsText(step)}</Mono>
             {seed !== null && <Mono>seed {seed}</Mono>}
           </Box>
+          {!!step.effects && (
+            <Typography noWrap data-testid={`plan-step-effects-${i}`} title={`Will change: ${step.effects}`} sx={{ fontSize: su(11), color: 'text.secondary', lineHeight: 1.4 }}>
+              Will change: {step.effects}
+            </Typography>
+          )}
+          {step.scopeWarning && <ScopeNote testid={`plan-step-warning-${i}`} tone="warning" text={step.scopeWarning} />}
+          {step.blocked && <ScopeNote testid={`plan-step-blocked-${i}`} tone="blocked" text={step.blocked} />}
         </Box>
         <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.25 }}>
           {step.ms !== undefined && step.state === 'done' && <Mono>{step.ms < 1000 ? `${Math.round(step.ms)} ms` : `${(step.ms / 1000).toFixed(1)} s`}</Mono>}
@@ -519,6 +548,8 @@ const OUTCOME_TEXT: Record<string, string> = { kept: 'Kept earlier', 'kept-separ
 export function PlanCard({ plan, outcome, session }: { plan: MapChatPlan; outcome?: StoredChatMessage['outcome']; session: ChatSession }) {
   const preview = session.previewFor(plan);
   usePreview(preview);
+  // Plan 12 S1: a step's "blocked" is read live - re-render when Protect land is switched.
+  useEditorUiStore((s) => s.chatProtectLand);
   const [open, setOpen] = useState<Set<number>>(() => new Set());
   const [pending, setPending] = useState<Pending | null>(null);
   if (!preview) return null;
@@ -527,6 +558,8 @@ export function PlanCard({ plan, outcome, session }: { plan: MapChatPlan; outcom
   const ticked = steps.filter((s) => s.ticked).length;
   const doneCount = steps.filter((s) => s.ticked && s.state === 'done').length;
   const running = steps.findIndex((s) => s.state === 'running');
+  const summary = preview.effectsSummary();
+  const warned = steps.filter((s) => !s.ticked && (s.scopeWarning || s.blocked)).length;
   const toggleOpen = (i: number) =>
     setOpen((s) => {
       const n = new Set(s);
@@ -566,6 +599,12 @@ export function PlanCard({ plan, outcome, session }: { plan: MapChatPlan; outcom
       }
     >
       {status === 'applying' && <LinearProgress variant="determinate" value={Math.min(100, pct)} color="info" sx={{ height: su(4), borderRadius: su(2), mb: 0.5 }} />}
+      {summary !== undefined && (
+        <Typography data-testid="plan-effects" sx={{ fontSize: su(12), color: 'text.secondary', mb: 0.25 }}>
+          {summary ? `Will change: ${summary}` : ticked ? 'Changes nothing on the map' : 'No steps ticked'}
+          {warned > 0 && ` · ${warned} step${warned === 1 ? '' : 's'} left off (see below)`}
+        </Typography>
+      )}
       <Box sx={{ display: 'flex', flexDirection: 'column' }}>
         {steps.map((s) => (
           <Box key={s.index}>

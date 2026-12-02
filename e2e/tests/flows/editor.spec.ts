@@ -48,6 +48,10 @@ test('editor: create an atlas map, paint, save, reload - the pixels and layers c
   await seedConsent(page);
   await page.goto(scratch.worldUrl('/atlas'));
   await page.getByTestId('atlas-new-map').click();
+  // Plan 12 S1: New map opens on World (a generated globe); this test paints its own land on a
+  // flat map, so it takes Continent > Empty sea (nothing generated).
+  await page.getByTestId('new-map-kind-continent').click();
+  await page.getByTestId('new-map-preset-blank').click();
   await page.getByTestId('new-map-name').fill('E2E Northern Reaches');
   await page.getByTestId('new-map-create').click();
   await expect(page).toHaveURL(/\/editor\/e2e-northern-reaches$/);
