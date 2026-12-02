@@ -19,6 +19,8 @@ import type { EditorScene } from '../render/EditorScene';
 import { buildDetailDocument, repullTargets, resampledRasterIds, resampleJobFor, tileRefsByRaster, withTrace } from '../core/atlas/detailMap';
 import { clampRect, type DetailResolution, type Rect } from '../core/atlas/detailRect';
 import { runResample } from '../core/atlas/detailResample';
+import type { GlobeFrame } from '../core/atlas/geoFrame';
+import type { ChildMode, RungId } from '../core/atlas/scaleLadder';
 import { encodeTile, inflateTile } from '../core/raster/tileCodec';
 import { rasterOwner } from '../core/document/rasterIds';
 import { migrate } from '../core/document/migrate';
@@ -33,9 +35,17 @@ export interface DetailProgress {
 }
 
 export interface CreateDetailInput {
+  /** The parent-px box (for a framed child: `frameBounds(frame)`). */
   rect: Rect;
   name: string;
   resolution: DetailResolution;
+  /** Plan 12 S5: a globe parent's re-centred frame (atlas/geoFrame.ts); the child's size is then
+   * `frame.childWidth` x `frame.childHeight` and `resolution` is ignored. */
+  frame?: GlobeFrame;
+  /** How the child is made (atlas/scaleLadder.ts modeForZoom); default 'resample'. */
+  mode?: ChildMode;
+  /** What the DM said they are making ("I'm making a..."). */
+  kind?: RungId;
 }
 
 /** Longest side of the parent render stored as the child's trace image. */

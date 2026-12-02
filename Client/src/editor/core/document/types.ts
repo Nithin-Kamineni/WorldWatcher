@@ -14,6 +14,7 @@ import type { OverlayItem } from './overlays';
 import type { PinItem } from './pins';
 import type { RiverItem } from './rivers';
 import type { ParentLink } from './parentLink';
+import type { FeatureNames } from './featureNames';
 import type { WorldgenRecord } from '../worldgen/record';
 import type { ThemeExtras } from '../theme/themeExtras';
 
@@ -208,6 +209,9 @@ export interface MapProjectDoc {
    * PARENT's image px. The breadcrumb walks `map_projects.parent_project_id`; this is for
    * re-pulling terrain and drawing the child's outline on the parent. */
   parent?: ParentLink;
+  /** R9 (Plan 12 S5, document/featureNames.ts): one name per river / range / sea across every map
+   * of the chain, by feature id. Omitted when empty. */
+  featureNames?: FeatureNames;
   /** Phase 8: what an import could not map (Plan/05 §5.2b: "kept in `raw`, never silently
    * dropped") - e.g. `raw.wonderdraft = { report, unknown }`. Kept whole by migrate(). */
   raw?: Record<string, unknown>;

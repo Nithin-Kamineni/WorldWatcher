@@ -22,8 +22,12 @@ import type { ChildMode, RungId } from '../atlas/scaleLadder';
 export interface ParentSyncBase {
   /** The parent's `map_projects.revision` at the last pull / push. */
   revision: number;
-  /** rasterId -> tile key (string) -> tile hash the parent gave at that revision ('' = empty). */
+  /** rasterId -> child tile key (string) -> hash of the CHILD's tile right after the last sync
+   * (empty tile = no entry). Differs from the live tile = the child edited it since. */
   tiles: Record<string, Record<string, string>>;
+  /** rasterId -> child tile key -> hash of what the PARENT resampled into that tile at the last
+   * sync. Differs from a fresh resample = the parent was edited there since. */
+  parentTiles: Record<string, Record<string, string>>;
   /** Copied vector item id -> hash of the item as the child got it (parentSync.itemHash). */
   items: Record<string, string>;
   /** ISO time of the last sync. */
@@ -68,9 +72,12 @@ function strMap(v: unknown): Record<string, string> {
 
 function normalizeSync(v: unknown): ParentSyncBase | undefined {
   if (!isObj(v)) return undefined;
-  const tiles: Record<string, Record<string, string>> = {};
-  if (isObj(v.tiles)) for (const [rid, m] of Object.entries(v.tiles)) tiles[rid] = strMap(m);
-  return { revision: fin(v.revision, 0), tiles, items: strMap(v.items), ...(typeof v.at === 'string' ? { at: v.at } : {}) };
+  const nested = (src: unknown) => {
+    const out: Record<string, Record<string, string>> = {};
+    if (isObj(src)) for (const [rid, m] of Object.entries(src)) out[rid] = strMap(m);
+    return out;
+  };
+  return { revision: fin(v.revision, 0), tiles: nested(v.tiles), parentTiles: nested(v.parentTiles), items: strMap(v.items), ...(typeof v.at === 'string' ? { at: v.at } : {}) };
 }
 
 const MODES = new Set(['resample', 'refine', 'context']);

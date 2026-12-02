@@ -22,7 +22,8 @@ import type { TraceItem } from '../document/overlays';
 import { rasterOwner } from '../document/rasterIds';
 import { rasterStoreFormat } from '../paint/colourLayer';
 import { childCanvasSize, childScale, mapPoints, maskResampleSpec, pointsTouchRect, type DetailResolution, type Rect } from './detailRect';
-import type { ResampleJob, ResampleSource } from './detailResample';
+import type { ResampleJob, ResampleSource, RowResampleJob } from './detailResample';
+import { frameRows, type GlobeFrame } from './geoFrame';
 
 /** Raster layer kinds whose masks are resampled into a child. */
 // Plan/10 GLB2: the Unexplored mask too - a detail map of an unexplored corner starts unexplored,
@@ -187,4 +188,30 @@ export function repullTargets(parent: MapProjectDoc, child: MapProjectDoc, paren
     if (cl && pl && cl.kind === pl.kind) out.set(rid, { rasterId: rid, parentLayer: pl, childLayer: cl });
   }
   return [...out.values()];
+}
+
+/** Plan 12 S5: the resample job for one store of a child, whatever its link - a framed child (a
+ * globe parent, geoFrame.ts) gets a reprojected row job that wraps across the date line; an
+ * unframed one the classic axis-aligned crop. Used by create, re-pull and flow-down alike. */
+export function childResampleJob(
+  parentDoc: Pick<MapProjectDoc, 'raster' | 'canvas'>,
+  layer: Layer,
+  link: { rect: Rect; frame?: GlobeFrame },
+  child: { width: number; height: number },
+  tiles: Map<number, Uint8Array>,
+): ResampleJob | RowResampleJob {
+  if (!link.frame) return resampleJobFor(parentDoc, layer, link.rect, child, tiles);
+  const fmt = rasterStoreFormat(layer, parentDoc.raster);
+  const scale = fmt.scale!;
+  const dstWidth = Math.ceil(child.width * scale);
+  const dstHeight = Math.ceil(child.height * scale);
+  const source: ResampleSource = {
+    tileSize: fmt.tileSize!,
+    channels: (fmt.channels ?? 1) as 1 | 4,
+    maskWidth: Math.ceil(parentDoc.canvas.width * scale),
+    maskHeight: Math.ceil(parentDoc.canvas.height * scale),
+    tiles,
+  };
+  // Parent and child stores share the layer's scale (same layer, same raster spec).
+  return { source, dstWidth, dstHeight, rows: frameRows(link.frame, scale, scale, dstHeight), wrapX: true };
 }

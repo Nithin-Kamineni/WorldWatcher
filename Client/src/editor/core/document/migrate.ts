@@ -8,6 +8,7 @@
  *
  * Pure; `migrate.test.ts` runs it against stored fixtures. */
 import { normalizeParentLink } from './parentLink';
+import { normalizeFeatureNames } from './featureNames';
 import { createDocument, defaultGrid } from './createDocument';
 import { normalizeRivers } from './rivers';
 import { normalizeWorldgen } from '../worldgen/record';
@@ -221,5 +222,6 @@ export function migrate(raw: unknown): MapProjectDoc {
     raster: { tileSize: 512, scale: num(rasterRaw.scale, 0.5, 0.125, 1), tiles: migrateTiles(rasterRaw.tiles, layerIds) },
     // Plan 12 S5 (document/parentLink.ts): frame, mode, context and the sync base ride along.
     ...(normalizeParentLink(src.parent) ? { parent: normalizeParentLink(src.parent)! } : {}),
+    ...(normalizeFeatureNames(src.featureNames) ? { featureNames: normalizeFeatureNames(src.featureNames)! } : {}),
   };
 }
