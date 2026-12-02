@@ -4,6 +4,7 @@ import Button from '@mui/material/Button';
 import ButtonBase from '@mui/material/ButtonBase';
 import Chip from '@mui/material/Chip';
 import FormControlLabel from '@mui/material/FormControlLabel';
+import IconButton from '@mui/material/IconButton';
 import MenuItem from '@mui/material/MenuItem';
 import Stack from '@mui/material/Stack';
 import Switch from '@mui/material/Switch';
@@ -32,6 +33,7 @@ import {
   setPinLink,
 } from '../../editor/core/atlas/pinActions';
 import { peopleFactsForPin } from '../../editor/core/worldgen/applyPeople';
+import { townCardFor } from '../../editor/core/worldgen/townCard';
 import { entityHref, prepareOpen } from '../atlas/openEntity';
 import { su } from '../../theme/uiScale';
 import { useEditor, useEditorVersion } from './EditorContext';
@@ -39,6 +41,7 @@ import { EntityTypeBadge } from './EntityPicker';
 import { usePinUiVersion } from './atlasUi';
 import { AddPinGroupMenu } from './PinGroupControls';
 import { SelectionCard } from './SelectionCard';
+import { TownCard } from './people/TownCard';
 import { ToolField } from './ToolFields';
 
 export function Marker({ colour, glyph, size }: { colour: string; glyph: PinGlyph; size: number }) {
@@ -97,10 +100,37 @@ export function PinToolOptions() {
   // unlinked generated pin is a place, not a mistake - so it reads as one, not as "unlinked".
   const facts = peopleFactsForPin(editor, pin.id);
   const generatedPlace = !!facts && d.state === 'unlinked';
+  // Plan 12 S7 (preview 6): a generated settlement gets the town card instead of the facts box -
+  // while it is unlinked or linked to an article (the one "Make article" made, or one the DM
+  // picked). Linked to an NPC / faction / ..., the link card stays the pin's headline.
+  const town = !!townCardFor(editor, pin.id) && (!pin.link || pin.link.type === 'article');
   return (
     <Stack spacing={1.25} sx={{ mt: 1 }} data-testid="pin-options">
       <SelectionCard title="pin" count={1} testId="pin-selection" subtitle="Drag to move · arrows nudge · Del removes · Esc deselects">
         <Stack spacing={1.25}>
+          {town ? (
+            <ToolField id="link">
+              <Box sx={{ p: 1.5, borderRadius: 2, border: 1, borderColor: alpha(style.colour, 0.45), bgcolor: 'background.paper' }} data-testid="pin-town" data-state={d.state}>
+                <TownCard editor={editor} pinId={pin.id} linkedArticleId={pin.link && d.state !== 'missing' ? pin.link.id : null} />
+                <Stack direction="row" sx={{ alignItems: 'center', gap: 0.5, mt: 1, pt: 0.75, borderTop: 1, borderColor: 'divider' }}>
+                  {d.state === 'missing' && <WarningAmberIcon color="error" sx={{ fontSize: su(15) }} />}
+                  <Typography variant="caption" color={d.state === 'missing' ? 'error.main' : 'text.secondary'} noWrap sx={{ flex: 1, minWidth: 0 }} data-testid="pin-link-name">
+                    {d.state === 'missing' ? 'The linked article was deleted' : pin.link ? `Article: ${d.text}` : 'No article linked'}
+                  </Typography>
+                  <Button size="small" startIcon={<LinkIcon />} onClick={() => requestPinLink(editor, pin.id, 'relink')} data-testid="pin-link-change" sx={{ minWidth: 0, flex: 'none' }}>
+                    {pin.link ? 'Change' : 'Link…'}
+                  </Button>
+                  {pin.link && (
+                    <Tooltip title="Clear the link" disableInteractive>
+                      <IconButton size="small" aria-label="Clear link" onClick={() => void setPinLink(editor, pin.id, null)} data-testid="pin-link-clear">
+                        <LinkOffIcon sx={{ fontSize: su(16) }} />
+                      </IconButton>
+                    </Tooltip>
+                  )}
+                </Stack>
+              </Box>
+            </ToolField>
+          ) : (
           <ToolField id="link">
             <Box
               sx={{
@@ -173,6 +203,7 @@ export function PinToolOptions() {
               </Stack>
             </Box>
           </ToolField>
+          )}
 
           <ToolField id="glyph">
             <GlyphPicker colour={style.colour} value={pin.glyph ?? null} fallback={style.glyph !== 'pin' ? style.glyph : defaultPinGlyph(pin.link?.type)} onChange={(g) => void setPinGlyph(editor, pin.id, g)} />

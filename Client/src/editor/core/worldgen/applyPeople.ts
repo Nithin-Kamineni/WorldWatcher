@@ -31,6 +31,22 @@
  *   - `doc.people` (PeopleRecord) keeps the settings and the facts keyed by the document ids, so a
  *     pin card can say why a town is there (`peopleFactsForPin`).
  *
+ * Plan 12 S7 (NM8) adds four parts on the engine's `result.society`:
+ *
+ *       trade     -> "Trade routes" paths layer (ochre, dashed / dotted, width by volume), ids `ppt`
+ *       religions -> "Religions" regions layer (a domain layer, hidden, NOT GM-only), ids `ppf`
+ *       lairs     -> "Monster lairs" pins (skull, GM-only), ids `ppx`, and "Monster ranges"
+ *                    regions (domain, GM-only, hidden), ids `ppy`
+ *       ruins     -> "Ruins" pins, ids `ppu`
+ *
+ *     The record is version 2 (`people/societyRecord.ts`): economy, faith and arms facts per
+ *     settlement / kingdom are refreshed whenever settlements are written or trade / religions
+ *     run; a settlement's `edits` (the town card's overrides) survive a re-run with the same pin id.
+ *     Heraldry (`settings.heraldry`): a kingdom's arms from its colour and its capital's trade, a
+ *     capital / city / town's arms differenced from its kingdom's; villages none. A lair's stat
+ *     block is a compendium REFERENCE resolved through an injected `CreatureSink` before the undo
+ *     step (editor/io/peopleCreatures.ts) - never a copied stat block.
+ *
  * Pure apart from the `Editor` it is handed (no React, no DOM, no fetch). */
 import type { Editor } from '../Editor';
 import { allLayers } from '../document/createDocument';
@@ -50,6 +66,24 @@ import { buildPeople } from './people/build';
 import { addFreshwater, addRiverCourses, peopleInputFromFields, peopleInputFromSamplers } from './people/peopleInput';
 import { normalizePeopleRecord, PEOPLE_VERSION } from './people/record';
 import { normalizePeopleSettings } from './people/settings';
+import { GOOD_INFO } from './people/society';
+import {
+  societySettingsOf,
+  type KingdomSociety,
+  type PeopleFrontEntry,
+  type PeopleHeresyEntry,
+  type PeopleLairEntry,
+  type PeopleRecordV2,
+  type PeopleReligionEntry,
+  type PeopleRuinEntry,
+  type PeopleSettlementEntry,
+  type PeopleTradeRouteEntry,
+  type SettlementSociety,
+} from './people/societyRecord';
+import type { Good, RuinReason, SocietyResult } from './people/societyTypes';
+import { BIOME_IDS } from './biomes';
+import { armsFor, motifsFor, nearestTincture } from '../heraldry';
+import type { Arms } from '../heraldry/types';
 import {
   PEOPLE_PARTS,
   type ChokeReason,
@@ -57,9 +91,9 @@ import {
   type PeopleInput,
   type PeopleLabelKind,
   type PeoplePart,
-  type PeopleRecord,
   type PeopleResult,
   type PeopleSettings,
+  type Settlement,
   type PlacedLabel,
   type SettlementTier,
   type SiteReason,
@@ -122,10 +156,35 @@ export const setDefaultFactionSink = (f: FactionSinkFactory | null): void => {
 };
 export const getDefaultFactionSink = (editor: Editor): FactionSink | null => defaultFactionSink?.(editor) ?? null;
 
+// ------------------------------------------------------------------------------ creatures (S7)
+
+/** Finds a lair's compendium creature by its exact stat block name (the editor core never fetches).
+ * A reference only - the record keeps the id, never stat block text. */
+export interface CreatureSink {
+  /** One id (or null = not in the compendium) per name, same order. */
+  resolve(names: string[]): Promise<Array<string | null>>;
+}
+
+export type CreatureSinkFactory = (editor: Editor) => CreatureSink | null;
+let defaultCreatureSink: CreatureSinkFactory | null = null;
+/** editor/io/peopleCreatures.ts installs the API sink. */
+export const setDefaultCreatureSink = (f: CreatureSinkFactory | null): void => {
+  defaultCreatureSink = f;
+};
+export const getDefaultCreatureSink = (editor: Editor): CreatureSink | null => defaultCreatureSink?.(editor) ?? null;
+
 // ------------------------------------------------------------------------------ naming
 
+/** Plan 12 S7's parts. The engine side appends them to `PEOPLE_PARTS` too; this list keeps the
+ * editor side working whichever lands first. */
+export type SocietyPart = 'trade' | 'religions' | 'lairs' | 'ruins';
+export const SOCIETY_PARTS: readonly SocietyPart[] = ['trade', 'religions', 'lairs', 'ruins'];
+export type AnyPeoplePart = PeoplePart | SocietyPart;
+/** Every part, S6 then S7, once each. */
+export const ALL_PEOPLE_PARTS: readonly AnyPeoplePart[] = [...new Set<AnyPeoplePart>([...PEOPLE_PARTS, ...SOCIETY_PARTS])];
+
 export const SETTLE_LABEL = 'Settle the world';
-export const PART_LABELS: Record<PeoplePart, string> = {
+export const PART_LABELS: Record<AnyPeoplePart, string> = {
   settlements: 'Generate settlements',
   roads: 'Generate roads',
   seaLanes: 'Generate sea lanes',
@@ -134,10 +193,32 @@ export const PART_LABELS: Record<PeoplePart, string> = {
   cultures: 'Generate cultures',
   landmarks: 'Generate landmarks',
   labels: 'Place names',
+  trade: 'Generate trade routes',
+  religions: 'Generate religions',
+  lairs: 'Generate monster lairs',
+  ruins: 'Generate ruins',
 };
 
 /** `params.worldgenPeople` of each generated layer. */
-export type PeopleLayerKey = 'kingdoms' | 'provinces' | 'cultures' | 'settlements' | 'strongholds' | 'landmarks' | 'roads' | 'seaLanes' | 'realmLabels' | 'townLabels' | 'localLabels' | 'cultureLabels' | 'landmarkLabels';
+export type PeopleLayerKey =
+  | 'kingdoms'
+  | 'provinces'
+  | 'cultures'
+  | 'settlements'
+  | 'strongholds'
+  | 'landmarks'
+  | 'roads'
+  | 'seaLanes'
+  | 'realmLabels'
+  | 'townLabels'
+  | 'localLabels'
+  | 'cultureLabels'
+  | 'landmarkLabels'
+  | 'tradeRoutes'
+  | 'religions'
+  | 'lairs'
+  | 'monsterRanges'
+  | 'ruins';
 
 interface LayerSpec {
   kind: LayerKind;
@@ -162,10 +243,15 @@ export const PEOPLE_LAYERS: Record<PeopleLayerKey, LayerSpec> = {
   localLabels: { kind: 'labels', name: 'Local names', params: {} },
   cultureLabels: { kind: 'labels', name: 'Culture names', params: {}, gmOnly: true, hidden: true },
   landmarkLabels: { kind: 'labels', name: 'Landmark names', params: {}, gmOnly: true },
+  tradeRoutes: { kind: 'paths', name: 'Trade routes', params: {} },
+  religions: { kind: 'regions', name: 'Religions', params: { domain: true }, hidden: true },
+  lairs: { kind: 'pins', name: 'Monster lairs', params: { colour: '#6b1d1d', glyph: 'skull' }, gmOnly: true },
+  monsterRanges: { kind: 'regions', name: 'Monster ranges', params: { domain: true }, gmOnly: true, hidden: true },
+  ruins: { kind: 'pins', name: 'Ruins', params: { colour: '#6e6253', glyph: 'ruins' } },
 };
 
 /** Id prefix per thing (labels: `ppL` + the letter of the part they name). */
-const PREFIX = {
+export const PEOPLE_PREFIX = {
   kingdom: 'ppk',
   province: 'ppv',
   culture: 'ppc',
@@ -174,7 +260,14 @@ const PREFIX = {
   landmark: 'ppm',
   road: 'ppr',
   seaLane: 'ppl',
+  // Plan 12 S7
+  trade: 'ppt',
+  religion: 'ppf',
+  lair: 'ppx',
+  range: 'ppy',
+  ruin: 'ppu',
 } as const;
+const PREFIX = PEOPLE_PREFIX;
 const LABEL_LETTER: Record<PeopleLabelKind, string> = { kingdom: 'k', province: 'v', culture: 'c', capital: 's', city: 's', town: 's', village: 's', stronghold: 'h', landmark: 'm' };
 const labelPrefix = (k: PeopleLabelKind) => `ppL${LABEL_LETTER[k]}`;
 
@@ -183,7 +276,7 @@ const labelPrefix = (k: PeopleLabelKind) => `ppL${LABEL_LETTER[k]}`;
 export const isPeopleId = (id: string, prefix: string): boolean => id.startsWith(prefix) && id.includes('.');
 
 /** Which label kinds a run writes for its parts. */
-function labelKindsFor(parts: ReadonlySet<PeoplePart>, labels: boolean): Set<PeopleLabelKind> {
+function labelKindsFor(parts: ReadonlySet<AnyPeoplePart>, labels: boolean): Set<PeopleLabelKind> {
   const out = new Set<PeopleLabelKind>();
   if (parts.has('labels')) return new Set(Object.keys(LABEL_LETTER) as PeopleLabelKind[]);
   if (!labels) return out;
@@ -240,7 +333,7 @@ const LANDMARK_GLYPH: Record<LandmarkKind, PinGlyph> = {
 };
 const SETTLEMENT_GLYPH: Record<SettlementTier, PinGlyph> = { capital: 'city', city: 'city', town: 'town', village: 'town' };
 /** Pin tiers for settlements (1 world .. 5 street, like landmarks). */
-const SETTLEMENT_PIN_TIER: Record<SettlementTier, PinTier> = { capital: 2, city: 3, town: 4, village: 5 };
+export const SETTLEMENT_PIN_TIER: Record<SettlementTier, PinTier> = { capital: 2, city: 3, town: 4, village: 5 };
 const STRONGHOLD_GLYPH: Record<StrongholdKind, PinGlyph> = { castle: 'castle', toll: 'tower', watchtower: 'tower' };
 
 // ------------------------------------------------------------------------------ input
@@ -312,8 +405,30 @@ function inputHasLand(input: PeopleInput): boolean {
 // ------------------------------------------------------------------------------ record
 
 /** `doc.people`, or null when the map was never settled. */
-export function peopleRecordOf(editor: Editor): PeopleRecord | null {
+export function peopleRecordOf(editor: Editor): PeopleRecordV2 | null {
   return normalizePeopleRecord(editor.doc.people);
+}
+
+/** A good's display name ("Sea salt"), falling back to the id. */
+export function goodName(g: Good): string {
+  return GOOD_INFO[g]?.name ?? cap(g.replace(/-/g, ' '));
+}
+
+export const RUIN_TEXT: Record<RuinReason, string> = {
+  'river-moved': 'the river moved away',
+  'climate-dried': 'the land dried out',
+  'mine-exhausted': 'the mines ran out',
+  'kingdom-fell': 'its kingdom fell',
+  plague: 'plague',
+  war: 'war',
+  volcano: 'the volcano',
+  flood: 'a great flood',
+};
+
+/** "~300 years ago" rounding: exact under 20, tens under 200, fifties above. */
+export function roughYears(n: number): number {
+  const y = Math.max(0, Math.round(n));
+  return y < 20 ? y : y < 200 ? Math.round(y / 10) * 10 : Math.round(y / 50) * 50;
 }
 
 const fmt = (n: number) => n.toLocaleString('en-US');
@@ -355,7 +470,26 @@ export function peopleFactsForPin(editor: Editor, pinId: string): { title: strin
     const where = [lang, province && province !== realm ? `${province}, ${realm}` : realm].filter(Boolean).join(' · ');
     if (where) lines.push(where);
     if (s.population > 0) lines.push(`${roughPopulation(s.population)} people`);
+    // S7: "Exports salt · Faith: The Tide Mother" (the town card's overrides win)
+    const ex = s.edits?.export ?? (s.export ? goodName(s.export).toLowerCase() : '');
+    const faith = s.edits?.faith ?? (s.faith !== undefined && s.faith >= 0 ? (rec.religions[s.faith]?.name ?? '') : '');
+    const econ = [ex && `Exports ${ex}`, faith && `Faith: ${faith}`].filter(Boolean).join(' · ');
+    if (econ) lines.push(econ);
     return { title: s.name, lines };
+  }
+  const lair = rec.lairs.find((e) => e.pinId === pinId);
+  if (lair) {
+    const lines = [[lair.creatureName, lair.terrain].filter(Boolean).join(' · ')];
+    if (lair.why) lines.push(lair.why);
+    if (lair.rangeKm > 0) lines.push(`Hunts up to ${fmt(Math.round(lair.rangeKm))} km away`);
+    return { title: lair.name, lines };
+  }
+  const ruin = rec.ruins.find((e) => e.pinId === pinId);
+  if (ruin) {
+    const lines = [`Ruins of a ${ruin.wasTier} · ${RUIN_TEXT[ruin.reason] ?? ruin.reason}`];
+    if (ruin.why) lines.push(ruin.why);
+    if (ruin.yearsAgo > 0) lines.push(`Abandoned ~${fmt(roughYears(ruin.yearsAgo))} years ago`);
+    return { title: ruin.name, lines };
   }
   const h = rec.strongholds.find((e) => e.pinId === pinId);
   if (h) {
@@ -433,6 +567,49 @@ function hash36(nums: readonly number[]): string {
   return (h >>> 0).toString(36);
 }
 
+/** FNV-1a of a string, as an arms seed. */
+function seedOf(s: string): number {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < s.length; i++) {
+    h ^= s.charCodeAt(i);
+    h = Math.imul(h, 0x01000193) >>> 0;
+  }
+  return h >>> 0;
+}
+
+/** Heraldry never fails a settle: a throw means "no arms". */
+function safeArms(o: Parameters<typeof armsFor>[0]): Arms | undefined {
+  try {
+    return armsFor(o);
+  } catch {
+    return undefined;
+  }
+}
+function safeMotifs(o: Parameters<typeof motifsFor>[0]): ReturnType<typeof motifsFor> {
+  try {
+    return motifsFor(o);
+  } catch {
+    return [];
+  }
+}
+
+/** The S7 keys a refresh replaces (a settlement's `edits` are the DM's and are never among them). */
+const SETTLEMENT_SOCIETY_KEYS = ['export', 'exportSource', 'imports', 'wealth', 'faith', 'heresy', 'demographics', 'trade', 'arms', 'biome'] as const;
+const KINGDOM_SOCIETY_KEYS = ['arms', 'population', 'soldiers', 'chiefExport', 'faith'] as const;
+function stripKeys<T extends object>(e: T, keys: readonly string[]): T {
+  const c = { ...e } as Record<string, unknown>;
+  for (const k of keys) delete c[k];
+  return c as T;
+}
+
+/** The biome id at an image-px point of the engine's grid, or undefined (sea / unknown). */
+function biomeAt(input: PeopleInput, x: number, y: number): string | undefined {
+  const gx = Math.max(0, Math.min(input.w - 1, Math.floor((x / input.canvas.width) * input.w)));
+  const gy = Math.max(0, Math.min(input.h - 1, Math.floor((y / input.canvas.height) * input.h)));
+  const b = input.biome[gy * input.w + gx];
+  return b !== undefined && b < BIOME_IDS.length ? BIOME_IDS[b] : undefined;
+}
+
 // ------------------------------------------------------------------------------ settle
 
 export interface PeopleCounts {
@@ -446,6 +623,11 @@ export interface PeopleCounts {
   landmarks: number;
   labels: number;
   factions: number;
+  // Plan 12 S7
+  tradeRoutes: number;
+  religions: number;
+  lairs: number;
+  ruins: number;
 }
 
 export interface PeopleOutcome {
@@ -459,17 +641,19 @@ export interface PeopleOutcome {
 
 export interface SettleOptions {
   settings?: Partial<PeopleSettings>;
-  /** What to (re)write; default every part. */
-  parts?: PeoplePart[];
+  /** What to (re)write; default every part (S6 and S7). */
+  parts?: AnyPeoplePart[];
   /** Image-px polygon, flat [x0, y0, ...]: settle / claim only inside it. */
   area?: number[] | null;
   signal?: AbortSignal;
   label?: string;
   /** Default: `getDefaultFactionSink(editor)`; null = no factions. */
   factionSink?: FactionSink | null;
+  /** Default: `getDefaultCreatureSink(editor)`; null = lairs without compendium links. */
+  creatureSink?: CreatureSink | null;
 }
 
-const zeroCounts = (): PeopleCounts => ({ settlements: 0, roads: 0, seaLanes: 0, strongholds: 0, kingdoms: 0, provinces: 0, cultures: 0, landmarks: 0, labels: 0, factions: 0 });
+const zeroCounts = (): PeopleCounts => ({ settlements: 0, roads: 0, seaLanes: 0, strongholds: 0, kingdoms: 0, provinces: 0, cultures: 0, landmarks: 0, labels: 0, factions: 0, tradeRoutes: 0, religions: 0, lairs: 0, ruins: 0 });
 
 /** Run `body` as ONE undo step, joining an open group (an automation batch). */
 function asOneStep<T>(editor: Editor, label: string, body: () => Promise<T>): Promise<T> {
@@ -494,13 +678,15 @@ export function peopleLayer(editor: Editor, key: PeopleLayerKey): Layer | undefi
 
 /** The engine's stage ids, mapped onto the card's rows (by name, so any engine naming works). */
 const STAGE_ROWS: Array<{ id: string; label: string; weight: number; match: RegExp }> = [
-  { id: 'settlements', label: 'Settlements', weight: 0.3, match: /habit|settle|site|town/i },
-  { id: 'roads', label: 'Roads', weight: 0.2, match: /road|lane|strong|castle|choke/i },
-  { id: 'kingdoms', label: 'Kingdoms', weight: 0.2, match: /king|prov|border|realm/i },
-  { id: 'cultures', label: 'Cultures', weight: 0.08, match: /cult|lang|name/i },
-  { id: 'landmarks', label: 'Landmarks', weight: 0.07, match: /landmark/i },
+  { id: 'settlements', label: 'Settlements', weight: 0.27, match: /habit|settle|site|town/i },
+  { id: 'roads', label: 'Roads', weight: 0.18, match: /road|lane|strong|castle|choke/i },
+  { id: 'kingdoms', label: 'Kingdoms', weight: 0.18, match: /king|prov|border|realm/i },
+  { id: 'cultures', label: 'Cultures', weight: 0.07, match: /cult|lang|name/i },
+  { id: 'landmarks', label: 'Landmarks', weight: 0.06, match: /landmark/i },
+  // Plan 12 S7: the society stages (engine ids economy / trade / faiths / lairs / ruins)
+  { id: 'society', label: 'Economy & faiths', weight: 0.1, match: /econom|trade|faith|lair|ruin/i },
   { id: 'labels', label: 'Labels', weight: 0.05, match: /label/i },
-  { id: 'write', label: 'Writing to the map', weight: 0.1, match: /^$/ },
+  { id: 'write', label: 'Writing to the map', weight: 0.09, match: /^$/ },
 ];
 
 function engineStageListener(progress: ProgressHandle): (...args: unknown[]) => void {
@@ -556,7 +742,7 @@ export async function settleWorld(editor: Editor, opts: SettleOptions = {}): Pro
     return { applied: false, message, counts, ms: performance.now() - t0 };
   };
   if (editor.doc.mode !== 'atlas') return fail('Settlements and kingdoms are an atlas map feature.');
-  const parts = new Set<PeoplePart>(opts.parts?.length ? opts.parts : PEOPLE_PARTS);
+  const parts = new Set<AnyPeoplePart>(opts.parts?.length ? opts.parts : ALL_PEOPLE_PARTS);
   const prev = peopleRecordOf(editor);
   const worldSeed = normalizeWorldgen(editor.doc.worldgen)?.settings.seed;
   const given = Object.fromEntries(Object.entries(opts.settings ?? {}).filter(([, v]) => v !== undefined)) as Partial<PeopleSettings>;
@@ -572,6 +758,10 @@ export async function settleWorld(editor: Editor, opts: SettleOptions = {}): Pro
   if (parts.has('landmarks')) keys.add('landmarks');
   if (parts.has('roads')) keys.add('roads');
   if (parts.has('seaLanes')) keys.add('seaLanes');
+  if (parts.has('trade')) keys.add('tradeRoutes');
+  if (parts.has('religions')) keys.add('religions');
+  if (parts.has('lairs')) keys.add('lairs').add('monsterRanges');
+  if (parts.has('ruins')) keys.add('ruins');
   for (const k of labelKinds) keys.add(LABEL_LAYER[k]);
   const locked = [...keys].map((k) => peopleLayer(editor, k)).filter((l): l is Layer => !!l && l.locked);
   if (locked.length) return fail(`${locked.map((l) => `"${l.name}"`).join(', ')} ${locked.length === 1 ? 'is' : 'are'} locked - unlock ${locked.length === 1 ? 'it' : 'them'} to regenerate.`);
@@ -598,7 +788,20 @@ export async function settleWorld(editor: Editor, opts: SettleOptions = {}): Pro
   }
   for (const r of STAGE_ROWS) if (r.id !== 'write') stageProgress(progress, r.id, 'done', result.timings.filter((t) => r.match.test(t.id)).reduce((s, t) => s + t.ms, 0));
 
-  const label = opts.label ?? (parts.size === PEOPLE_PARTS.length || parts.size > 2 ? SETTLE_LABEL : PART_LABELS[[...parts][0]]);
+  // Plan 12 S7: the society stage's output (absent from an engine / fake that predates it)
+  const society: SocietyResult | null = (result as PeopleResult & { society?: SocietyResult }).society ?? null;
+  const soc = societySettingsOf(result.settings);
+  // a society layer is only made when this run has something for it (an existing one is still emptied)
+  const societyHas: Partial<Record<PeopleLayerKey, boolean>> = {
+    tradeRoutes: !!society?.tradeRoutes.length,
+    religions: !!society?.religions.length,
+    lairs: !!society?.lairs.length,
+    monsterRanges: !!society?.lairs.some((l) => l.range.length >= 6),
+    ruins: !!society?.ruins.length,
+  };
+  for (const k of Object.keys(societyHas) as PeopleLayerKey[]) if (keys.has(k) && !societyHas[k] && !peopleLayer(editor, k)) keys.delete(k);
+
+  const label = opts.label ?? (parts.size === ALL_PEOPLE_PARTS.length || parts.size > 2 ? SETTLE_LABEL : PART_LABELS[[...parts][0]]);
   const tag = `${(result.settings.seed >>> 0).toString(36)}${area ? `a${hash36(area)}` : ''}`;
   const canvas = editor.doc.canvas;
   const longEdge = Math.max(canvas.width, canvas.height);
@@ -623,6 +826,13 @@ export async function settleWorld(editor: Editor, opts: SettleOptions = {}): Pro
   if (parts.has('landmarks')) addPrefix('pins', PREFIX.landmark);
   if (parts.has('roads')) addPrefix('paths', PREFIX.road);
   if (parts.has('seaLanes')) addPrefix('paths', PREFIX.seaLane);
+  if (parts.has('trade')) addPrefix('paths', PREFIX.trade);
+  if (parts.has('religions')) addPrefix('regions', PREFIX.religion);
+  if (parts.has('lairs')) {
+    addPrefix('pins', PREFIX.lair);
+    addPrefix('regions', PREFIX.range);
+  }
+  if (parts.has('ruins')) addPrefix('pins', PREFIX.ruin);
   for (const k of new Set([...labelKinds].map(labelPrefix))) addPrefix('labels', k);
   const removed: Partial<Record<VectorCollection, VectorItem[]>> = {};
   for (const [coll, ps] of Object.entries(prefixes) as Array<[VectorCollection, string[]]>) {
@@ -667,6 +877,25 @@ export async function settleWorld(editor: Editor, opts: SettleOptions = {}): Pro
     }
   }
 
+  // --- lairs: compendium creatures by exact name (network: before the undo step opens)
+  const creatureIds = new Map<string, string>();
+  let creatureNote = '';
+  if (parts.has('lairs') && society?.lairs.length) {
+    const sink = opts.creatureSink === undefined ? getDefaultCreatureSink(editor) : opts.creatureSink;
+    if (sink) {
+      const names = [...new Set(society.lairs.map((l) => l.creature.name))];
+      try {
+        const ids = await sink.resolve(names);
+        names.forEach((n, i) => {
+          const id = ids[i];
+          if (typeof id === 'string' && id) creatureIds.set(n, id);
+        });
+      } catch (e) {
+        creatureNote = `stat blocks not linked (${e instanceof Error ? e.message : 'the server refused'})`;
+      }
+    }
+  }
+
   // --- build the new items
   type Puts = { regions: RegionItem[]; pins: PinItem[]; paths: PathItem[]; labels: LabelItem[] };
   const put: Puts = { regions: [], pins: [], paths: [], labels: [] };
@@ -675,6 +904,10 @@ export async function settleWorld(editor: Editor, opts: SettleOptions = {}): Pro
   const kingdomRegionIds: string[][] = [];
   const provinceRegionIds: string[][][] = [];
   const cultureRegionIds: string[][] = [];
+  const religionRegionIds: string[][] = [];
+  const tradePathIds = new Map<string, string[]>();
+  const pinOfSettlement = (sid: string) => `${PREFIX.settlement}${tag}.${sid}`;
+  const pinOfLandmark = (mid: string) => `${PREFIX.landmark}${tag}.${mid}`;
 
   const write = async () => {
     const prevActive = editor.activeLayer?.id ?? null;
@@ -768,6 +1001,43 @@ export async function settleWorld(editor: Editor, opts: SettleOptions = {}): Pro
         );
       counts.seaLanes = result.seaLanes.length;
     }
+    // --- Plan 12 S7
+    if (parts.has('trade') && society && soc.trade) {
+      // warm ochre, wider and bolder with volume; sea routes dotted
+      const TRADE: Record<1 | 2 | 3, { width: number; opacity: number }> = { 1: { width: lw(1.75), opacity: 0.7 }, 2: { width: lw(2.5), opacity: 0.8 }, 3: { width: lw(3.5), opacity: 0.9 } };
+      for (const tr of society.tradeRoutes) {
+        const st = TRADE[tr.volume] ?? TRADE[1];
+        const ids: string[] = [];
+        splitAtSeam(tr.points, canvas.width, wrap).forEach((pts, k, all) => {
+          const id = `${PREFIX.trade}${tag}.${tr.id}${all.length > 1 ? `.${k}` : ''}`;
+          ids.push(id);
+          put.paths.push({ id, layer: layerFor('tradeRoutes'), points: pts, style: tr.by === 'sea' || tr.volume === 1 ? 'dotted' : 'dashed', colour: '#b8862b', width: st.width, opacity: st.opacity, roughness: 0.1, seed: k + 1 });
+        });
+        tradePathIds.set(tr.id, ids);
+      }
+      counts.tradeRoutes = society.tradeRoutes.length;
+    }
+    if (parts.has('religions') && society) {
+      society.religions.forEach((rl, i) => {
+        const ids = rl.rings.map((_, r) => `${PREFIX.religion}${tag}.${i}.${r}`);
+        religionRegionIds.push(ids);
+        rl.rings.forEach((ring, r) => put.regions.push({ id: ids[r], layer: layerFor('religions'), points: ring, name: rl.deity, colour: rl.colour, borderWidth: lw(2), borderStyle: 'gradient', innerOpacity: 0.3, smoothing: 0.6 }));
+      });
+      counts.religions = society.religions.length;
+    }
+    if (parts.has('lairs') && society) {
+      for (const lr of society.lairs) {
+        const tier: PinTier = lr.age === 'ancient' ? 2 : lr.age === 'adult' ? 3 : 4;
+        put.pins.push({ id: `${PREFIX.lair}${tag}.${lr.id}`, layer: layerFor('lairs'), x: lr.x, y: lr.y, glyph: 'skull', tier });
+        if (lr.range.length >= 6)
+          put.regions.push({ id: `${PREFIX.range}${tag}.${lr.id}`, layer: layerFor('monsterRanges'), points: lr.range, name: lr.name, colour: '#8a2a1f', borderWidth: lw(2), borderStyle: 'dash', innerOpacity: 0.15, smoothing: 0.5 });
+      }
+      counts.lairs = society.lairs.length;
+    }
+    if (parts.has('ruins') && society) {
+      for (const ru of society.ruins) put.pins.push({ id: `${PREFIX.ruin}${tag}.${ru.id}`, layer: layerFor('ruins'), x: ru.x, y: ru.y, glyph: 'ruins', tier: ru.wasTier === 'capital' || ru.wasTier === 'city' ? 3 : 4 });
+      counts.ruins = society.ruins.length;
+    }
     for (const pl of result.labels) {
       if (!labelKinds.has(pl.kind)) continue;
       put.labels.push(labelItem(editor, pl, layerFor(LABEL_LAYER[pl.kind]), `${labelPrefix(pl.kind)}${tag}.${pl.ref}`));
@@ -798,7 +1068,7 @@ export async function settleWorld(editor: Editor, opts: SettleOptions = {}): Pro
 
   /** The new `doc.people`: entries of what this run wrote, plus the old entries whose items still
    * exist (parts not re-made, things outside the area). */
-  const nextRecord = (): PeopleRecord => {
+  const nextRecord = (): PeopleRecordV2 => {
     const exists = (coll: VectorCollection) => {
       const ids = new Set((editor.doc[coll] as readonly VectorItem[]).map((it) => it.id));
       return (id: string | undefined) => !!id && ids.has(id);
@@ -842,17 +1112,139 @@ export async function settleWorld(editor: Editor, opts: SettleOptions = {}): Pro
     // kingdoms' culture indices are run indices too
     if (parts.has('kingdoms')) for (let i = 0; i < result.kingdoms.length; i++) kingdoms[kingdomIndexOfRun[i]].culture = cIdx(result.kingdoms[i].culture);
 
+    // --- Plan 12 S7: religions (record index by run index, like cultures), heresies, fronts
+    const pathLive = exists('paths');
+    const refreshEconomy = !!society && (parts.has('settlements') || parts.has('trade') || parts.has('religions'));
+    let religions: PeopleReligionEntry[] = old?.religions ?? [];
+    let heresies: PeopleHeresyEntry[] = old?.heresies ?? [];
+    let fronts: PeopleFrontEntry[] = old?.fronts ?? [];
+    const religionIndexOfRun: number[] = [];
+    const rIdx = (r: number) => (r >= 0 ? (religionIndexOfRun[r] ?? -1) : -1);
+    if (society) {
+      const drawn = parts.has('religions');
+      const replaced = new Set(religionRegionIds.flat());
+      if (drawn) religions = religions.filter((r) => r.regionIds.length > 0 && r.regionIds.some((id) => regionLive(id) && !replaced.has(id)));
+      if (drawn || !religions.length) {
+        // facts only (no regions) when the religions were never drawn: the town card still names the faith
+        const base = religions.length;
+        const holyPin = (id: string) => (id.startsWith('m') ? pinOfLandmark(id) : pinOfSettlement(id));
+        religions = [...religions, ...society.religions.map((rl, i) => ({ name: rl.deity, aspect: rl.aspect, regionIds: drawn ? (religionRegionIds[i] ?? []) : [], holySites: rl.holySites.map(holyPin), x: rl.hx, y: rl.hy }))];
+        society.religions.forEach((_, i) => (religionIndexOfRun[i] = base + i));
+        heresies = society.heresies.map((h) => ({ name: h.name, religion: rIdx(h.religion), pinIds: h.settlements.map(pinOfSettlement) })).filter((h) => h.religion >= 0);
+        fronts = society.fronts.map((f) => ({ religion: rIdx(f.religion), into: rIdx(f.into), pinId: pinOfSettlement(f.settlement), x: f.x, y: f.y })).filter((f) => f.religion >= 0);
+      } else
+        society.religions.forEach((_, i) => {
+          const byId = religions.findIndex((r) => r.regionIds[0] === `${PREFIX.religion}${tag}.${i}.0`);
+          religionIndexOfRun[i] = byId >= 0 ? byId : i < religions.length && !religions[i].regionIds.length ? i : -1;
+        });
+    }
+
+    // --- heraldry: kingdom arms from its colour + its capital's trade; towns difference their kingdom's
+    const armsOk = soc.heraldry && !!society;
+    const runEcon = new Map((society?.economy ?? []).map((e) => [e.settlement, e]));
+    const kingdomArmsRun: Array<Arms | undefined> = result.kingdoms.map((k, i) => {
+      if (!armsOk) return undefined;
+      const at = kingdomIndexOfRun[i];
+      const kept = !parts.has('kingdoms') && at >= 0 ? kingdoms[at]?.arms : undefined;
+      if (kept) return kept;
+      const faith = society!.kingdoms[i]?.faith ?? -1;
+      return safeArms({
+        seed: seedOf(`${tag}.k${i}`),
+        prefer: [nearestTincture(k.colour)],
+        motifs: safeMotifs({ tier: 'capital', export: runEcon.get(k.capital)?.export, aspect: faith >= 0 ? society!.religions[faith]?.aspect : undefined }),
+      });
+    });
+    const kingdomSociety = (i: number): KingdomSociety => {
+      const out: KingdomSociety = {};
+      const st = society?.kingdoms[i];
+      if (st) {
+        out.population = Math.round(st.population);
+        out.soldiers = Math.round(st.soldiers);
+        if (st.chiefExport) out.chiefExport = st.chiefExport;
+        const f = rIdx(st.faith);
+        if (f >= 0) out.faith = f;
+      }
+      if (kingdomArmsRun[i]) out.arms = kingdomArmsRun[i];
+      return out;
+    };
+    if (society && (parts.has('kingdoms') || refreshEconomy))
+      result.kingdoms.forEach((_, i) => {
+        const at = kingdomIndexOfRun[i];
+        if (at >= 0 && kingdoms[at]) kingdoms[at] = { ...stripKeys(kingdoms[at], KINGDOM_SOCIETY_KEYS), ...kingdomSociety(i) };
+      });
+
+    const runById = new Map(result.settlements.map((x) => [x.id, x]));
+    /** A run settlement's S7 facts (biome always; economy / faith / arms when the engine made them). */
+    const settlementSociety = (x: Settlement): SettlementSociety => {
+      const out: SettlementSociety = {};
+      const biome = biomeAt(input, x.x, x.y);
+      if (biome) out.biome = biome;
+      const e = runEcon.get(x.id);
+      if (e) {
+        out.export = e.export;
+        if (e.exportSource) out.exportSource = { x: e.exportSource.x, y: e.exportSource.y, what: e.exportSource.what };
+        if (e.imports.length) out.imports = e.imports.slice(0, 3);
+        out.wealth = Math.round(e.wealth * 1000) / 1000;
+        const f = rIdx(e.faith);
+        if (f >= 0) out.faith = f;
+        const hName = e.heresy >= 0 ? society!.heresies[e.heresy]?.name : undefined;
+        const h = hName ? heresies.findIndex((z) => z.name === hName) : -1;
+        if (h >= 0) out.heresy = h;
+        out.demographics = { ...e.demographics };
+        if (e.trade.length) out.trade = e.trade.map((t) => ({ withPinId: pinOfSettlement(t.with), withName: runById.get(t.with)?.name ?? '', good: t.good, dir: t.dir, days: t.days, by: t.by }));
+      }
+      if (armsOk && x.tier !== 'village') {
+        const parent = x.kingdom >= 0 ? kingdomArmsRun[x.kingdom] : undefined;
+        const a = safeArms({ seed: seedOf(`${tag}.${x.id}`), ...(parent ? { parent } : {}), motifs: safeMotifs({ export: e?.export, reason: x.reason, port: x.port, tier: x.tier }) });
+        if (a) out.arms = a;
+      }
+      return out;
+    };
+
     const runSettlement = new Map(result.settlements.map((x) => [`${PREFIX.settlement}${tag}.${x.id}`, x]));
-    const settlements = [
+    const prevByPin = new Map((old?.settlements ?? []).map((e) => [e.pinId, e]));
+    const settlements: PeopleSettlementEntry[] = [
       ...(old?.settlements ?? [])
         .filter((e) => pinLive(e.pinId) && !newPinIds.has(e.pinId))
         .map((e) => {
-          // a kept settlement the run also computed (same seed): refresh which realm it is in
+          // a kept settlement the run also computed (same seed): refresh which realm it is in, and
+          // its economy / faith / arms when those were re-made (its edits stay)
           const r = runSettlement.get(e.pinId);
-          return r && parts.has('kingdoms') ? { ...e, kingdom: kIdx(r.kingdom), province: r.province } : e;
+          if (!r) return e;
+          let next: PeopleSettlementEntry = parts.has('kingdoms') ? { ...e, kingdom: kIdx(r.kingdom), province: r.province } : e;
+          if (refreshEconomy) next = { ...stripKeys(next, SETTLEMENT_SOCIETY_KEYS), ...settlementSociety(r) };
+          return next;
         }),
       ...(parts.has('settlements')
-        ? result.settlements.map((x) => ({ pinId: `${PREFIX.settlement}${tag}.${x.id}`, name: x.name, tier: x.tier, reason: x.reason, population: Math.round(x.population), port: x.port, culture: cIdx(x.culture), kingdom: kIdx(x.kingdom), province: x.province }))
+        ? result.settlements.map((x): PeopleSettlementEntry => {
+            const pinId = `${PREFIX.settlement}${tag}.${x.id}`;
+            const edits = prevByPin.get(pinId)?.edits;
+            return { pinId, name: x.name, tier: x.tier, reason: x.reason, population: Math.round(x.population), port: x.port, culture: cIdx(x.culture), kingdom: kIdx(x.kingdom), province: x.province, ...settlementSociety(x), ...(edits ? { edits } : {}) };
+          })
+        : []),
+    ];
+    const lairs: PeopleLairEntry[] = [
+      ...(old?.lairs ?? []).filter((e) => pinLive(e.pinId) && !newPinIds.has(e.pinId)),
+      ...(parts.has('lairs') && society
+        ? society.lairs.map((l): PeopleLairEntry => {
+            const e: PeopleLairEntry = { pinId: `${PREFIX.lair}${tag}.${l.id}`, name: l.name, creatureName: l.creature.name, family: l.creature.family, age: l.age, rangeKm: Math.round(l.rangeKm), terrain: l.terrain, why: l.why, regionIds: l.range.length >= 6 ? [`${PREFIX.range}${tag}.${l.id}`] : [] };
+            const cid = creatureIds.get(l.creature.name);
+            if (cid) e.creatureId = cid;
+            return e;
+          })
+        : []),
+    ];
+    const ruins: PeopleRuinEntry[] = [
+      ...(old?.ruins ?? []).filter((e) => pinLive(e.pinId) && !newPinIds.has(e.pinId)),
+      ...(parts.has('ruins') && society ? society.ruins.map((u) => ({ pinId: `${PREFIX.ruin}${tag}.${u.id}`, name: u.name, reason: u.reason, why: u.why, wasTier: u.wasTier, yearsAgo: Math.round(u.yearsAgo) })) : []),
+    ];
+    const replacedPaths = new Set([...tradePathIds.values()].flat());
+    const tradeRoutes: PeopleTradeRouteEntry[] = [
+      ...(old?.tradeRoutes ?? []).filter((t) => t.pathIds.some((id) => pathLive(id) && !replacedPaths.has(id))),
+      ...(parts.has('trade') && society
+        ? society.tradeRoutes
+            .filter((tr) => tradePathIds.has(tr.id))
+            .map((tr) => ({ pathIds: tradePathIds.get(tr.id)!, fromPinId: pinOfSettlement(tr.from), toPinId: pinOfSettlement(tr.to), good: tr.good, back: tr.back, by: tr.by, days: tr.days, km: Math.round(tr.km), volume: tr.volume }))
         : []),
     ];
     const strongholds = [
@@ -879,6 +1271,12 @@ export async function settleWorld(editor: Editor, opts: SettleOptions = {}): Pro
       roads: pathCount(PREFIX.road),
       seaLanes: pathCount(PREFIX.seaLane),
       generatedAt: new Date().toISOString(),
+      religions,
+      heresies,
+      fronts,
+      lairs,
+      ruins,
+      tradeRoutes,
     };
   };
 
@@ -908,9 +1306,14 @@ export async function settleWorld(editor: Editor, opts: SettleOptions = {}): Pro
   say(counts.strongholds, 'stronghold', 'strongholds');
   say(counts.cultures, 'culture', 'cultures');
   say(counts.landmarks, 'landmark', 'landmarks');
+  say(counts.religions, 'religion', 'religions');
+  say(counts.tradeRoutes, 'trade route', 'trade routes');
+  say(counts.lairs, 'lair', 'lairs');
+  say(counts.ruins, 'ruin', 'ruins');
   say(counts.labels, 'name', 'names');
   say(counts.factions, 'faction', 'factions');
-  const message = `${bits.length ? `Made ${bits.join(', ')}` : 'Nothing new to place'}${factionNote ? ` (${factionNote})` : ''}`;
+  const notes = [factionNote, creatureNote].filter(Boolean).join('; ');
+  const message = `${bits.length ? `Made ${bits.join(', ')}` : 'Nothing new to place'}${notes ? ` (${notes})` : ''}`;
   return { applied: true, message, counts, ms: performance.now() - t0 };
 }
 

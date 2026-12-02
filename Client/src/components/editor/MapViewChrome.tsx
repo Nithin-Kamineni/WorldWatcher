@@ -12,13 +12,11 @@
  * pointer move never re-renders the editor page. Session-only: a new map opens on Political. */
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import type { Theme } from '@mui/material/styles';
-import { Link as RouterLink } from 'react-router-dom';
 import Box from '@mui/material/Box';
 import Chip from '@mui/material/Chip';
 import CircularProgress from '@mui/material/CircularProgress';
 import Divider from '@mui/material/Divider';
 import IconButton from '@mui/material/IconButton';
-import Link from '@mui/material/Link';
 import ListItemText from '@mui/material/ListItemText';
 import Menu from '@mui/material/Menu';
 import MenuItem from '@mui/material/MenuItem';
@@ -30,16 +28,9 @@ import AcUnitIcon from '@mui/icons-material/AcUnit';
 import CloseIcon from '@mui/icons-material/Close';
 import ExpandMoreIcon from '@mui/icons-material/ExpandMore';
 import TravelExploreIcon from '@mui/icons-material/TravelExplore';
-import { listRandomTables } from '../../api/resources/randomTables';
-import { listTags } from '../../api/resources/tags';
-import { campaignPath } from '../../routes/paths';
-import { useCampaignStore } from '../../store/useCampaignStore';
-import { useItemUsageStore } from '../../store/useItemUsageStore';
 import { su } from '../../theme/uiScale';
-import { rankByUsefulness } from '../dm/randomTables/tableSearch';
 import type { Editor } from '../../editor/core/Editor';
 import { legendFor, type Legend } from '../../editor/core/view/climateOverlay';
-import { matchTablesToEnv, splitTag, untaggedEnv } from '../../editor/core/view/climateTags';
 import {
   CLIMATE_MAPS,
   CLIMATE_MAP_LABELS,
@@ -62,6 +53,7 @@ import { probeClimate, type ClimateFields, type ClimateProbe } from '../../edito
 import { climateFieldsFor, climateFieldsKey } from '../../editor/core/worldgen/climateFieldsCache';
 import { normalizeWorldgen } from '../../editor/core/worldgen/record';
 import { useEditor } from './EditorContext';
+import { EncounterTablesHere } from './EncounterTablesHere';
 import { useEditorKeymap, withKey } from './editorKeymap';
 import { useDetailUi } from './detailMapActions';
 
@@ -440,93 +432,5 @@ export function ClimateProbeHost({ worldId, campaignId }: { worldId: string | nu
         </Box>
       )}
     </>
-  );
-}
-
-// ------------------------------------------------------------------------------ encounter tables
-
-let envTagsPromise: Promise<Map<string, string>> | null = null;
-function envTagIds(): Promise<Map<string, string>> {
-  envTagsPromise ??= listTags({ namespace: 'env' })
-    .then((ts) => new Map(ts.map((t) => [`${t.namespace}:${t.value}`, t.id])))
-    .catch((e: unknown) => {
-      envTagsPromise = null;
-      throw e;
-    });
-  return envTagsPromise;
-}
-
-interface TablesState {
-  key: string;
-  status: 'loading' | 'ready' | 'error';
-  matches: Array<{ id: string; name: string; matched: string[] }>;
-  missing: string[];
-}
-
-function EncounterTablesHere({ env, worldId, campaignId }: { env: string[]; worldId: string | null; campaignId: string | null }) {
-  const envKey = env.join(',');
-  const [state, setState] = useState<TablesState | null>(null);
-  const campaigns = useCampaignStore((st) => st.campaigns);
-  const linkCampaign = campaignId ?? campaigns.find((c) => c.worldId === worldId)?.id ?? null;
-  useEffect(() => {
-    let live = true;
-    const tags = envKey.split(',').filter((t) => splitTag(t));
-    setState({ key: envKey, status: 'loading', matches: [], missing: [] });
-    (async () => {
-      try {
-        const ids = await envTagIds();
-        const wanted = tags.map((t) => ids.get(t)).filter((x): x is string => !!x);
-        const missing = untaggedEnv(tags, ids);
-        if (!wanted.length) {
-          if (live) setState({ key: envKey, status: 'ready', matches: [], missing });
-          return;
-        }
-        const page = await listRandomTables({ tag_ids: wanted.join(','), limit: 200, campaign_id: campaignId ?? undefined, scope: 'own_or_global' });
-        const us = useItemUsageStore.getState();
-        const usage = (campaignId ? us.byCampaignId[campaignId]?.['random-tables'] : worldId ? us.byWorldId[worldId]?.['random-tables'] : undefined) ?? {};
-        const ranked = rankByUsefulness(
-          page.items.map((t) => ({ id: t.id, name: t.name, tagIds: t.tag_ids })),
-          '',
-          { usage },
-        );
-        const matches = matchTablesToEnv(ranked, tags, ids, 5).map((m) => ({ id: m.table.id, name: m.table.name, matched: m.matched }));
-        // A tag with an id but no table carrying it is "missing" too, for the empty message.
-        const carried = new Set(matches.flatMap((m) => m.matched));
-        if (live) setState({ key: envKey, status: 'ready', matches, missing: matches.length ? missing : tags.filter((t) => !carried.has(t)) });
-      } catch {
-        if (live) setState({ key: envKey, status: 'error', matches: [], missing: [] });
-      }
-    })();
-    return () => {
-      live = false;
-    };
-  }, [envKey, campaignId, worldId]);
-  const st = state?.key === envKey ? state : null;
-  return (
-    <Box data-testid="climate-probe-tables" data-status={st?.status ?? 'loading'} sx={{ mt: spx(10) }}>
-      <Typography sx={{ fontSize: su(12), fontWeight: 600, mb: spx(3) }}>Encounter tables here</Typography>
-      {(!st || st.status === 'loading') && <CircularProgress size={su(14)} />}
-      {st?.status === 'error' && <Typography sx={{ fontSize: su(11), color: 'text.secondary' }}>Couldn&apos;t load random tables.</Typography>}
-      {st?.status === 'ready' && !st.matches.length && (
-        <Typography data-testid="climate-probe-tables-empty" sx={{ fontSize: su(11), color: 'text.secondary' }}>
-          No tables tagged {(st.missing.length ? st.missing : env).slice(0, 2).join(' or ')} yet.
-        </Typography>
-      )}
-      {st?.status === 'ready' &&
-        st.matches.map((m) => (
-          <Box key={m.id} data-testid="climate-probe-table" sx={{ display: 'flex', alignItems: 'baseline', gap: spx(6), py: spx(1) }}>
-            {worldId && linkCampaign ? (
-              <Link component={RouterLink} to={campaignPath(worldId, linkCampaign, `/tables?table=${m.id}`)} underline="hover" sx={{ fontSize: su(12), flex: 1, minWidth: 0 }} noWrap>
-                {m.name}
-              </Link>
-            ) : (
-              <Typography noWrap sx={{ fontSize: su(12), flex: 1, minWidth: 0 }}>
-                {m.name}
-              </Typography>
-            )}
-            <Typography sx={{ fontSize: su(10), color: 'text.secondary', whiteSpace: 'nowrap' }}>{m.matched.map((t) => splitTag(t)?.value ?? t).join(' · ')}</Typography>
-          </Box>
-        ))}
-    </Box>
   );
 }

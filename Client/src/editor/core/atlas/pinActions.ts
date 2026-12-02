@@ -243,7 +243,8 @@ export function pinDisplay(editor: Editor, pin: PinItem): { text: string; state:
   return { ...title, resolved };
 }
 
-/** The people stage's name for a generated settlement / stronghold / landmark pin (`doc.people`). */
+/** The people stage's name for a generated settlement / stronghold / landmark / lair / ruin pin
+ * (`doc.people`). */
 function generatedPinName(editor: Editor, pinId: string): string | null {
   const raw = editor.doc.people;
   if (!raw || typeof raw !== 'object') return null;
@@ -251,7 +252,7 @@ function generatedPinName(editor: Editor, pinId: string): string | null {
   if (!names) {
     names = new Map();
     const rec = normalizePeopleRecord(raw);
-    if (rec) for (const e of [...rec.landmarks, ...rec.strongholds, ...rec.settlements]) names.set(e.pinId, e.name);
+    if (rec) for (const e of [...rec.landmarks, ...rec.strongholds, ...rec.settlements, ...rec.lairs, ...rec.ruins]) names.set(e.pinId, e.name);
     generatedNames.set(raw, names);
   }
   return names.get(pinId) ?? null;

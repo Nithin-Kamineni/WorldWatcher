@@ -139,6 +139,8 @@ export function pickerFor(command: string, field: string, schema: JsonSchema | u
   if (field === 'styles' && command === 'project.setArtStyle') return { type: 'artStyles' };
   if (field === 'data' && command === 'theme.import') return { type: 'file' };
   if (field === 'objectId') return { type: 'item', item: 'object', multiple: false };
+  // Plan 12 S7: town.setFact / heraldry.get name a settlement pin
+  if (field === 'pinId') return { type: 'item', item: 'pin', multiple: false };
   if (field === 'target' && command === 'label.fitToPath') return { type: 'item', item: 'fitTarget', multiple: false };
   if (field === 'with' && command === 'path.join') return { type: 'item', item: 'path', multiple: false };
   const item = ITEM_BY_PREFIX[prefix];

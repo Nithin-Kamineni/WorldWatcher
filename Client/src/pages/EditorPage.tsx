@@ -81,6 +81,8 @@ import '../editor/workers/worldgenPool';
 // kingdoms create their factions through.
 import '../editor/workers/peopleRunner';
 import '../editor/io/peopleFactions';
+// Plan 12 S7: lairs link their compendium creature (by exact stat block name) through this sink.
+import '../editor/io/peopleCreatures';
 
 type Toast = { message: string; severity: 'info' | 'warning' | 'error' | 'success'; key: number };
 

@@ -426,9 +426,29 @@ NM8  ❌ Seamless zoom on the Atlas page: stacked pyramids, prefetch,
 NM9  ❌ City / town generator (vectors), "Make a city map" from a pin.
 NM10 ❌ Dungeon / cave / wilderness / building / ship generators; point-crawl,
         hex-crawl, sea chart, Underdark, planar kinds.
-NM11 ❌ Economy, faiths, heraldry: F10 demographics, F11 resources + trade
+NM11 ✅ Economy, faiths, heraldry: F10 demographics, F11 resources + trade
         routes + each town's main export (user's idea, RR20), F16 religions
         as a domain layer, F8 heraldry and flags.
+        DONE 2026-12-02 (Plan 12 S7): worldgen/people/society.ts (economy,
+        trade, faiths, lairs, ruins stages after S6, pure + seeded, own golden;
+        S6 golden unchanged; ~70 ms on the synth world) - main export from
+        what lies within a day or two, imports, wealth, demographics, trade
+        routes along roads / sea lanes, religions grown as a domain layer with
+        holy sites, heresies and missionary fronts, monster lairs by terrain
+        (chromatic dragons by age + SRD creatures) linked to compendium
+        creatures by id, ruins with reasons (RR19 / RR26). heraldry/ (F8):
+        seeded arms that obey the rule of tincture, towns difference their
+        realm's arms, proper blazon, painted SVG shields + flags, 30 charges.
+        doc.people v2 (societyRecord.ts); Trade routes / Religions / Monster
+        lairs / Monster ranges / Ruins layers; town card (preview 6) in the pin
+        inspector with editable facts, Nearby, Roll encounter here, Make
+        article; trade.* / religions.* / lairs.* / ruins.* / heraldry.get /
+        town.* commands; People dialog group "Trade, faiths and monsters";
+        e2e editor-society.
+        Left: lion / stag charges could be drawn better; arms not on the Atlas
+        page or as map art; town.setFact not in the chat vocabulary; New map
+        People group has no S7 settings; Make city map waits for NM9; ruins
+        can't name rivers (no river names in the people input).
 NM12 ❌ At the table: small world calendar (date per campaign, extendable by
         the Calendar page), F1 travel planner, F2 party on the atlas, F4
         weather of the day.

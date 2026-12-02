@@ -1402,6 +1402,47 @@ lake evaporation now come from the climate; `moistureProxy` is only the fallback
   (`components/editor/people/`), the New map People group (off by default) + the engine's real
   Kingdoms preview (`newmap/previewPeople.ts`). e2e `editor-people.spec.ts`.
 
+**Economy, faiths, heraldry, monsters (S7, NM11)**, built 2026-12-02 - contract
+`worldgen/people/societyTypes.ts`:
+
+- **The society stage runs at the END of `buildPeople` and only reads S6** (`society.ts`: economy ->
+  trade -> faiths -> lairs -> ruins, stage ids of those names, `PeopleResult.society`). It must never
+  change what S6 made: `peopleFingerprint` leaves out `society` and the five S7 settings keys, so S6's
+  golden did not move; `societyFingerprint` is S7's own golden (`society.test.ts`).
+- RR20 main export = what lies within a day or two (deposits, soil + climate, forest, pasture, coast);
+  `GOOD_INFO` has rarity / value / source noun. F11 trade routes ride the road net and sea lanes
+  (30 / 120 km a day); turning roads or lanes off removes their trade. F10 demographics are derived
+  counts. F16 religions are grown with `flood` and traced like cultures; heresies and missionary
+  fronts are facts. RR19 lairs: chromatic dragons by terrain and age + SRD creatures, `creature.name`
+  is the exact stat-block name. RR26 ruins carry a reason read off the land.
+- **Parts** `trade` / `religions` / `lairs` / `ruins` (settings `trade`, `religions` 0..6, `lairs` /
+  `ruins` 0..3, `heraldry`) write layers `tradeRoutes` (paths), `religions` (domain, hidden),
+  `lairs` (pins, GM-only), `monsterRanges` (domain, GM-only, hidden), `ruins` (pins); id prefixes
+  `ppt` / `ppf` / `ppx` / `ppy` / `ppu`. Economy and faith facts refresh whenever settlements, trade
+  or religions run; a settlement's `edits` survive a re-run with the same pin id.
+- **`doc.people` is v2** (`people/societyRecord.ts`, `PeopleRecordV2`; v1 still loads): per settlement
+  export / imports / demographics / trade / faith / arms / biome / `edits` (the town card's
+  overrides), per kingdom arms + stats, and religions / heresies / fronts / lairs / ruins /
+  tradeRoutes lists. Players never see it (`player_document` drops `people`).
+- **Lairs reference compendium creatures by id, never by copied text**: a `CreatureSink`
+  (`io/peopleCreatures.ts`, exact case-insensitive name among campaign-less creatures) resolves names
+  BEFORE the undo step, like the faction sink; a failure just leaves `creatureId` out.
+- **Heraldry** (`editor/core/heraldry/`, imports nothing editor-side): `armsFor` is seeded and always
+  obeys the rule of tincture (pinned over 2,000 seeds); a town differences its realm's arms through
+  `Arms.mark` (bordure / canton / chief / label); on a divided field a tincture equal to a field
+  tincture means "counterchanged". `blazon`, `armsSvg`, `flagSvg` (every SVG id prefixed - use
+  `ArmsSvg.tsx`, which takes it from `useId`). Look before shipping: `$env:HERALDRY_SHEET='<dir>';
+  npx vitest run heraldry.sheet` writes a contact sheet (serve it over http - Playwright blocks file://).
+- **The town card** (`components/editor/people/TownCard.tsx`, data from `worldgen/townCard.ts`
+  `townCardFor` / `setTownFact`, contract `townCardTypes.ts`) is the pin inspector's selection for a
+  generated settlement: six facts at rest, the rest behind "More facts", each editable (one undo
+  step "Edit town", Reset = the generated value), Nearby (ruins, lairs, landmarks, strongholds, the
+  export's source), Roll encounter here (`components/editor/EncounterTablesHere.tsx`, shared with
+  the climate probe), Make article (`townArticle.ts`: GM-only settlement article + pin link), Make
+  city map (disabled until S12). Commands `trade.generate`, `religions.generate`, `lairs.generate`,
+  `ruins.generate`, `heraldry.get`, `town.info`, `town.setFact`. e2e `editor-society.spec.ts`
+  (`SOCIETY_DARK=1` for dark shots - the app reads the scheme at launch).
+
 ### Art and the asset catalogue (ART, Plan/09)
 
 Built 2026-11-29 (Sessions A + B). The stamp catalogue is ~40k `editor_assets` rows plus ~200

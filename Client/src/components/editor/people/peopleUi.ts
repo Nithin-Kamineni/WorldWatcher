@@ -26,9 +26,27 @@ export function landmarksDisplay(v: number, hasKm: boolean): string {
   return hasKm ? `${n} per million km²` : `${n} per tenth of the land`;
 }
 
+/** Plan 12 S7: a 0..3 density multiplier (lairs, ruins) in words. */
+export function densityDisplay(v: number): string {
+  return v <= 0 ? 'None' : v < 0.6 ? 'Rare' : v < 1.4 ? 'Some' : v < 2.2 ? 'Many' : 'Swarming';
+}
+
+/** Plan 12 S7: the closed "Trade, faiths and monsters" line: "Trade · 3 religions · some lairs ·
+ * some ruins · arms". */
+export function societySummary(s: Pick<PeopleSettings, 'trade' | 'religions' | 'lairs' | 'ruins' | 'heraldry'>): string {
+  const bits = [
+    s.trade ? 'Trade' : 'No trade',
+    s.religions > 0 ? `${s.religions} ${s.religions === 1 ? 'religion' : 'religions'}` : 'no religions',
+    s.lairs > 0 ? `${densityDisplay(s.lairs).toLowerCase()} lairs` : 'no lairs',
+    s.ruins > 0 ? `${densityDisplay(s.ruins).toLowerCase()} ruins` : 'no ruins',
+  ];
+  if (s.heraldry) bits.push('arms');
+  return bits.join(' · ');
+}
+
 /** One "Only…" entry of the dialog: what it re-makes, and its undo label. */
 export interface PeopleOnly {
-  id: 'kingdoms' | 'settlements' | 'roads' | 'landmarks' | 'cultures' | 'labels';
+  id: 'kingdoms' | 'settlements' | 'roads' | 'landmarks' | 'cultures' | 'labels' | 'trade' | 'religions' | 'lairs' | 'ruins';
   title: string;
   hint: string;
   parts: PeoplePart[];
@@ -42,6 +60,11 @@ export const PEOPLE_ONLY: readonly PeopleOnly[] = [
   { id: 'landmarks', title: 'Landmarks', hint: 'Lairs, ruins, groves… by tier', parts: ['landmarks'], label: 'Generate landmarks' },
   { id: 'cultures', title: 'Cultures', hint: 'Languages and where they are spoken', parts: ['cultures'], label: 'Generate cultures' },
   { id: 'labels', title: 'Labels', hint: 'Names placed for you', parts: ['labels'], label: 'Place names' },
+  // Plan 12 S7
+  { id: 'trade', title: 'Trade routes', hint: 'Exports, imports and the routes between towns', parts: ['trade'], label: 'Generate trade routes' },
+  { id: 'religions', title: 'Religions', hint: 'Faiths, holy sites and heresies', parts: ['religions'], label: 'Generate religions' },
+  { id: 'lairs', title: 'Monster lairs', hint: 'Dragons and worse, with hunting ranges', parts: ['lairs'], label: 'Generate monster lairs' },
+  { id: 'ruins', title: 'Ruins', hint: 'Towns that failed, and why', parts: ['ruins'], label: 'Generate ruins' },
 ];
 
 /** What the dialog hands its caller to run. */

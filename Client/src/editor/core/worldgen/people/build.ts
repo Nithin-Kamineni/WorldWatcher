@@ -10,6 +10,7 @@ import { landmarkName, languageFor, makeName, uniqueName, type Language } from '
 import { growRegions } from './regions';
 import { buildRoads, buildSeaLanes, travelCost } from './roads';
 import { autoKingdoms, normalizePeopleSettings } from './settings';
+import { buildSociety } from './society';
 import { buildTerrain, pickSites, type SiteDraft } from './sites';
 import { Tracer } from './trace';
 import { SETTLEMENT_TIERS, type Culture, type Kingdom, type Landmark, type PeopleInput, type PeopleResult, type PeopleSettings, type PlacedLabel, type Settlement, type Stronghold, type Territory } from './types';
@@ -262,7 +263,10 @@ export function buildPeople(input: PeopleInput, settings: Partial<PeopleSettings
     return placeLabels(tl, pts, canvasW);
   });
 
-  return { settings: s, settlements, roads: net.roads, seaLanes, strongholds, kingdoms: terr.kingdoms, cultures: terr.cultures, landmarks, labels, timings };
+  // S7: economy, trade, faiths, lairs, ruins - READS everything above, changes none of it
+  const society = buildSociety({ t, g, s, reg, net, seaLanes, settlements, cells, landmarks, kingdoms: terr.kingdoms, langs, used, tracer }, stage);
+
+  return { settings: s, settlements, roads: net.roads, seaLanes, strongholds, kingdoms: terr.kingdoms, cultures: terr.cultures, landmarks, labels, society, timings };
 }
 
 function autoFromTerrain(landArea: number, landCells: number, n: number, kmKnown: boolean): number {
@@ -271,10 +275,24 @@ function autoFromTerrain(landArea: number, landCells: number, n: number, kmKnown
   return Math.max(1, Math.min(12, Math.round((landCells / n) * 20)));
 }
 
-/** Golden fingerprint of a run: everything but the timings, numbers to 0.01. */
-export function peopleFingerprint(r: PeopleResult): string {
-  const json = JSON.stringify({ ...r, timings: undefined }, (_k, v: unknown) => (typeof v === 'number' ? Math.round(v * 100) / 100 : v));
+const S7_SETTING_KEYS = ['religions', 'trade', 'lairs', 'ruins', 'heraldry'] as const satisfies ReadonlyArray<keyof PeopleSettings>;
+
+function fnvFingerprint(value: unknown): string {
+  const json = JSON.stringify(value, (_k, v: unknown) => (typeof v === 'number' ? Math.round(v * 100) / 100 : v));
   let h = 0x811c9dc5;
   for (let i = 0; i < json.length; i++) h = Math.imul(h ^ json.charCodeAt(i), 0x01000193);
   return (h >>> 0).toString(16).padStart(8, '0') + ':' + json.length.toString(36);
+}
+
+/** Golden fingerprint of a run's S6 part: everything but the timings, the S7 `society` and S7's
+ * settings keys (so S6's golden never moves with S7), numbers to 0.01. */
+export function peopleFingerprint(r: PeopleResult): string {
+  const s6Settings: Partial<PeopleSettings> = { ...r.settings };
+  for (const k of S7_SETTING_KEYS) delete s6Settings[k];
+  return fnvFingerprint({ ...r, settings: s6Settings, society: undefined, timings: undefined });
+}
+
+/** Golden fingerprint of the S7 society stage (same FNV scheme over `r.society`). */
+export function societyFingerprint(r: PeopleResult): string {
+  return fnvFingerprint(r.society);
 }

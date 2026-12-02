@@ -57,6 +57,11 @@ export const CHAT_VOCABULARY: readonly string[] = [
   'roads.generate',
   'landmarks.generate',
   'cultures.generate',
+  // economy, faiths, monsters (Plan 12 S7)
+  'trade.generate',
+  'religions.generate',
+  'lairs.generate',
+  'ruins.generate',
   // paths and regions
   'path.add',
   'territory.add',
@@ -91,6 +96,8 @@ export const VOCABULARY_BARRIERS: readonly string[] = ['canvas.makeGlobeReady'];
 export const READ_ONLY_QUERIES: readonly string[] = [
   'world.describe',
   'people.info',
+  'town.info',
+  'heraldry.get',
   'doc.query',
   'view.screenshot',
   'select.get',
@@ -150,6 +157,10 @@ const NOTES: Record<string, string> = {
   'roads.generate': 'Roads between settlements (+ sea lanes; strongholds:true for castles at chokepoints).',
   'landmarks.generate': 'Landmarks by reason (lairs, mines, ruins, groves...) with tiers; GM-only pins.',
   'cultures.generate': 'Cultures / languages spreading from homelands (GM-only layer); they name places.',
+  'trade.generate': 'Exports, imports and trade routes along roads and sea lanes.',
+  'religions.generate': 'Religions from holy sites, with heresies; every town gets a faith (hidden layer).',
+  'lairs.generate': 'Monster lairs by terrain, with hunting ranges (GM-only).',
+  'ruins.generate': 'Ruins of failed towns, each with why and when.',
   'project.setMapTags': 'Tag what the map is (e.g. "env:coast", "env:mountain"); drives asset.suggest.',
 };
 
@@ -216,7 +227,7 @@ const HEADER = [
   'Coordinates are image px (0,0 = top-left of the canvas). Give an explicit seed to anything random so a replay is identical.',
   'Commands marked BARRIER must be alone in their own step, first in the plan.',
   'Start with editor_query world.describe (landmasses L1...). Change only what was asked; other steps start unticked.',
-  'Never hand-draw what a generator command can make: kingdoms.generate, settlements.generate, roads.generate, landmarks.generate, cultures.generate (not territory.add / pin.add for those).',
+  'Never hand-draw what a generator command can make: kingdoms.generate, settlements.generate, roads.generate, landmarks.generate, cultures.generate, trade.generate, religions.generate, lairs.generate, ruins.generate (not territory.add / pin.add for those).',
 ].join('\n');
 
 /** The scopes the plan text names per command: the ones Protect land guards (planScope.ts). */

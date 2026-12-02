@@ -1,12 +1,10 @@
 /** Plan 12 S6: the people stage against a real Editor - layers made, items written as ONE undo step,
  * a single generator replacing only its part (hand-made items kept), locked layers refused, the
- * record keyed by document ids, pin facts, factions, areas, and a real engine run. */
+ * record keyed by document ids, pin facts, factions, areas, and a real engine run.
+ * Plan 12 S7: the society parts - trade routes, religions, lairs + ranges, ruins, economy / faith /
+ * arms facts, edits kept, the creature sink. Fixtures in peopleFixtures.ts. */
 import { afterEach, describe, expect, it } from 'vitest';
-import { Editor, type ProjectApi } from '../Editor';
-import { MemorySpillStore } from '../commands/History';
-import { allLayers, createDocument } from '../document/createDocument';
-import { MemoryJournalStore } from '../io/journal';
-import { syncCodec } from '../raster/codec';
+import { allLayers } from '../document/createDocument';
 import type { RegionItem } from '../document/vector';
 import { newVectorId } from '../document/vector';
 import {
@@ -20,98 +18,10 @@ import {
   settleWorld,
   splitAtSeam,
   syncPeopleRunner,
+  type CreatureSink,
   type FactionSink,
-  type PeopleRunner,
 } from './applyPeople';
-import { normalizePeopleSettings } from './people/settings';
-import type { Kingdom, PeopleResult, PeopleSettings, PlacedLabel } from './people/types';
-
-const api: ProjectApi = {
-  saveDocument: async () => ({ revision: 2 }),
-  missingTiles: async () => [],
-  putTile: async () => undefined,
-  fetchTiles: async () => new Map(),
-};
-
-/** 1024 x 512 atlas map with land in [128, 896) x [64, 448). */
-async function open(withLand = true): Promise<Editor> {
-  const doc = createDocument({ mode: 'atlas', width: 1024, height: 512 });
-  const ed = await Editor.open(
-    { id: 'p1', name: 'World', revision: 1, document: doc },
-    { api, codec: syncCodec, journalStore: new MemoryJournalStore(), spill: new MemorySpillStore(), ramCapBytes: 256 << 20, diskCapBytes: 1 << 30, autosaveMs: 0 },
-  );
-  if (withLand) {
-    const land = ed.rasterFor('land');
-    const x0 = Math.round(128 * land.scale);
-    const y0 = Math.round(64 * land.scale);
-    const w = Math.round(768 * land.scale);
-    const h = Math.round(384 * land.scale);
-    land.writeRegion(x0, y0, w, h, new Uint8Array(w * h).fill(255));
-  }
-  return ed;
-}
-
-const sq = (x: number, y: number, s: number) => [x, y, x + s, y, x + s, y + s, x, y + s];
-
-function kingdom(i: number, x: number, name: string, capital: string): Kingdom {
-  return {
-    rings: i === 0 ? [sq(x, 100, 200), sq(x + 20, 360, 40)] : [sq(x, 100, 200)],
-    name,
-    colour: i === 0 ? '#aa3322' : '#2244aa',
-    area: 1000 + i,
-    cx: x + 100,
-    cy: 200,
-    capital,
-    culture: 0,
-    provinces: [
-      { rings: [sq(x, 100, 100)], name: `${name} North`, colour: '#aa3322', area: 500, cx: x + 50, cy: 150 },
-      { rings: [sq(x + 100, 100, 100)], name: `${name} South`, colour: '#aa3322', area: 500, cx: x + 150, cy: 150 },
-    ],
-  };
-}
-
-/** A hand-made result: `kingdoms` kingdoms side by side. */
-function fakeResult(settings: Partial<PeopleSettings>, kingdoms = 2): PeopleResult {
-  const s = normalizePeopleSettings(settings);
-  const ks = Array.from({ length: kingdoms }, (_, i) => kingdom(i, 150 + i * 230, ['Asterra', 'Varn', 'Esk', 'Ruth'][i] ?? `K${i}`, i === 0 ? 's0' : 's1'));
-  const lab = (kind: PlacedLabel['kind'], ref: string, text: string, x: number, y: number, tier: number): PlacedLabel => ({ kind, ref, text, x, y, size: 20, tier, ...(kind === 'kingdom' ? { spline: [-40, 0, 0, -5, 40, 0] } : {}) });
-  return {
-    settings: s,
-    settlements: [
-      { id: 's0', x: 200, y: 150, tier: 'capital', reason: 'harbour', population: 41234, port: true, name: 'Harrowford', culture: 0, kingdom: 0, province: 0, score: 0.9 },
-      { id: 's1', x: 420, y: 160, tier: 'city', reason: 'confluence', population: 12000, port: false, name: 'Kell', culture: 0, kingdom: 1, province: 1, score: 0.8 },
-      { id: 's2', x: 300, y: 260, tier: 'village', reason: 'ford', population: 420, port: false, name: 'Ditch', culture: 0, kingdom: 0, province: 1, score: 0.4 },
-    ],
-    roads: [{ id: 'r0', points: [200, 150, 300, 260, 420, 160], class: 'road', from: 's0', to: 's1' }],
-    seaLanes: [{ id: 'l0', points: [130, 150, 100, 300, 130, 420], from: 's0', to: 's0' }],
-    strongholds: [{ id: 'h0', x: 380, y: 200, kind: 'castle', reason: 'pass', name: 'Gravewatch', kingdom: 1 }],
-    kingdoms: ks,
-    cultures: [{ rings: [sq(140, 90, 600)], name: 'Valdic lands', colour: '#558855', area: 9000, cx: 400, cy: 300, language: 'Valdic', hx: 300, hy: 200 }],
-    landmarks: [{ id: 'm0', x: 600, y: 300, kind: 'ruins', tier: 3, name: 'Old Kelm', why: 'on the old road' }],
-    labels: [
-      ...ks.map((k, i) => lab('kingdom', `k${i}`, k.name, k.cx, k.cy, 1)),
-      lab('province', 'k0p0', 'Asterra North', 200, 150, 2),
-      lab('culture', 'c0', 'Valdic', 400, 300, 2),
-      lab('capital', 's0', 'Harrowford', 200, 140, 3),
-      lab('city', 's1', 'Kell', 420, 150, 3),
-      lab('village', 's2', 'Ditch', 300, 250, 5),
-      lab('stronghold', 'h0', 'Gravewatch', 380, 190, 4),
-      lab('landmark', 'm0', 'Old Kelm', 600, 290, 4),
-    ],
-    timings: [{ id: 'settlements', ms: 1 }],
-  };
-}
-
-function fakeRunner(kingdoms: () => number = () => 2): PeopleRunner & { calls: Array<Partial<PeopleSettings>> } {
-  const calls: Array<Partial<PeopleSettings>> = [];
-  return {
-    calls,
-    async build(_input, settings) {
-      calls.push(settings);
-      return fakeResult(settings, settings.kingdoms ?? kingdoms());
-    },
-  };
-}
+import { fakeRunner, open, sq } from './peopleFixtures';
 
 afterEach(() => setPeopleRunner(syncPeopleRunner));
 
@@ -124,7 +34,7 @@ describe('settleWorld (editor writes)', () => {
     const out = await settleWorld(ed, { settings: { seed: 7 }, factionSink: null });
     await ed.idle();
     expect(out.applied).toBe(true);
-    expect(out.counts).toMatchObject({ settlements: 3, roads: 1, seaLanes: 1, strongholds: 1, kingdoms: 2, provinces: 4, cultures: 1, landmarks: 1, labels: 9 });
+    expect(out.counts).toMatchObject({ settlements: 3, roads: 1, seaLanes: 1, strongholds: 1, kingdoms: 2, provinces: 4, cultures: 1, landmarks: 1, labels: 9, tradeRoutes: 1, religions: 2, lairs: 1, ruins: 1 });
     expect(ed.history.snapshot().labels.length).toBe(before + 1);
     expect(ed.history.snapshot().labels.at(-1)).toBe('Settle the world');
 
@@ -144,11 +54,11 @@ describe('settleWorld (editor writes)', () => {
     expect(provinces.every((p) => kingdoms.some((k) => k.id === p.parentId))).toBe(true);
     // pins carry no names; landmark pins carry their tier
     const pins = ed.doc.pins;
-    expect(pins).toHaveLength(5);
+    expect(pins).toHaveLength(7); // + a lair and a ruin (S7)
     expect(pins.every((p) => !('name' in p) && !p.link)).toBe(true);
     expect(pins.find((p) => p.layer === peopleLayer(ed, 'landmarks')!.id)).toMatchObject({ glyph: 'ruins', tier: 3 });
     expect(pins.filter((p) => p.layer === peopleLayer(ed, 'settlements')!.id).map((p) => p.glyph).sort()).toEqual(['city', 'city', 'town']);
-    expect(ed.doc.paths.map((p) => p.layer).sort()).toEqual([peopleLayer(ed, 'roads')!.id, peopleLayer(ed, 'seaLanes')!.id].sort());
+    expect(ed.doc.paths.map((p) => p.layer).sort()).toEqual([peopleLayer(ed, 'roads')!.id, peopleLayer(ed, 'seaLanes')!.id, peopleLayer(ed, 'tradeRoutes')!.id].sort());
     const realm = ed.doc.labels.find((l) => l.text === 'Asterra')!;
     expect(realm.layer).toBe(peopleLayer(ed, 'realmLabels')!.id);
     expect(realm.spline).toEqual([-40, 0, 0, -5, 40, 0]);
@@ -321,6 +231,141 @@ describe('settleWorld (editor writes)', () => {
     expect(settlementShowFromTier(3000)).toBe(3);
     expect(settlementShowFromTier(600)).toBeNull();
     expect(settlementShowFromTier(null)).toBeNull();
+  });
+});
+
+describe('settleWorld (Plan 12 S7: economy, faiths, heraldry, monsters)', () => {
+  it('writes trade routes, religions, lairs + ranges and ruins on their own layers', async () => {
+    const ed = await open();
+    setPeopleRunner(fakeRunner());
+    const out = await settleWorld(ed, { settings: { seed: 7 }, factionSink: null, creatureSink: null });
+    await ed.idle();
+    expect(out.message).toMatch(/2 religions, 1 trade route, 1 lair, 1 ruin/);
+    expect(peopleLayer(ed, 'tradeRoutes')).toMatchObject({ kind: 'paths', name: 'Trade routes', visible: true });
+    expect(peopleLayer(ed, 'religions')).toMatchObject({ kind: 'regions', visible: false, params: { domain: true } });
+    expect(peopleLayer(ed, 'religions')!.gmOnly).toBeFalsy();
+    expect(peopleLayer(ed, 'lairs')).toMatchObject({ kind: 'pins', gmOnly: true, params: { glyph: 'skull' } });
+    expect(peopleLayer(ed, 'monsterRanges')).toMatchObject({ kind: 'regions', gmOnly: true, visible: false, params: { domain: true } });
+    expect(peopleLayer(ed, 'ruins')).toMatchObject({ kind: 'pins', name: 'Ruins' });
+
+    const trade = ed.doc.paths.find((p) => p.layer === peopleLayer(ed, 'tradeRoutes')!.id)!;
+    expect(trade.id).toMatch(/^ppt\w+\.t0$/);
+    expect(trade.style).toBe('dashed');
+    expect(ed.doc.regions.filter((r) => r.layer === peopleLayer(ed, 'religions')!.id).map((r) => r.name)).toEqual(['The Tide Mother', 'The Forge Father']);
+    expect(ed.doc.pins.find((p) => p.layer === peopleLayer(ed, 'lairs')!.id)).toMatchObject({ glyph: 'skull', tier: 4 });
+    expect(ed.doc.regions.filter((r) => r.layer === peopleLayer(ed, 'monsterRanges')!.id)).toHaveLength(1);
+    expect(ed.doc.pins.find((p) => p.layer === peopleLayer(ed, 'ruins')!.id)).toMatchObject({ glyph: 'ruins' });
+  });
+
+  it('keeps v2 facts in the record, keyed by document ids', async () => {
+    const ed = await open();
+    setPeopleRunner(fakeRunner());
+    await settleWorld(ed, { settings: { seed: 7 }, factionSink: null, creatureSink: null });
+    await ed.idle();
+    const rec = peopleRecordOf(ed)!;
+    expect(rec.version).toBe(2);
+    const [harrow, kell, ditch] = rec.settlements;
+    expect(harrow).toMatchObject({ export: 'salt', imports: ['timber', 'tools'], exportSource: { what: 'Salt pans' }, demographics: { soldiers: 1031 } });
+    expect(rec.religions[harrow.faith!].name).toBe('The Tide Mother');
+    expect(rec.heresies[kell.heresy!].name).toBe('The Low Tide');
+    expect(rec.heresies[0].pinIds).toEqual([kell.pinId]);
+    expect(harrow.trade).toEqual([{ withPinId: kell.pinId, withName: 'Kell', good: 'salt', dir: 'out', days: 3, by: 'road' }]);
+    expect(rec.fronts).toEqual([expect.objectContaining({ pinId: ditch.pinId, religion: 1, into: 0 })]);
+    expect(rec.religions[0].holySites[0]).toBe(harrow.pinId);
+    expect(rec.religions[0].holySites[1]).toBe(rec.landmarks[0].pinId);
+    expect(rec.religions[0].regionIds).toHaveLength(1);
+    // heraldry: kingdoms and towns, never villages; a town's arms difference its kingdom's
+    expect(rec.kingdoms[0].arms).toBeTruthy();
+    expect(harrow.arms).toBeTruthy();
+    expect(ditch.arms).toBeUndefined();
+    expect(rec.kingdoms[0]).toMatchObject({ population: 50000, soldiers: 1200, chiefExport: 'salt', faith: 0 });
+    // lairs / ruins / trade routes
+    expect(rec.lairs[0]).toMatchObject({ name: 'Ssarith’s Lair', creatureName: 'Young Black Dragon', family: 'black dragon', age: 'young', rangeKm: 40, terrain: 'swamp' });
+    expect(rec.lairs[0].creatureId).toBeUndefined();
+    expect(rec.lairs[0].regionIds).toHaveLength(1);
+    expect(rec.ruins[0]).toMatchObject({ name: 'Old Wade', reason: 'river-moved', wasTier: 'town', yearsAgo: 312 });
+    expect(rec.tradeRoutes[0]).toMatchObject({ fromPinId: harrow.pinId, toPinId: kell.pinId, good: 'salt', back: 'iron', volume: 3, days: 3 });
+    expect(rec.tradeRoutes[0].pathIds.every((id) => ed.doc.paths.some((p) => p.id === id))).toBe(true);
+
+    // pin facts: the economy line, lairs and ruins
+    expect(peopleFactsForPin(ed, harrow.pinId)!.lines.at(-1)).toMatch(/^Exports .* · Faith: The Tide Mother$/);
+    expect(peopleFactsForPin(ed, rec.lairs[0].pinId)).toEqual({ title: 'Ssarith’s Lair', lines: ['Young Black Dragon · swamp', 'a drowned fen', 'Hunts up to 40 km away'] });
+    expect(peopleFactsForPin(ed, rec.ruins[0].pinId)).toEqual({ title: 'Old Wade', lines: ['Ruins of a town · the river moved away', 'Abandoned when the river moved east', 'Abandoned ~300 years ago'] });
+  });
+
+  it('links lair creatures through the sink, and says so when it fails', async () => {
+    const ed = await open();
+    setPeopleRunner(fakeRunner());
+    const asked: string[][] = [];
+    const sink: CreatureSink = {
+      async resolve(names) {
+        asked.push(names);
+        return names.map((n) => (n === 'Young Black Dragon' ? 'c-123' : null));
+      },
+    };
+    await settleWorld(ed, { factionSink: null, creatureSink: sink });
+    await ed.idle();
+    expect(asked).toEqual([['Young Black Dragon']]);
+    expect(peopleRecordOf(ed)!.lairs[0].creatureId).toBe('c-123');
+    const out = await settleWorld(ed, { parts: ['lairs'], factionSink: null, creatureSink: { resolve: async () => Promise.reject(new Error('offline')) } });
+    expect(out.applied).toBe(true);
+    expect(out.message).toMatch(/stat blocks not linked \(offline\)/);
+    expect(peopleRecordOf(ed)!.lairs).toHaveLength(1);
+    expect(peopleRecordOf(ed)!.lairs[0].creatureId).toBeUndefined();
+  });
+
+  it('a single society part replaces only its own items; town edits survive re-runs', async () => {
+    const ed = await open();
+    setPeopleRunner(fakeRunner());
+    await settleWorld(ed, { settings: { seed: 2 }, factionSink: null, creatureSink: null });
+    await ed.idle();
+    const pin = peopleRecordOf(ed)!.settlements[0].pinId;
+    // a hand edit on the town card's record
+    const rec0 = peopleRecordOf(ed)!;
+    await ed.patch('Edit town', [{ path: ['people'], value: { ...rec0, settlements: rec0.settlements.map((s, i) => (i === 0 ? { ...s, edits: { why: 'The salt road' } } : s)) } }]);
+    const pinsBefore = ed.doc.pins.map((p) => p.id).sort();
+    const roadsBefore = ed.doc.paths.filter((p) => p.id.startsWith('ppr')).map((p) => p.id);
+
+    const out = await settleWorld(ed, { parts: ['religions'], factionSink: null });
+    await ed.idle();
+    expect(out.applied).toBe(true);
+    expect(ed.history.snapshot().labels.at(-1)).toBe('Generate religions');
+    expect(ed.doc.pins.map((p) => p.id).sort()).toEqual(pinsBefore);
+    expect(ed.doc.paths.filter((p) => p.id.startsWith('ppr')).map((p) => p.id)).toEqual(roadsBefore);
+    let rec = peopleRecordOf(ed)!;
+    expect(rec.religions).toHaveLength(2);
+    expect(rec.settlements[0].edits).toEqual({ why: 'The salt road' });
+    expect(rec.religions[rec.settlements[0].faith!].name).toBe('The Tide Mother');
+
+    await settleWorld(ed, { parts: ['settlements'], factionSink: null });
+    await ed.idle();
+    rec = peopleRecordOf(ed)!;
+    expect(rec.settlements.find((s) => s.pinId === pin)!.edits).toEqual({ why: 'The salt road' });
+    expect(rec.settlements.find((s) => s.pinId === pin)!.export).toBe('salt');
+    expect(rec.lairs).toHaveLength(1);
+    expect(rec.ruins).toHaveLength(1);
+    expect(rec.tradeRoutes).toHaveLength(1);
+  });
+
+  it('heraldry off: no arms', async () => {
+    const ed = await open();
+    setPeopleRunner(fakeRunner());
+    await settleWorld(ed, { settings: { heraldry: false }, factionSink: null, creatureSink: null });
+    await ed.idle();
+    const rec = peopleRecordOf(ed)!;
+    expect(rec.kingdoms.every((k) => !k.arms)).toBe(true);
+    expect(rec.settlements.every((s) => !s.arms)).toBe(true);
+  });
+
+  it('an engine result without society still settles (no S7 layers made)', async () => {
+    const ed = await open();
+    const base = fakeRunner();
+    setPeopleRunner({ build: async (i, s) => ({ ...(await base.build(i, s)), society: undefined as never }) });
+    const out = await settleWorld(ed, { factionSink: null });
+    expect(out.applied, out.message).toBe(true);
+    expect(peopleLayer(ed, 'tradeRoutes')).toBeUndefined();
+    expect(peopleLayer(ed, 'lairs')).toBeUndefined();
+    expect(peopleRecordOf(ed)!.religions).toEqual([]);
   });
 });
 

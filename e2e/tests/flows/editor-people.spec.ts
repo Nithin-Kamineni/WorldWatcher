@@ -10,7 +10,7 @@ import { openInspectorTab } from './editorUi';
  *    progress card finishes, kingdoms (level 'kingdom'), settlement pins and roads exist, generated
  *    factions landed in the scratch campaign, and ONE undo takes all of it away. Redo, then
  *    `kingdoms.generate {count: 4}` re-makes the kingdoms and keeps the settlements. A generated
- *    settlement pin, selected with the pin tool, shows why it is there (`pin-people-facts`); the
+ *    settlement pin, selected with the pin tool, shows why it is there (its S7 town card); the
  *    Kingdoms layer's details card has its Fill / Border / Domain switches.
  * 2. The New map screen: World's People group is Off by default, turns on, and the preview's
  *    Kingdoms tab draws the people engine's kingdoms.
@@ -187,10 +187,12 @@ test.describe('people and kingdoms', () => {
       [capitalPin.x, capitalPin.y] as const,
     );
     await page.mouse.click(head.x, head.y);
-    const facts = page.getByTestId('pin-people-facts');
+    // S7: a settlement's facts are its town card now (pin-people-facts stays for strongholds /
+    // landmarks / lairs / ruins).
+    const facts = page.getByTestId('town-card');
     await expect(facts).toBeVisible();
     await expect(facts).toContainText(/Capital|City|Town|Village/);
-    await expect(page.getByTestId('pin-link-card')).toContainText('Generated place');
+    await expect(page.getByTestId('town-generated')).toBeVisible();
     await shotOf(page, 'pin-selection', 'people-05-pin-card');
     await page.mouse.move(head.x, head.y + 1);
     await page.mouse.move(head.x, head.y);

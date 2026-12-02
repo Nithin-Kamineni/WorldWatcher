@@ -16,7 +16,7 @@ import type { RiverItem } from './rivers';
 import type { ParentLink } from './parentLink';
 import type { FeatureNames } from './featureNames';
 import type { WorldgenRecord } from '../worldgen/record';
-import type { PeopleRecord } from '../worldgen/people/types';
+import type { PeopleRecordV2 } from '../worldgen/people/societyRecord';
 import type { ThemeExtras } from '../theme/themeExtras';
 
 /** Bump when the shape changes, and teach `migrate()` the step (tested against fixtures). */
@@ -215,8 +215,8 @@ export interface MapProjectDoc {
   featureNames?: FeatureNames;
   /** Plan 12 S6 (worldgen/people/record.ts): what the people stage made - settings and the facts
    * behind each generated town / kingdom / landmark, keyed by document ids. GM-only: the player
-   * filter drops it whole. writeDoc(['people']); omitted on maps never settled. */
-  people?: PeopleRecord;
+   * filter drops it whole. writeDoc(['people']); omitted on maps never settled. S7: version 2 (people/societyRecord.ts). */
+  people?: PeopleRecordV2;
   /** Phase 8: what an import could not map (Plan/05 §5.2b: "kept in `raw`, never silently
    * dropped") - e.g. `raw.wonderdraft = { report, unknown }`. Kept whole by migrate(). */
   raw?: Record<string, unknown>;

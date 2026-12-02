@@ -11,6 +11,7 @@
  * them straight into pins / paths / territories / labels. Grid cell (gx, gy) covers image px
  * [gx * canvas.width / w, (gx + 1) * canvas.width / w) - its centre is at (gx + 0.5) * sx. */
 import type { WorldProjection } from '../settings';
+import type { SocietyResult } from './societyTypes';
 
 // ------------------------------------------------------------------------------ settings
 
@@ -50,6 +51,18 @@ export interface PeopleSettings {
   labels: boolean;
   /** Kingdoms create "generated" factions (the user's call). The editor side does the API work. */
   factions: boolean;
+  // ---- S7 (NM8): society. Appended last: `peopleFingerprint` strips these five keys, so S6's
+  // golden does not move.
+  /** Religions, 0..6 (also <= the number of settlements); 0 = none. */
+  religions: number;
+  /** Trade routes between settlements (F11). */
+  trade: boolean;
+  /** Monster lairs: density multiplier 0..3 (1 = about one per 300,000 km² of fitting land); 0 = none. */
+  lairs: number;
+  /** Ruins: 0..3 multiplier (1 = about one per eight settlements); 0 = none. */
+  ruins: number;
+  /** Coats of arms for kingdoms and cities. The engine ignores it; the editor draws them. */
+  heraldry: boolean;
 }
 
 // ------------------------------------------------------------------------------ input
@@ -213,8 +226,8 @@ export interface PlacedLabel {
 }
 
 /** What a single generator command re-makes (the rest of the run is recomputed, not written). */
-export type PeoplePart = 'settlements' | 'roads' | 'seaLanes' | 'strongholds' | 'kingdoms' | 'cultures' | 'landmarks' | 'labels';
-export const PEOPLE_PARTS: readonly PeoplePart[] = ['settlements', 'roads', 'seaLanes', 'strongholds', 'kingdoms', 'cultures', 'landmarks', 'labels'];
+export type PeoplePart = 'settlements' | 'roads' | 'seaLanes' | 'strongholds' | 'kingdoms' | 'cultures' | 'landmarks' | 'labels' | 'trade' | 'religions' | 'lairs' | 'ruins';
+export const PEOPLE_PARTS: readonly PeoplePart[] = ['settlements', 'roads', 'seaLanes', 'strongholds', 'kingdoms', 'cultures', 'landmarks', 'labels', 'trade', 'religions', 'lairs', 'ruins'];
 
 export interface PeopleResult {
   settings: PeopleSettings;
@@ -226,6 +239,8 @@ export interface PeopleResult {
   cultures: Culture[];
   landmarks: Landmark[];
   labels: PlacedLabel[];
+  /** S7: economy, trade, faiths, lairs, ruins (societyTypes.ts). Not in `peopleFingerprint`. */
+  society: SocietyResult;
   /** Per stage ms. */
   timings: Array<{ id: string; ms: number }>;
 }

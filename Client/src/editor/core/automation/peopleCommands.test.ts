@@ -12,6 +12,7 @@ import { normalizePeopleSettings } from '../worldgen/people/settings';
 import type { PeopleInput, PeopleResult, PeopleSettings } from '../worldgen/people/types';
 import { createAutomationRegistry } from './index';
 import { resolvePeopleArea } from './peopleCommands';
+import { fakeRunner } from '../worldgen/peopleFixtures';
 
 const api: ProjectApi = { saveDocument: async () => ({ revision: 2 }), missingTiles: async () => [], putTile: async () => undefined, fetchTiles: async () => new Map() };
 
@@ -47,6 +48,7 @@ function recorder(): PeopleRunner & { calls: Array<{ input: PeopleInput; setting
         landmarks: [{ id: 'm0', x: 400, y: 300, kind: 'grove', tier: 2, name: 'Elderwood', why: 'old forest' }],
         labels: [{ kind: 'kingdom', ref: 'k0', text: 'Ost', x: 350, y: 250, size: 30, tier: 1 }],
         timings: [],
+        society: { economy: [], tradeRoutes: [], religions: [], heresies: [], fronts: [], lairs: [], ruins: [], kingdoms: [] },
       };
     },
   };
@@ -152,5 +154,77 @@ describe('people commands', () => {
     const ed = await open();
     const res = await registry.runBatch(host(ed), [{ name: 'people.info', args: {} }], { label: 'test' });
     expect(res.results[0].result).toEqual({ settled: false });
+  });
+});
+
+describe('people commands (Plan 12 S7)', () => {
+  const registry = createAutomationRegistry();
+  const run = (ed: Editor, name: string, args: Record<string, unknown> = {}) => registry.runBatch(host(ed), [{ name, args }], { label: 'test' });
+
+  it('declare what they write; the reads write nothing', () => {
+    expect(registry.writesOf('trade.generate')).toEqual(['paths', 'layers']);
+    expect(registry.writesOf('religions.generate')).toEqual(['territories', 'layers']);
+    expect(registry.writesOf('lairs.generate')).toEqual(['pins', 'territories', 'layers']);
+    expect(registry.writesOf('ruins.generate')).toEqual(['pins', 'layers']);
+    expect(registry.writesOf('town.setFact')).toEqual(['pins']);
+    expect(registry.writesOf('town.info')).toEqual([]);
+    expect(registry.writesOf('heraldry.get')).toEqual([]);
+  });
+
+  it('each generator writes only its own part and maps its settings', async () => {
+    const ed = await open();
+    const rec = fakeRunner();
+    setPeopleRunner(rec);
+    expect((await run(ed, 'settlements.generate')).ok).toBe(true);
+    const pins0 = ed.doc.pins.length;
+    const t = await run(ed, 'trade.generate', { seed: 4 });
+    expect(t.ok, t.error).toBe(true);
+    expect(rec.calls.at(-1)).toMatchObject({ trade: true, seed: 4 });
+    expect(ed.doc.paths.every((p) => p.id.startsWith('ppt'))).toBe(true);
+    expect(ed.doc.paths.length).toBe(1);
+    expect(ed.doc.pins.length).toBe(pins0);
+    expect((await run(ed, 'religions.generate', { count: 2 })).ok).toBe(true);
+    expect(rec.calls.at(-1)!.religions).toBe(2);
+    expect(ed.doc.regions.filter((r) => r.id.startsWith('ppf')).length).toBe(2);
+    expect((await run(ed, 'lairs.generate', { density: 2 })).ok).toBe(true);
+    expect(rec.calls.at(-1)!.lairs).toBe(2);
+    expect(ed.doc.pins.filter((p) => p.id.startsWith('ppx'))).toHaveLength(1);
+    expect(ed.doc.regions.filter((r) => r.id.startsWith('ppy'))).toHaveLength(1);
+    expect((await run(ed, 'ruins.generate')).ok).toBe(true);
+    expect(rec.calls.at(-1)!.ruins).toBe(1);
+    expect(ed.doc.pins.filter((p) => p.id.startsWith('ppu'))).toHaveLength(1);
+
+    const info = (await run(ed, 'people.info')).results[0].result as { counts: Record<string, number>; summary: string };
+    expect(info.counts).toMatchObject({ tradeRoutes: 1, religions: 2, lairs: 1, ruins: 1, heresies: 1 });
+    expect(info.summary).toMatch(/2 religions, 1 trade route, 1 lair, 1 ruin/);
+  });
+
+  it('town.info / town.setFact / heraldry.get', async () => {
+    const ed = await open();
+    setPeopleRunner(fakeRunner());
+    expect((await run(ed, 'people.generate', { seed: 3, factions: false })).ok).toBe(true);
+    const byName = await run(ed, 'town.info', { name: 'harrowford' });
+    expect(byName.ok, byName.error).toBe(true);
+    const card = byName.results[0].result as { pinId: string; facts: Array<{ key: string; value: string }> };
+    expect(card.facts.find((f) => f.key === 'export')!.value).toBeTruthy();
+
+    const steps = ed.history.snapshot().labels.length;
+    const set = await run(ed, 'town.setFact', { pinId: card.pinId, key: 'why', value: 'The old salt road' });
+    expect(set.ok, set.error).toBe(true);
+    expect(set.results[0].result).toMatchObject({ changed: true, fact: { value: 'The old salt road', edited: true } });
+    expect(ed.history.snapshot().labels.length).toBe(steps + 1);
+    const reset = await run(ed, 'town.setFact', { pinId: card.pinId, key: 'why', value: null });
+    expect(reset.results[0].result).toMatchObject({ changed: true, fact: { edited: false } });
+    expect((await run(ed, 'town.setFact', { pinId: 'nope', key: 'why', value: 'x' })).ok).toBe(false);
+    expect((await run(ed, 'town.info', { name: 'Atlantis' })).ok).toBe(false);
+
+    const k = await run(ed, 'heraldry.get', { kingdom: 'asterra' });
+    expect(k.ok, k.error).toBe(true);
+    const arms = k.results[0].result as { name: string; blazon: string | null; arms: unknown };
+    expect(arms.name).toBe('Asterra');
+    expect(typeof arms.blazon).toBe('string');
+    const town = await run(ed, 'heraldry.get', { pinId: card.pinId });
+    expect((town.results[0].result as { arms: unknown }).arms).toBeTruthy();
+    expect((await run(ed, 'heraldry.get', {})).ok).toBe(false);
   });
 });

@@ -61,7 +61,7 @@ export function createAutomationRegistry(): CommandRegistry {
   registerWorldCommands(registry);
   registerClimateCommands(registry);
   registerVegetationCommands(registry); // Plan 12 S4: world.forests / world.mountains
-  registerPeopleCommands(registry); // Plan 12 S6: people.generate / kingdoms.* / settlements.* / roads.* / landmarks.* / cultures.* / people.info
+  registerPeopleCommands(registry); // Plan 12 S6: people.generate / kingdoms.* / settlements.* / roads.* / landmarks.* / cultures.* / people.info; S7: trade.* / religions.* / lairs.* / ruins.* / heraldry.get / town.*
   registerLookCommands(registry);
   registerTerrainCommands(registry);
   registerFreshwaterCommands(registry);

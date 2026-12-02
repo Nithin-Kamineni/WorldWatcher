@@ -20,6 +20,11 @@ export const PEOPLE_DEFAULTS: Omit<PeopleSettings, 'seed'> = {
   landmarkKinds: [...LANDMARK_KINDS],
   labels: true,
   factions: true,
+  religions: 3,
+  trade: true,
+  lairs: 1,
+  ruins: 1,
+  heraldry: true,
 };
 
 export const PEOPLE_LIMITS = {
@@ -28,6 +33,9 @@ export const PEOPLE_LIMITS = {
   settlements: [0, 2],
   cultures: [1, 6],
   landmarks: [0, 50],
+  religions: [0, 6],
+  lairs: [0, 3],
+  ruins: [0, 3],
 } as const;
 
 const num = (v: unknown, d: number): number => (typeof v === 'number' && Number.isFinite(v) ? v : d);
@@ -62,6 +70,11 @@ export function normalizePeopleSettings(p: Partial<PeopleSettings> | null | unde
     landmarkKinds: s.landmarkKinds === undefined ? [...d.landmarkKinds] : normalizeLandmarkKinds(s.landmarkKinds),
     labels: bool(s.labels, d.labels),
     factions: bool(s.factions, d.factions),
+    religions: Math.round(clampN(num(s.religions, d.religions), L.religions[0], L.religions[1])),
+    trade: bool(s.trade, d.trade),
+    lairs: clampN(num(s.lairs, d.lairs), L.lairs[0], L.lairs[1]),
+    ruins: clampN(num(s.ruins, d.ruins), L.ruins[0], L.ruins[1]),
+    heraldry: bool(s.heraldry, d.heraldry),
   };
 }
 

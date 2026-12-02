@@ -1,7 +1,9 @@
 /** Map menu › World › People and kingdoms… (Plan 12 S6, NM7). The people stage's settings in one
  * purpose-built dialog: six controls at rest (Kingdoms, Provinces, Settlements, Cultures, Landmarks
  * + their tier), everything else under More ▸. "Settle the world" re-makes every part; "Only…"
- * re-makes one, leaving the rest. Either way it is ONE undo step (`settleWorld`), and the
+ * re-makes one, leaving the rest. Plan 12 S7 adds a closed-by-default "Trade, faiths and monsters"
+ * group (trade routes, religions, lairs, ruins, heraldry; its values in one line while closed) -
+ * it and More ▸ are never open together. Either way it is ONE undo step (`settleWorld`), and the
  * WorldgenProgressCard shows the run - the dialog closes as it starts.
  *
  * The dialog only gathers settings; the caller (EditorMapMenu) runs the job, so closing the dialog
@@ -40,9 +42,9 @@ import { peopleSummaryText } from '../../../editor/core/worldgen/people/record';
 import { normalizePeopleSettings, PEOPLE_LIMITS, tierForScale } from '../../../editor/core/worldgen/people/settings';
 import type { LandmarkTier, PeopleSettings } from '../../../editor/core/worldgen/people/types';
 import { su } from '../../../theme/uiScale';
-import { SliderRow, StepperRow } from '../newmap/SettingsGroup';
+import { SettingsGroup, SliderRow, StepperRow } from '../newmap/SettingsGroup';
 import { KingdomsRow } from './PeopleFields';
-import { PEOPLE_ONLY, TIER_HINTS, TIER_NAMES, landmarksDisplay, peopleBlocker, settlementsDisplay, type PeopleOnly, type PeopleRun } from './peopleUi';
+import { PEOPLE_ONLY, TIER_HINTS, TIER_NAMES, densityDisplay, landmarksDisplay, peopleBlocker, settlementsDisplay, societySummary, type PeopleOnly, type PeopleRun } from './peopleUi';
 
 function hasSelectionArea(editor: Editor): boolean {
   try {
@@ -65,7 +67,10 @@ export function PeopleDialog({ editor, onClose, onRun }: { editor: Editor; onClo
       ? { ...record.settings }
       : normalizePeopleSettings({ seed: world?.settings.seed ?? randomSeed(), landmarkTier: tierForScale(widthKm) }),
   );
-  const [more, setMore] = useState(false);
+  // one open group at a time: More ▸ or "Trade, faiths and monsters" (closed by default)
+  const [open, setOpen] = useState<'more' | 'society' | null>(null);
+  const more = open === 'more';
+  const setMore = (f: (v: boolean) => boolean) => setOpen((o) => (f(o === 'more') ? 'more' : o === 'more' ? null : o));
   const [area, setArea] = useState<'whole' | 'selection'>('whole');
   const [onlyAnchor, setOnlyAnchor] = useState<HTMLElement | null>(null);
   const set = (patch: Partial<PeopleSettings>) => setS((v) => ({ ...v, ...patch }));
@@ -83,7 +88,7 @@ export function PeopleDialog({ editor, onClose, onRun }: { editor: Editor; onClo
     onRun({ settings: s, parts: only ? only.parts : null, area: poly, label: only?.label });
   };
 
-  const sw = (key: 'roads' | 'seaLanes' | 'strongholds' | 'labels' | 'factions', label: string, testId: string, hint?: string) => (
+  const sw = (key: 'roads' | 'seaLanes' | 'strongholds' | 'labels' | 'factions' | 'trade' | 'heraldry', label: string, testId: string, hint?: string) => (
     <FormControlLabel
       sx={{ ml: 0, mr: 0, justifyContent: 'space-between' }}
       labelPlacement="start"
@@ -173,6 +178,17 @@ export function PeopleDialog({ editor, onClose, onRun }: { editor: Editor; onClo
                   ))}
                 </TextField>
               </Stack>
+
+              {/* Plan 12 S7: economy, faiths, heraldry, monsters - closed by default, its values in one line */}
+              <Box data-testid="people-group-society" sx={{ mx: -2, borderTop: 1, borderColor: 'divider' }}>
+                <SettingsGroup id="people-society" title="Trade, faiths and monsters" summary={societySummary(s)} open={open === 'society'} onToggle={() => setOpen((o) => (o === 'society' ? null : 'society'))}>
+                  {sw('trade', 'Trade routes', 'people-trade', 'exports, imports, routes')}
+                  <SliderRow label="Religions" value={s.religions} display={s.religions <= 0 ? 'None' : `${s.religions} ${s.religions === 1 ? 'faith' : 'faiths'}`} min={0} max={6} onChange={(v) => set({ religions: v })} testId="people-religions" />
+                  <SliderRow label="Monster lairs" value={s.lairs} display={densityDisplay(s.lairs)} min={0} max={3} step={0.25} onChange={(v) => set({ lairs: v })} testId="people-lairs" />
+                  <SliderRow label="Ruins" value={s.ruins} display={densityDisplay(s.ruins)} min={0} max={3} step={0.25} onChange={(v) => set({ ruins: v })} testId="people-ruins" />
+                  {sw('heraldry', 'Heraldry', 'people-heraldry', 'arms for kingdoms and towns')}
+                </SettingsGroup>
+              </Box>
 
               <ButtonBase onClick={() => setMore((v) => !v)} sx={{ alignSelf: 'flex-start', borderRadius: 1, px: 0.5, color: 'text.secondary', typography: 'caption' }} data-testid="people-more" aria-expanded={more}>
                 {more ? 'Less ▾' : 'More ▸'}
