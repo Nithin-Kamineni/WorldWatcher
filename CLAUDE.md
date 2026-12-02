@@ -1536,6 +1536,33 @@ its detail maps with no page change:
   **R12**: `ScaleBarItem.daysPace` adds a "≈ N days" caption and day ticks (`overlay/scaleBarDays.ts`).
 - e2e `table-top.spec.ts` (`TABLE_SHOTS=<dir>`), the R8 test in `editor-unexplored.spec.ts`.
 
+**Outputs (S11, NM13)**, built 2026-12-02 - none of them writes the document:
+
+- **F9 legend** = pure `editor/core/legend/legend.ts` `buildLegend` (only what is DRAWN: visible
+  layers, the map view's hidden / shown lists, pin tiers, a rect for "on screen"; `player: true`
+  runs `playerDocument` first) + `legendEditor.ts` (reads camera rect, view, floor, faction colours,
+  catalogue off an open editor). `EditorLegendCard` sits in `EditorCanvasChrome`'s column, OFF by
+  default (`useEditorUiStore.legendVisible` / `legendScope`, view-cluster `view-legend`), recomputes
+  at most 4x a second and re-renders only when `model.key` changes. `editor/io/legendImage.ts`
+  draws it on a canvas (light / dark / `parchment`); `drawLegend` is synchronous - await
+  `preloadLegendImages` first (`renderLegendPng` does). `legend.get` / `legend.show`.
+- **F7 handout** (`editor/io/handoutIo.ts`): the player render (GM-only rendered layers out, no
+  blackout) in 2048 chunks, then pure `core/handout/handout.ts` `makeHandout` in a worker (paper,
+  stains, torn alpha edge, explored-only from the Unexplored mask, guessed coasts from the land
+  mask, dragon spots, `mistakes` warp; integer hashes, ONE golden - `HANDOUT_SHEET=<dir>` writes a
+  look sheet). `runHandout` TRANSFERS its buffers - pass copies of anything you reuse. Ink pins,
+  "here be dragons", title and a parchment legend are drawn after on a canvas. Output ▾ > Handout
+  map… (`HandoutDialog` in `components/editor/OutputDialogs.tsx`), `handout.render`.
+- **F21 atlas book**: the SERVER owns it (`services/atlas_book.py`, `POST /jobs/atlas-book`,
+  `GET /atlas/worlds/{id}/book-plan`): hero first, each map followed by its children; published
+  renders only (player renders + the blackout drop rule for a players' copy, shared with the place
+  search via `_chains` / `_blackout_dropped`); cover, contents, map pages with a grid-reference
+  frame, view pages, index ("p.N C3", place indexes + resolved pin names), PDF bookmarks
+  (`_PdfWriter.add_outline`). The client (`editor/io/atlasBookIo.ts`) only adds each map's legend
+  PNG and the open map's climate / biome / temperature / rainfall views (`paintDataMap`).
+  Players' copy is the default. `book.make`; e2e `editor-outputs.spec.ts` (`OUTPUTS_SHOTS=<dir>`,
+  `OUTPUTS_DARK=1`).
+
 ### Art and the asset catalogue (ART, Plan/09)
 
 Built 2026-11-29 (Sessions A + B). The stamp catalogue is ~40k `editor_assets` rows plus ~200

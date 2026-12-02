@@ -105,3 +105,20 @@ export async function getUnexploredSummary(projectId: string): Promise<Unexplore
   const h = r.hidden ?? { pins: 0, labels: 0, territories: 0, detail_maps: 0 };
   return { unexplored: adaptUnexploredInfo(r.unexplored), hidden: { pins: h.pins ?? 0, labels: h.labels ?? 0, territories: h.territories ?? 0, detailMaps: h.detail_maps ?? 0 } };
 }
+
+/** Plan 12 S11 (F21): the maps an atlas book would print, in book order (hero first, each map
+ * followed by its detail maps); `player` drops what players never get. */
+export interface AtlasBookPlanItem {
+  id: string;
+  name: string;
+  parent_id: string | null;
+  depth: number;
+  chain: Array<{ id: string; name: string }>;
+  has_render: boolean;
+  width: number | null;
+  height: number | null;
+}
+
+export async function getAtlasBookPlan(worldId: string, opts: { player?: boolean } = {}): Promise<AtlasBookPlanItem[]> {
+  return apiGet<AtlasBookPlanItem[]>(`/atlas/worlds/${worldId}/book-plan`, opts.player ? { player: 'true' } : {});
+}

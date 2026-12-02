@@ -16,10 +16,20 @@ from starlette.concurrency import run_in_threadpool
 
 from app.api.utils import get_or_404
 from app.core.database import get_db
-from app.models import Asset
+from app.models import Asset, World
 from app.models.map_projects import MapProject
-from app.schemas.map_projects import MAX_SIDE, ExportEstimate, ExportJobCreate, JobCreated, JobRead, PrintJobCreate, PrintJobRead
-from app.services import export_jobs, map_publish, print_tiles
+from app.schemas.map_projects import (
+    MAX_SIDE,
+    AtlasBookCreate,
+    AtlasBookRead,
+    ExportEstimate,
+    ExportJobCreate,
+    JobCreated,
+    JobRead,
+    PrintJobCreate,
+    PrintJobRead,
+)
+from app.services import atlas_book, export_jobs, map_publish, print_tiles
 from app.services.export_jobs import JobError
 
 router = APIRouter(prefix="/jobs", tags=["jobs"])
@@ -87,6 +97,24 @@ async def create_print_job(payload: PrintJobCreate, db: AsyncSession = Depends(g
     try:
         return PrintJobRead(**await print_tiles.create_print(db, asset, payload))
     except print_tiles.PrintError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@router.post("/atlas-book", response_model=AtlasBookRead, status_code=201)
+async def create_atlas_book(payload: AtlasBookCreate, db: AsyncSession = Depends(get_db)):
+    """F21 atlas book (services/atlas_book.py): the world's atlas maps, their legends, optional
+    map-view pages and an index of places as ONE PDF, filed as an asset. Player books use only
+    player renders and player data."""
+    from app.api.routers import atlas as atlas_router
+
+    world = await get_or_404(db, World, payload.world_id)
+    try:
+        maps = await atlas_router.gather_book(db, world, payload)
+        return AtlasBookRead(**await atlas_book.file_book(
+            db, world_id=world.id, title=payload.title.strip() or "Atlas", subtitle=(payload.subtitle or "").strip(),
+            world_name=world.name, paper=payload.paper, player=payload.player, index=payload.index, maps=maps,
+        ))
+    except atlas_book.BookError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 
 

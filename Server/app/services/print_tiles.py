@@ -146,6 +146,7 @@ class _PdfWriter:
         self.fh = fh
         self.offsets: dict[int, int] = {}
         self.pages: list[int] = []
+        self.outlines: list[tuple[str, int, int]] = []
         self.next_id = 3  # 1 = catalog, 2 = pages
         fh.write(b"%PDF-1.4\n%\xe2\xe3\xcf\xd3\n")
 
@@ -170,10 +171,65 @@ class _PdfWriter:
                          f"/Resources << /XObject << /Im0 {img} 0 R >> >> /Contents {content} 0 R >>").encode())
         self.pages.append(page)
 
+    def add_outline(self, title: str, page_index: int, level: int = 0) -> None:
+        """A bookmark (F21 atlas book) to the page at `page_index` (0-based, added or still to
+        come). `level` nests it under the nearest earlier bookmark of a lower level."""
+        self.outlines.append((title, int(page_index), max(0, int(level))))
+
+    @staticmethod
+    def _text(s: str) -> str:
+        return "<FEFF" + s.encode("utf-16-be").hex().upper() + ">"
+
+    def _write_outlines(self) -> Optional[int]:
+        items = self.outlines
+        if not items or not self.pages:
+            return None
+        root = self.next_id
+        ids = list(range(root + 1, root + 1 + len(items)))
+        self.next_id = root + 1 + len(items)
+        parent: list[int] = []
+        children: dict[int, list[int]] = {-1: []}
+        stack: list[tuple[int, int]] = []
+        for i, (_, _, lvl) in enumerate(items):
+            lvl = min(lvl, stack[-1][0] + 1) if stack else 0
+            while stack and stack[-1][0] >= lvl:
+                stack.pop()
+            par = stack[-1][1] if stack else -1
+            parent.append(par)
+            children.setdefault(par, []).append(i)
+            children[i] = []
+            stack.append((lvl, i))
+
+        def oid(i: int) -> int:
+            return root if i == -1 else ids[i]
+
+        def descendants(i: int) -> int:
+            return sum(1 + descendants(c) for c in children[i])
+
+        for i, (title, page, _) in enumerate(items):
+            sibs = children[parent[i]]
+            k = sibs.index(i)
+            page_obj = self.pages[max(0, min(len(self.pages) - 1, page))]
+            body = f"<< /Title {self._text(title)} /Parent {oid(parent[i])} 0 R /Dest [{page_obj} 0 R /Fit]"
+            if k > 0:
+                body += f" /Prev {oid(sibs[k - 1])} 0 R"
+            if k < len(sibs) - 1:
+                body += f" /Next {oid(sibs[k + 1])} 0 R"
+            if children[i]:
+                body += f" /First {oid(children[i][0])} 0 R /Last {oid(children[i][-1])} 0 R /Count {descendants(i)}"
+            self._obj(ids[i], (body + " >>").encode())
+        top = children[-1]
+        self._obj(root, f"<< /Type /Outlines /First {oid(top[0])} 0 R /Last {oid(top[-1])} 0 R /Count {descendants(-1)} >>".encode())
+        return root
+
     def close(self) -> None:
         kids = " ".join(f"{p} 0 R" for p in self.pages)
         self._obj(2, f"<< /Type /Pages /Kids [{kids}] /Count {len(self.pages)} >>".encode())
-        self._obj(1, b"<< /Type /Catalog /Pages 2 0 R >>")
+        outlines = self._write_outlines()
+        if outlines is None:
+            self._obj(1, b"<< /Type /Catalog /Pages 2 0 R >>")
+        else:
+            self._obj(1, f"<< /Type /Catalog /Pages 2 0 R /Outlines {outlines} 0 R /PageMode /UseOutlines >>".encode())
         xref = self.fh.tell()
         n = self.next_id
         self.fh.write(f"xref\n0 {n}\n0000000000 65535 f \n".encode())

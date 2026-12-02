@@ -80,3 +80,24 @@ export async function putExportChunk(jobId: string, cx: number, cy: number, rgba
 export const finishExportJob = (jobId: string) => apiPost<unknown>(`/jobs/${jobId}/finish`);
 export const getExportJob = (jobId: string) => apiGet<ApiExportJob>(`/jobs/${jobId}`);
 export const cancelExportJob = (jobId: string) => apiDelete(`/jobs/${jobId}`);
+
+/** Plan 12 S11 (F21): the printed atlas - every level of a world, legends, views and an index
+ * in ONE PDF (services/atlas_book.py). PNGs are base64 without a data: prefix. */
+export interface ApiAtlasBook {
+  asset_id: string;
+  url: string;
+  pages: number;
+  maps: number;
+  index_entries: number;
+}
+
+export const createAtlasBook = (body: {
+  world_id: string;
+  title: string;
+  subtitle?: string;
+  player: boolean;
+  paper: 'a4' | 'a3' | 'letter';
+  index: boolean;
+  maps: Array<{ project_id: string; legend_png?: string }>;
+  views?: Array<{ project_id: string; title: string; overlay_png: string; opacity?: number; legend_png?: string }>;
+}) => apiPost<ApiAtlasBook>('/jobs/atlas-book', body);

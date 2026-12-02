@@ -65,6 +65,8 @@ import { useEditorReloadKey } from '../editor/io/editorReload';
 import { EditorMinimap } from '../components/editor/EditorMinimap';
 import { EditorCanvasChrome } from '../components/editor/EditorCanvasChrome';
 import { OutputMenuButton } from '../components/editor/EditorOutputMenu';
+import { AtlasBookDialog, HandoutDialog } from '../components/editor/OutputDialogs';
+import { useWorldStore } from '../store/useWorldStore';
 import { PlayersPreviewFrame } from '../components/editor/PlayersPreviewFrame';
 import { ChatPreviewBar } from '../components/editor/ChatPreviewBar';
 import { ClimateProbeHost, MapViewSwitch } from '../components/editor/MapViewChrome';
@@ -84,6 +86,7 @@ import '../editor/workers/peopleRunner';
 import '../editor/io/peopleFactions';
 // Plan 12 S7: lairs link their compendium creature (by exact stat block name) through this sink.
 import '../editor/io/peopleCreatures';
+import '../editor/io/handoutService'; // Plan 12 S11: handout.render / book.make
 
 type Toast = { message: string; severity: 'info' | 'warning' | 'error' | 'success'; key: number };
 
@@ -217,6 +220,9 @@ function EditorWorkspace({ editor, meta }: { editor: Editor; meta: { campaignId:
   const [conflictBusy, setConflictBusy] = useState(false);
   // Phase 9: one export dialog - options, progress and result (components/editor/ExportOptionsDialog.tsx).
   const [exporting, setExporting] = useState<{ autoStart: boolean; tab: ExportTab } | null>(null);
+  // Plan 12 S11: the handout (F7) and atlas book (F21) dialogs, from the output ▾ menu.
+  const [outputDialog, setOutputDialog] = useState<'handout' | 'book' | null>(null);
+  const worldName = useWorldStore((s) => s.worlds.find((w) => w.id === meta.worldId)?.name ?? '');
   const [status, setStatus] = useState(editor.status);
   const [governor, setGovernor] = useState<{ step: GovernorStep; reason: string } | null>(null);
   // Plan/11 UI1: the Wonderdraft import report is a Map menu item, not a top-bar chip.
@@ -399,7 +405,7 @@ function EditorWorkspace({ editor, meta }: { editor: Editor; meta: { campaignId:
             <PublishControls
               publisher={publisher}
               disabled={!ready ? 'Waiting for the graphics to start' : undefined}
-              menu={<OutputMenuButton worldId={meta.worldId} onExport={startExport} disabled={!ready} onAtlas />}
+              menu={<OutputMenuButton worldId={meta.worldId} onExport={startExport} disabled={!ready} onAtlas onOutput={setOutputDialog} atlas={meta.mode === 'atlas'} />}
             />
             <BattlemapSendControls worldId={meta.worldId} campaignId={meta.campaignId} scene={() => handleRef.current?.scene} disabled={!ready ? 'Waiting for the graphics to start' : undefined} onNotice={show} onExport={startExport} />
           </>
@@ -524,6 +530,8 @@ function EditorWorkspace({ editor, meta }: { editor: Editor; meta: { campaignId:
         initialTab={exporting?.tab ?? 'image'}
         onClose={() => setExporting(null)}
       />
+      {outputDialog === 'handout' && <HandoutDialog open editor={editor} scene={sceneOf} onClose={() => setOutputDialog(null)} />}
+      {outputDialog === 'book' && <AtlasBookDialog open editor={editor} worldId={meta.worldId} worldName={worldName} onClose={() => setOutputDialog(null)} />}
       {wdOpen && <WonderdraftReportDialog raw={editor.doc.raw} onClose={() => setWdOpen(false)} />}
       <LeavePublishOverlay publisher={publisher} onSkip={publisher.cancel} />
       <Snackbar key={toast?.key} open={!!toast} autoHideDuration={3500} onClose={() => setToast(null)} anchorOrigin={{ vertical: 'bottom', horizontal: 'center' }}>

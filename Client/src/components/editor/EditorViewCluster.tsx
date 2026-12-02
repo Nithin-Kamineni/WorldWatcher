@@ -20,6 +20,7 @@ import Tooltip from '@mui/material/Tooltip';
 import AddIcon from '@mui/icons-material/Add';
 import FitScreenIcon from '@mui/icons-material/FitScreen';
 import GridOnIcon from '@mui/icons-material/GridOn';
+import ListAltIcon from '@mui/icons-material/ListAlt';
 import PictureInPictureIcon from '@mui/icons-material/PictureInPicture';
 import RemoveIcon from '@mui/icons-material/Remove';
 import { findUnexploredLayer } from '../../editor/core/document/unexplored';
@@ -191,6 +192,17 @@ function MinimapButton() {
   );
 }
 
+/** F9: the automatic legend card on / off. */
+function LegendButton() {
+  const visible = useEditorUiStore((s) => s.legendVisible);
+  const setVisible = useEditorUiStore((s) => s.setLegendVisible);
+  return (
+    <ClusterButton label={visible ? 'Hide the legend' : 'Show the legend'} testId="view-legend" selected={visible} onClick={() => setVisible(!visible)}>
+      <ListAltIcon fontSize="small" />
+    </ClusterButton>
+  );
+}
+
 /** Flat|Globe, the players eye and (on battlemaps) Lighting: each only exists on some maps, so
  * the divider in front of them has to know the same thing they do. */
 const ViewStateGroup = memo(function ViewStateGroup() {
@@ -237,6 +249,7 @@ export function EditorViewCluster({ run }: { run: (binding: string) => void }) {
       <ClusterDivider />
       <GridButton />
       <MinimapButton />
+      <LegendButton />
       <ViewStateGroup />
     </Box>
   );

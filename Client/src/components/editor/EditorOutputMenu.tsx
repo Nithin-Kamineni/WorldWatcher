@@ -23,6 +23,8 @@ import ArrowDropDownIcon from '@mui/icons-material/ArrowDropDown';
 import FileDownloadIcon from '@mui/icons-material/FileDownload';
 import PrintIcon from '@mui/icons-material/Print';
 import TravelExploreIcon from '@mui/icons-material/TravelExplore';
+import HistoryEduIcon from '@mui/icons-material/HistoryEdu';
+import MenuBookIcon from '@mui/icons-material/MenuBook';
 import { atlasPath } from '../../routes/paths';
 import { useEditorUiStore } from '../../store/useEditorUiStore';
 import { su } from '../../theme/uiScale';
@@ -36,6 +38,8 @@ export function OutputMenuButton({
   disabled,
   onAtlas,
   extra,
+  onOutput,
+  atlas,
 }: {
   worldId: string;
   onExport: (opts?: { options?: boolean; tab?: 'image' | 'print' }) => void;
@@ -44,6 +48,9 @@ export function OutputMenuButton({
   onAtlas?: boolean;
   /** Mode-specific items (battlemaps: save to library, Universal VTT). */
   extra?: (close: () => void) => ReactNode;
+  /** Plan 12 S11: the handout (F7) and atlas book (F21) dialogs; the book only on atlas maps. */
+  onOutput?: (kind: 'handout' | 'book') => void;
+  atlas?: boolean;
 }) {
   const editor = useEditor();
   const keys = useEditorKeymap();
@@ -105,6 +112,34 @@ export function OutputMenuButton({
           </ListItemIcon>
           <ListItemText primary="Print tiles (PDF)…" secondary="A4 / A3 / Letter pages to tape together" />
         </MenuItem>
+        {onOutput && (
+          <MenuItem
+            onClick={() => {
+              close();
+              onOutput('handout');
+            }}
+            data-testid="output-handout"
+          >
+            <ListItemIcon>
+              <HistoryEduIcon fontSize="small" />
+            </ListItemIcon>
+            <ListItemText primary="Handout map…" secondary="The players' copy on old paper, explored parts only" />
+          </MenuItem>
+        )}
+        {onOutput && atlas && (
+          <MenuItem
+            onClick={() => {
+              close();
+              onOutput('book');
+            }}
+            data-testid="output-atlas-book"
+          >
+            <ListItemIcon>
+              <MenuBookIcon fontSize="small" />
+            </ListItemIcon>
+            <ListItemText primary="Atlas book (PDF)…" secondary="Every map of the world, legends and an index" />
+          </MenuItem>
+        )}
         {extra?.(close)}
         {/* Publish settings (§3.7 item 6): a switch, so the menu stays open and the DM sees it flip. */}
         {onAtlas && <Divider />}

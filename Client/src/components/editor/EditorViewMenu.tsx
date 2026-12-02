@@ -14,6 +14,7 @@ import ArrowDropDownIcon from '@mui/icons-material/ArrowDropDown';
 import CheckIcon from '@mui/icons-material/Check';
 import FitScreenIcon from '@mui/icons-material/FitScreen';
 import GridOnIcon from '@mui/icons-material/GridOn';
+import ListAltIcon from '@mui/icons-material/ListAlt';
 import PictureInPictureIcon from '@mui/icons-material/PictureInPicture';
 import PublicIcon from '@mui/icons-material/Public';
 import VisibilityIcon from '@mui/icons-material/Visibility';
@@ -35,6 +36,8 @@ export function EditorViewMenu({ run }: { run: (binding: string) => void }) {
   const [anchor, setAnchor] = useState<HTMLElement | null>(null);
   const minimap = useEditorUiStore((s) => s.minimapVisible);
   const setMinimap = useEditorUiStore((s) => s.setMinimapVisible);
+  const legend = useEditorUiStore((s) => s.legendVisible);
+  const setLegend = useEditorUiStore((s) => s.setLegendVisible);
   const panelsHidden = useEditorUiStore((s) => s.panelsHidden);
   const setPanelsHidden = useEditorUiStore((s) => s.setPanelsHidden);
   const chatOpen = useEditorUiStore((s) => s.chatOpen && !s.panelsHidden);
@@ -66,6 +69,10 @@ export function EditorViewMenu({ run }: { run: (binding: string) => void }) {
         <MenuItem data-testid="view-menu-minimap" onClick={act(() => setMinimap(!minimap))}>
           <ListItemIcon>{minimap ? <CheckIcon fontSize="small" /> : <PictureInPictureIcon fontSize="small" />}</ListItemIcon>
           <ListItemText primary="Minimap" secondary="Bottom-right · drag it to pan" />
+        </MenuItem>
+        <MenuItem data-testid="view-menu-legend" onClick={act(() => setLegend(!legend))}>
+          <ListItemIcon>{legend ? <CheckIcon fontSize="small" /> : <ListAltIcon fontSize="small" />}</ListItemIcon>
+          <ListItemText primary="Legend" secondary="A key to what is drawn, kept up to date" />
         </MenuItem>
 
         <MenuSection label="Map" />

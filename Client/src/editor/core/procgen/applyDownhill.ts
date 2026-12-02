@@ -34,7 +34,7 @@ export interface DownhillGrid {
 }
 
 /** One store sampled at every cell centre (0 where it has no tile). */
-function sampleStore(store: SparseMaskTiles, w: number, h: number, step: number, out: Uint8Array, threshold?: number): void {
+export function sampleStore(store: SparseMaskTiles, w: number, h: number, step: number, out: Uint8Array, threshold?: number): void {
   const ts = store.tileSize;
   const ch = store.channels;
   const sc = store.scale;

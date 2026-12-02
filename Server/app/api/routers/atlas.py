@@ -6,6 +6,8 @@
 - `/atlas/entities`: the pin picker's search, same scope.
 - `/atlas/worlds/{world_id}/places`: Plan 12 S9 world-wide place search (every atlas map, every
   level, player-filtered on player reads) - services/atlas_places.py.
+- `/atlas/worlds/{world_id}/book-plan`: F21 the printed atlas's map order (services/atlas_book.py;
+  the book itself is `POST /jobs/atlas-book`, gathered by `gather_book` here).
 - `/atlas/projects/{id}/water.png`: Plan 12 S9 open-sea mask for the living atlas -
   services/water_mask.py.
 - `/atlas/projects/{id}/breadcrumb` and `/children`: nested detail maps (parent_project_id).
@@ -14,6 +16,7 @@
   layers or pins, note links, secret factions, trace images or import reports.
 """
 import math
+import os
 import uuid
 from typing import Optional
 
@@ -26,10 +29,12 @@ from starlette.concurrency import run_in_threadpool
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.utils import get_or_404
+from app.core.config import settings
 from app.core.database import get_db
 from app.models import Article, Asset, Campaign, Creature, Faction, Map, Note, Quest, World
 from app.models.map_projects import MapProject
 from app.schemas.atlas import (
+    AtlasBookPlanItem,
     AtlasOverview,
     AtlasPlaceHit,
     AtlasProjectCard,
@@ -46,7 +51,7 @@ from app.schemas.atlas import (
     UnexploredSummary,
 )
 from app.services.atlas_links import resolve_links
-from app.services import atlas_places, unexplored_mask, water_mask
+from app.services import atlas_book, atlas_places, unexplored_mask, water_mask
 from app.services.atlas_visibility import gm_only_layer_ids, player_document, rect_fully_unexplored, unexplored_hidden_counts
 from app.services.map_publish import project_state, read_state
 
@@ -231,6 +236,36 @@ async def _place_indexes(db: AsyncSession, rows: list, player: bool) -> dict[uui
     return out
 
 
+def _chains(rows) -> dict[uuid.UUID, list]:
+    """Each project's chain of rows (top first, itself last), cut at a cycle or MAX_DEPTH like
+    the breadcrumb."""
+    by_id = {r.id: r for r in rows}
+    chains: dict[uuid.UUID, list] = {}
+    for r in rows:
+        chain, seen, cur = [], set(), r
+        while cur is not None and cur.id not in seen and len(chain) < MAX_DEPTH:
+            seen.add(cur.id)
+            chain.append(cur)
+            cur = by_id.get(cur.parent_project_id) if cur.parent_project_id else None
+        chains[r.id] = list(reversed(chain))
+    return chains
+
+
+def _blackout_dropped(chains: dict[uuid.UUID, list], indexes: dict[uuid.UUID, atlas_places.PlaceIndex]) -> set[uuid.UUID]:
+    """Player reads (place search, the atlas book): the maps that are gone because some step down
+    their chain - a detail map's rect - lies entirely under its parent's blackout; the same rule
+    `/children?player=true` applies, so everything below such a map goes with it. `indexes` must
+    be PLAYER indexes (they carry the blackout)."""
+    out: set[uuid.UUID] = set()
+    for pid, chain in chains.items():
+        for parent, child in zip(chain, chain[1:]):
+            under = indexes[parent.id].hidden_sampler()
+            if under is not None and rect_fully_unexplored(indexes[child.id].parent_rect, under):
+                out.add(pid)
+                break
+    return out
+
+
 @router.get("/worlds/{world_id}/places", response_model=list[AtlasPlaceHit])
 async def search_places(
     world_id: uuid.UUID,
@@ -259,29 +294,10 @@ async def search_places(
     )).all()
     if not rows:
         return []
-    by_id = {r.id: r for r in rows}
     indexes = await _place_indexes(db, list(rows), player)
-
-    # Chains (top first), cut at a cycle or MAX_DEPTH like the breadcrumb.
-    chains: dict[uuid.UUID, list] = {}
-    for r in rows:
-        chain, seen, cur = [], set(), r
-        while cur is not None and cur.id not in seen and len(chain) < MAX_DEPTH:
-            seen.add(cur.id)
-            chain.append(cur)
-            cur = by_id.get(cur.parent_project_id) if cur.parent_project_id else None
-        chains[r.id] = list(reversed(chain))
-
-    # Player reads: a map is gone when any step down its chain lies entirely under the blackout.
-    def dropped(pid: uuid.UUID) -> bool:
-        chain = chains[pid]
-        for parent, child in zip(chain, chain[1:]):
-            under = indexes[parent.id].hidden_sampler()
-            if under is not None and rect_fully_unexplored(indexes[child.id].parent_rect, under):
-                return True
-        return False
-
-    live = [r for r in rows if not (player and dropped(r.id))]
+    chains = _chains(rows)
+    gone = _blackout_dropped(chains, indexes) if player else set()
+    live = [r for r in rows if r.id not in gone]
 
     def match(name: str) -> bool:
         return ql in name.lower()
@@ -322,6 +338,131 @@ async def search_places(
         )
         for kind, item_id, name, sub, pid, x, y in found[:limit]
     ]
+
+
+async def _book_plan(db: AsyncSession, world: World, player: bool):
+    """F21: (plan in book order - atlas_book.order_maps -, live rows by id, player indexes or {})."""
+    rows = (await db.execute(
+        select(MapProject.id, MapProject.name, MapProject.parent_project_id, MapProject.revision,
+               MapProject.width, MapProject.height, MapProject.rendered_asset_id, MapProject.player_asset_id)
+        .where(MapProject.world_id == world.id, MapProject.mode == "atlas")
+    )).all()
+    indexes = await _place_indexes(db, list(rows), True) if player and rows else {}
+    gone = _blackout_dropped(_chains(rows), indexes) if player else set()
+    live = [r for r in rows if r.id not in gone]
+    nodes = [{"id": r.id, "name": r.name, "parent_id": r.parent_project_id} for r in live]
+    return atlas_book.order_maps(nodes, world.hero_project_id, MAX_DEPTH), {r.id: r for r in live}, indexes
+
+
+def _render_id(row, player: bool) -> Optional[uuid.UUID]:
+    """The render a book prints: the GM render, or for players what `/view?player=true` serves."""
+    return row.player_asset_id if player else row.rendered_asset_id
+
+
+@router.get("/worlds/{world_id}/book-plan", response_model=list[AtlasBookPlanItem])
+async def book_plan(world_id: uuid.UUID, player: bool = False, db: AsyncSession = Depends(get_db)):
+    """F21 atlas book: every atlas map of the world in book order - the hero, then the other
+    top-level maps by name, each followed by its detail maps by name (depth first). `player=true`
+    leaves out what the place search leaves out (detail maps entirely under their parent's
+    blackout, and everything below them) and reports the player render."""
+    world = await get_or_404(db, World, world_id)
+    plan, rows, _ = await _book_plan(db, world, player)
+    return [
+        AtlasBookPlanItem(
+            id=p["id"], name=p["name"], parent_id=rows[p["id"]].parent_project_id, depth=p["depth"],
+            chain=[PlaceChainItem(**c) for c in p["chain"]],
+            has_render=_render_id(rows[p["id"]], player) is not None,
+            width=rows[p["id"]].width, height=rows[p["id"]].height,
+        )
+        for p in plan
+    ]
+
+
+def _decode_book_pngs(payload) -> tuple[dict, dict]:
+    """Every base64 PNG of an atlas-book request -> (legends by map index, (overlay, legend) by
+    view index), or atlas_book.BookError. Blocking."""
+    legends = {}
+    for i, m in enumerate(payload.maps):
+        if m.legend_png:
+            legends[i] = atlas_book.decode_png(m.legend_png, f"maps[{i}].legend_png")
+    views = {}
+    for i, v in enumerate(payload.views):
+        ov = atlas_book.decode_png(v.overlay_png, f"views[{i}].overlay_png")
+        leg = atlas_book.decode_png(v.legend_png, f"views[{i}].legend_png") if v.legend_png else None
+        views[i] = (ov, leg)
+    return legends, views
+
+
+async def gather_book(db: AsyncSession, world: World, payload) -> list[atlas_book.BookMap]:
+    """F21: check an atlas-book request against the world and gather what the book draws - each
+    map's render path, legend, views and named places (labels, named territories, linked pins by
+    their LIVE name), all from player data on a player book. Raises atlas_book.BookError (-> 400)."""
+    BookError = atlas_book.BookError
+    if not payload.maps:
+        raise BookError("Pick at least one map")
+    if len(payload.maps) > atlas_book.MAX_MAPS:
+        raise BookError(f"A book holds at most {atlas_book.MAX_MAPS} maps")
+    if len(payload.views) > atlas_book.MAX_VIEWS:
+        raise BookError(f"A book holds at most {atlas_book.MAX_VIEWS} map views")
+    ids = [m.project_id for m in payload.maps]
+    if len(set(ids)) != len(ids):
+        raise BookError("A map is listed twice")
+    for v in payload.views:
+        if v.project_id not in ids:
+            raise BookError(f"The view '{v.title}' is of a map that is not in the book")
+    legends, views = await run_in_threadpool(_decode_book_pngs, payload)
+
+    player = payload.player
+    plan, rows, indexes = await _book_plan(db, world, player)
+    planned = {p["id"]: p for p in plan}
+    for pid in ids:
+        if pid not in planned:
+            p = await db.get(MapProject, pid) if player else None
+            if p is not None and p.world_id == world.id and p.mode == "atlas":
+                raise BookError(f"'{p.name}' is not in the players' atlas (it lies under the blackout)")
+            raise BookError(f"Map {pid} is not an atlas map of this world")
+        if _render_id(rows[pid], player) is None:
+            raise BookError(f"'{rows[pid].name}' has no {'player ' if player else ''}render yet - publish it first")
+    render_ids = {_render_id(rows[pid], player) for pid in ids}
+    assets = {a.id: a for a in (await db.execute(select(Asset).where(Asset.id.in_(render_ids)))).scalars().all()}
+    root = os.path.abspath(settings.assets_dir)
+
+    def render_path(pid) -> str:
+        a = assets.get(_render_id(rows[pid], player))
+        full = os.path.normpath(os.path.join(root, (a.storage_path if a else "") or ""))
+        if a is None or not full.startswith(root) or not os.path.isfile(full):
+            raise BookError(f"The render of '{rows[pid].name}' is missing on disk")
+        return full
+
+    if not player:
+        indexes = await _place_indexes(db, [rows[pid] for pid in ids], False)
+    links = [{"type": pin.link_type, "id": pin.link_id} for pid in ids for pin in indexes[pid].pins]
+    resolved = {(x["type"], x["id"]): x for x in await resolve_links(db, world.id, links, player=player)} if links else {}
+
+    out: list[atlas_book.BookMap] = []
+    for i, pid in enumerate(ids):
+        row, idx = rows[pid], indexes[pid]
+        places = [atlas_book.Place(lab.text, lab.subtitle, lab.x, lab.y) for lab in idx.labels]
+        places += [atlas_book.Place(reg.name, reg.subtitle, reg.x, reg.y) for reg in idx.regions if reg.x is not None and reg.y is not None]
+        for pin in idx.pins:
+            res = resolved.get((pin.link_type, pin.link_id))
+            if res and not res.get("missing") and res.get("name"):
+                places.append(atlas_book.Place(res["name"], PIN_TYPE_LABELS.get(pin.link_type, pin.link_type.title()), pin.x, pin.y))
+        leg = legends.get(i)
+        bm = atlas_book.BookMap(
+            id=pid, name=row.name, depth=planned[pid]["depth"], chain=[c["name"] for c in planned[pid]["chain"][:-1]],
+            render_path=render_path(pid), width=row.width, height=row.height,
+            legend=leg[0] if leg else None, legend_size=(leg[1], leg[2]) if leg else None, places=places,
+        )
+        for vi, v in enumerate(payload.views):
+            if v.project_id == pid:
+                ov, vleg = views[vi]
+                bm.views.append(atlas_book.BookView(
+                    title=v.title, overlay=ov[0], opacity=v.opacity,
+                    legend=vleg[0] if vleg else None, legend_size=(vleg[1], vleg[2]) if vleg else None,
+                ))
+        out.append(bm)
+    return out
 
 
 @router.get("/projects/{project_id}/breadcrumb", response_model=list[BreadcrumbItem])

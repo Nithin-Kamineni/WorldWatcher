@@ -209,6 +209,46 @@ class PrintJobRead(BaseModel):
     plan: dict[str, Any]
 
 
+#: Base64 of a 12 MB PNG is 16 MB of text; anything longer is refused before decoding.
+_B64_MAX = 17_000_000
+
+
+class AtlasBookMap(BaseModel):
+    project_id: uuid.UUID
+    #: Base64 PNG (no `data:` prefix) of this map's legend.
+    legend_png: Optional[str] = Field(default=None, max_length=_B64_MAX)
+
+
+class AtlasBookView(BaseModel):
+    """A "map view" page: `overlay_png` (RGBA, stretched over the whole map) on the render."""
+    project_id: uuid.UUID
+    title: str = Field(min_length=1, max_length=120)
+    overlay_png: str = Field(max_length=_B64_MAX)
+    opacity: float = Field(default=0.7, ge=0, le=1)
+    legend_png: Optional[str] = Field(default=None, max_length=_B64_MAX)
+
+
+class AtlasBookCreate(BaseModel):
+    """`POST /jobs/atlas-book` (F21, services/atlas_book.py): the world's atlas as ONE PDF.
+    `maps` are printed in the order given; every view's project must be in `maps`."""
+    world_id: uuid.UUID
+    title: str = Field(min_length=1, max_length=120)
+    subtitle: Optional[str] = Field(default=None, max_length=200)
+    player: bool = False
+    paper: Literal["a4", "letter", "a3"] = "a4"
+    index: bool = True
+    maps: list[AtlasBookMap] = Field(default_factory=list)
+    views: list[AtlasBookView] = Field(default_factory=list)
+
+
+class AtlasBookRead(BaseModel):
+    asset_id: uuid.UUID
+    url: str
+    pages: int
+    maps: int
+    index_entries: int
+
+
 class JobCreated(BaseModel):
     job_id: str
 

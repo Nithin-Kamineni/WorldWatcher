@@ -17,6 +17,7 @@ import { su } from '../../theme/uiScale';
 import { GlobeOptionsRow } from './GlobeChrome';
 import { EditorViewCluster } from './EditorViewCluster';
 import { MapViewLegend } from './MapViewChrome';
+import { EditorLegendCard } from './EditorLegendCard';
 
 /** The progress-card stack (publish, export, print, and the chat's apply from UI8). */
 export function EditorToasts({ children }: { children?: ReactNode }) {
@@ -51,6 +52,8 @@ export function EditorCanvasChrome({ run, toasts, minimap }: { run: (binding: st
       <EditorToasts>{toasts}</EditorToasts>
       {/* Plan 12 S4: the data map's / season's key (nothing on Physical / Political). */}
       <MapViewLegend />
+      {/* F9: the automatic legend (off by default) - under the data key, above the minimap. */}
+      <EditorLegendCard />
       {minimap}
       <GlobeOptionsRow />
       <EditorViewCluster run={run} />

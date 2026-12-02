@@ -61,6 +61,9 @@ describe('useEditorUiStore - legacy records', () => {
     expect(s.styleSection).toBeNull();
     // Plan/11 Session 10: a record from before the switch keeps the old behaviour (publish on leave).
     expect(s.publishOnLeave).toBe(true);
+    // F9 (still v3, additive): the legend card stays off, listing what is on screen.
+    expect(s.legendVisible).toBe(false);
+    expect(s.legendScope).toBe('screen');
 
     // A junk Phase 9 record: bad keys and types dropped, the good ones kept. It is a full v2
     // record, so it also pins that v2 -> v3 keeps everything Phase 9 stored.
@@ -184,6 +187,15 @@ describe('useEditorUiStore - legacy records', () => {
     storage.setItem('worldwatcher-editor-ui', JSON.stringify({ version: 3, state: { chatModel: '--dangerously-skip-permissions' } }));
     await useEditorUiStore.persist.rehydrate();
     expect(useEditorUiStore.getState().chatModel).toBeNull();
+
+    // F9 (still v3, additive): the legend's switch and scope round-trip; junk falls back to off /
+    // on screen.
+    storage.setItem('worldwatcher-editor-ui', JSON.stringify({ version: 3, state: { legendVisible: true, legendScope: 'map' } }));
+    await useEditorUiStore.persist.rehydrate();
+    expect(useEditorUiStore.getState()).toMatchObject({ legendVisible: true, legendScope: 'map' });
+    storage.setItem('worldwatcher-editor-ui', JSON.stringify({ version: 3, state: { legendVisible: 'yes', legendScope: 'galaxy' } }));
+    await useEditorUiStore.persist.rehydrate();
+    expect(useEditorUiStore.getState()).toMatchObject({ legendVisible: false, legendScope: 'screen' });
 
     // Plan 12 S1 (still v3, additive): Protect land per map. A record from before it has none
     // (every map uses the default); junk entries are dropped; the setter persists.

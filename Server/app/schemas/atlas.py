@@ -189,6 +189,20 @@ class AtlasPlaceHit(BaseModel):
     chain: list[PlaceChainItem]
 
 
+class AtlasBookPlanItem(BaseModel):
+    """F21: one map of the printed atlas, in book order (`GET /atlas/worlds/{id}/book-plan`)."""
+    id: uuid.UUID
+    name: str
+    parent_id: Optional[uuid.UUID] = None
+    depth: int
+    #: Top-level map first, ending with this map.
+    chain: list[PlaceChainItem]
+    #: GM: rendered_asset_id is set; player: the player render `/view?player=true` serves.
+    has_render: bool
+    width: Optional[int] = None
+    height: Optional[int] = None
+
+
 class PlayerProjectRead(BaseModel):
     """What a player may load: the filtered document and the PLAYER render only."""
     id: uuid.UUID

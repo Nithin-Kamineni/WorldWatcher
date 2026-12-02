@@ -57,6 +57,7 @@ import { startEditorTour } from '../components/editor/editorTour';
 import { loseSurfaceContext, soakSurface, surfaceGovernor } from './soakProbe';
 import * as docOps from '../editor/io/docOps';
 import type { DocOpsHost } from '../editor/core/automation/docopsCommands';
+import type { LegendHost } from '../editor/core/automation/legendCommands';
 
 /** How long navigation waits for a map to open (8K maps with many tiles take a while). */
 const EDITOR_OPEN_TIMEOUT_MS = 90_000;
@@ -473,6 +474,16 @@ class BrowserAutomationHost implements AutomationHost {
   instantiateTemplate: DocOpsHost['instantiateTemplate'] = (id, input) => docOps.instantiateTemplate(id, input);
   resizeCanvas: DocOpsHost['resizeCanvas'] = (ed, plan, label, extras) => docOps.resizeCanvas(ed, plan, label, extras);
   setMinimap: DocOpsHost['setMinimap'] = (visible) => docOps.setMinimapVisible(visible);
+  // F9 (legendCommands.ts): the legend card's switch and scope.
+  legendState: LegendHost['legendState'] = () => {
+    const s = useEditorUiStore.getState();
+    return { visible: s.legendVisible, scope: s.legendScope };
+  };
+  setLegend: LegendHost['setLegend'] = (visible, scope) => {
+    const s = useEditorUiStore.getState();
+    if (scope) s.setLegendScope(scope);
+    s.setLegendVisible(visible);
+  };
   editorScope: DocOpsHost['editorScope'] = () => {
     const a = getActiveEditor();
     return a ? { worldId: a.worldId, campaignId: a.campaignId } : null;

@@ -34,6 +34,9 @@ const INSPECTOR_TABS: readonly InspectorTab[] = ['tool', 'layers', 'style'];
 /** Plan/11 UI8 (D15): where the map chat docks. 'panel' = a fourth inspector tab (default),
  * 'column' = its own column beside the map, 'full' = the chat fills the left, the map the right.
  * Declared up here for the same temporal-dead-zone reason as INSPECTOR_TABS. */
+/** F9: the legend card lists what is on screen, or the whole map. */
+export type LegendScope = 'screen' | 'map';
+
 export type ChatLayout = 'panel' | 'column' | 'full';
 export const CHAT_LAYOUTS: readonly ChatLayout[] = ['panel', 'column', 'full'];
 /** The inspector's width while the chat is a tab in it, in design px (through `su`). */
@@ -60,6 +63,13 @@ interface EditorUiState {
   panelsHidden: boolean;
   /** Phase 9: the minimap in the editor's bottom-right corner (View menu / minimap.set). */
   minimapVisible: boolean;
+  /** F9: the automatic legend card (bottom-right column, above the minimap). Off by default -
+   * calm chrome; the view cluster's Legend button / View menu / `legend.show` turn it on. */
+  legendVisible: boolean;
+  /** F9: what the legend lists - what is on screen, or the whole map. */
+  legendScope: LegendScope;
+  setLegendVisible: (visible: boolean) => void;
+  setLegendScope: (scope: LegendScope) => void;
   /** Plan/11 §3.7 (Session 10): publish an atlas map to the Atlas when the DM leaves the editor
    * (Back, a link, closing the tab). On by default - that was the only behaviour before the
    * switch existed. Off = leaving never renders; the Publish button still does. Persisted. */
@@ -147,6 +157,10 @@ export const useEditorUiStore = create<EditorUiState>()(
       lastToolId: null,
       panelsHidden: false,
       minimapVisible: true,
+      legendVisible: false,
+      legendScope: 'screen',
+      setLegendVisible: (visible) => set({ legendVisible: visible }),
+      setLegendScope: (scope) => set({ legendScope: scope }),
       publishOnLeave: true,
       setPublishOnLeave: (on) => set({ publishOnLeave: on }),
       keymap: {},
@@ -230,6 +244,8 @@ export const useEditorUiStore = create<EditorUiState>()(
         lastToolId: s.lastToolId,
         panelsHidden: s.panelsHidden,
         minimapVisible: s.minimapVisible,
+        legendVisible: s.legendVisible,
+        legendScope: s.legendScope,
         publishOnLeave: s.publishOnLeave,
         keymap: s.keymap,
         editorTourSeen: s.editorTourSeen,
@@ -265,6 +281,9 @@ export const useEditorUiStore = create<EditorUiState>()(
           lastToolId: typeof p.lastToolId === 'string' ? p.lastToolId : null,
           panelsHidden: p.panelsHidden === true,
           minimapVisible: p.minimapVisible !== false,
+          // F9 (additive, still v3): an older record has neither - the legend stays off.
+          legendVisible: p.legendVisible === true,
+          legendScope: p.legendScope === 'map' ? 'map' : 'screen',
           publishOnLeave: p.publishOnLeave !== false,
           ...sanitizePhase9Ui(p as Record<string, unknown>),
           ...sanitizeInspectorUi(p as Record<string, unknown>),

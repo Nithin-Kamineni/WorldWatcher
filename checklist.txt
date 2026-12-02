@@ -491,8 +491,17 @@ NM12 ✅ At the table: small world calendar (date per campaign, extendable by
         readout in the Atlas map key (no scale spot there); the editor's reveal
         path draft does not show on the globe; party place names come from
         linked pins only; midwinter day not editable in the calendar dialog.
-NM13 ❌ Outputs: F9 automatic legend, F7 in-world handout maps, F21 atlas
+NM13 ✅ Outputs: F9 automatic legend, F7 in-world handout maps, F21 atlas
         book PDF.
+        DONE 2026-12-02 (Plan 12 S11): core/legend (pure buildLegend: what is
+        drawn, on screen or whole map, view- and player-aware) + the Legend
+        card (view cluster / View menu, off by default) + legend.get/show;
+        handout = player render + core/handout makeHandout (worker, golden)
+        + Output ▾ > Handout map…; atlas book = services/atlas_book.py
+        (cover, contents, grid-ref map pages with legends, climate views,
+        index, bookmarks) + Output ▾ > Atlas book…; handout.render /
+        book.make. Left: legend not baked into Export image; book views only
+        for the open map; handout pins are plain ink rings.
 NM14 ✅ Magic stage (optional, off by default): RR29 ley lines on faults,
         RR30 wild / dead / planar zones, floating islands; Magic view.
         DONE 2026-12-02 (Plan 12 S8): worldgen/magic/ (pure, seeded, one
