@@ -19,7 +19,7 @@
  *     the mask store's version (or the pin) changes - one O(1) sample per pin, never per frame.
  *   - Context loss: `teardown` + `build` rebuild from the document; marker canvases are the CPU copy. */
 import { Container, Graphics, Sprite, Text, type Application } from 'pixi.js';
-import { PIN_MARKER_SCREEN_PX, pinGlyph, pinGroupStyle, defaultPinGlyph, type PinItem } from '../core/document/pins';
+import { PIN_MARKER_SCREEN_PX, pinGlyph, pinGroupStyle, pinShownAtTier, defaultPinGlyph, type PinItem } from '../core/document/pins';
 import type { Layer } from '../core/document/types';
 import type { VectorCollection, VectorDelta } from '../core/document/vector';
 import { allLayers } from '../core/document/createDocument';
@@ -288,7 +288,7 @@ export class PinRenderer {
 
   private syncGroups(): void {
     const layers = allLayers(this.editor.doc).filter((l) => l.kind === 'pins');
-    const key = layers.map((l) => `${l.id}:${l.visible}:${l.opacity}:${l.gmOnly}:${String(l.params.colour)}:${String(l.params.glyph)}`).join('|');
+    const key = layers.map((l) => `${l.id}:${l.visible}:${l.opacity}:${l.gmOnly}:${String(l.params.colour)}:${String(l.params.glyph)}:${String(l.params.showFromTier)}`).join('|');
     if (key === this.lastGroupsKey) return;
     this.lastGroupsKey = key;
     const wanted = new Set(layers.map((l) => l.id));
@@ -309,7 +309,7 @@ export class PinRenderer {
         this.groups.set(layer.id, g);
         this.container.addChild(g.root);
       }
-      const lookChanged = g.layer.gmOnly !== layer.gmOnly || g.layer.params.colour !== layer.params.colour || g.layer.params.glyph !== layer.params.glyph;
+      const lookChanged = g.layer.gmOnly !== layer.gmOnly || g.layer.params.colour !== layer.params.colour || g.layer.params.glyph !== layer.params.glyph || g.layer.params.showFromTier !== layer.params.showFromTier;
       g.layer = layer;
       g.root.visible = layer.visible;
       g.root.alpha = layer.opacity;
@@ -353,6 +353,8 @@ export class PinRenderer {
     n.sprite.texture = tex;
     n.lookKey = `${look.colour}|${look.glyph}|${look.state}|${look.gm ? 1 : 0}|${look.selected ? 1 : 0}`;
     n.sprite.position.set(pin.x, pin.y);
+    // Plan 12 S6: the group's `showFromTier` thins finer landmarks (re-synced when it changes).
+    n.sprite.visible = pinShownAtTier(pin, g.layer);
     this.applyUnexplored(n);
     // y-sort inside the group (z first); zIndex sorting is stable, ties keep insertion order.
     n.sprite.zIndex = (pin.z ?? 0) * 1e6 + pin.y;
@@ -468,7 +470,7 @@ export class PinRenderer {
   forEachMarker(fn: (x: number, y: number, sprite: Sprite, k: number, alpha: number, unexplored: boolean) => void): void {
     for (const n of this.nodes.values()) {
       const group = n.sprite.parent;
-      if (!group || !group.visible || n.sprite.destroyed) continue;
+      if (!group || !group.visible || n.sprite.destroyed || !n.sprite.visible) continue;
       fn(n.pin.x, n.pin.y, n.sprite, n.k, group.alpha * n.sprite.alpha, n.unexplored);
     }
     const g = this.ghost;

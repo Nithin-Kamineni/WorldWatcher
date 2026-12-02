@@ -115,7 +115,7 @@ export function WorldgenProgressCard({ editor }: { editor: Editor }) {
   const pct = Math.round((finished ? 1 : overallFraction(state)) * 100);
   const elapsed = (running ? now : (endedAt ?? now)) - state.startedAt;
   const status = running ? 'running' : finished ? 'done' : cancelled ? 'cancelled' : 'error';
-  const title = running ? 'Shaping the world' : finished ? 'World shaped' : cancelled ? 'Stopped' : 'The world could not be made';
+  const title = running ? (state.titles?.running ?? 'Shaping the world') : finished ? (state.titles?.done ?? 'World shaped') : cancelled ? 'Stopped' : 'The world could not be made';
 
   return (
     <Box

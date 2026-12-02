@@ -65,6 +65,11 @@ import { regenerateWorldStage, type RegenerateStage } from '../../editor/core/wo
 import { hasElevation, placeMountainArt, plantForests } from '../../editor/core/worldgen/applyVegetation';
 import { randomSeed } from '../../editor/core/procgen/landmass';
 import { HeightMapImportDialog } from './HeightMapImportDialog';
+import CastleIcon from '@mui/icons-material/Castle';
+import { peopleRecordOf, settleWorld } from '../../editor/core/worldgen/applyPeople';
+import { peopleSummaryText } from '../../editor/core/worldgen/people/record';
+import { PeopleDialog } from './people/PeopleDialog';
+import type { PeopleRun } from './people/peopleUi';
 import { exportHeightMap, heightExportBlocker } from './heightMapExport';
 
 const REGEN_DONE: Record<RegenerateStage, string> = {
@@ -91,7 +96,10 @@ export function EditorMapMenu({ worldId, onNotice, onImportReport }: { worldId: 
   // Plan 12 S2 / F12: the World section (atlas maps).
   const world = battle ? null : normalizeWorldgen(editor.doc.worldgen);
   const [importing, setImporting] = useState(false);
-  const [worldBusy, setWorldBusy] = useState<'regen' | 'export' | 'forests' | 'mountains' | null>(null);
+  const [worldBusy, setWorldBusy] = useState<'regen' | 'export' | 'forests' | 'mountains' | 'people' | null>(null);
+  // Plan 12 S6: People and kingdoms.
+  const [peopleOpen, setPeopleOpen] = useState(false);
+  const peopleRecord = battle ? null : peopleRecordOf(editor);
   const heightBlocker = battle ? null : heightExportBlocker(editor);
   const elevationReady = !battle && hasElevation(editor);
 
@@ -104,6 +112,22 @@ export function EditorMapMenu({ worldId, onNotice, onImportReport }: { worldId: 
       if (out.applied) editor.notify(out.message, 'success');
     } catch (e) {
       onNotice(`${kind === 'forests' ? 'Planting forests' : 'Placing mountains'} failed: ${e instanceof Error ? e.message : String(e)}`, 'error');
+    } finally {
+      setWorldBusy(null);
+    }
+  };
+
+  // Plan 12 S6: the dialog gathers the settings; the run is here so closing it never orphans one.
+  // The WorldgenProgressCard follows the run (Stop included); this reports the end.
+  const settle = async (run: PeopleRun) => {
+    setPeopleOpen(false);
+    setWorldBusy('people');
+    try {
+      const out = await settleWorld(editor, { settings: run.settings, parts: run.parts ?? undefined, area: run.area, label: run.label });
+      if (out.applied) editor.notify(out.message, 'success');
+      else if (out.cancelled) editor.notify('Settling cancelled - nothing changed', 'info');
+    } catch (e) {
+      onNotice(`Settling the world failed: ${e instanceof Error ? e.message : String(e)}`, 'error');
     } finally {
       setWorldBusy(null);
     }
@@ -149,6 +173,7 @@ export function EditorMapMenu({ worldId, onNotice, onImportReport }: { worldId: 
   return (
     <>
       {importing && <HeightMapImportDialog editor={editor} onClose={() => setImporting(false)} />}
+      {peopleOpen && <PeopleDialog editor={editor} onClose={() => setPeopleOpen(false)} onRun={(r) => void settle(r)} />}
       {naming === 'duplicate' && (
         <NameDialog
           open
@@ -354,6 +379,22 @@ export function EditorMapMenu({ worldId, onNotice, onImportReport }: { worldId: 
                 </MenuItem>,
               ]
             : []),
+          // Plan 12 S6: towns, roads, kingdoms and names - any atlas map with land (the dialog says
+          // why not otherwise); a purpose-built dialog, one undo step per run.
+          <MenuItem
+            key="world-people"
+            data-testid="map-menu-people"
+            disabled={worldBusy === 'people'}
+            onClick={() => {
+              close();
+              setPeopleOpen(true);
+            }}
+          >
+            <ListItemIcon>
+              <CastleIcon fontSize="small" />
+            </ListItemIcon>
+            <ListItemText primary="People and kingdoms…" secondary={worldBusy === 'people' ? 'Settling…' : peopleRecord ? peopleSummaryText(peopleRecord) : 'Towns, roads, kingdoms and names, from the land'} slotProps={{ secondary: { noWrap: true, sx: { maxWidth: su(300) } } }} />
+          </MenuItem>,
           <MenuItem
             key="world-import-height"
             data-testid="map-menu-import-height"

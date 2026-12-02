@@ -21,6 +21,9 @@ Rules (decided 2026-11-29):
     blackout?), pins and labels whose anchor is under it are dropped, and territories (detail-map
     links included) ENTIRELY under it (`polygon_fully_unexplored`). Without the layer the sampler
     is ignored. services/unexplored_mask.py builds the sampler from the layer's tiles on disk.
+ 9. (Plan 12 S6) `people` (the people stage's record: why each town is here, kingdoms' facts,
+    landmark names) is GM content and is gone whole. Pin `tier` and a pins layer's
+    `showFromTier` are view choices, not visibility: they pass through untouched.
 
 Works on the raw JSON dict (missing collections are treated as empty) and never mutates it.
 """
@@ -141,7 +144,7 @@ def player_document(doc: dict[str, Any], is_unexplored: Optional[Sampler] = None
         x, y = _num(it.get("x")), _num(it.get("y"))
         return x is None or y is None or not under(x, y)
 
-    out = _without(doc, "raw")
+    out = _without(doc, "raw", "people")
     out["groups"] = [
         {
             **g,

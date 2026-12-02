@@ -14,6 +14,7 @@ import {
   PIN_MARKER_SCREEN_PX,
   SUGGESTED_PIN_GROUPS,
   pinGroupStyle,
+  pinShownAtTier,
   validatePinLink,
   type PinGlyph,
   type PinItem,
@@ -24,6 +25,7 @@ import { newVectorId } from '../document/vector';
 import type { Editor, UndoStepHandle } from '../Editor';
 import { ensureVectorLayer, vectorTargetLayer } from '../vector/vectorLayers';
 import { pinTitle, type ResolvedEntity } from './links';
+import { normalizePeopleRecord } from '../worldgen/people/record';
 import { resolvedLink } from './editorLinks';
 import { globeShown, imageToCanvas } from '../globe/globeState';
 
@@ -74,6 +76,7 @@ export function hitPin(editor: Editor, x: number, y: number): PinItem | null {
     const p = e.item as PinItem;
     const li = order.get(p.layer);
     if (li === undefined) continue; // hidden group
+    if (!pinShownAtTier(p, findLayer(editor.doc, p.layer))) continue; // Plan 12 S6: thinned by tier
     if (pinMarkerDistance(p, x, y, zoom) === null) continue;
     if (!best || comparePinDrawOrder(p, best, order) > 0) best = p;
   }
@@ -91,6 +94,7 @@ function hitPinOnGlobe(editor: Editor, x: number, y: number): PinItem | null {
   let bestY = -Infinity;
   for (const p of editor.doc.pins) {
     if (!order.has(p.layer)) continue;
+    if (!pinShownAtTier(p, findLayer(editor.doc, p.layer))) continue; // Plan 12 S6
     const tip = imageToCanvas(editor, p.x, p.y);
     if (!tip || pinMarkerDistance(tip, at.x, at.y, 1) === null) continue;
     // Drawn order on the globe: lower on screen draws over (GlobeView zIndex = screen y).
@@ -230,8 +234,30 @@ export function pinGroups(editor: Editor): Layer[] {
 /** What a pin's label shows (the live name, or the state), resolved through the editor's resolver. */
 export function pinDisplay(editor: Editor, pin: PinItem): { text: string; state: ReturnType<typeof pinTitle>['state']; resolved: ResolvedEntity | undefined } {
   const resolved = pin.link ? resolvedLink(editor, pin.link) : undefined;
-  return { ...pinTitle(pin, resolved), resolved };
+  const title = pinTitle(pin, resolved);
+  // Plan 12 S6: an unlinked GENERATED place shows its generated name (still state 'unlinked').
+  if (!pin.link) {
+    const name = generatedPinName(editor, pin.id);
+    if (name) return { text: name, state: title.state, resolved };
+  }
+  return { ...title, resolved };
 }
+
+/** The people stage's name for a generated settlement / stronghold / landmark pin (`doc.people`). */
+function generatedPinName(editor: Editor, pinId: string): string | null {
+  const raw = editor.doc.people;
+  if (!raw || typeof raw !== 'object') return null;
+  let names = generatedNames.get(raw);
+  if (!names) {
+    names = new Map();
+    const rec = normalizePeopleRecord(raw);
+    if (rec) for (const e of [...rec.landmarks, ...rec.strongholds, ...rec.settlements]) names.set(e.pinId, e.name);
+    generatedNames.set(raw, names);
+  }
+  return names.get(pinId) ?? null;
+}
+/** Per `doc.people` identity (a new record = a new object). */
+const generatedNames = new WeakMap<object, Map<string, string>>();
 
 /** "pin" / "pin "Highcastle"" for undo labels. */
 function pinNoun(editor: Editor, pin: PinItem): string {

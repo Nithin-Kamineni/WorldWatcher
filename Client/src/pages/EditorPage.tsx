@@ -77,6 +77,10 @@ import { WorldgenProgressCard } from '../components/editor/WorldgenProgressCard'
 // Plan 12 S2: side effect - installs the worker pool as the world engine's runner (else it runs on
 // the main thread).
 import '../editor/workers/worldgenPool';
+// Plan 12 S6: side effects - the people stage's worker runner, and the API faction sink generated
+// kingdoms create their factions through.
+import '../editor/workers/peopleRunner';
+import '../editor/io/peopleFactions';
 
 type Toast = { message: string; severity: 'info' | 'warning' | 'error' | 'success'; key: number };
 

@@ -37,16 +37,19 @@ type EngineModules = {
   stampPreviewWater: (typeof import('../../../editor/core/worldgen/preview'))['stampPreviewWater'];
   previewClimate: (typeof import('../../../editor/core/worldgen/preview'))['previewClimate'];
   biomeLegend: (typeof import('../../../editor/core/worldgen/preview'))['BIOME_LEGEND'];
+  /** S6: the people engine's kingdoms on the preview world. */
+  previewKingdoms: (typeof import('../../../editor/core/newmap/previewPeople'))['previewKingdoms'];
 };
 let enginePromise: Promise<EngineModules> | null = null;
 const loadEngine = (): Promise<EngineModules> =>
-  (enginePromise ??= Promise.all([import('../../../editor/workers/worldgenPool'), import('../../../editor/core/worldgen/preview')]).then(([pool, pv]) => ({
+  (enginePromise ??= Promise.all([import('../../../editor/workers/worldgenPool'), import('../../../editor/core/worldgen/preview'), import('../../../editor/core/newmap/previewPeople')]).then(([pool, pv, pp]) => ({
     createWorldPreviewer: pool.createWorldPreviewer,
     previewSpec: pv.previewSpec,
     previewMasks: pv.previewMasks,
     stampPreviewWater: pv.stampPreviewWater,
     previewClimate: pv.previewClimate,
     biomeLegend: pv.BIOME_LEGEND,
+    previewKingdoms: pp.previewKingdoms,
   })).then((m) => (engineMods = m)));
 /** The loaded engine modules, for synchronous use once a world preview has arrived. */
 let engineMods: EngineModules | null = null;
@@ -163,7 +166,24 @@ function Stat({ label, value, testId }: { label: string; value: string; testId?:
   );
 }
 
-function Legend({ view, realms, biomes, climateLayer, onClimateLayer }: { view: PreviewView; realms: number; biomes: ReadonlyArray<{ id: string; name: string; colour: string }>; climateLayer: ClimateLayer | null; onClimateLayer: (l: ClimateLayer) => void }) {
+function Legend({
+  view,
+  realms,
+  biomes,
+  climateLayer,
+  onClimateLayer,
+  kingdoms,
+  peopleOn,
+}: {
+  view: PreviewView;
+  realms: number;
+  biomes: ReadonlyArray<{ id: string; name: string; colour: string }>;
+  climateLayer: ClimateLayer | null;
+  onClimateLayer: (l: ClimateLayer) => void;
+  /** S6: engine kinds - the people engine's kingdoms (null = the stand-in). */
+  kingdoms?: ReadonlyArray<{ name: string; colour: string }> | null;
+  peopleOn?: boolean;
+}) {
   const swatch = (c: string) => (
     <Box
       component="span"
@@ -223,6 +243,25 @@ function Legend({ view, realms, biomes, climateLayer, onClimateLayer }: { view: 
       </Stack>
     );
   }
+  if (view === 'kingdoms' && kingdoms)
+    return (
+      <Stack direction="row" sx={{ flexWrap: 'wrap', columnGap: 1.5, rowGap: 0.25, alignItems: 'center' }} data-testid="new-map-kingdoms-legend">
+        {kingdoms.slice(0, 10).map((k) => (
+          <Typography key={k.name} variant="caption" color="text.secondary" sx={{ display: 'inline-flex', alignItems: 'center' }}>
+            {swatch(k.colour)}
+            {k.name}
+          </Typography>
+        ))}
+        {kingdoms.length > 10 && (
+          <Typography variant="caption" color="text.secondary">
+            +{kingdoms.length - 10} more
+          </Typography>
+        )}
+        <Typography variant="caption" color="text.disabled">
+          {peopleOn ? '· capitals as dots' : '· turn People on to create them'}
+        </Typography>
+      </Stack>
+    );
   if (view === 'kingdoms')
     return (
       <Stack direction="row" sx={{ alignItems: 'center', gap: 0.5 }}>
@@ -272,13 +311,20 @@ export function AtlasPreview({ input, globeAvailable, unit, caption, blank = fal
   const shown = input.world === undefined ? base : engine.base;
 
   const engineInfo = input.world === undefined ? null : engine.info;
+  // S6: engine kinds' Kingdoms view runs the real people engine on the preview's world (~100 ms on
+  // the 256-px grid), only while that tab is open.
+  const kingdoms = useMemo(() => {
+    if (view !== 'kingdoms' || !shown?.engine || !engineInfo || !engineMods || !input.people) return null;
+    if (engineInfo.width !== shown.w || engineInfo.height !== shown.h) return null;
+    return engineMods.previewKingdoms(engineInfo, shown.mask, { canvasW: input.canvasW, projection: input.projection, latitudes: input.latitudes, kmPerPx: input.kmPerPx }, input.people);
+  }, [view, shown, engineInfo, input]);
   const rgba = useMemo(() => {
     if (!shown) return null;
-    const out = renderPreview(shown, view, climateLayer);
+    const out = renderPreview(kingdoms ? { ...shown, people: kingdoms } : shown, view, climateLayer);
     // S3: the engine's rivers and lakes on the Land and Height views
     if (engineInfo && engineMods && (view === 'land' || view === 'height') && engineInfo.width === shown.w && engineInfo.height === shown.h) engineMods.stampPreviewWater(out, engineInfo, shown.projection === 'equirect');
     return out;
-  }, [shown, view, engineInfo, climateLayer]);
+  }, [shown, view, engineInfo, climateLayer, kingdoms]);
   const stats = useMemo(() => (shown ? previewStats(shown) : null), [shown]);
 
   useEffect(() => {
@@ -398,6 +444,7 @@ export function AtlasPreview({ input, globeAvailable, unit, caption, blank = fal
             data-land-pct={landPct ?? ''}
             data-source={isEngine ? 'engine' : 'generator'}
             data-ready={shown ? 'true' : 'false'}
+            data-kingdoms={kingdoms ? kingdoms.kingdoms.length : ''}
             onPointerDown={onPointerDown}
             onPointerMove={onPointerMove}
             onPointerUp={onPointerUp}
@@ -461,7 +508,7 @@ export function AtlasPreview({ input, globeAvailable, unit, caption, blank = fal
             {highest && <Stat label="Highest" value={highest} testId="new-map-stat-highest" />}
           </Stack>
         )}
-        {!blank && <Legend view={view} realms={input.realms} biomes={shown?.engine && engineMods ? engineMods.biomeLegend : BIOMES} climateLayer={shown?.engine ? climateLayer : null} onClimateLayer={setClimateLayer} />}
+        {!blank && <Legend view={view} realms={input.realms} biomes={shown?.engine && engineMods ? engineMods.biomeLegend : BIOMES} climateLayer={shown?.engine ? climateLayer : null} onClimateLayer={setClimateLayer} kingdoms={kingdoms?.kingdoms ?? null} peopleOn={!!input.people?.on} />}
         <Typography variant="caption" color="text.secondary">
           {caption}
         </Typography>

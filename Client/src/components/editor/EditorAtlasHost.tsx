@@ -39,6 +39,7 @@ import { PinPreviewCard } from '../atlas/PinPreviewCard';
 import { entityHref, prepareOpen } from '../atlas/openEntity';
 import { pinMarkerSvg } from '../../editor/core/atlas/pinGlyphPaths';
 import { canvasToImage } from '../../editor/core/globe/globeState';
+import { peopleFactsForPin } from '../../editor/core/worldgen/applyPeople';
 import { su } from '../../theme/uiScale';
 import { useEditor } from './EditorContext';
 import { EntityPicker } from './EntityPicker';
@@ -213,6 +214,7 @@ function PinHoverCard() {
         entity={d.resolved}
         group={layer ? { name: layer.name, colour: style.colour, glyph: pinGlyph(pin, layer), gmOnly: layer.gmOnly } : undefined}
         gmOnly={!!pin.gmOnly}
+        generated={pin.link ? null : peopleFactsForPin(editor, pin.id)}
         hint={pin.link ? 'Double-click to relink · right-click for more' : 'Double-click to link'}
       />
     </Box>

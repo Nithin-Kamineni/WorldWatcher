@@ -14,6 +14,7 @@ import { LayerMaterials } from './TexturePaintOptions';
 import { StampLayerControls } from './StampLayerControls';
 import { FilterLayerControls, LightPreviewToggle } from './LightToolOptions';
 import { PinGroupLayerControls } from './PinGroupControls';
+import { LabelLayerZoomControl, PinTierControl, RegionLayerControls } from './people/PeopleLayerControls';
 
 /** The active layer's settings, in a card under the list instead of inside its row (UI3, Plan/11
  * §3.4 and wireframe W5). Same controls, same props, same test ids as the row used to render -
@@ -29,7 +30,7 @@ export function LayerDetailsCard({ layer }: { layer: Layer }) {
   // The flat-colour swatch moved off the row with everything else; an RGBA colour layer paints
   // real colour per pixel and has no single layer colour.
   const swatch = isPaint && !isRgbaColourLayer(layer) && layer.kind !== 'texturePaint';
-  const hasControls = isPaint || layer.kind === 'stamps' || layer.kind === 'pins' || layer.kind === 'filter' || layer.kind === 'lights';
+  const hasControls = isPaint || layer.kind === 'stamps' || layer.kind === 'pins' || layer.kind === 'filter' || layer.kind === 'lights' || layer.kind === 'regions' || layer.kind === 'labels';
 
   return (
     <Box
@@ -86,6 +87,9 @@ export function LayerDetailsCard({ layer }: { layer: Layer }) {
       {layer.kind === 'texturePaint' && <LayerMaterials layer={layer} />}
       {layer.kind === 'stamps' && <StampLayerControls layer={layer} />}
       {layer.kind === 'pins' && <PinGroupLayerControls layer={layer} />}
+      {layer.kind === 'pins' && <PinTierControl layer={layer} />}
+      {layer.kind === 'regions' && <RegionLayerControls layer={layer} />}
+      {layer.kind === 'labels' && <LabelLayerZoomControl layer={layer} />}
       {layer.kind === 'filter' && <FilterLayerControls layer={layer} />}
       {layer.kind === 'lights' && <LightPreviewToggle />}
       {!hasControls && (

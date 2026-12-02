@@ -62,6 +62,17 @@ def test_player_filter_shared_cases():
         assert [f'{t["layer"]}:{t["key"]}' for t in out["raster"]["tiles"]] == e["tiles"]
         assert ("raw" in out) == e["raw"]
         assert ('"gmOnly": true' in json.dumps(out)) == e["anyGmOnlyFlag"]
+        # Plan 12 S6: the people record never reaches players; tiers, levels and layer params pass.
+        if "people" in e:
+            assert ("people" in out) == e["people"], c["name"]
+        if "pinTiers" in e:
+            assert {p["id"]: p.get("tier") for p in out["pins"]} == e["pinTiers"], c["name"]
+        if "regionLevels" in e:
+            assert {r["id"]: [r.get("level"), r.get("parentId")] for r in out["regions"]} == e["regionLevels"], c["name"]
+        if "layerParams" in e:
+            params = {layer["id"]: layer.get("params") for g in out["groups"] for layer in g["layers"]}
+            for lid, want in e["layerParams"].items():
+                assert params[lid] == want, (c["name"], lid)
 
 
 def test_player_document_never_carries_battle_data():

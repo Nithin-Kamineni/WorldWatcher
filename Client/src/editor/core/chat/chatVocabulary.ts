@@ -2,7 +2,7 @@
  * Claude may put in a plan, and the read-only queries `editor_query` may run.
  *
  * Not the whole registry (~250 commands): the text is sent with every `send` and goes into the
- * system prompt of a NEW Claude session only, so it is kept small (< 12k chars, pinned by the
+ * system prompt of a NEW Claude session only, so it is kept small (< 14k chars since Plan 12 S6, pinned by the
  * test). Everything here must exist in `createAutomationRegistry()` - the test checks that too.
  *
  * BARRIERS: a barrier command (registry `barrier: true`) closes the undo step it would join, so
@@ -50,6 +50,13 @@ export const CHAT_VOCABULARY: readonly string[] = [
   'scatter.fill',
   'stamp.place',
   'prop.place',
+  // people and kingdoms (Plan 12 S6: generators, never hand-drawn)
+  'people.generate',
+  'kingdoms.generate',
+  'settlements.generate',
+  'roads.generate',
+  'landmarks.generate',
+  'cultures.generate',
   // paths and regions
   'path.add',
   'territory.add',
@@ -83,6 +90,7 @@ export const VOCABULARY_BARRIERS: readonly string[] = ['canvas.makeGlobeReady'];
  * NOTHING - no document change, no undo step, no view state. Anything else is refused. */
 export const READ_ONLY_QUERIES: readonly string[] = [
   'world.describe',
+  'people.info',
   'doc.query',
   'view.screenshot',
   'select.get',
@@ -136,6 +144,12 @@ const NOTES: Record<string, string> = {
   'colour.fill': 'Fill a colour layer over land / water / a polygon region.',
   'camera.fit': 'Frame the whole map. Good last step.',
   'path.add': 'Draw a road / border path. points is FLAT: [x0, y0, x1, y1, ...] image px.',
+  'people.generate': 'Settle everything at once: settlements, roads, sea lanes, castles, kingdoms + provinces, cultures, landmarks, names.',
+  'kingdoms.generate': 'Kingdoms + provinces on natural borders (ridges, rivers), with names and factions. Never touches land.',
+  'settlements.generate': 'Cities, towns and villages where geography favours them, with names. area = polygon or selection.',
+  'roads.generate': 'Roads between settlements (+ sea lanes; strongholds:true for castles at chokepoints).',
+  'landmarks.generate': 'Landmarks by reason (lairs, mines, ruins, groves...) with tiers; GM-only pins.',
+  'cultures.generate': 'Cultures / languages spreading from homelands (GM-only layer); they name places.',
   'project.setMapTags': 'Tag what the map is (e.g. "env:coast", "env:mountain"); drives asset.suggest.',
 };
 
@@ -202,6 +216,7 @@ const HEADER = [
   'Coordinates are image px (0,0 = top-left of the canvas). Give an explicit seed to anything random so a replay is identical.',
   'Commands marked BARRIER must be alone in their own step, first in the plan.',
   'Start with editor_query world.describe (landmasses L1...). Change only what was asked; other steps start unticked.',
+  'Never hand-draw what a generator command can make: kingdoms.generate, settlements.generate, roads.generate, landmarks.generate, cultures.generate (not territory.add / pin.add for those).',
 ].join('\n');
 
 /** The scopes the plan text names per command: the ones Protect land guards (planScope.ts). */

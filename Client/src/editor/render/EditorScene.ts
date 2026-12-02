@@ -65,6 +65,7 @@ import { SCATTER_TOOL_ID } from '../core/tools/scatterTool';
 import { pixiBlendMode, syncBackBuffer } from './blendModes';
 import { FloorHider } from './floorHider';
 import { ViewHider } from './viewHider';
+import { ZoomHider } from './zoomHider';
 import { ClimateOverlayRenderer } from './ClimateOverlayRenderer';
 import { mapViewState } from '../core/view/mapView';
 import { GlobeView } from './GlobeView';
@@ -234,6 +235,8 @@ export class EditorScene {
   private readonly floorHider = new FloorHider();
   /** Plan 12 S4: the map views switch's layer hiding (render/viewHider.ts). */
   private readonly viewHider = new ViewHider();
+  /** Plan 12 S6 (R2): labels layers thinned out below their `params.minZoom` (render/zoomHider.ts). */
+  private readonly zoomHider = new ZoomHider();
   /** Phase 6 renderers' export hooks: each runs before a region render (bring its scene up to
    * date, hide its tool UI) and may return a restore function run afterwards. */
   readonly regionRenderHooks: (() => (() => void) | void)[] = [];
@@ -336,6 +339,7 @@ export class EditorScene {
     this.climate = new ClimateOverlayRenderer(editor);
     this.regionRenderHooks.push(() => {
       const restore = this.climate.beginRegionRender();
+      this.zoomHider.release(this.editor.doc); // Plan 12 S6: exports never thin labels by zoom
       this.viewHider.release(this.editor.doc);
       this.applyFloor(null);
       return restore;
@@ -729,8 +733,13 @@ export class EditorScene {
     this.filters.update(this.frameStart);
     this.unexplored.update(); // Plan/10 GLB1
     this.climate.update(); // Plan 12 S4 (a couple of compares while off)
+    // Plan 12 S6 (R2): label thinning by zoom runs before AND after the floor / view hiders, so
+    // whichever of them releases a container this frame, the others' hide still wins. Nothing but an
+    // identity compare unless a labels layer has a `minZoom`.
+    this.zoomHider.apply(this.editor.doc, this.editor.camera.zoom, (id) => this.layerContainers(id));
     this.applyFloor(null); // Phase 7: after every renderer's own visibility sync
     this.viewHider.apply(this.editor.doc, mapViewState(this.editor).view, (id) => this.layerContainers(id)); // Plan 12 S4
+    this.zoomHider.apply(this.editor.doc, this.editor.camera.zoom, (id) => this.layerContainers(id));
     this.selectionOverlay?.update(this.frameStart);
     this.riverOverlay?.update();
     this.objectSelectionOverlay?.update();

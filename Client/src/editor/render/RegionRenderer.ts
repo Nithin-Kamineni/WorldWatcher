@@ -21,9 +21,9 @@
  * draws on top like a real territory; the tool's overlay (handles, selection outline, snap ring)
  * is `overlay`, in world space above the grid. Context loss: `teardown` + `build` rebuild
  * everything from the document (CPU truth); the strip bitmaps are page-lifetime CPU copies. */
-import { Container, Graphics, ImageSource, Mesh, MeshGeometry, Texture, type Application } from 'pixi.js';
+import { Container, FillGradient, Graphics, ImageSource, Mesh, MeshGeometry, Texture, type Application } from 'pixi.js';
 import { allLayers } from '../core/document/createDocument';
-import { compareRegionOrder, type BorderStyle, type RegionItem, type VectorCollection, type VectorDelta, type VectorItem } from '../core/document/vector';
+import { compareRegionOrder, domainFade, isDomainLayer, regionLayerShowsBorder, regionLayerShowsFill, regionLevelBorder, type BorderStyle, type RegionItem, type VectorCollection, type VectorDelta, type VectorItem } from '../core/document/vector';
 import type { Layer } from '../core/document/types';
 import type { Editor } from '../core/Editor';
 import { vectorDrafts } from '../core/vector/drafts';
@@ -54,13 +54,36 @@ interface Node {
   clippers: number;
   /** The colour it was drawn with (its faction's when linked, Phase 8). */
   colour: number;
+  /** Plan 12 S6: a domain layer's fading fill (a texture - destroyed with the node). */
+  gradient: FillGradient | null;
+  /** The border style it was drawn with (its level's when it has one, Plan 12 S6). */
+  borderStyle: BorderStyle;
 }
+
+/** Plan 12 S6: what a regions layer's params change at draw time (fill / border switches, domains). */
+interface LayerLook {
+  fill: boolean;
+  border: boolean;
+  domain: boolean;
+  fade: number;
+}
+
+const DEFAULT_LOOK: LayerLook = { fill: true, border: true, domain: false, fade: 0 };
+
+function layerLook(layer: Layer | undefined): LayerLook {
+  if (!layer) return DEFAULT_LOOK;
+  const domain = isDomainLayer(layer);
+  return { fill: regionLayerShowsFill(layer), border: regionLayerShowsBorder(layer), domain, fade: domain ? domainFade(layer) : 0 };
+}
+
+const lookKey = (l: LayerLook) => `${+l.fill}${+l.border}${+l.domain}${l.fade}`;
 
 interface LayerView {
   layer: Layer;
   root: Container;
   nodes: Map<string, Node>;
   order: boolean;
+  look: LayerLook;
 }
 
 const hexNum = (hex: string) => parseInt(hex.slice(1), 16);
@@ -159,7 +182,7 @@ export class RegionRenderer {
       await vectorTexturesSettled();
       this.update();
       let flat = false;
-      for (const lv of this.layers.values()) for (const n of lv.nodes.values()) if (n.flatBorder && borderStripBitmap(n.item.borderStyle)) flat = true;
+      for (const lv of this.layers.values()) for (const n of lv.nodes.values()) if (n.flatBorder && borderStripBitmap(n.borderStyle)) flat = true;
       if (!flat && !this.dirty.size && !this.all) return;
       await new Promise((r) => setTimeout(r, 16));
     }
@@ -209,7 +232,7 @@ export class RegionRenderer {
     const texV = vectorTexturesVersion();
     if (texV !== this.lastTexVersion) {
       this.lastTexVersion = texV;
-      for (const lv of this.layers.values()) for (const n of lv.nodes.values()) if (n.flatBorder && borderStripBitmap(n.item.borderStyle)) this.dirty.add(n.item.id);
+      for (const lv of this.layers.values()) for (const n of lv.nodes.values()) if (n.flatBorder && borderStripBitmap(n.borderStyle)) this.dirty.add(n.item.id);
       this.lastDraftVersion = -1;
     }
     // Phase 8: a linked territory takes its faction's colour - redraw the ones whose colour moved
@@ -268,7 +291,7 @@ export class RegionRenderer {
 
   private syncLayers(): void {
     const layers = allLayers(this.editor.doc).filter((l) => l.kind === 'regions');
-    const key = layers.map((l) => `${l.id}:${l.visible}:${l.opacity}:${l.blend ?? ''}`).join('|');
+    const key = layers.map((l) => `${l.id}:${l.visible}:${l.opacity}:${l.blend ?? ''}:${lookKey(layerLook(l))}`).join('|');
     if (key === this.lastLayers) return;
     this.lastLayers = key;
     const wanted = new Set(layers.map((l) => l.id));
@@ -280,12 +303,18 @@ export class RegionRenderer {
     layers.forEach((layer, i) => {
       let lv = this.layers.get(layer.id);
       if (!lv) {
-        lv = { layer, root: new Container({ label: `regions:${layer.id}` }), nodes: new Map(), order: false };
+        lv = { layer, root: new Container({ label: `regions:${layer.id}` }), nodes: new Map(), order: false, look: layerLook(layer) };
         this.layers.set(layer.id, lv);
         this.container.addChild(lv.root);
         for (const r of this.editor.doc.regions) if (r.layer === layer.id) this.dirty.add(r.id);
       }
       lv.layer = layer;
+      // Plan 12 S6: fill / border switches and the domain flag are draw-time - redraw the layer.
+      const look = layerLook(layer);
+      if (lookKey(look) !== lookKey(lv.look)) {
+        lv.look = look;
+        for (const id of lv.nodes.keys()) this.dirty.add(id);
+      }
       lv.root.visible = layer.visible;
       lv.root.alpha = layer.opacity;
       lv.root.blendMode = pixiBlendMode(layer.blend);
@@ -316,14 +345,16 @@ export class RegionRenderer {
     }
     const item = d.region;
     if (!item) return;
-    this.draftNode = this.makeNode(item, []);
+    this.draftNode = this.makeNode(item, [], this.layers.get(item.layer)?.look ?? DEFAULT_LOOK);
     this.draftRoot.addChild(this.draftNode.c);
   }
 
   // ---------------------------------------------------------------------------- nodes
 
   /** The higher territories (same layer, bounds overlap) that hide part of `item`. */
-  private hidersFor(item: RegionItem): RegionItem[] {
+  private hidersFor(item: RegionItem, look: LayerLook): RegionItem[] {
+    // Plan 12 S6: on a domains layer territories overlap and blend - nothing hides anything.
+    if (look.domain) return [];
     const b = regionGeometry(item).bounds;
     return territoryHiders(item, (function* (es: Array<{ item: VectorItem }>) {
       for (const e of es) yield e.item as RegionItem;
@@ -332,20 +363,23 @@ export class RegionRenderer {
 
   private renderNode(lv: LayerView, item: RegionItem, old: Node | null): void {
     if (old) this.destroyNode(old);
-    const n = this.makeNode(item, this.hidersFor(item));
+    const n = this.makeNode(item, this.hidersFor(item, lv.look), lv.look);
     lv.nodes.set(item.id, n);
     lv.root.addChild(n.c);
     n.c.visible = !vectorDrafts(this.editor).hidden.has(item.id);
   }
 
-  private makeNode(item: RegionItem, hiders: RegionItem[]): Node {
+  private makeNode(item: RegionItem, hiders: RegionItem[], look: LayerLook): Node {
     const c = new Container({ label: item.id === DRAFT_ID ? 'region-draft' : `region:${item.id}` });
     const g = regionGeometry(item);
     // Phase 8: a territory linked to a faction draws in the faction's colour (5R) - unless it is a
     // SECRET faction (gmOnly): then its own colour, everywhere, so the art (and the player render)
     // can't give the faction away by its colour.
     const colour = hexNum(item.factionId && !item.gmOnly ? editorTerritoryColour(this.editor, item) : item.colour);
-    const n: Node = { item, c, fill: null, border: null, dots: null, mask: null, flatBorder: false, clippers: hiders.length, colour };
+    // Plan 12 S6: a territory with a `level` borrows its level's border (kingdom / province / city);
+    // without one this is its own width and style, so maps without levels draw exactly as before.
+    const lb = item.level ? regionLevelBorder(item) : { width: item.borderWidth, style: item.borderStyle };
+    const n: Node = { item, c, fill: null, border: null, dots: null, mask: null, flatBorder: false, clippers: hiders.length, colour, gradient: null, borderStyle: lb.style };
     if (g.outline.length < 6) {
       // A 2-point draft: just the line.
       if (g.outline.length === 4) {
@@ -356,20 +390,37 @@ export class RegionRenderer {
       }
       return n;
     }
-    if (item.innerOpacity > 0) {
-      n.fill = new Graphics().poly(g.outline, true).fill({ color: colour, alpha: item.innerOpacity });
+    if (item.innerOpacity > 0 && look.fill) {
+      if (look.fade > 0) {
+        // Plan 12 S6 domains: the wash fades from the territory's core (its bounds' centre) outward -
+        // one radial gradient texture per territory, only on domain layers with a fade.
+        const rgb = `${(colour >> 16) & 255},${(colour >> 8) & 255},${colour & 255}`;
+        n.gradient = new FillGradient({
+          type: 'radial',
+          center: { x: 0.5, y: 0.5 },
+          innerRadius: 0,
+          outerCenter: { x: 0.5, y: 0.5 },
+          outerRadius: 0.5,
+          colorStops: [
+            { offset: 0, color: `rgba(${rgb},1)` },
+            { offset: 1, color: `rgba(${rgb},${1 - look.fade})` },
+          ],
+          textureSpace: 'local',
+        });
+        n.fill = new Graphics().poly(g.outline, true).fill({ fill: n.gradient, alpha: item.innerOpacity });
+      } else n.fill = new Graphics().poly(g.outline, true).fill({ color: colour, alpha: item.innerOpacity });
       c.addChild(n.fill);
     }
-    if (item.borderWidth > 0) {
+    if (lb.width > 0 && look.border) {
       let outline = g.outline;
       if (signedPolygonArea(outline) < 0) outline = reverseFlat(outline);
-      const half = item.borderWidth / 2;
+      const half = lb.width / 2;
       const mesh = buildStrokeMesh(outline, cumulativeLengths(outline, true), half, true, { inset: half });
-      const bmp = borderStripBitmap(item.borderStyle);
+      const bmp = borderStripBitmap(lb.style);
       n.flatBorder = !bmp;
-      const period = STRIP_ASPECT[item.borderStyle] * item.borderWidth;
-      const tex = bmp ? this.textureFor(item.borderStyle, bmp) : Texture.WHITE;
-      if (item.borderStyle === 'darkDot') {
+      const period = STRIP_ASPECT[lb.style] * lb.width;
+      const tex = bmp ? this.textureFor(lb.style, bmp) : Texture.WHITE;
+      if (lb.style === 'darkDot') {
         // A coloured line with WD's dark dots over it.
         n.border = this.meshOf(mesh.positions, mesh.uvs, mesh.indices, 1, Texture.WHITE, colour);
         n.border.alpha = 0.85;
@@ -418,6 +469,7 @@ export class RegionRenderer {
   private destroyNode(n: Node): void {
     for (const m of [n.border, n.dots]) m?.geometry.destroy();
     n.c.destroy({ children: true });
+    n.gradient?.destroy();
   }
 
   // ---------------------------------------------------------------------------- overlay

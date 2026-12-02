@@ -713,6 +713,9 @@ export interface NewMapSettings {
   climate: ClimateSettings;
   theme: string;
   startUnexplored: boolean;
+  /** Plan 12 S6: engine kinds' "Life and people" - settle the world after generating it. null = Off
+   * (the default; "Off by default; turn it on when you want it"). */
+  people: NewMapPeople | null;
   /** Real size across / round the equator, km (null on a diagram). */
   sizeKm: number | null;
   unit: SizeUnit;
@@ -743,6 +746,7 @@ export function defaultSettings(kindId: MapKindId, opts: { pxLong: number; seed:
     climate: presetClimate(EARTH, kind.flavour === 'atlas' ? kind.latitudes : [90, -90]),
     theme: 'adventure',
     startUnexplored: false,
+    people: null,
     sizeKm: null,
     unit: 'mi',
     pxLong: opts.pxLong,
@@ -1087,6 +1091,29 @@ export function climateSummary(c: ClimateSettings, opts: { engine?: boolean; fla
   if (opts.engine) parts.push(`${fmtNum(Math.round(c.tilt * 10) / 10)}° tilt`);
   if (opts.flat) parts.push(`${latitudeText(c.latNorth)} – ${latitudeText(c.latSouth)}`);
   return parts.join(' · ');
+}
+
+// ------------------------------------------------------------------------------ people (S6)
+
+/** The New map's People group: what `people.generate` gets after `world.generate`. */
+export interface NewMapPeople {
+  /** null = automatic from the land and the scale. */
+  kingdoms: number | null;
+  /** 0..2 (1 = the engine's normal hierarchy). */
+  settlements: number;
+  /** Languages, 1..6. */
+  cultures: number;
+  /** Landmarks per 1M km² of land; 0 = none (a world map shows none by default, section 8). */
+  landmarks: number;
+}
+
+export const NEW_MAP_PEOPLE_DEFAULTS: NewMapPeople = { kingdoms: null, settlements: 1, cultures: 3, landmarks: 0 };
+
+/** The closed People line: "Off", or "5 kingdoms · 3 languages" ("Auto kingdoms · ..."). */
+export function peopleSummary(p: NewMapPeople | null): string {
+  if (!p) return 'Off';
+  const k = p.kingdoms === null ? 'Auto kingdoms' : p.kingdoms === 0 ? 'No kingdoms' : `${p.kingdoms} ${p.kingdoms === 1 ? 'kingdom' : 'kingdoms'}`;
+  return `${k} · ${p.cultures} ${p.cultures === 1 ? 'language' : 'languages'}${p.landmarks > 0 ? ' · landmarks' : ''}`;
 }
 
 export const PATTERN_LABEL: Record<LandmassPattern, string> = {

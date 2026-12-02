@@ -31,6 +31,7 @@ import {
   setPinGmOnly,
   setPinLink,
 } from '../../editor/core/atlas/pinActions';
+import { peopleFactsForPin } from '../../editor/core/worldgen/applyPeople';
 import { entityHref, prepareOpen } from '../atlas/openEntity';
 import { su } from '../../theme/uiScale';
 import { useEditor, useEditorVersion } from './EditorContext';
@@ -92,6 +93,10 @@ export function PinToolOptions() {
   const worldId = editorAtlas(editor)?.worldId ?? '';
   const href = pin.link ? entityHref(worldId, pin.link, d.resolved) : null;
   const glyph = pinGlyph(pin, layer);
+  // Plan 12 S6 (RR22): a generated settlement / stronghold / landmark says why it is there. An
+  // unlinked generated pin is a place, not a mistake - so it reads as one, not as "unlinked".
+  const facts = peopleFactsForPin(editor, pin.id);
+  const generatedPlace = !!facts && d.state === 'unlinked';
   return (
     <Stack spacing={1.25} sx={{ mt: 1 }} data-testid="pin-options">
       <SelectionCard title="pin" count={1} testId="pin-selection" subtitle="Drag to move · arrows nudge · Del removes · Esc deselects">
@@ -102,8 +107,8 @@ export function PinToolOptions() {
                 p: 1.25,
                 borderRadius: 2,
                 border: 1,
-                borderColor: d.state === 'missing' ? 'error.main' : d.state === 'unlinked' ? 'divider' : alpha(style.colour, 0.5),
-                borderStyle: d.state === 'unlinked' ? 'dashed' : 'solid',
+                borderColor: d.state === 'missing' ? 'error.main' : d.state === 'unlinked' && !generatedPlace ? 'divider' : alpha(style.colour, 0.5),
+                borderStyle: d.state === 'unlinked' && !generatedPlace ? 'dashed' : 'solid',
                 bgcolor: d.state === 'missing' ? (t) => alpha(t.palette.error.main, 0.08) : alpha(style.colour, 0.07),
               }}
               data-testid="pin-link-card"
@@ -112,19 +117,35 @@ export function PinToolOptions() {
               <Stack direction="row" sx={{ gap: 1.25, alignItems: 'center' }}>
                 {pin.link ? <EntityTypeBadge type={pin.link.type} size={su(34)} /> : <Marker colour={style.colour} glyph={glyph} size={su(34)} />}
                 <Box sx={{ minWidth: 0, flex: 1 }}>
-                  <Typography variant="body2" noWrap sx={{ fontWeight: 700, fontStyle: d.state === 'ok' ? 'normal' : 'italic', color: d.state === 'missing' ? 'error.main' : undefined }} data-testid="pin-link-name">
-                    {d.text}
+                  <Typography variant="body2" noWrap sx={{ fontWeight: 700, fontStyle: d.state === 'ok' || generatedPlace ? 'normal' : 'italic', color: d.state === 'missing' ? 'error.main' : undefined }} data-testid="pin-link-name">
+                    {generatedPlace ? facts.title : d.text}
                   </Typography>
-                  <Typography variant="caption" color="text.secondary" noWrap component="div">
+                  <Typography variant="caption" color="text.secondary" noWrap={!generatedPlace} component="div">
                     {d.state === 'missing'
                       ? 'The linked entity was deleted'
                       : pin.link
                         ? `${PIN_ENTITY_LABEL[pin.link.type]}${d.resolved?.subtitle ? ` · ${d.resolved.subtitle.replace(/_/g, ' ')}` : ''}`
-                        : 'Link it to show a name and a preview'}
+                        : generatedPlace
+                          ? 'Generated place - link an article to add notes'
+                          : 'Link it to show a name and a preview'}
                   </Typography>
                 </Box>
                 {d.state === 'missing' && <WarningAmberIcon color="error" fontSize="small" />}
               </Stack>
+              {facts && (
+                <Box data-testid="pin-people-facts" sx={{ mt: 1, pt: 0.75, borderTop: 1, borderColor: alpha(style.colour, 0.25) }}>
+                  {!generatedPlace && (
+                    <Typography variant="caption" sx={{ fontWeight: 700, display: 'block' }}>
+                      {facts.title}
+                    </Typography>
+                  )}
+                  {facts.lines.map((line) => (
+                    <Typography key={line} variant="caption" color="text.secondary" component="div" sx={{ lineHeight: 1.5 }}>
+                      {line}
+                    </Typography>
+                  ))}
+                </Box>
+              )}
               {d.resolved?.campaignName && <Chip size="small" variant="outlined" label={d.resolved.campaignName} sx={{ mt: 0.75, height: su(20), fontSize: su(10.5) }} />}
               <Stack direction="row" sx={{ gap: 0.5, mt: 1, flexWrap: 'wrap' }}>
                 <Button size="small" variant={pin.link && d.state !== 'missing' ? 'outlined' : 'contained'} startIcon={<LinkIcon />} onClick={() => requestPinLink(editor, pin.id, 'relink')} data-testid="pin-link-change">

@@ -12,6 +12,7 @@ import { normalizeFeatureNames } from './featureNames';
 import { createDocument, defaultGrid } from './createDocument';
 import { normalizeRivers } from './rivers';
 import { normalizeWorldgen } from '../worldgen/record';
+import { normalizePeopleRecord } from '../worldgen/people/record';
 import { FRESHWATER_LAYER_ID } from './freshwater';
 import { ELEVATION_LAYER_ID } from './elevation';
 import { UNEXPLORED_LAYER_ID } from './unexplored';
@@ -223,5 +224,7 @@ export function migrate(raw: unknown): MapProjectDoc {
     // Plan 12 S5 (document/parentLink.ts): frame, mode, context and the sync base ride along.
     ...(normalizeParentLink(src.parent) ? { parent: normalizeParentLink(src.parent)! } : {}),
     ...(normalizeFeatureNames(src.featureNames) ? { featureNames: normalizeFeatureNames(src.featureNames)! } : {}),
+    // Plan 12 S6: the people stage's record (worldgen/people/record.ts), when it ran on this map.
+    ...(normalizePeopleRecord(src.people) ? { people: normalizePeopleRecord(src.people)! } : {}),
   };
 }

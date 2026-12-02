@@ -49,8 +49,11 @@ import {
   fmtNum,
   kindsInGroup,
   landSummary,
+  kmPerPixel,
   latitudeText,
   mapKind,
+  NEW_MAP_PEOPLE_DEFAULTS,
+  peopleSummary,
   planetHint,
   presetsOf,
   scaleLine,
@@ -62,9 +65,12 @@ import {
   type ClimateSettings,
   type EngineSettings,
   type MapKindId,
+  type NewMapPeople,
   type NewMapSettings,
   type Relief,
 } from '../../../editor/core/newmap/mapKinds';
+import { KingdomsRow } from '../people/PeopleFields';
+import { landmarksDisplay, settlementsDisplay } from '../people/peopleUi';
 import { buildNewMapPlan, layoutSquares, previewInput, solvedWaterLevel } from '../../../editor/core/newmap/newMapPlan';
 import { instantiateTemplate, listTemplates, onTemplatesChanged, requestCreationRecipe } from '../../../editor/io/docOps';
 import { editorPath } from '../../../routes/paths';
@@ -235,7 +241,7 @@ export function NewMapScreen({ onClose, worldId, campaignId, defaultKind, pxLong
   const kind = mapKind(kindId);
   const atlas = kind.flavour === 'atlas' ? (kind as AtlasKind) : null;
   const battle = kind.flavour === 'battle' ? (kind as BattleKind) : null;
-  const groups = atlas ? (atlas.generates ? ['land', 'relief', ...(atlas.engine ? ['water'] : []), 'climate', 'size', 'look'] : ['size', 'look']) : battle ? [...(battle.presets.length > 1 ? ['layout'] : []), 'grid', 'look'] : [];
+  const groups = atlas ? (atlas.generates ? ['land', 'relief', ...(atlas.engine ? ['water'] : []), 'climate', ...(atlas.engine && settings.land ? ['people'] : []), 'size', 'look'] : ['size', 'look']) : battle ? [...(battle.presets.length > 1 ? ['layout'] : []), 'grid', 'look'] : [];
   const openGroup = group === null ? (groups[0] ?? null) : groups.includes(group) ? group : null;
 
   const pickKind = (id: MapKindId) => {
@@ -264,7 +270,7 @@ export function NewMapScreen({ onClose, worldId, campaignId, defaultKind, pxLong
     return { water, ground, coast };
   }, [settings.theme]);
   // Keyed on content, so a change that does not touch the picture (name, unexplored) redraws nothing.
-  const inputKey = JSON.stringify([settings.kind, settings.land, settings.world, settings.seed, settings.relief, settings.climate, settings.sizeKm, settings.pxLong, settings.aspect, colours]);
+  const inputKey = JSON.stringify([settings.kind, settings.land, settings.world, settings.seed, settings.relief, settings.climate, settings.people, settings.sizeKm, settings.pxLong, settings.aspect, colours]);
   const input = useStableByKey(previewInput(settings, colours), inputKey);
 
   const { width, height } = kind.flavour === 'start' ? { width: 0, height: 0 } : canvasSize(settings);
@@ -568,6 +574,33 @@ export function NewMapScreen({ onClose, worldId, campaignId, defaultKind, pxLong
         {engine
           ? 'Winds, currents and mountains place the rain; tilt sets the seasons. The Biomes and Climate previews are what Create makes.'
           : 'Shapes the Climate and Biomes previews only - this kind has no climate stage yet.'}
+      </Typography>
+    </SettingsGroup>
+  );
+
+  // Plan 12 S6: "Life and people (optional)" - off by default; on, Create settles the world it makes.
+  const people = settings.people;
+  const setPeople = (patch: Partial<NewMapPeople>) => set({ people: { ...(settings.people ?? NEW_MAP_PEOPLE_DEFAULTS), ...patch } });
+  const peopleGroup = engine && settings.land && (
+    <SettingsGroup {...groupProps('people')} title="People" summary={peopleSummary(people)}>
+      <FormControlLabel
+        sx={{ ml: 0, justifyContent: 'space-between' }}
+        labelPlacement="start"
+        control={<Switch size="small" checked={!!people} onChange={(_, v) => set({ people: v ? NEW_MAP_PEOPLE_DEFAULTS : null })} slotProps={{ input: { 'data-testid': 'new-map-people-on' } as Record<string, unknown> }} />}
+        label={<Typography variant="body2">Settle the world</Typography>}
+      />
+      {people && (
+        <>
+          <KingdomsRow value={people.kingdoms} onChange={(v) => setPeople({ kingdoms: v })} testId="new-map-people-kingdoms" />
+          <SliderRow label="Settlements" value={people.settlements} display={settlementsDisplay(people.settlements)} min={0} max={2} step={0.1} ends={['Sparse', 'Dense']} onChange={(v) => setPeople({ settlements: v })} testId="new-map-people-settlements" />
+          <StepperRow label="Cultures" value={people.cultures} min={1} max={6} onChange={(v) => setPeople({ cultures: v })} testId="new-map-people-cultures" unit={(v) => `${v} ${v === 1 ? 'language' : 'languages'}`} />
+          <SliderRow label="Landmarks" value={people.landmarks} display={landmarksDisplay(people.landmarks, kmPerPixel(settings) !== null)} min={0} max={20} onChange={(v) => setPeople({ landmarks: v })} testId="new-map-people-landmarks" />
+        </>
+      )}
+      <Typography variant="caption" color="text.secondary">
+        {people
+          ? 'Towns where the land favours them, roads, kingdoms on ridges and rivers, a few languages that name everything. The Kingdoms preview is what Create makes.'
+          : 'Off by default. Turn it on to grow kingdoms, towns, roads and names on the world - or later from Map › People and kingdoms.'}
       </Typography>
     </SettingsGroup>
   );
@@ -949,6 +982,7 @@ export function NewMapScreen({ onClose, worldId, campaignId, defaultKind, pxLong
                   {reliefGroup}
                   {waterGroup}
                   {climateGroup}
+                  {peopleGroup}
                   {sizeGroup}
                   {lookGroup}
                   {layoutGroup}
@@ -1023,7 +1057,7 @@ export function NewMapScreen({ onClose, worldId, campaignId, defaultKind, pxLong
                     !settings.land
                       ? 'Preview: an empty sheet. Nothing is generated for this kind yet.'
                       : engine
-                        ? 'Preview: the world engine - plates, mountains, rivers, climate and biomes, the same world Create makes. Kingdoms are a quick stand-in for now.'
+                        ? 'Preview: the world engine - plates, mountains, rivers, climate, biomes and kingdoms, the same world Create makes.'
                         : "Preview: today's generator. Climate, biomes and kingdoms are quick stand-ins until the world engine lands."
                   }
                 />

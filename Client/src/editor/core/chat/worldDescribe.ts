@@ -15,6 +15,8 @@ import type { LabelItem } from '../document/labels';
 import type { PinItem } from '../document/pins';
 import type { RiverItem } from '../document/rivers';
 import type { RegionItem } from '../document/vector';
+import { normalizePeopleRecord } from '../worldgen/people/record';
+import type { PeopleRecord } from '../worldgen/people/types';
 
 export interface Rect {
   x: number;
@@ -54,6 +56,7 @@ const MAX_PINS = 24;
 const MAX_LABELS = 40;
 const MAX_RIVERS = 12;
 const MAX_PEAKS = 5;
+const MAX_KINGDOMS = 16;
 
 /** Sample a mask at <= `maxSide` cells on the long side of `rect` (default the whole image), one
  * point per cell (its centre). Never finer than the mask itself. */
@@ -232,6 +235,34 @@ export interface WorldDescribeInput {
   /** A pin group's (pins layer's) name. */
   pinGroupName?: (layerId: string) => string | undefined;
   area?: Rect | null;
+  /** Plan 12 S6: `doc.people` - what the people stage made (kingdoms, settlements). */
+  people?: PeopleRecord | null;
+}
+
+/** Plan 12 S6: the settled map in a few lines - kingdoms with their capitals, settlement counts. */
+function peopleSummary(rec: PeopleRecord): Record<string, unknown> {
+  const byPin = new Map(rec.settlements.map((s) => [s.pinId, s]));
+  const byTier: Record<string, number> = {};
+  for (const s of rec.settlements) byTier[s.tier] = (byTier[s.tier] ?? 0) + 1;
+  return {
+    settlements: { count: rec.settlements.length, ...byTier },
+    ...(rec.kingdoms.length
+      ? {
+          kingdoms: rec.kingdoms.slice(0, MAX_KINGDOMS).map((k, i) => ({
+            name: k.name,
+            ...(k.capital && byPin.get(k.capital) ? { capital: byPin.get(k.capital)!.name } : {}),
+            settlements: rec.settlements.filter((s) => s.kingdom === i).length,
+            provinces: k.provinces.length,
+            ...(k.regionIds[0] ? { territory: k.regionIds[0] } : {}),
+          })),
+        }
+      : {}),
+    ...(rec.cultures.length ? { languages: rec.cultures.map((c) => c.language || c.name) } : {}),
+    ...(rec.strongholds.length ? { strongholds: rec.strongholds.length } : {}),
+    ...(rec.landmarks.length ? { landmarks: rec.landmarks.length } : {}),
+    ...(rec.roads ? { roads: rec.roads } : {}),
+    ...(rec.seaLanes ? { seaLanes: rec.seaLanes } : {}),
+  };
 }
 
 /** The description as a plain JSON object, trimmed to DESCRIBE_MAX_CHARS. Pure. */
@@ -299,6 +330,8 @@ export function describeWorld(input: WorldDescribeInput, maxChars = DESCRIBE_MAX
       list: labels.slice(0, MAX_LABELS).map((l) => ({ id: l.id, text: l.text.replace(/\s+/g, ' ').trim().slice(0, 40), x: Math.round(l.x), y: Math.round(l.y) })),
     };
 
+  if (input.people) out.people = peopleSummary(input.people);
+
   return fitBudget(out, maxChars);
 }
 
@@ -359,6 +392,8 @@ function fitBudget(out: Record<string, unknown>, maxChars: number): Record<strin
     const block = out[key] as { list?: unknown[] } | undefined;
     if (block?.list) lists.push({ get: () => block.list, set: (l) => (block.list = l) });
   }
+  const people = out.people as { kingdoms?: unknown[] } | undefined;
+  if (people?.kingdoms) lists.push({ get: () => people.kingdoms, set: (l) => (people.kingdoms = l) });
   const land = out.land as { landmasses?: unknown[] } | undefined;
   if (land?.landmasses) lists.push({ get: () => land.landmasses, set: (l) => (land.landmasses = l) });
   let guard = 0;
@@ -394,5 +429,6 @@ export function describeEditorWorld(editor: Editor, area?: Rect | null): Record<
     labels: doc.labels,
     pinGroupName: (id) => layers.find((l) => l.id === id)?.name,
     area: area ?? null,
+    people: normalizePeopleRecord(doc.people),
   });
 }

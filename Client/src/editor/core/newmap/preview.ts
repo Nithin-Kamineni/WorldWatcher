@@ -23,6 +23,7 @@ import type { LandmassParams, LandmassProjection } from '../procgen/landmass';
 import type { ClimateSettings, Relief } from './mapKinds';
 import { climateShift, reliefArgs } from './mapKinds';
 import type { WorldSettings } from '../worldgen/settings';
+import type { PreviewKingdoms, PreviewPeopleSettings } from './previewPeople';
 
 export type PreviewView = 'land' | 'height' | 'biomes' | 'climate' | 'kingdoms';
 export const PREVIEW_VIEWS: ReadonlyArray<{ id: PreviewView; label: string }> = [
@@ -54,6 +55,9 @@ export interface PreviewInput {
   /** Plan 12 S2: engine kinds - the world engine's settings. The screen then builds the base from
    * the engine's preview (`previewBaseFromMasks`), never from `previewBase`. */
   world?: WorldSettings | null;
+  /** Plan 12 S6: engine kinds - the People group's settings for the Kingdoms view (the real
+   * people engine on the preview's world); `on` = the group is switched on. */
+  people?: PreviewPeopleSettings & { on: boolean };
 }
 
 export interface PreviewBase {
@@ -77,6 +81,9 @@ export interface PreviewBase {
   /** S4, engine kinds: the world engine's own climate and biomes (`previewBaseFromMasks`); the
    * Biomes and Climate views draw these instead of the stand-ins. */
   engine?: EngineClimate;
+  /** S6, engine kinds: the real people engine's kingdoms on this world (`previewPeople.ts`); the
+   * Kingdoms view draws these instead of the stand-in flood fill. */
+  people?: PreviewKingdoms;
 }
 
 /** The world engine's climate at preview size (worldgen/preview.ts `WorldPreview` fields). */
@@ -511,7 +518,9 @@ export function renderPreview(base: PreviewBase, view: PreviewView, climateLayer
     return view === 'height' ? depth : mix(water, depth, 0.35);
   };
   const cl = !eng && (view === 'climate' || view === 'biomes') ? climateOf(base) : null;
-  const realms = view === 'kingdoms' ? realmsOf(base) : null;
+  const people = view === 'kingdoms' && base.people && base.people.owner.length === w * h ? base.people : null;
+  const realms = view === 'kingdoms' ? (people ? people.owner : realmsOf(base)) : null;
+  const realmRgb = people ? people.kingdoms.map((k) => hexToRgb(k.colour)) : REALM_RGB;
   for (let y = 0; y < h; y++) {
     for (let x = 0; x < w; x++) {
       const i = y * w + x;
@@ -536,7 +545,7 @@ export function renderPreview(base: PreviewBase, view: PreviewView, climateLayer
           break;
         case 'kingdoms': {
           const r = realms![i];
-          land = r >= 0 ? REALM_RGB[r % REALM_RGB.length] : [216, 207, 184];
+          land = r >= 0 ? (people ? mix(ground, realmRgb[r % realmRgb.length], 0.8) : realmRgb[r % realmRgb.length]) : people ? mix(ground, [216, 207, 184], 0.5) : [216, 207, 184];
           // Borders: a neighbour of another realm.
           if (r >= 0) {
             const xr = x + 1 < w ? x + 1 : wrap ? 0 : x;
@@ -559,7 +568,24 @@ export function renderPreview(base: PreviewBase, view: PreviewView, climateLayer
       put(out, i, c);
     }
   }
+  if (people) stampCapitals(out, w, h, people.capitals);
   return out;
+}
+
+/** S6: capitals as small round dots - a light centre in a dark ring, readable on every fill. */
+function stampCapitals(out: Uint8ClampedArray, w: number, h: number, capitals: ReadonlyArray<{ x: number; y: number }>): void {
+  for (const c of capitals) {
+    const cx = Math.floor(c.x);
+    const cy = Math.floor(c.y);
+    for (let dy = -2; dy <= 2; dy++)
+      for (let dx = -2; dx <= 2; dx++) {
+        if (Math.abs(dx) === 2 && Math.abs(dy) === 2) continue; // round the corners
+        const x = cx + dx;
+        const y = cy + dy;
+        if (x < 0 || y < 0 || x >= w || y >= h) continue;
+        put(out, y * w + x, Math.max(Math.abs(dx), Math.abs(dy)) <= 1 ? [250, 244, 228] : [44, 30, 22]);
+      }
+  }
 }
 
 // ------------------------------------------------------------------------------ stats

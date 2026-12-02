@@ -43,7 +43,7 @@ import { su } from '../../theme/uiScale';
 import { DISPLAY_FONT, deskBackground } from '../../theme/editorTokens';
 import { collectLinks, pinTitle, territoryColour, type LinkResolver, type ResolvedEntity } from '../../editor/core/atlas/links';
 import { isPinPlayerVisible } from '../../editor/core/atlas/visibility';
-import { PIN_MARKER_SCREEN_PX, pinGlyph, pinGroupStyle, type PinItem, type PinLink } from '../../editor/core/document/pins';
+import { PIN_MARKER_SCREEN_PX, pinGlyph, pinGroupStyle, pinShownAtTier, type PinItem, type PinLink } from '../../editor/core/document/pins';
 import { chaikin, pointInPolygon, smoothRounds } from '../../editor/core/vector/polygon';
 import { globeZoomForFlat, imageToLonLat, tangentCamera } from '../../editor/core/globe/globeMath';
 import { AtlasScene, type AtlasSceneData, type SceneHover, type ScenePin, type SceneTerritory } from './render/AtlasScene';
@@ -298,7 +298,8 @@ export default function AtlasViewer({ worldId, projectId, player = false, resolv
     if (!view) return [];
     const hidden = new Set(prefs.hiddenGroups);
     // The server already filtered a player read; the client filter is belt and braces.
-    return view.pins.filter((p) => !hidden.has(p.layer) && layerById.get(p.layer)?.visible !== false && (!player || isPinPlayerVisible(p, layerById.get(p.layer))));
+    // Plan 12 S6: a group's `showFromTier` thins finer landmarks here too.
+    return view.pins.filter((p) => !hidden.has(p.layer) && layerById.get(p.layer)?.visible !== false && pinShownAtTier(p, layerById.get(p.layer)) && (!player || isPinPlayerVisible(p, layerById.get(p.layer))));
   }, [view, prefs.hiddenGroups, player, layerById]);
 
   const resolved = useCallback((l: PinLink | undefined): ResolvedEntity | undefined => (l ? resolver.get(l) : undefined), [resolver]);

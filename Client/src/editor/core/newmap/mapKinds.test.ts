@@ -31,6 +31,8 @@ import {
   sizeSummary,
   toKm,
   displaySize,
+  NEW_MAP_PEOPLE_DEFAULTS,
+  peopleSummary,
   type MapKindId,
 } from './mapKinds';
 import { buildNewMapPlan, layoutCommands, layoutSquares, previewGrid, previewInput, solvedWaterLevel, transformLayout } from './newMapPlan';
@@ -240,14 +242,31 @@ describe('recipes', () => {
 
   it.each(all)('%s / %s builds a recipe every command of which passes registry.check()', (kind, preset) => {
     for (const unit of ['km', 'mi'] as const) {
-      const s = { ...applyPreset(mk(kind, 4096, 1234), preset), unit };
-      const plan = buildNewMapPlan(s);
-      expect(plan.create.width).toBe(canvasSize(s).width);
-      if (plan.recipe) {
-        expect(plan.recipe.commands.length).toBeGreaterThan(0);
-        expect(registry.check(plan.recipe.commands)).toEqual([]);
+      // S6: People off (the default) and on - kingdoms auto and a fixed count, landmarks on
+      for (const people of [null, NEW_MAP_PEOPLE_DEFAULTS, { kingdoms: 4, settlements: 1.6, cultures: 2, landmarks: 5 }]) {
+        const s = { ...applyPreset(mk(kind, 4096, 1234), preset), unit, people };
+        const plan = buildNewMapPlan(s);
+        expect(plan.create.width).toBe(canvasSize(s).width);
+        if (plan.recipe) {
+          expect(plan.recipe.commands.length).toBeGreaterThan(0);
+          expect(registry.check(plan.recipe.commands)).toEqual([]);
+        }
       }
     }
+  });
+
+  it('People (S6) is off by default; on, people.generate follows world.generate with the map seed', () => {
+    expect(mk('world').people).toBeNull();
+    expect(peopleSummary(null)).toBe('Off');
+    expect(peopleSummary({ kingdoms: 5, settlements: 1, cultures: 3, landmarks: 0 })).toBe('5 kingdoms · 3 languages');
+    const s = { ...mk('world', 8192, 777), people: { kingdoms: 5, settlements: 1, cultures: 3, landmarks: 0 } };
+    const cmds = buildNewMapPlan(s).recipe!.commands;
+    expect(cmds.map((c) => c.name)).toEqual(['world.generate', 'people.generate']);
+    expect(cmds[1].args).toMatchObject({ seed: 777, kingdoms: 5, settlements: 1, cultures: 3, landmarks: 0, landmarkTier: 1 });
+    // auto kingdoms: no count sent
+    expect('kingdoms' in (buildNewMapPlan({ ...s, people: NEW_MAP_PEOPLE_DEFAULTS }).recipe!.commands[1].args as object)).toBe(false);
+    // a kind without the engine never settles
+    expect(buildNewMapPlan({ ...mk('kingdom'), people: NEW_MAP_PEOPLE_DEFAULTS }).recipe?.commands.map((c) => c.name) ?? []).not.toContain('people.generate');
   });
 
   it('a World runs ONE world.generate on the globe with the full settings and the seed', () => {

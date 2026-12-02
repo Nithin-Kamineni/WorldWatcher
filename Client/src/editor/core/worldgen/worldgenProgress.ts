@@ -5,8 +5,11 @@ import type { Editor } from '../Editor';
 import { WORLD_STAGE_LABELS, type WorldStageId } from './record';
 
 export interface StageState {
-  id: WorldStageId;
+  /** A world stage id, or another run's own row id (`startStagesProgress`, e.g. the people stage). */
+  id: WorldStageId | (string & {});
   label: string;
+  /** Share of the bar (custom runs); world stages use their built-in weights. */
+  weight?: number;
   state: 'waiting' | 'running' | 'done';
   ms: number;
   /** 0..1 within the stage (the tile write). */
@@ -19,6 +22,8 @@ export interface WorldgenProgressState {
   /** null while running; '' when finished cleanly; 'cancelled'; or an error message. */
   ended: string | null;
   abort: AbortController;
+  /** The card's title while running / when done (default: the world's). */
+  titles?: { running: string; done: string };
 }
 
 export interface ProgressHandle {
@@ -54,7 +59,7 @@ export function startProgress(editor: Editor, ids: WorldStageId[], abort: AbortC
   return { editor, state };
 }
 
-export function stageProgress(h: ProgressHandle, id: WorldStageId, phase: 'start' | 'tick' | 'done', value: number): void {
+export function stageProgress(h: ProgressHandle, id: StageState['id'], phase: 'start' | 'tick' | 'done', value: number): void {
   // a late tick from the pool after Stop / the end must not revive the run
   if (current.get(h.editor) !== h.state || h.state.ended !== null) return;
   const st = h.state.stages.find((s) => s.id === id);
@@ -63,6 +68,21 @@ export function stageProgress(h: ProgressHandle, id: WorldStageId, phase: 'start
   h.state = { ...h.state, stages: h.state.stages.map((s) => (s.id === id ? next : s)) };
   current.set(h.editor, h.state);
   emit(h.editor);
+}
+
+/** Plan 12 S6: a run with its own rows (the people stage: Settlements, Roads, Kingdoms, ...) on the
+ * same card. `weight` = each row's share of the bar. */
+export function startStagesProgress(editor: Editor, rows: Array<{ id: string; label: string; weight: number }>, abort: AbortController, titles?: { running: string; done: string }): ProgressHandle {
+  const state: WorldgenProgressState = {
+    stages: rows.map((r) => ({ id: r.id, label: r.label, weight: r.weight, state: 'waiting', ms: 0, fraction: 0 })),
+    startedAt: Date.now(),
+    ended: null,
+    abort,
+    ...(titles ? { titles } : {}),
+  };
+  current.set(editor, state);
+  emit(editor);
+  return { editor, state };
 }
 
 /** End the run: '' / null = done, 'cancelled', or an error. A clean finish clears the card after a
@@ -90,12 +110,13 @@ export function dismissProgress(editor: Editor): void {
 
 /** Overall 0..1 for the bar, each stage weighted by its usual share of the time. */
 export function overallFraction(s: WorldgenProgressState): number {
-  const w: Record<WorldStageId, number> = { plates: 0.1, relief: 0.22, climate: 0.08, water: 0.13, biomes: 0.06, raster: 0.26, paint: 0.05, rivers: 0.1 };
+  const w: Record<string, number> = { plates: 0.1, relief: 0.22, climate: 0.08, water: 0.13, biomes: 0.06, raster: 0.26, paint: 0.05, rivers: 0.1 };
   let total = 0;
   let done = 0;
   for (const st of s.stages) {
-    total += w[st.id];
-    done += w[st.id] * (st.state === 'done' ? 1 : st.state === 'running' ? Math.max(0.1, st.fraction) : 0);
+    const wt = st.weight ?? w[st.id] ?? 0;
+    total += wt;
+    done += wt * (st.state === 'done' ? 1 : st.state === 'running' ? Math.max(0.1, st.fraction) : 0);
   }
   return total ? done / total : 0;
 }

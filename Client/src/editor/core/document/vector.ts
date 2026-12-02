@@ -128,6 +128,50 @@ export interface RegionItem {
   gmOnly?: boolean;
   /** Phase 8: the territory's detail map (a child `map_projects` uuid). */
   detailProjectId?: string;
+  /** Plan 12 S6: nested borders. Set only on territories that are part of a hierarchy; the border
+   * is then styled by level at DRAW time (`regionLevelBorder`): kingdom thicker solid, province
+   * thinner dashed, city thin. Omitted = drawn exactly as its own style says. */
+  level?: RegionLevel;
+  /** Plan 12 S6: the containing territory's id (a province's kingdom). */
+  parentId?: string;
+}
+
+export type RegionLevel = 'kingdom' | 'province' | 'city';
+export const REGION_LEVELS: readonly RegionLevel[] = ['kingdom', 'province', 'city'];
+
+/** Plan 12 S6: the border a territory with a `level` draws with (draw time only; the stored
+ * borderWidth / borderStyle are untouched). A territory without a level keeps its own. */
+export function regionLevelBorder(r: Pick<RegionItem, 'level' | 'borderWidth' | 'borderStyle'>): { width: number; style: BorderStyle } {
+  switch (r.level) {
+    case 'kingdom':
+      return { width: r.borderWidth * 1.5, style: 'solid' };
+    case 'province':
+      return { width: r.borderWidth * 0.6, style: 'dash' };
+    case 'city':
+      return { width: r.borderWidth * 0.4, style: r.borderStyle };
+    default:
+      return { width: r.borderWidth, style: r.borderStyle };
+  }
+}
+
+/** Plan 12 S6 (Plan 12 section 9): a regions layer's draw-time switches. `params.fill === false`
+ * hides every territory's colour wash, `params.border === false` the border lines, and
+ * `params.domain === true` makes it a DOMAINS layer (`isDomainLayer`). */
+export function regionLayerShowsFill(layer: { params?: Record<string, unknown> } | undefined): boolean {
+  return layer?.params?.fill !== false;
+}
+export function regionLayerShowsBorder(layer: { params?: Record<string, unknown> } | undefined): boolean {
+  return layer?.params?.border !== false;
+}
+/** A domains layer: its territories OVERLAP and BLEND (influence, faiths, cultures) - no
+ * territory hides another, unlike a normal regions layer where the higher sort clips the lower. */
+export function isDomainLayer(layer: { kind?: string; params?: Record<string, unknown> } | undefined): boolean {
+  return !!layer && (layer.kind === undefined || layer.kind === 'regions') && layer.params?.domain === true;
+}
+/** 0..1: how much a domain territory's fill fades from its core outward (0 = flat). */
+export function domainFade(layer: { params?: Record<string, unknown> } | undefined): number {
+  const v = layer?.params?.domainFade;
+  return typeof v === 'number' && Number.isFinite(v) ? Math.min(1, Math.max(0, v)) : 0;
 }
 
 export type ShapeKind = 'polygon' | 'rect' | 'ellipse';
@@ -294,6 +338,8 @@ export function normalizeRegion(raw: unknown): RegionItem | null {
   if (typeof raw.factionId === 'string' && UUID_RE.test(raw.factionId)) r.factionId = raw.factionId.toLowerCase();
   if (raw.gmOnly === true) r.gmOnly = true;
   if (typeof raw.detailProjectId === 'string' && UUID_RE.test(raw.detailProjectId)) r.detailProjectId = raw.detailProjectId.toLowerCase();
+  if ((REGION_LEVELS as readonly string[]).includes(raw.level as string)) r.level = raw.level as RegionLevel;
+  if (typeof raw.parentId === 'string' && raw.parentId && raw.parentId !== raw.id) r.parentId = raw.parentId;
   return r;
 }
 

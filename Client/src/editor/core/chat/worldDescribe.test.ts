@@ -125,3 +125,30 @@ describe('world.describe command', () => {
     expect(registry.writesOf('world.describe')).toEqual([]);
   });
 });
+
+describe('world.describe: people (Plan 12 S6)', () => {
+  it('lists kingdoms with capitals and settlement counts from doc.people', () => {
+    const people = {
+      version: 1,
+      settings: {} as never,
+      settlements: [
+        { pinId: 'pps1.s0', name: 'Harrowford', tier: 'capital' as const, reason: 'harbour' as const, population: 40000, port: true, culture: 0, kingdom: 0, province: 0 },
+        { pinId: 'pps1.s1', name: 'Ditch', tier: 'village' as const, reason: 'ford' as const, population: 300, port: false, culture: 0, kingdom: 0, province: 0 },
+      ],
+      kingdoms: [{ regionIds: ['ppk1.0.0'], name: 'Asterra', capital: 'pps1.s0', culture: 0, areaKm2: 1000, provinces: [{ regionIds: ['ppv1.0.0.0'], name: 'North' }] }],
+      cultures: [{ name: 'Valdic lands', language: 'Valdic', regionIds: [] }],
+      strongholds: [],
+      landmarks: [],
+      roads: 3,
+      seaLanes: 0,
+      generatedAt: '',
+    };
+    const out = describeWorld({ canvas: { width: 1000, height: 500, units: { name: 'mi', perPixel: 1 } }, land: null, people }) as { people: Record<string, unknown> };
+    expect(out.people).toEqual({
+      settlements: { count: 2, capital: 1, village: 1 },
+      kingdoms: [{ name: 'Asterra', capital: 'Harrowford', settlements: 2, provinces: 1, territory: 'ppk1.0.0' }],
+      languages: ['Valdic'],
+      roads: 3,
+    });
+  });
+});

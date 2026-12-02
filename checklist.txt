@@ -398,9 +398,29 @@ NM6  ✅ Part of my world: scale ladder, area picker with true size + fit
         sync covers terrain rasters, paths, territories, names - not pins /
         stamps / labels or deletions; clash pictures are flat-colour tiles;
         "promote to the map" suggestions (needs S6 tiers).
-NM7  ❌ People: habitability, settlements, roads, kingdoms + provinces on
+NM7  ✅ People: habitability, settlements, roads, kingdoms + provinces on
         natural borders, cultures / names, nested borders, domains layer,
         landmark tiers + density slider; chat generator commands.
+        DONE 2026-12-02 (Plan 12 S6): worldgen/people/ (pure, seeded, golden;
+        483 ms on a 512x256 globe) - habitability, settlement hierarchy with
+        reasons (RR21/22), least-cost roads + sea lanes downwind (R3/RR28),
+        castles / tolls at chokepoints (RR23), kingdoms + provinces grown on
+        ridges / rivers, cultures = few languages that name everything
+        (RR25/F15), rule-placed tiered landmarks, curved territory names and
+        labels that make room (R1/R2). applyPeople.ts writes layers + doc.people
+        as one undo step (generated factions per kingdom); RegionItem level /
+        parentId, regions layer fill / border / domain, labels layer minZoom,
+        pin tier + showFromTier; Map > People and kingdoms dialog, pin facts
+        card, layer card switches, New map People group + real Kingdoms
+        preview; people.* / kingdoms.* / settlements.* / roads.* / landmarks.*
+        / cultures.* commands in the chat vocabulary; e2e editor-people.
+        Left: moving a kingdom border does not move province edges; domain
+        fade centred on the bbox; Atlas page pin popup has no people facts
+        (view strips doc.people); no stub articles per place yet; capitals
+        lean coastal on world maps; buildPeople ignores roads/labels switches
+        (the writer filters); kingdoms preview is pixel-stepped; frontiers /
+        marches (RR24) not built; e2e new-map "World: presets" fails on HEAD
+        too (data-drawn stays 1 after the land slider) - pre-existing.
 NM8  ❌ Seamless zoom on the Atlas page: stacked pyramids, prefetch,
         crossfade, camera re-rooting; then globe -> flat hand-over.
 NM9  ❌ City / town generator (vectors), "Make a city map" from a pin.

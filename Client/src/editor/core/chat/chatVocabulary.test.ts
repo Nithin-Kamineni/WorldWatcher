@@ -51,9 +51,13 @@ describe('chatVocabulary', () => {
     expect(shortDescription('x'.repeat(300)).length).toBe(94);
   });
 
-  it('the whole text stays small (< 12k chars) and names every command', () => {
+  it('the whole text stays small (< 14k chars; 12k until the Plan 12 S6 generators) and names every command', () => {
     const text = vocabularyText(registry);
-    expect(text.length).toBeLessThan(12_000);
+    expect(text.length).toBeLessThan(14_000);
+    // Plan 12 S6: algorithms, not pencils
+    expect(text).toContain('Never hand-draw what a generator command can make: kingdoms.generate');
+    for (const n of ['people.generate', 'kingdoms.generate', 'settlements.generate', 'roads.generate', 'landmarks.generate', 'cultures.generate']) expect(CHAT_VOCABULARY).toContain(n);
+    expect(READ_ONLY_QUERIES).toContain('people.info');
     for (const n of CHAT_VOCABULARY) expect(text).toContain(`\n${n} {`);
     expect(text).toMatch(/canvas\.makeGlobeReady \{.*\} BARRIER/);
     expect(text).toContain('READ-ONLY');

@@ -5,7 +5,8 @@ import { previewSize, type LandmassProjection } from '../procgen/landmass';
 import type { CommandCall } from '../automation/registry';
 import { builtinTemplate } from '../templates/builtins';
 import { solveWaterLevel } from './landSolve';
-import { canvasSize, documentUnits, hexPx, kmPerPixel, mapKind, reliefArgs, worldSettingsOf, type MapKind, type NewMapSettings } from './mapKinds';
+import { tierForScale } from '../worldgen/people/settings';
+import { canvasSize, documentUnits, hexPx, kmPerPixel, mapKind, NEW_MAP_PEOPLE_DEFAULTS, reliefArgs, worldSettingsOf, type MapKind, type NewMapSettings } from './mapKinds';
 import type { PreviewInput } from './preview';
 
 export interface NewMapCreate {
@@ -69,7 +70,18 @@ export function previewInput(s: NewMapSettings, colours: PreviewInput['colours']
     latitudes: g.projection === 'equirect' ? [90, -90] : [s.climate.latNorth, s.climate.latSouth],
     realms: kind.realms,
     colours,
-    ...(kind.engine ? { world: worldSettingsOf(s) } : {}),
+    ...(kind.engine
+      ? {
+          world: worldSettingsOf(s),
+          people: {
+            on: !!s.people,
+            seed: s.seed >>> 0,
+            kingdoms: (s.people ?? NEW_MAP_PEOPLE_DEFAULTS).kingdoms,
+            settlements: (s.people ?? NEW_MAP_PEOPLE_DEFAULTS).settlements,
+            cultures: (s.people ?? NEW_MAP_PEOPLE_DEFAULTS).cultures,
+          },
+        }
+      : {}),
   };
 }
 
@@ -140,6 +152,22 @@ export function layoutSquares(layout: NewMapSettings['layout']): [number, number
 
 const kindNoun = (kind: MapKind) => kind.title.toLowerCase();
 
+/** `people.generate`'s arguments for the People group (the seed is the map's, so the preview's
+ * kingdoms are the ones Create makes; landmarks show from the tier the map's scale reads at). */
+export function peopleArgs(s: NewMapSettings): Record<string, unknown> {
+  const p = s.people ?? NEW_MAP_PEOPLE_DEFAULTS;
+  const kmPx = kmPerPixel(s);
+  const widthKm = kmPx ? kmPx * canvasSize(s).width : null;
+  return {
+    seed: s.seed >>> 0,
+    ...(p.kingdoms === null ? {} : { kingdoms: p.kingdoms }),
+    settlements: p.settlements,
+    cultures: p.cultures,
+    landmarks: p.landmarks,
+    landmarkTier: tierForScale(widthKm),
+  };
+}
+
 /** Everything Create does, from the settings. `waterLevel` = the solver's answer (pass it in when
  * the screen already has it; otherwise it is solved here). */
 export function buildNewMapPlan(s: NewMapSettings, waterLevel?: number): NewMapPlan {
@@ -184,6 +212,8 @@ export function buildNewMapPlan(s: NewMapSettings, waterLevel?: number): NewMapP
     // one command (which joins the recipe's undo step).
     commands.push({ name: 'world.generate', args: { ...world } });
     landPct = Math.round(world.landPct);
+    // Plan 12 S6: "Life and people" (off by default) settles the world it just made - same undo step.
+    if (s.people) commands.push({ name: 'people.generate', args: peopleArgs(s) });
   } else if (s.land) {
     const wl = waterLevel ?? solvedWaterLevel(s)?.waterLevel ?? 0.5;
     commands.push({ name: 'landmass.generate', args: landParams(s, wl)! });
@@ -214,7 +244,7 @@ export function buildNewMapPlan(s: NewMapSettings, waterLevel?: number): NewMapP
     });
   const done =
     landPct != null
-      ? `Generated the ${kindNoun(kind)}${globe ? ' on the globe' : ''} (seed ${s.seed >>> 0}, ${landPct}% land${world ? ', plates and relief' : ''}) - undo (Ctrl+Z) takes it back to open sea` : `Set up the ${kindNoun(kind)} - undo (Ctrl+Z) takes it back`;
+      ? `Generated the ${kindNoun(kind)}${globe ? ' on the globe' : ''} (seed ${s.seed >>> 0}, ${landPct}% land${world ? ', plates and relief' : ''}${world && s.people ? ', settled' : ''}) - undo (Ctrl+Z) takes it back to open sea` : `Set up the ${kindNoun(kind)} - undo (Ctrl+Z) takes it back`;
   return {
     create: {
       mode: 'atlas',

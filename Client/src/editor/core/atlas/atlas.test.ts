@@ -34,6 +34,15 @@ describe('player filter (shared cases with pytest)', () => {
       expect('raw' in out).toBe(e.raw);
       const json = JSON.stringify(out);
       expect(/"gmOnly":true/.test(json)).toBe(e.anyGmOnlyFlag);
+      // Plan 12 S6: the people record never reaches players; tiers, levels and layer params pass.
+      const s6 = e as { people?: boolean; pinTiers?: Record<string, number>; regionLevels?: Record<string, [string | null, string | null]>; layerParams?: Record<string, Record<string, unknown>> };
+      if (s6.people !== undefined) expect('people' in out).toBe(s6.people);
+      if (s6.pinTiers) expect(Object.fromEntries(out.pins.map((p) => [p.id, p.tier]))).toEqual(s6.pinTiers);
+      if (s6.regionLevels) expect(Object.fromEntries(out.regions.map((r) => [r.id, [r.level ?? null, r.parentId ?? null]]))).toEqual(s6.regionLevels);
+      if (s6.layerParams) {
+        const params = new Map(out.groups.flatMap((g) => g.layers.map((l) => [l.id, l.params] as const)));
+        for (const [id, want] of Object.entries(s6.layerParams)) expect(params.get(id)).toEqual(want);
+      }
     });
   }
 

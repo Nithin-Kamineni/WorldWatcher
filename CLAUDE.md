@@ -1370,6 +1370,38 @@ lake evaporation now come from the climate; `moistureProxy` is only the fallback
   `mode` (or the old `rect`); `parent.pull` / `pushPlan` / `push` / `setPushUp`; `feature.rename` /
   `feature.list`.
 
+**People and kingdoms (S6, NM7)**, built 2026-12-02 - `worldgen/people/` (contract `types.ts`):
+
+- **Runs on ANY map with land**, not only engine worlds ("kingdoms without touching land"):
+  `applyPeople.ts` `peopleInputFor` builds a <= 512-wide `PeopleInput` from `climateFieldsFor` when
+  the map has a world, else from the land / elevation / freshwater layers (climate guessed), plus
+  `doc.rivers` and the world's deposits / volcanoes. `buildPeople` is pure, seeded, integer-hash,
+  ONE golden in `people.test.ts`, and always runs every stage; the writer picks the parts.
+- **Stages**: habitability -> settlement hierarchy with a reason each (RR21/22; only the tiers the
+  map's km width can show) -> kingdoms (multi-source Dijkstra from capitals, slow across ridges /
+  rivers / sea) and provinces inside them -> least-cost roads that merge into trunks, sea lanes
+  downwind between ports -> names from 1..6 generated languages (cultures grown the same way) ->
+  strongholds at passes / bridges / mouths / borders -> rule-placed tiered landmarks -> territory
+  rings (marching squares) -> labels (R1 curved along the long axis; R2 greedy no-overlap by tier).
+- **`settleWorld(editor, {settings, parts, area})`** writes ONE undo step onto layers found by
+  `params.worldgenPeople` (Kingdoms, Provinces `fill:false`, Cultures `domain:true` GM-only hidden,
+  Settlements / Strongholds / Landmarks (GM-only) pins, Roads, Sea lanes, Realm / Town / Local /
+  Culture / Landmark names). Generated ids contain a dot (`pp<part><seed36>.<ref>`), so a re-run of
+  a part replaces only its own items; hand-made ones stay. Pins never carry names: names are labels,
+  facts live in `doc.people` (`PeopleRecord`, keyed by document ids; `peopleFactsForPin` feeds the
+  pin card). Factions are server rows made BEFORE the undo step (`io/peopleFactions.ts`, needs a
+  campaign; a re-run reuses them by index). Runs on `workers/people.worker.ts` via `setPeopleRunner`.
+- **Document additions**: `RegionItem.level` / `parentId` (border style by level at draw time),
+  regions layer `params.fill` / `border` / `domain` (+ `domainFade`: overlap and blend, no hiding),
+  labels layer `params.minZoom` (R2 thinning, `render/zoomHider.ts`, undone for every export),
+  `PinItem.tier` + pins layer `params.showFromTier` (Settlements defaults by map width:
+  world 2 = capitals, continent 3). `playerDocument` == `player_document` drop `people` entirely.
+- Commands `people.generate`, `kingdoms.generate`, `settlements.generate`, `roads.generate`,
+  `landmarks.generate`, `cultures.generate`, `people.info`; in the chat vocabulary with the rule
+  "never hand-draw what a generator command can make". UI: Map > World > People and kingdoms…
+  (`components/editor/people/`), the New map People group (off by default) + the engine's real
+  Kingdoms preview (`newmap/previewPeople.ts`). e2e `editor-people.spec.ts`.
+
 ### Art and the asset catalogue (ART, Plan/09)
 
 Built 2026-11-29 (Sessions A + B). The stamp catalogue is ~40k `editor_assets` rows plus ~200

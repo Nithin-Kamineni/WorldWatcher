@@ -36,6 +36,9 @@ export interface PinPreviewCardProps {
   hint?: string;
   /** Card width in px (defaults to su(300)). */
   width?: number;
+  /** Plan 12 S6: what the world builder knows about a generated place (`peopleFactsForPin`); an
+   * unlinked pin with it shows these facts instead of the unlinked warning. */
+  generated?: { title: string; lines: string[] } | null;
 }
 
 function MarkerIcon({ colour, glyph, size }: { colour: string; glyph: PinGlyph; size: number }) {
@@ -60,7 +63,7 @@ function Fact({ label, value }: { label: string; value: string }) {
   );
 }
 
-function PinPreviewCardImpl({ link, entity, group, gmOnly, hint, width }: PinPreviewCardProps) {
+function PinPreviewCardImpl({ link, entity, group, gmOnly, hint, width, generated }: PinPreviewCardProps) {
   const theme = useTheme();
   const w = width ?? su(300);
   const loading = !!link && !entity;
@@ -106,6 +109,40 @@ function PinPreviewCardImpl({ link, entity, group, gmOnly, hint, width }: PinPre
       )}
     </Box>
   );
+
+  // Plan 12 S6: an unlinked GENERATED place (a town the world builder made) is not a mistake -
+  // it shows what the generator knows about it instead of the unlinked warning.
+  if (unlinked && generated)
+    return shell(
+      <Box sx={{ p: 1.5, display: 'flex', flexDirection: 'column', gap: 0.75 }} data-testid="pin-preview-generated">
+        <Box sx={{ display: 'flex', alignItems: 'flex-start', gap: su(10) / 8 }}>
+          {group && <MarkerIcon colour={group.colour} glyph={group.glyph} size={su(26)} />}
+          <Box sx={{ minWidth: 0, flex: 1 }}>
+            <Typography sx={{ fontFamily: DISPLAY_FONT, fontSize: su(17), fontWeight: 700, lineHeight: 1.2 }} noWrap data-testid="pin-preview-title">
+              {generated.title}
+            </Typography>
+            {generated.lines[0] && (
+              <Typography sx={{ fontSize: su(11.5), color: 'text.secondary', lineHeight: 1.4 }} noWrap>
+                {generated.lines[0]}
+              </Typography>
+            )}
+          </Box>
+          {(gmOnly || group?.gmOnly) && (
+            <Chip size="small" icon={<LockIcon sx={{ fontSize: `${su(12)}px !important` }} />} label="GM" sx={{ height: su(20), fontSize: su(10.5), '& .MuiChip-label': { px: 0.75 } }} />
+          )}
+        </Box>
+        {generated.lines.slice(1).map((l) => (
+          <Typography key={l} sx={{ fontSize: su(12.5), lineHeight: 1.45, color: 'text.secondary' }}>
+            {l}
+          </Typography>
+        ))}
+        <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mt: 0.25 }}>
+          <Chip size="small" variant="outlined" label="Generated" sx={{ height: su(20), fontSize: su(10.5), '& .MuiChip-label': { px: 0.75 } }} />
+          <Box sx={{ flex: 1 }} />
+          {hint && <Typography sx={{ fontSize: su(10.5), color: 'text.disabled', letterSpacing: '0.04em' }}>{hint}</Typography>}
+        </Box>
+      </Box>,
+    );
 
   if (unlinked)
     return shell(

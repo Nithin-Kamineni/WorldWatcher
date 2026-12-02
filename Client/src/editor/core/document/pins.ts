@@ -95,6 +95,26 @@ export interface PinItem {
   gmOnly?: boolean;
   /** Order inside the layer; ties break on id. Default 0. */
   z?: number;
+  /** Plan 12 S6: landmark importance, 1 legendary (world) .. 5 street level (city). A pins layer's
+   * `params.showFromTier` hides the pins finer than it (`pinShownAtTier`). Omitted = always shown. */
+  tier?: PinTier;
+}
+
+export type PinTier = 1 | 2 | 3 | 4 | 5;
+
+/** Plan 12 S6: a pins layer's `params.showFromTier` (1..5), or null = every pin shows. */
+export function layerShowFromTier(layer: Pick<Layer, 'params'> | undefined): number | null {
+  const v = layer?.params?.showFromTier;
+  return typeof v === 'number' && Number.isFinite(v) && v >= 1 ? v : null;
+}
+
+/** Plan 12 S6 (density slider): does this pin show under its group's `showFromTier`? A pin with no
+ * tier always shows; one with a tier shows when tier <= showFromTier. A view choice, never a
+ * visibility rule - the player filter ignores it. */
+export function pinShownAtTier(pin: Pick<PinItem, 'tier'>, layer: Pick<Layer, 'params'> | undefined): boolean {
+  if (pin.tier === undefined) return true;
+  const max = layerShowFromTier(layer);
+  return max === null || pin.tier <= max;
 }
 
 /** A pin group's look, kept in its layer's `params`. */
@@ -158,6 +178,7 @@ export function normalizePin(raw: unknown): PinItem | null {
   if ((PIN_GLYPHS as readonly string[]).includes(raw.glyph as string)) p.glyph = raw.glyph as PinGlyph;
   if (raw.gmOnly === true) p.gmOnly = true;
   if (finite(raw.z) && raw.z !== 0) p.z = raw.z;
+  if (raw.tier === 1 || raw.tier === 2 || raw.tier === 3 || raw.tier === 4 || raw.tier === 5) p.tier = raw.tier;
   return p;
 }
 

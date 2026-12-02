@@ -206,6 +206,68 @@
         "raw": false,
         "anyGmOnlyFlag": false
       }
+    },
+    {
+      "name": "people (Plan 12 S6): the record is gone, GM-only landmark group gone, tiers and nested borders pass through",
+      "doc": {
+        "schemaVersion": 1,
+        "mode": "atlas",
+        "canvas": { "width": 2048, "height": 1024 },
+        "groups": [
+          { "id": "terrain", "layers": [{ "id": "land", "kind": "land", "name": "Land" }] },
+          { "id": "regions", "layers": [
+            { "id": "regions_k", "kind": "regions", "name": "Kingdoms" },
+            { "id": "regions_d", "kind": "regions", "name": "Cultures", "params": { "domain": true, "domainFade": 0.5, "border": false } }
+          ] },
+          { "id": "overlay", "layers": [
+            { "id": "pins_towns", "kind": "pins", "name": "Towns", "params": { "colour": "#b23a2a", "glyph": "town", "showFromTier": 2 } },
+            { "id": "pins_lairs", "kind": "pins", "name": "Lairs", "gmOnly": true, "params": { "glyph": "skull" } }
+          ] }
+        ],
+        "objects": {},
+        "paths": [], "shapes": [], "labels": [], "overlays": [],
+        "regions": [
+          { "id": "k1", "layer": "regions_k", "points": [0, 0, 1000, 0, 1000, 1000, 0, 1000], "name": "Valdmark", "level": "kingdom", "colour": "#b03a2e", "borderWidth": 6, "borderStyle": "solid", "innerOpacity": 0.2 },
+          { "id": "p1", "layer": "regions_k", "points": [0, 0, 500, 0, 500, 500, 0, 500], "name": "Low March", "level": "province", "parentId": "k1", "colour": "#b03a2e", "borderWidth": 6, "borderStyle": "solid", "innerOpacity": 0 },
+          { "id": "c1", "layer": "regions_d", "points": [0, 0, 1500, 0, 1500, 900], "name": "Valdic", "colour": "#2e6ab0", "borderWidth": 2, "borderStyle": "solid", "innerOpacity": 0.3 }
+        ],
+        "pins": [
+          { "id": "n1", "layer": "pins_towns", "x": 100, "y": 100, "tier": 1 },
+          { "id": "n2", "layer": "pins_towns", "x": 200, "y": 200, "tier": 4 },
+          { "id": "n3", "layer": "pins_lairs", "x": 300, "y": 300, "tier": 2 }
+        ],
+        "raster": { "tileSize": 512, "scale": 0.5, "tiles": [] },
+        "people": {
+          "version": 1,
+          "settings": { "seed": 7, "kingdoms": 1, "provinces": 1, "followRidges": true, "followRivers": true, "settlements": 1, "cultures": 1, "roads": true, "seaLanes": false, "strongholds": true, "landmarks": 2, "landmarkTier": 4, "landmarkKinds": ["lair"], "labels": true, "factions": false },
+          "settlements": [{ "pinId": "n1", "name": "Valdhold", "tier": "capital", "reason": "harbour", "population": 42000, "port": true, "culture": 0, "kingdom": 0, "province": 0 }],
+          "kingdoms": [{ "regionIds": ["k1"], "name": "Valdmark", "culture": 0, "areaKm2": 120000, "provinces": [{ "regionIds": ["p1"], "name": "Low March" }] }],
+          "cultures": [{ "name": "Valdic", "language": "Valdic", "regionIds": ["c1"] }],
+          "strongholds": [],
+          "landmarks": [{ "pinId": "n3", "name": "The Wyrm's Hollow", "kind": "lair", "tier": 2, "why": "in the deepest cave of the range" }],
+          "roads": 3,
+          "seaLanes": 0,
+          "generatedAt": "2026-12-02T00:00:00Z"
+        }
+      },
+      "expect": {
+        "layers": ["land", "regions_k", "regions_d", "pins_towns"],
+        "objects": [],
+        "paths": [], "shapes": [], "labels": [], "overlays": [],
+        "pins": ["n1", "n2"],
+        "pinTiers": { "n1": 1, "n2": 4 },
+        "regions": [
+          { "id": "k1", "name": "Valdmark", "factionId": null },
+          { "id": "p1", "name": "Low March", "factionId": null },
+          { "id": "c1", "name": "Valdic", "factionId": null }
+        ],
+        "regionLevels": { "k1": ["kingdom", null], "p1": ["province", "k1"], "c1": [null, null] },
+        "layerParams": { "pins_towns": { "colour": "#b23a2a", "glyph": "town", "showFromTier": 2 }, "regions_d": { "domain": true, "domainFade": 0.5, "border": false } },
+        "people": false,
+        "tiles": [],
+        "raw": false,
+        "anyGmOnlyFlag": false
+      }
     }
   ]
 }
