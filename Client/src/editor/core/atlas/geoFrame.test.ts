@@ -138,6 +138,8 @@ describe('scale ladder', () => {
     expect(modeForZoom(5)).toBe('resample');
     expect(modeForZoom(34)).toBe('refine');
     expect(modeForZoom(1000)).toBe('context');
+    expect(modeForZoom(90, 'kingdom')).toBe('refine');
+    expect(modeForZoom(90, 'city')).toBe('context');
     expect(bestRung(6500).id).toBe('continent');
     expect(bestRung(3).id).toBe('city');
     expect(childRungs(40075).map((r) => r.id)).toEqual(['continent', 'kingdom', 'province', 'city', 'town']);

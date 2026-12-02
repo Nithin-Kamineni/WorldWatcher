@@ -428,7 +428,7 @@ test('new map: a World opens with land generated on the sphere', async ({ page, 
   // The atlas New map opens on World, Earth-like (continents), previewed on a globe.
   await expect(page.getByTestId('new-map-kind-world')).toHaveAttribute('aria-current', 'true');
   await expect(page.getByTestId('new-map-preset-earth-like')).toHaveAttribute('aria-checked', 'true');
-  await expect(page.getByTestId('new-map-pattern')).toHaveValue('continent');
+  // Since Plan 12 S2 a World runs the world engine (continents / spread / islands), not a landmass pattern.
   await expect(page.getByTestId('new-map-preview')).toHaveAttribute('data-shape', 'globe');
   await page.getByTestId('new-map-group-size').click();
   await page.getByTestId('new-map-px-4096').click();
@@ -436,7 +436,10 @@ test('new map: a World opens with land generated on the sphere', async ({ page, 
   if (SHOTS) await page.screenshot({ path: `${SHOTS}/new-map-generate-land.png` });
   await page.getByTestId('new-map-create').click();
   await expect(page).toHaveURL(/\/editor\//);
-  await expect(page.getByText(/Generated the world on the globe \(seed \d+, \d+% land\)/)).toBeVisible({ timeout: 60_000 });
+  // The engine's toast can come and go while the stages run (Plan 12 S2-S4), so wait for the
+  // generated (unsaved) map and save it, rather than for the toast's wording.
+  await expect(page.getByTestId('save-status')).toHaveAttribute('data-status', /dirty|unsaved/, { timeout: 90_000 });
+  await page.keyboard.press('Control+s');
 
   // Saved: the server's document is a globe with land tiles on its land layer.
   const rows = await scratch.api<{ items: Array<{ id: string; name: string }> }>('GET', `/map-projects?world_id=${scratch.world.id}`);

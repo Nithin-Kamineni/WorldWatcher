@@ -1334,6 +1334,42 @@ lake evaporation now come from the climate; `moistureProxy` is only the fallback
   rainfall = old wetness / 2. Engine kinds' Biomes / Climate tabs draw the engine's own output
   (`WorldPreview.biome` / temperature / rain); other kinds keep the S1 stand-ins.
 
+**Part of my world (S5, NM6)**, built 2026-12-02 - child maps that know where they sit, in km:
+
+- **A child of a globe carries a frame** (`atlas/geoFrame.ts`, `doc.parent.frame`): a sinusoidal
+  projection re-centred on the box's centre at a fixed km per child px. That is what fixed the old
+  raw-pixel crop's 1 / cos(latitude) stretch. A child ROW is one latitude, so resampling is still a
+  row sweep (`frameRows` -> `detailResample.resampleRows`, which wraps across the date line); both
+  directions are closed form (`frameChildToParent` / `frameParentToChild`), used for vectors, the
+  trace, push-up and the true outline on the parent (`/atlas/projects/{id}/children` returns
+  `parent_frame`). `doc.parent.rect` is the frame's bounding box and may leave [0, W). A flat
+  parent has no frame - the axis-aligned rect as before. **Always go through
+  `detailMap.childResampleJob`**, never `resampleJobFor`, for anything a child pulls.
+- **`doc.parent` is `ParentLink`** (`document/parentLink.ts`, migrate keeps it): frame, `mode`
+  (resample <= 8x / refine <= 64x / context, `scaleLadder.modeForZoom` - only cities and towns are
+  ever From context), `kind` (the ladder rung), `context` (siteContext record), `sync` (3-way base),
+  `pushUp` (default on).
+- **Modes**: resample + `childDetail.ts` (noise only inside the coast's anti-aliased band, so a
+  shrunk child matches the parent - tested; seed from `detailSeedFor`); refine also re-lays the
+  parent's recorded rivers at the child's scale with the SAME ids (their coverage is subtracted
+  from the parent freshwater before resampling); context (`siteContext.ts`) reads coast facing,
+  river + flow, height / slope, biome, territory, roads at the spot and builds a matching site.
+- **Sync** (`atlas/parentSync.ts` pure, `io/parentSyncIo.ts`): per child tile, `sync.tiles` = the
+  child's hash after the last sync, `sync.parentTiles` = the hash of the PLAIN resample (before
+  detail) - compare like with like or every coast tile reads as an edit. Flow down on open (parent
+  revision > sync.revision) replaces only tiles the child did not touch, one undo step; push up runs
+  after `Editor.onSaved`, box-downsamples changed child tiles into the parent and keeps going up
+  the chain, writing other projects via tiles + PATCH If-Match (409: re-read, retry once). A clash
+  (both changed) writes nothing and opens `ParentSyncDialog` (Keep parent / Use child / Merge).
+  The sync base is a journaled doc write, never an undo step. Paths / territories sync by id;
+  names by `doc.featureNames` (R9, newest wins). Pins, stamps, labels and deletions do not sync.
+- **The picker** (`components/editor/partOfWorld/`, maths `atlas/areaPicker.ts`): "I'm making a…"
+  chips place a true-km box at the rung's size; fit bars (`fitFor`), mode in plain words, F20
+  `realPlaces.ts` outlines (Natural Earth 1:110m, public domain, `data/realPlaces.json`). It works on
+  the Flat view only. Automation `detail.create` takes `centre` + `widthKm` / `heightKm` + `kind` /
+  `mode` (or the old `rect`); `parent.pull` / `pushPlan` / `push` / `setPushUp`; `feature.rename` /
+  `feature.list`.
+
 ### Art and the asset catalogue (ART, Plan/09)
 
 Built 2026-11-29 (Sessions A + B). The stamp catalogue is ~40k `editor_assets` rows plus ~200

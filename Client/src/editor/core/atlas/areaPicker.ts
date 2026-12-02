@@ -308,7 +308,7 @@ export function boxFacts(s: PickerSpace, b: AreaBox, picked: RungId | null, chil
     child,
     childKmPerPx,
     zoom,
-    mode: modeForZoom(zoom),
+    mode: modeForZoom(zoom, rung?.id),
     frame,
     rect,
   };

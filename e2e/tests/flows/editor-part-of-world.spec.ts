@@ -77,7 +77,7 @@ test('part of my world: kingdom picker on a globe -> framed child', async ({ pag
   await expect(page.getByTestId('detail-fit-continent')).toBeVisible();
   await expect(page.getByTestId('detail-fit-province')).toBeVisible();
   // The mode in plain words.
-  await expect(page.getByTestId('detail-mode')).toHaveAttribute('data-mode', /^(resample|refine|context)$/);
+  await expect(page.getByTestId('detail-mode')).toHaveAttribute('data-mode', 'refine');
   await expect(page.getByTestId('detail-mode')).toContainText('E2E Aerth');
   // F20: a real place at the same scale.
   await expect(page.getByTestId('detail-compare')).toContainText('Compare with');

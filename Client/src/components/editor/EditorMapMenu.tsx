@@ -389,7 +389,7 @@ export function EditorMapMenu({ worldId, onNotice, onImportReport }: { worldId: 
             <ListItemIcon>
               <CropFreeIcon fontSize="small" />
             </ListItemIcon>
-            <ListItemText primary="Detail map from selection…" secondary={detail.progress ? `${detail.progress.message} ${Math.round(detail.progress.progress * 100)}%` : 'Drag a rectangle; it becomes a new map at higher resolution'} />
+            <ListItemText primary="Map of an area…" secondary={detail.progress ? `${detail.progress.message} ${Math.round(detail.progress.progress * 100)}%` : 'A linked map of part of this one, at its true size'} />
           </MenuItem>
         )}
         {!battle && detail.hasParent && (

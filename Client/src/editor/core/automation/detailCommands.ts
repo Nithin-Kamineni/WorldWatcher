@@ -55,7 +55,7 @@ export function registerDetailCommands(r: CommandRegistry): void {
         const parentK = parentKmPerPx(canvas);
         if (isGlobe(canvas)) {
           const frame = makeGlobeFrame(canvas, a.centre, a.widthKm, a.heightKm, size);
-          const mode = a.mode ?? modeForZoom((parentK ?? frame.kmPerPx) / frame.kmPerPx);
+          const mode = a.mode ?? modeForZoom((parentK ?? frame.kmPerPx) / frame.kmPerPx, kind);
           return ctx.host.createDetailMap(ed, { rect: frameBounds(frame), frame, mode, kind, name, resolution });
         }
         const k = unitsKmPerPx(canvas);
@@ -63,7 +63,7 @@ export function registerDetailCommands(r: CommandRegistry): void {
         const w = a.widthKm / k;
         const h = a.heightKm / k;
         const rect = clampRect({ x: a.centre.x - w / 2, y: a.centre.y - h / 2, width: w, height: h }, canvas);
-        const mode = a.mode ?? modeForZoom((k * longPx) / longKm);
+        const mode = a.mode ?? modeForZoom((k * longPx) / longKm, kind);
         return ctx.host.createDetailMap(ed, { rect, name, resolution, mode, kind });
       }
       if (!a.rect) throw new AutomationError('Give `rect`, or `centre` + `widthKm` + `heightKm`.');

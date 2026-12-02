@@ -88,9 +88,13 @@ export function bestRung(km: number): Rung {
 export const RESAMPLE_MAX_ZOOM = 8;
 export const REFINE_MAX_ZOOM = 64;
 
-export function modeForZoom(zoom: number): ChildMode {
+/** The mode for a zoom factor. With a `kind`, only cities and towns are ever made From context:
+ * a kingdom or province is big enough to follow the parent's coasts and rivers however fine it is
+ * (a kingdom of a small 4K world can be ~90x), so it caps at Refine. */
+export function modeForZoom(zoom: number, kind?: RungId): ChildMode {
   if (zoom <= RESAMPLE_MAX_ZOOM) return 'resample';
   if (zoom <= REFINE_MAX_ZOOM) return 'refine';
+  if (kind && kind !== 'city' && kind !== 'town') return 'refine';
   return 'context';
 }
 

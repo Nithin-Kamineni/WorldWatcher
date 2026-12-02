@@ -385,11 +385,19 @@ NM5  ✅ Climate: tilt, wind belts, currents, moisture + rain shadow, climate
         hidden territories/pins still editable; views not remembered per map;
         forest/mountain art sorting by name untested on the full catalogue;
         New map has no "plant forests" option (Map menu action only).
-NM6  ❌ Part of my world: scale ladder, area picker with true size + fit
+NM6  ✅ Part of my world: scale ladder, area picker with true size + fit
         readout, globe reprojection, resample / refine / from-context modes,
         inheritance, push to parent; flat region generator.
-        Found 2026-12-02: detailRect.ts crops raw equirect px, so a detail of a
-        globe at 60 deg latitude is stretched 2x east-west.
+        DONE 2026-12-02 (Plan 12 S5): atlas/geoFrame.ts (re-centred sinusoidal
+        frame - the 60 deg stretch is gone), scaleLadder.ts, realPlaces.ts (F20,
+        Natural Earth outlines), area picker (partOfWorld/), childDetail.ts +
+        siteContext.ts (three modes), parentSync.ts + parentSyncIo.ts (flow
+        down on open, push up the chain on save, clash dialog, setting), R9
+        featureNames; e2e editor-part-of-world(-sync).spec.ts. Left: flat
+        region generator (edges, latitude, features); picker on Flat view only;
+        sync covers terrain rasters, paths, territories, names - not pins /
+        stamps / labels or deletions; clash pictures are flat-colour tiles;
+        "promote to the map" suggestions (needs S6 tiers).
 NM7  ❌ People: habitability, settlements, roads, kingdoms + provinces on
         natural borders, cultures / names, nested borders, domains layer,
         landmark tiers + density slider; chat generator commands.
