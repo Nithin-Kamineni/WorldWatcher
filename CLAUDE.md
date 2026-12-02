@@ -1596,6 +1596,41 @@ its detail maps with no page change:
   `interior.generate` (not in the chat vocabulary - its size budget). e2e `editor-city.spec.ts`
   (`CITY_SHOTS=<dir>`, `CITY_DARK=1`).
 
+**Battle-style generators and the other kinds (S13, NM10)**, built 2026-12-02:
+
+- **One contract for five battle generators** (`worldgen/battle/types.ts`): `buildDungeon`,
+  `buildCave`, `buildWilderness`, `buildBuilding`, `buildShip` return a `BattleLayout` in 5 ft
+  SQUARES (floors of areas, paths, walls, doors, lights, labels, procedural props, GM notes).
+  Pure, integer hashes, one golden each; `battle/index.ts` `buildBattleLayout(kind, partial)`
+  normalises (`battle/settings.ts`: defaults, ranges, labels, `VESSELS`, `battleMapSquares`) and
+  dispatches. A building's ground floor IS S12's `buildInterior`; upper storeys / cellar reuse its
+  room rects so stairs line up.
+- **ONE writer** `worldgen/applyBattle.ts` (`generateBattleMap`, `writeBattleLayout`,
+  `removeBattleMap`): battlemaps only, ONE undo step "Generate <kind>". Makes the layout's floors
+  (reuses ids, renames only default / previously generated names, never deletes a floor) and per
+  floor its own layers by `params.worldgenBattle` (ground / props / walls / lights / labels / notes
+  GM-only). Ids `bg<part><seed36>.<floor>.<ref>`: a re-run removes every `bg…` item, hand-made stays.
+  The last run sits in floor 1's ground layer params (`worldgenBattleRun`); omitted args keep it.
+  Props are `gen:` procedural props scaled to `sizeSq`. Walls / doors / lights are real, so a sent
+  map is ready for fog and line of sight.
+- Commands `dungeon|cave|wilderness|building|ship.generate`, `battlemap.remove`, `battlemap.info`
+  (`automation/battleGenCommands.ts`; walls and lights are counted under the `paths` write scope -
+  there is none of their own). UI: Map › Generate battle map… (`components/editor/battlegen/`:
+  `BattleGenDialog`, `BattleGenFields` shared with the New map screen, `BattleGenPreview` +
+  `drawBattleLayout` = a canvas schematic of the pure layout, floor tabs). New map: each battle
+  kind opens on a generated preset (`BattlePreset.gen`, `NewMapSettings.battleGen`); building and
+  ship size the grid; the old Three rooms / Tavern layouts and Empty stay.
+- **Atlas kinds' generators** (`worldgen/kinds/`, `AtlasKind.kindGen` runs after the land in the
+  New map recipe with the map's seed): `hexcrawl.terrain` (one terrain per hex of the map's hex
+  grid + GM-only sites), `pointcrawl.generate` (sites + trails + travel-time labels, graph kept in
+  the Sites layer's params), `seachart.generate` (soundings, currents, ports, reefs),
+  `underdark.generate` (caverns and tunnels written as LAND, lakes as freshwater, fungus forests,
+  sites with reasons), `planar.generate` (Great Wheel / world tree / Astral Sea / custom cosmos as
+  shapes, links, labels, portals). Each: pure + golden, one undo step, own layers by
+  `params.worldgenKind`, own id prefix. Commands in `automation/crawlCommands.ts` /
+  `beyondCommands.ts`. None of the S13 commands is in the map chat vocabulary (its size budget).
+  e2e `editor-battlegen.spec.ts` (`BATTLE_SHOTS=<dir>`, `BATTLE_DARK=1`).
+
 ### Art and the asset catalogue (ART, Plan/09)
 
 Built 2026-11-29 (Sessions A + B). The stamp catalogue is ~40k `editor_assets` rows plus ~200

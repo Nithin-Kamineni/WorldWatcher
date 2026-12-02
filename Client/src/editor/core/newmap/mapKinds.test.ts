@@ -6,6 +6,7 @@ import {
   KIND_GROUPS,
   MAP_KINDS,
   applyPreset,
+  battleGenSettings,
   areaComparison,
   blankNote,
   RELIEF_MOUNTAINS,
@@ -74,11 +75,8 @@ describe('map kinds', () => {
     expect(applyPreset(a, 'nope')).toBe(a);
   });
 
-  it('kinds with no generator say so, plainly', () => {
-    for (const id of ['underdark', 'planar', 'point-crawl', 'cave', 'wilderness', 'ship'] as MapKindId[]) {
-      expect(blankNote(mapKind(id), mk(id))).toMatch(/^No generator yet - starts blank with /);
-    }
-    for (const id of ['world', 'continent', 'kingdom', 'hex-crawl', 'sea-chart', 'city', 'town', 'dungeon', 'building'] as MapKindId[]) expect(blankNote(mapKind(id))).toBeNull();
+  it('since S13 every kind has a generator - none says "No generator yet"', () => {
+    for (const k of MAP_KINDS) if (k.flavour !== 'start') expect(blankNote(k, mk(k.id))).toBeNull();
   });
 });
 
@@ -186,7 +184,7 @@ describe('size and scale', () => {
   });
 
   it('battle kinds are squares x px per square', () => {
-    const s = mk('dungeon');
+    const s = applyPreset(mk('dungeon'), 'empty');
     expect(canvasSize(s)).toEqual({ width: 40 * 140, height: 30 * 140 });
     expect(scaleLine(s)).toBe('5,600 × 4,200 px · 140 px per 5 ft square');
   });
@@ -414,9 +412,9 @@ describe('recipes', () => {
     expect(plan.recipe!.commands.filter((c) => c.name === 'light.add').length).toBe(3);
   });
 
-  it('an empty dungeon creates nothing extra; a wilderness lays its grass ground', () => {
-    expect(buildNewMapPlan(mk('dungeon')).recipe).toBeNull();
-    const w = buildNewMapPlan(mk('wilderness')).recipe!;
+  it('an empty dungeon creates nothing extra; an empty wilderness lays its grass ground', () => {
+    expect(buildNewMapPlan(applyPreset(mk('dungeon'), 'empty')).recipe).toBeNull();
+    const w = buildNewMapPlan(applyPreset(mk('wilderness'), 'empty')).recipe!;
     expect(w.commands[0]).toMatchObject({
       name: 'shape.add',
       args: { fill: { material: 'grass' } },
@@ -489,5 +487,43 @@ describe('settlement kinds (Plan 12 S12)', () => {
     expect(createTimeHint(mk('town'))).toBe(0);
     expect(createTimeHint(mk('city'))).toBe(5);
     expect(createTimeHint({ ...mk('city'), city: { ...mk('city').city!, size: 'metropolis' } })).toBe(10);
+  });
+});
+
+describe('battle generators and the other kinds (Plan 12 S13)', () => {
+  it('every battle kind opens on a generated preset, and keeps an Empty one', () => {
+    for (const id of ['dungeon', 'cave', 'wilderness', 'building', 'ship'] as MapKindId[]) {
+      const s = mk(id);
+      expect(s.battleGen?.kind).toBe(id);
+      expect(presetsOf(mapKind(id)).some((p) => p.id === 'empty')).toBe(true);
+    }
+  });
+
+  it('a generated preset becomes ONE <kind>.generate with the map seed and the grid size', () => {
+    const s = { ...mk('cave', 8192, 4242), squaresX: 50, squaresY: 36 };
+    const plan = buildNewMapPlan(s);
+    expect(plan.create).toMatchObject({ mode: 'battlemap', width: 50 * 140, height: 36 * 140 });
+    expect(plan.recipe!.commands).toHaveLength(1);
+    expect(plan.recipe!.commands[0]).toMatchObject({ name: 'cave.generate', args: { seed: 4242, widthSq: 50, heightSq: 36 } });
+  });
+
+  it('a building or a ship sizes the grid from its own settings', () => {
+    const b = applyPreset(mk('building'), 'tower');
+    expect([b.squaresX, b.squaresY]).toEqual([8 + 4, 8 + 4]);
+    const sh = applyPreset(mk('ship'), 'galleon');
+    expect(buildNewMapPlan(sh).recipe!.commands[0].name).toBe('ship.generate');
+    expect(sh.squaresX).toBeGreaterThan(32);
+    expect(battleGenSettings(sh)).toMatchObject({ vessel: 'galleon', decks: 2 });
+  });
+
+  it('atlas kinds with a generator run it after the land (hex terrain after the grid)', () => {
+    const names = (id: MapKindId) => buildNewMapPlan(mk(id, 4096, 9)).recipe!.commands.map((c) => c.name);
+    const hex = names('hex-crawl');
+    expect(hex.indexOf('hexcrawl.terrain')).toBeGreaterThan(hex.indexOf('grid.set'));
+    expect(names('point-crawl')).toContain('pointcrawl.generate');
+    expect(names('sea-chart')).toContain('seachart.generate');
+    expect(names('underdark')).toEqual(['theme.set', 'underdark.generate']);
+    expect(names('planar')).toEqual(['theme.set', 'planar.generate']);
+    expect(buildNewMapPlan(mk('planar', 4096, 9)).recipe!.commands[1].args).toEqual({ seed: 9 });
   });
 });

@@ -452,8 +452,10 @@ function lightKind(use: BuildingUse, name: string): LightKind {
 }
 
 /** Unit edges -> maximal straight runs -> polylines chained through vertices where exactly two
- * runs meet (corners), so the outer wall comes out as a few long polylines. */
-function mergeWalls(edges: Set<string>, o: Rect): number[][] {
+ * runs meet (corners), so the outer wall comes out as a few long polylines. Edge keys are
+ * `h<x>,<y>` (the unit edge from (x, y) to (x + 1, y)) and `v<x>,<y>` ((x, y) to (x, y + 1));
+ * only edges inside `o` are read. Exported for the S13 battle generators (building, ruins). */
+export function mergeWalls(edges: Set<string>, o: Rect): number[][] {
   const runs: [number, number, number, number][] = [];
   // Horizontal runs, row by row.
   for (let y = o.y; y <= o.y + o.h; y++) {

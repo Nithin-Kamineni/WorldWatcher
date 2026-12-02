@@ -25,6 +25,8 @@ import { MAGIC_DEFAULTS, magicSummary } from '../worldgen/magic/settings';
 import type { MagicSettings } from '../worldgen/magic/types';
 import { CITY_DEFAULTS, normalizeCitySettings } from '../worldgen/city/settings';
 import type { CitySettings } from '../worldgen/city/types';
+import { battleMapSquares, normalizeBattleSettings } from '../worldgen/battle/settings';
+import type { BattleGenKind, BattleSettingsMap } from '../worldgen/battle/types';
 import { erosionLabel, islandsLabel, lakesLabel, normalizeWorldSettings, rainfallLabel, riversLabel, temperatureLabel, volcanismLabel, WORLD_DEFAULTS, type WorldSettings } from '../worldgen/settings';
 
 export type MapKindId =
@@ -145,9 +147,12 @@ export interface BattlePreset {
   name: string;
   /** A starting layout (the old built-in Dungeon floor / Tavern's commands), or null = empty. */
   layout: BuiltinTemplateId | null;
-  /** Squares across x down this preset starts at. */
+  /** Squares across x down this preset starts at (a building / ship preset: its own size). */
   squares: [number, number];
   description?: string;
+  /** Plan 12 S13: a GENERATED preset - the kind's generator (`BattleKind.gen`) with these settings
+   * (over its defaults; the seed is the map's). */
+  gen?: Partial<BattleSettingsMap[BattleGenKind]>;
 }
 
 interface KindBase {
@@ -187,6 +192,9 @@ export interface AtlasKind extends KindBase {
   /** Plan 12 S12: a settlement kind - Create runs the city generator (`city.generate`) with these
    * defaults (CITY_DEFAULTS for anything left out; presets override). */
   city?: Partial<NewMapCity>;
+  /** Plan 12 S13: the generator command Create runs after the land (hex-crawl terrain, point-crawl,
+   * sea chart, Underdark, planar diagram) - with the map's seed and the generator's defaults. */
+  kindGen?: 'hexcrawl.terrain' | 'pointcrawl.generate' | 'seachart.generate' | 'underdark.generate' | 'planar.generate';
 }
 
 export interface BattleKind extends KindBase {
@@ -196,6 +204,8 @@ export interface BattleKind extends KindBase {
   ground: string | null;
   presets: BattlePreset[];
   blankNote?: string;
+  /** Plan 12 S13: the kind's battle-map generator (presets with `gen` use it). */
+  gen?: BattleGenKind;
 }
 
 export interface StartKind extends KindBase {
@@ -431,6 +441,7 @@ export const MAP_KINDS: readonly MapKind[] = [
     aspect: 1.5,
     generates: true,
     hexMiles: 6,
+    kindGen: 'hexcrawl.terrain',
     startUnexplored: true,
     latitudes: [50, 46],
     realms: 3,
@@ -467,11 +478,11 @@ export const MAP_KINDS: readonly MapKind[] = [
     defaultUnit: 'mi',
     aspect: 1.5,
     generates: false,
+    kindGen: 'pointcrawl.generate',
     startUnexplored: false,
     latitudes: [50, 46],
     realms: 2,
     presets: [blank('worn')],
-    blankNote: 'Place sites with pins (N) and join them with paths (P).',
   },
   {
     id: 'sea-chart',
@@ -486,6 +497,7 @@ export const MAP_KINDS: readonly MapKind[] = [
     defaultUnit: 'mi',
     aspect: 1.5,
     generates: true,
+    kindGen: 'seachart.generate',
     startUnexplored: false,
     latitudes: [42, 20],
     realms: 3,
@@ -570,6 +582,7 @@ export const MAP_KINDS: readonly MapKind[] = [
     defaultUnit: 'mi',
     aspect: 1.5,
     generates: false,
+    kindGen: 'underdark.generate',
     startUnexplored: true,
     latitudes: [48, 46],
     realms: 3,
@@ -591,8 +604,8 @@ export const MAP_KINDS: readonly MapKind[] = [
     startUnexplored: false,
     latitudes: [0, 0],
     realms: 1,
+    kindGen: 'planar.generate',
     presets: [blank('imagination')],
-    blankNote: 'Draw the planes with shapes (U), name them with labels (X) and link them with pins (N).',
   },
   {
     id: 'dungeon',
@@ -603,7 +616,11 @@ export const MAP_KINDS: readonly MapKind[] = [
     description: 'Rooms, corridors, doors, secrets and traps, in 5 ft squares.',
     icon: 'dungeon',
     ground: null,
+    gen: 'dungeon',
     presets: [
+      { id: 'stone-halls', name: 'Stone halls', layout: null, squares: [40, 30], gen: { style: 'stone' }, description: 'Flagstone rooms on bent corridors, a few traps and secret doors.' },
+      { id: 'crypt', name: 'Crypt', layout: null, squares: [36, 28], gen: { style: 'crypt', rooms: 12, roomSize: 'small', corridors: 'straight', lit: 0.3, traps: 2 }, description: 'Small vaults on straight passages, candles, bones and traps.' },
+      { id: 'mine', name: 'Old mine', layout: null, squares: [44, 32], gen: { style: 'mine', rooms: 8, corridors: 'winding', loops: 0.5, lit: 0.6, secretDoors: 0.05 }, description: 'Winding shafts between rough workings, lanterns and rubble.' },
       { id: 'empty', name: 'Empty', layout: null, squares: [40, 30] },
       {
         id: 'three-rooms',
@@ -623,7 +640,13 @@ export const MAP_KINDS: readonly MapKind[] = [
     description: 'Natural caverns on a rock floor.',
     icon: 'cave',
     ground: 'rock',
-    presets: [{ id: 'empty', name: 'Empty', layout: null, squares: [40, 30] }],
+    gen: 'cave',
+    presets: [
+      { id: 'caverns', name: 'Caverns', layout: null, squares: [40, 30], gen: {}, description: 'Linked chambers with pools, a ledge and some glowing fungus.' },
+      { id: 'tunnels', name: 'Twisting tunnels', layout: null, squares: [40, 30], gen: { openness: 0.25, twistiness: 0.75, water: 0.15, levels: 0, fungus: 0.1 }, description: 'Narrow, ragged passages - good for a chase.' },
+      { id: 'grotto', name: 'Flooded grotto', layout: null, squares: [36, 28], gen: { openness: 0.7, twistiness: 0.35, water: 0.75, levels: 2, fungus: 0.6 }, description: 'Wide caverns round a lake, ledges and lots of fungus light.' },
+      { id: 'empty', name: 'Empty', layout: null, squares: [40, 30] },
+    ],
   },
   {
     id: 'wilderness',
@@ -634,7 +657,15 @@ export const MAP_KINDS: readonly MapKind[] = [
     description: 'A clearing, a river crossing, a road ambush.',
     icon: 'wilderness',
     ground: 'grass',
-    presets: [{ id: 'empty', name: 'Empty', layout: null, squares: [30, 20] }],
+    gen: 'wilderness',
+    presets: [
+      { id: 'clearing', name: 'Forest clearing', layout: null, squares: [30, 20], gen: { scene: 'clearing' }, description: 'An open glade ringed by trees.' },
+      { id: 'road', name: 'Road ambush', layout: null, squares: [32, 20], gen: { scene: 'road', trees: 0.6 }, description: 'A road through cover, with ambush spots marked for you.' },
+      { id: 'river-crossing', name: 'River crossing', layout: null, squares: [30, 22], gen: { scene: 'river-crossing' }, description: 'A river with a ford or a bridge.' },
+      { id: 'ruin', name: 'Ruin', layout: null, squares: [30, 22], gen: { scene: 'ruin', trees: 0.35, rocks: 0.5 }, description: 'Broken walls (they block sight) and rubble.' },
+      { id: 'camp', name: 'Camp', layout: null, squares: [28, 20], gen: { scene: 'camp', trees: 0.45 }, description: 'Tents round a campfire.' },
+      { id: 'empty', name: 'Empty', layout: null, squares: [30, 20] },
+    ],
   },
   {
     id: 'building',
@@ -645,7 +676,12 @@ export const MAP_KINDS: readonly MapKind[] = [
     description: 'Taverns, temples, manors and towers; floors for each storey.',
     icon: 'building',
     ground: null,
+    gen: 'building',
     presets: [
+      { id: 'inn', name: 'Inn', layout: null, squares: [18, 14], gen: { use: 'inn', widthSq: 14, heightSq: 10, storeys: 2, cellar: true }, description: 'Common room and kitchen, guest rooms upstairs, a cellar.' },
+      { id: 'manor', name: 'Manor', layout: null, squares: [24, 18], gen: { use: 'manor', widthSq: 20, heightSq: 14, storeys: 2, cellar: true }, description: 'Hall, dining room, parlour; bedchambers above.' },
+      { id: 'temple', name: 'Temple', layout: null, squares: [18, 24], gen: { use: 'temple', widthSq: 14, heightSq: 20, storeys: 1, cellar: true }, description: 'Nave and sanctum, a crypt below.' },
+      { id: 'tower', name: "Wizard's tower", layout: null, squares: [12, 12], gen: { use: 'tower', widthSq: 8, heightSq: 8, storeys: 4, cellar: false }, description: 'Four storeys of stairs, studies and stores.' },
       { id: 'empty', name: 'Empty', layout: null, squares: [24, 18] },
       {
         id: 'tavern',
@@ -665,7 +701,15 @@ export const MAP_KINDS: readonly MapKind[] = [
     description: 'Ships, airships and wagons, with decks as floors.',
     icon: 'ship',
     ground: 'water',
-    presets: [{ id: 'empty', name: 'Empty', layout: null, squares: [40, 16] }],
+    gen: 'ship',
+    presets: [
+      { id: 'sloop', name: 'Sloop', layout: null, squares: [22, 11], gen: { vessel: 'sloop', decks: 1, surround: 'sea' }, description: 'One mast, an aft cabin and a lower deck.' },
+      { id: 'galleon', name: 'Galleon', layout: null, squares: [38, 15], gen: { vessel: 'galleon', decks: 2, surround: 'sea' }, description: 'Three masts and two decks below.' },
+      { id: 'longship', name: 'Longship', layout: null, squares: [30, 11], gen: { vessel: 'longship', decks: 0, surround: 'sea' }, description: 'One open deck of oars and shields.' },
+      { id: 'airship', name: 'Airship', layout: null, squares: [30, 13], gen: { vessel: 'airship', decks: 1, surround: 'sky' }, description: 'A hull in the clouds, its engine glowing.' },
+      { id: 'docked', name: 'At the quay', layout: null, squares: [30, 20], gen: { vessel: 'brig', decks: 1, surround: 'dock' }, description: 'A brig moored at a quay.' },
+      { id: 'empty', name: 'Empty', layout: null, squares: [40, 16] },
+    ],
   },
   {
     id: 'part-of-world',
@@ -711,6 +755,7 @@ export function blankNote(kind: MapKind, s?: NewMapSettings): string | null {
   if (kind.flavour === 'start') return null;
   if (kind.flavour === 'atlas' && kind.generates) return null;
   if (kind.flavour === 'atlas' && kind.city) return null;
+  if (kind.flavour === 'atlas' && kind.kindGen) return null;
   if (kind.flavour === 'battle' && kind.presets.length > 1) return null;
   let defaults: string;
   if (kind.flavour === 'battle') {
@@ -767,6 +812,10 @@ export interface NewMapSettings {
   /** Width / height (globe: 2). */
   aspect: number;
   // battle
+  /** Plan 12 S13: a generated battle map - the kind's generator and its settings (the seed is the
+   * map's; dungeon / cave / wilderness take their size from squaresX / squaresY). null / absent =
+   * an empty grid or a starting layout. */
+  battleGen?: NewMapBattleGen | null;
   layout: BuiltinTemplateId | null;
   squaresX: number;
   squaresY: number;
@@ -837,10 +886,17 @@ export function applyPreset(s: NewMapSettings, presetId: string): NewMapSettings
   if (kind.flavour === 'battle') {
     const p = kind.presets.find((x) => x.id === presetId);
     if (!p) return s;
+    if (p.gen && kind.gen) {
+      const battleGen = battleGenOf(kind.gen, p.gen);
+      const [squaresX, squaresY] = battleGenSquares(battleGen, p.squares);
+      return { ...s, preset: p.id, layout: null, battleGen, ground: null, squaresX, squaresY };
+    }
     return {
       ...s,
       preset: p.id,
       layout: p.layout,
+      battleGen: null,
+      ground: kind.ground,
       squaresX: p.squares[0],
       squaresY: p.squares[1],
     };
@@ -1211,4 +1267,35 @@ export function createTimeHint(s: NewMapSettings): number {
   if (kind.engine) return Math.max(5, Math.round((5 + 5 * mp) / 5) * 5);
   const t =4 + 10 * mp + (s.relief !== 'none' ? 8 * mp : 0);
   return Math.max(3, Math.round(t / 5) * 5);
+}
+
+// ------------------------------------------------------------------------------ battle generators (S13)
+
+/** A generated battle map's settings on the New map screen (the seed is the map's own). */
+export interface NewMapBattleGen {
+  kind: BattleGenKind;
+  settings: Omit<BattleSettingsMap[BattleGenKind], 'seed'>;
+}
+
+/** A battle generator's settings: its defaults, then the preset's - clamped, without the seed. */
+export function battleGenOf(kind: BattleGenKind, preset: Partial<BattleSettingsMap[BattleGenKind]> = {}): NewMapBattleGen {
+  const { seed: _seed, ...settings } = normalizeBattleSettings(kind, { ...preset, seed: 0 } as Partial<BattleSettingsMap[BattleGenKind]>);
+  void _seed;
+  return { kind, settings };
+}
+
+/** The grid a generated battle map needs: a building's footprint + street, a ship's hull + water;
+ * dungeon / cave / wilderness keep the grid they are given. */
+export function battleGenSquares(g: NewMapBattleGen, fallback: [number, number]): [number, number] {
+  if (g.kind === 'building' || g.kind === 'ship') return battleMapSquares(g.kind, g.settings as Partial<BattleSettingsMap[BattleGenKind]>);
+  return fallback;
+}
+
+/** The generator's full settings for a New map: the map's seed (31-bit), and the grid's size for
+ * the kinds that fill the canvas. null when the settings carry no generator. */
+export function battleGenSettings(s: Pick<NewMapSettings, 'battleGen' | 'seed' | 'squaresX' | 'squaresY'>): BattleSettingsMap[BattleGenKind] | null {
+  const g = s.battleGen;
+  if (!g) return null;
+  const sized = g.kind === 'dungeon' || g.kind === 'cave' || g.kind === 'wilderness';
+  return normalizeBattleSettings(g.kind, { ...g.settings, seed: (s.seed >>> 0) & 0x7fffffff, ...(sized ? { widthSq: s.squaresX, heightSq: s.squaresY } : {}) } as Partial<BattleSettingsMap[BattleGenKind]>);
 }

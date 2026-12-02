@@ -64,6 +64,8 @@ import {
   toKm,
   type AtlasKind,
   type BattleKind,
+  battleGenSettings,
+  battleGenSquares,
   type ClimateSettings,
   type EngineSettings,
   type MapKindId,
@@ -89,6 +91,10 @@ import type { TemplatePick } from '../TemplatePicker';
 import { useVttImport } from '../useVttImport';
 import { KIND_ICONS } from './kindIcons';
 import { AtlasPreview, BattleSchematic } from './PreviewPane';
+import { BattleGenFields } from '../battlegen/BattleGenFields';
+import { BattleGenPreview } from '../battlegen/BattleGenPreview';
+import { battleSummary } from '../../../editor/core/worldgen/battle/settings';
+import type { BattleGenKind, BattleSettingsMap } from '../../../editor/core/worldgen/battle/types';
 import { groundFlat } from './groundColours';
 import { RangeRow, SettingsGroup, SliderRow, StepperRow } from './SettingsGroup';
 import { WORLD_LIMITS, erosionLabel, iceCapsLabel, islandsLabel, lakesLabel, rainfallLabel, riversLabel, spreadLabel, temperatureLabel, tiltLabel, volcanismLabel } from '../../../editor/core/worldgen/settings';
@@ -100,6 +106,15 @@ const SETTINGS_W = su(360);
 const PATTERNS: LandmassPattern[] = ['continent', 'archipelago', 'pangaea', 'island', 'uniform'];
 const GROUNDS = ['grass', 'dry-grass', 'dirt', 'mud', 'sand', 'rock', 'cobble', 'flagstone', 'planks', 'snow', 'forest-floor', 'swamp', 'water'];
 const groundName = (m: string) => m.replace(/-/g, ' ').replace(/^./, (c) => c.toUpperCase());
+
+/** Plan 12 S13: what Create adds on top of the preview for kinds with their own generator. */
+const KIND_GEN_CAPTION: Partial<Record<MapKindId, string>> = {
+  'hex-crawl': 'Create also gives every hex one terrain and scatters a few sites (GM only)',
+  'point-crawl': 'Create lays out sites joined by trails, with travel times',
+  'sea-chart': 'Create adds depth soundings, currents, ports and reefs',
+  underdark: 'Create carves the caverns, tunnels, lakes, fungus forests and sites',
+  planar: 'Create draws the planes, their links and portals',
+};
 
 const NAME_HINTS: Partial<Record<MapKindId, string>> = {
   world: 'Aerth',
@@ -250,7 +265,7 @@ export function NewMapScreen({ onClose, worldId, campaignId, defaultKind, pxLong
   const battle = kind.flavour === 'battle' ? (kind as BattleKind) : null;
   // S12: settlement kinds show the city generator's five groups (ids `city-<group>`) before Size.
   const cityGroupIds = atlas?.city ? CITY_GROUPS.map((g) => `city-${g}`) : [];
-  const groups = atlas ? (atlas.generates ? ['land', 'relief', ...(atlas.engine ? ['water'] : []), 'climate', ...(atlas.engine && settings.land ? ['people', 'magic'] : []), 'size', 'look'] : [...cityGroupIds, 'size', 'look']) : battle ? [...(battle.presets.length > 1 ? ['layout'] : []), 'grid', 'look'] : [];
+  const groups = atlas ? (atlas.generates ? ['land', 'relief', ...(atlas.engine ? ['water'] : []), 'climate', ...(atlas.engine && settings.land ? ['people', 'magic'] : []), 'size', 'look'] : [...cityGroupIds, 'size', 'look']) : battle ? [...(battle.presets.length > 1 ? ['layout'] : []), ...(settings.battleGen ? ['battle-gen'] : []), 'grid', ...(settings.battleGen ? [] : ['look'])] : [];
   const openGroup = group === null ? (groups[0] ?? null) : groups.includes(group) ? group : null;
 
   const pickKind = (id: MapKindId) => {
@@ -270,6 +285,17 @@ export function NewMapScreen({ onClose, worldId, campaignId, defaultKind, pxLong
   const set = (patch: Partial<NewMapSettings>) => setSettings((s) => ({ ...s, ...patch }));
   const setLand = (patch: Partial<NonNullable<NewMapSettings['land']>>) => setSettings((s) => (s.land ? { ...s, land: { ...s.land, ...patch }, preset: '' } : s));
   const setWorld = (patch: Partial<EngineSettings>) => setSettings((s) => (s.world ? { ...s, world: { ...s.world, ...patch }, preset: '' } : s));
+  /** Plan 12 S13: a generated battle map's settings; a building or a ship sizes the grid. */
+  const setBattleGen = (patch: Partial<BattleSettingsMap[BattleGenKind]>) =>
+    setSettings((s) => {
+      if (!s.battleGen) return s;
+      const { seed: _seed, ...rest } = patch as { seed?: number };
+      void _seed;
+      const battleGen = { ...s.battleGen, settings: { ...s.battleGen.settings, ...rest } };
+      const [squaresX, squaresY] = battleGenSquares(battleGen, [s.squaresX, s.squaresY]);
+      return { ...s, battleGen, squaresX, squaresY, preset: '' };
+    });
+  const battleGenFull = battleGenSettings(settings);
   /** World and Continent make their land with the world engine (Plan 12 S2). */
   const engine = !!atlas?.engine;
 
@@ -796,7 +822,7 @@ export function NewMapScreen({ onClose, worldId, campaignId, defaultKind, pxLong
 
   const layoutMin = layoutSquares(settings.layout);
   const layoutGroup = battle && battle.presets.length > 1 && (
-    <SettingsGroup {...groupProps('layout')} title="Layout" summary={battle.presets.find((p) => p.id === settings.preset)?.name ?? 'Empty'}>
+    <SettingsGroup {...groupProps('layout')} title="Start with" summary={battle.presets.find((p) => p.id === settings.preset)?.name ?? (settings.battleGen ? 'Custom' : 'Empty')}>
       <Stack spacing={1} role="radiogroup" aria-label="Starting layout">
         {battle.presets.map((p) => {
           const on = p.id === settings.preset;
@@ -817,7 +843,7 @@ export function NewMapScreen({ onClose, worldId, campaignId, defaultKind, pxLong
                 boxShadow: on ? (t) => `0 0 0 1px ${t.palette.primary.main}` : 'none',
               }}
             >
-              <Typography variant="subtitle2">{p.layout ? `${p.name} · ${p.squares[0]} × ${p.squares[1]}` : 'Empty'}</Typography>
+              <Typography variant="subtitle2">{p.gen ? p.name : p.layout ? `${p.name} · ${p.squares[0]} × ${p.squares[1]}` : 'Empty'}</Typography>
               <Typography variant="caption" color="text.secondary">
                 {p.description ?? 'Just the grid - draw rooms with walls (W) and shapes (U).'}
               </Typography>
@@ -828,6 +854,12 @@ export function NewMapScreen({ onClose, worldId, campaignId, defaultKind, pxLong
     </SettingsGroup>
   );
 
+  // Plan 12 S13: the kind's generator, shared with Map › Generate battle map… (BattleGenFields).
+  const battleGenGroup = battle && settings.battleGen && battleGenFull && (
+    <BattleGenFields kind={settings.battleGen.kind} value={battleGenFull} onChange={setBattleGen} open={openGroup === 'battle-gen'} onToggle={() => toggle('battle-gen')} testId="new-map-group-battle-gen" />
+  );
+  /** A building or a ship sets its own grid. */
+  const genSized = settings.battleGen?.kind === 'building' || settings.battleGen?.kind === 'ship';
   const num = (v: string) => Math.max(0, Math.round(Number(v) || 0));
   const gridGroup = battle && (
     <SettingsGroup {...groupProps('grid')} title="Grid" summary={sizeSummary(settings)}>
@@ -836,6 +868,7 @@ export function NewMapScreen({ onClose, worldId, campaignId, defaultKind, pxLong
           size="small"
           type="number"
           label="Squares across"
+          disabled={genSized}
           value={settings.squaresX}
           onChange={(e) =>
             set({
@@ -853,6 +886,7 @@ export function NewMapScreen({ onClose, worldId, campaignId, defaultKind, pxLong
           size="small"
           type="number"
           label="Squares down"
+          disabled={genSized}
           value={settings.squaresY}
           onChange={(e) =>
             set({
@@ -878,6 +912,11 @@ export function NewMapScreen({ onClose, worldId, campaignId, defaultKind, pxLong
           htmlInput: { min: 8, 'data-testid': 'new-map-px-per-square' },
         }}
       />
+      {genSized && (
+        <Typography variant="caption" color="text.secondary" data-testid="new-map-grid-from-gen">
+          Sized to the {settings.battleGen?.kind === 'ship' ? 'vessel and the water round it' : 'footprint and the street round it'}.
+        </Typography>
+      )}
       {layoutMin && (
         <Typography variant="caption" color="text.secondary">
           The layout needs at least {layoutMin[0]} × {layoutMin[1]} squares; a bigger grid centres it.
@@ -1034,6 +1073,7 @@ export function NewMapScreen({ onClose, worldId, campaignId, defaultKind, pxLong
                   {sizeGroup}
                   {lookGroup}
                   {layoutGroup}
+                  {battleGenGroup}
                   {gridGroup}
                   {battleLook}
                 </Box>
@@ -1067,7 +1107,7 @@ export function NewMapScreen({ onClose, worldId, campaignId, defaultKind, pxLong
                   <Typography variant="caption" color="text.secondary" sx={{ flex: 1, minWidth: 0 }} data-testid="new-map-scale">
                     {scaleLine(settings)}
                   </Typography>
-                  {atlas && (settings.land || settings.city) && (
+                  {((atlas && (settings.land || settings.city || atlas.kindGen)) || settings.battleGen) && (
                     <Stack direction="row" sx={{ alignItems: 'center', flexShrink: 0 }}>
                       <Typography variant="caption" color="text.secondary">
                         Seed{' '}
@@ -1104,13 +1144,17 @@ export function NewMapScreen({ onClose, worldId, campaignId, defaultKind, pxLong
                   blank={!settings.land}
                   unit={settings.unit}
                   caption={
-                    !settings.land
+                    atlas?.kindGen
+                      ? `Preview: ${settings.land ? 'the land' : 'an empty sheet'}. ${KIND_GEN_CAPTION[kindId] ?? 'The generator runs on Create'} - one undo step.`
+                      : !settings.land
                       ? 'Preview: an empty sheet. Nothing is generated for this kind yet.'
                       : engine
                         ? 'Preview: the world engine - plates, mountains, rivers, climate, biomes and kingdoms, the same world Create makes.'
                         : "Preview: today's generator. Climate, biomes and kingdoms are quick stand-ins until the world engine lands."
                   }
                 />
+              ) : settings.battleGen && battleGenFull ? (
+                <BattleGenPreview key={kindId} kind={settings.battleGen.kind} settings={battleGenFull} testId="new-map-preview" />
               ) : (
                 <BattleSchematic settings={settings} />
               )}
@@ -1140,6 +1184,11 @@ export function NewMapScreen({ onClose, worldId, campaignId, defaultKind, pxLong
         }}
       >
         <Box sx={{ flex: 1 }}>
+          {settings.battleGen && battleGenFull && (
+            <Typography variant="caption" color="text.secondary" data-testid="new-map-battle-summary">
+              {battleSummary(settings.battleGen.kind, battleGenFull)}
+            </Typography>
+          )}
           {kind.flavour === 'atlas' && settings.city && (
             <Typography variant="caption" color="text.secondary" data-testid="new-map-city-summary">
               {citySummary(settings.city)}

@@ -6,7 +6,7 @@ import type { CommandCall } from '../automation/registry';
 import { builtinTemplate } from '../templates/builtins';
 import { solveWaterLevel } from './landSolve';
 import { tierForScale } from '../worldgen/people/settings';
-import { canvasSize, documentUnits, hexPx, kmPerPixel, mapKind, NEW_MAP_MAGIC_DEFAULTS, NEW_MAP_PEOPLE_DEFAULTS, reliefArgs, worldSettingsOf, type MapKind, type NewMapSettings } from './mapKinds';
+import { battleGenSettings, canvasSize, documentUnits, hexPx, kmPerPixel, mapKind, NEW_MAP_MAGIC_DEFAULTS, NEW_MAP_PEOPLE_DEFAULTS, reliefArgs, worldSettingsOf, type MapKind, type NewMapSettings } from './mapKinds';
 import type { PreviewInput } from './preview';
 import { normalizeCitySettings, SIZE_LABELS } from '../worldgen/city/settings';
 import type { CitySettings } from '../worldgen/city/types';
@@ -197,6 +197,17 @@ export function buildNewMapPlan(s: NewMapSettings, waterLevel?: number): NewMapP
   const { width, height } = canvasSize(s);
   if (kind.flavour === 'battle') {
     const commands: CommandCall[] = [];
+    // Plan 12 S13: a generated preset - the kind's generator lays the ground, floors, walls, doors
+    // and lights itself (one command, which joins the recipe's undo step).
+    const gen = battleGenSettings(s);
+    if (gen && s.battleGen) {
+      commands.push({ name: `${s.battleGen.kind}.generate`, args: { ...gen } });
+      return {
+        create: { mode: 'battlemap', width, height, pxPerSquare: s.pxPerSquare, feetPerSquare: 5 },
+        recipe: { label: `New map: ${kind.title}`, commands, done: `Generated the ${kind.title.toLowerCase()} (seed ${gen.seed}) - undo (Ctrl+Z) takes it back to an empty grid` },
+        startUnexplored: false,
+      };
+    }
     if (s.ground)
       commands.push({
         name: 'shape.add',
@@ -259,6 +270,9 @@ export function buildNewMapPlan(s: NewMapSettings, waterLevel?: number): NewMapP
         visible: true,
       },
     });
+  // Plan 12 S13: the kind's own generator (hex terrain after the grid, a point-crawl, a sea chart,
+  // the Underdark, a planar diagram) - the map's seed, the generator's defaults.
+  if (kind.kindGen) commands.push({ name: kind.kindGen, args: { seed: (s.seed >>> 0) & 0x7fffffff } });
   const preset = kind.presets.find((p) => p.id === s.preset);
   if (preset?.compass && s.land)
     commands.push({
@@ -272,7 +286,9 @@ export function buildNewMapPlan(s: NewMapSettings, waterLevel?: number): NewMapP
   const done = city
     ? `Laid out the ${SIZE_LABELS[city.size as CitySettings['size']].toLowerCase()} (seed ${city.seed as number}) - undo (Ctrl+Z) takes it back to a blank map`
     : landPct != null
-      ? `Generated the ${kindNoun(kind)}${globe ? ' on the globe' : ''} (seed ${s.seed >>> 0}, ${landPct}% land${world ? ', plates and relief' : ''}${world && s.people ? ', settled' : ''}${world && s.magic ? ', magic' : ''}) - undo (Ctrl+Z) takes it back to open sea` : `Set up the ${kindNoun(kind)} - undo (Ctrl+Z) takes it back`;
+      ? `Generated the ${kindNoun(kind)}${globe ? ' on the globe' : ''} (seed ${s.seed >>> 0}, ${landPct}% land${world ? ', plates and relief' : ''}${world && s.people ? ', settled' : ''}${world && s.magic ? ', magic' : ''}) - undo (Ctrl+Z) takes it back to open sea` : kind.kindGen
+        ? `Generated the ${kindNoun(kind)} (seed ${(s.seed >>> 0) & 0x7fffffff}) - undo (Ctrl+Z) takes it back to a blank map`
+        : `Set up the ${kindNoun(kind)} - undo (Ctrl+Z) takes it back`;
   return {
     create: {
       mode: 'atlas',

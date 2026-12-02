@@ -75,6 +75,11 @@ import { magicRecordSummary } from '../../editor/core/worldgen/magic/record';
 import type { MagicSettings } from '../../editor/core/worldgen/magic/types';
 import { MagicDialog } from './magic/MagicDialog';
 import LocationCityIcon from '@mui/icons-material/LocationCity';
+import GridOnIcon from '@mui/icons-material/GridOn';
+import { BattleGenDialog, type BattleGenRun } from './battlegen/BattleGenDialog';
+import { battleRunOf, canvasSquares, generateBattleMap, removeBattleMap } from '../../editor/core/worldgen/applyBattle';
+import { battleSummary, normalizeBattleSettings } from '../../editor/core/worldgen/battle/settings';
+import { BATTLE_GEN_KINDS, type BattleGenKind } from '../../editor/core/worldgen/battle/types';
 import { cityRecordOf, generateCity, removeCity } from '../../editor/core/worldgen/applyCity';
 import { cityRecordSummary } from '../../editor/core/worldgen/city/record';
 import type { CitySettings } from '../../editor/core/worldgen/city/types';
@@ -106,7 +111,12 @@ export function EditorMapMenu({ worldId, onNotice, onImportReport }: { worldId: 
   // Plan 12 S2 / F12: the World section (atlas maps).
   const world = battle ? null : normalizeWorldgen(editor.doc.worldgen);
   const [importing, setImporting] = useState(false);
-  const [worldBusy, setWorldBusy] = useState<'regen' | 'export' | 'forests' | 'mountains' | 'people' | 'magic' | 'city' | null>(null);
+  const [worldBusy, setWorldBusy] = useState<'regen' | 'export' | 'forests' | 'mountains' | 'people' | 'magic' | 'city' | 'battle' | null>(null);
+  // Plan 12 S13: Generate battle map (battlemaps).
+  const [battleGenOpen, setBattleGenOpen] = useState(false);
+  const battleRun = battle ? battleRunOf(editor) : null;
+  const battleRunKind = battleRun && (BATTLE_GEN_KINDS as readonly string[]).includes(battleRun.kind) ? (battleRun.kind as BattleGenKind) : null;
+  const battleRunLine = battleRunKind && battleRun ? battleSummary(battleRunKind, normalizeBattleSettings(battleRunKind, battleRun.settings as never)) : null;
   // Plan 12 S6: People and kingdoms.
   const [peopleOpen, setPeopleOpen] = useState(false);
   const peopleRecord = battle ? null : peopleRecordOf(editor);
@@ -180,6 +190,21 @@ export function EditorMapMenu({ worldId, onNotice, onImportReport }: { worldId: 
     }
   };
 
+  // Plan 12 S13: generate / remove a battle map - each one undo step; generateBattleMap reports its
+  // own result, so only a remove and a failure are said here.
+  const runBattle = async (run: BattleGenRun | null) => {
+    setBattleGenOpen(false);
+    setWorldBusy('battle');
+    try {
+      if (run) await generateBattleMap(editor, run.kind, run.settings);
+      else if (await removeBattleMap(editor)) editor.notify('Removed the generated map - undo brings it back', 'success');
+    } catch (e) {
+      onNotice(`${run ? 'Generating the battle map' : 'Removing it'} failed: ${e instanceof Error ? e.message : String(e)}`, 'error');
+    } finally {
+      setWorldBusy(null);
+    }
+  };
+
   const regenerate = async (stage: RegenerateStage) => {
     close();
     setWorldBusy('regen');
@@ -222,6 +247,16 @@ export function EditorMapMenu({ worldId, onNotice, onImportReport }: { worldId: 
       {importing && <HeightMapImportDialog editor={editor} onClose={() => setImporting(false)} />}
       {peopleOpen && <PeopleDialog editor={editor} onClose={() => setPeopleOpen(false)} onRun={(r) => void settle(r)} />}
       {magicOpen && <MagicDialog editor={editor} onClose={() => setMagicOpen(false)} onWeave={(s) => void runMagic(s)} onRemove={() => void runMagic(null)} />}
+      {battleGenOpen && (
+        <BattleGenDialog
+          initial={battleRunKind && battleRun ? { kind: battleRunKind, settings: normalizeBattleSettings(battleRunKind, battleRun.settings as never) } : null}
+          canvasSquares={canvasSquares(editor)}
+          generated={battleRunLine}
+          onClose={() => setBattleGenOpen(false)}
+          onGenerate={(r) => void runBattle(r)}
+          onRemove={() => void runBattle(null)}
+        />
+      )}
       {cityOpen && <CityDialog editor={editor} onClose={() => setCityOpen(false)} onGenerate={(s) => void runCity(s)} onRemove={() => void runCity(null)} />}
       {naming === 'duplicate' && (
         <NameDialog
@@ -492,6 +527,26 @@ export function EditorMapMenu({ worldId, onNotice, onImportReport }: { worldId: 
               <FileDownloadIcon fontSize="small" />
             </ListItemIcon>
             <ListItemText primary="Export height map (16-bit PNG)" secondary={worldBusy === 'export' ? 'Encoding…' : (heightBlocker ?? 'For terrain tools; 0 is sea level')} />
+          </MenuItem>,
+        ]}
+
+        {/* Plan 12 S13: the battle-map generators (dungeon, cave, wilderness, building, ship). */}
+        {battle && [
+          <Divider key="battle-gen-div" />,
+          <MenuSection key="battle-gen-head" label="Generate" />,
+          <MenuItem
+            key="battle-gen"
+            data-testid="map-menu-battle-gen"
+            disabled={worldBusy === 'battle'}
+            onClick={() => {
+              close();
+              setBattleGenOpen(true);
+            }}
+          >
+            <ListItemIcon>
+              <GridOnIcon fontSize="small" />
+            </ListItemIcon>
+            <ListItemText primary="Generate battle map…" secondary={worldBusy === 'battle' ? 'Laying out…' : (battleRunLine ?? 'Dungeon, cave, wilderness, building or ship')} slotProps={{ secondary: { noWrap: true, sx: { maxWidth: su(300) } } }} />
           </MenuItem>,
         ]}
 

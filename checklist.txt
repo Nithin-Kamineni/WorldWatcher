@@ -462,8 +462,20 @@ NM9  ✅ City / town generator (vectors), "Make a city map" from a pin.
         is not in the map chat vocabulary (size budget); buildings carry no
         links of their own (their place pins do); interiors are one floor;
         an arriving road can run along a shore.
-NM10 ❌ Dungeon / cave / wilderness / building / ship generators; point-crawl,
+NM10 ✅ Dungeon / cave / wilderness / building / ship generators; point-crawl,
         hex-crawl, sea chart, Underdark, planar kinds.
+        DONE 2026-12-02 (Plan 12 S13): pure seeded generators (worldgen/battle/
+        dungeon, cave, wilderness, building, ship; one golden each) on one
+        BattleLayout contract, written by applyBattle.ts as ONE undo step with
+        floors, walls, doors (secret), lights, labels, GM notes and props;
+        <kind>.generate / battlemap.remove / info; Map > Generate battle map...
+        (live schematic); New map battle kinds open on generated presets.
+        Atlas kinds (worldgen/kinds/): hexcrawl.terrain, pointcrawl.generate,
+        seachart.generate, underdark.generate, planar.generate, run by the New
+        map recipe. Leftovers: S13 commands not in the chat vocabulary; atlas
+        kind generators have no dialog (commands + New map defaults only);
+        battle re-runs never delete floors; generated battle maps use
+        procedural props only.
 NM11 ✅ Economy, faiths, heraldry: F10 demographics, F11 resources + trade
         routes + each town's main export (user's idea, RR20), F16 religions
         as a domain layer, F8 heraldry and flags.

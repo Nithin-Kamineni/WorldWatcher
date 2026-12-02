@@ -554,6 +554,9 @@ function hasLand(editor: Editor): boolean {
 /** Atlas: no land yet (paint elsewhere - freshwater over the sea - draws nothing and must not hide
  * the "add land" prompt). Battlemap: nothing painted at all. */
 function editorIsEmpty(editor: Editor): boolean {
+  // Plan 12 S13: a generated diagram, point-crawl or battle map is all vectors - not empty.
+  const d = editor.doc;
+  if (d.shapes.length || d.pins.length || d.walls.length || (d.mode === 'battlemap' && d.paths.length)) return false;
   if (editor.doc.mode === 'atlas') {
     const land = landLayerId(editor);
     return !!land && !editor.rasterFor(land).tileCount;
