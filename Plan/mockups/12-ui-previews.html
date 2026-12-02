@@ -1,0 +1,743 @@
+<title>World Builder Screens</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=EB+Garamond:ital,wght@0,500;0,600;1,500&display=swap">
+<style>
+/* Layout: a calm review page; each screen is a captioned "screenshot" of the app in its dark editor chrome. */
+:root {
+  --bg: #eeedf1; --surface: #ffffff; --fg: #23212b; --dim: #5d5968; --line: #d9d6df;
+  --accent: #8a5a1f; --accent-soft: #f2e4d0;
+  --ui: Inter, "Segoe UI", system-ui, sans-serif;
+  --display: "EB Garamond", "Palatino Linotype", Palatino, Georgia, serif;
+  /* the app's own dark editor chrome (theme/editorTokens.ts), used inside every mock */
+  --a-chrome: #1c1a23; --a-panel: #24222c; --a-raise: #2d2a36; --a-line: rgba(255,255,255,.08); --a-line2: rgba(255,255,255,.14);
+  --a-text: #ece6da; --a-dim: #a7a1b0; --a-faint: #75707f; --a-amber: #e0a75f; --a-amber-bg: rgba(224,167,95,.15);
+  --a-glass: rgba(28,26,35,.84); --a-desk: #15120e; --a-ok: #7fbf8a; --a-warn: #e6b450; --a-bad: #e07a6a;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --bg: #121117; --surface: #1b1a21; --fg: #ece9f1; --dim: #a5a1b0; --line: #2c2a34; --accent: #e0a75f; --accent-soft: #33281b; color-scheme: dark; } }
+:root[data-theme="dark"] { --bg: #121117; --surface: #1b1a21; --fg: #ece9f1; --dim: #a5a1b0; --line: #2c2a34; --accent: #e0a75f; --accent-soft: #33281b; color-scheme: dark; }
+body { background: var(--bg); color: var(--fg); font: 15px/1.55 var(--ui); }
+.page { max-width: 1240px; margin: 0 auto; padding-block: 36px 80px; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
+header .eyebrow { font-size: 12px; letter-spacing: .08em; text-transform: uppercase; color: var(--accent); font-weight: 600; }
+h1 { font-family: var(--display); font-weight: 600; font-size: clamp(32px, 5vw, 46px); line-height: 1.1; margin: 6px 0 10px; text-wrap: balance; }
+.lede { max-width: 70ch; color: var(--dim); margin: 0; }
+.toc { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 18px; }
+.toc a { font-size: 13px; color: var(--fg); text-decoration: none; border: 1px solid var(--line); background: var(--surface); padding: 4px 11px; border-radius: 99px; }
+.toc a:hover, .toc a:focus-visible { border-color: var(--accent); outline: none; }
+.toc a b { color: var(--accent); font-weight: 600; margin-right: 4px; }
+section.screen { margin-top: 56px; scroll-margin-top: 16px; }
+.sc-head { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr); gap: 8px 32px; align-items: end; margin-bottom: 14px; }
+@media (max-width: 820px) { .sc-head { grid-template-columns: 1fr; } }
+.sc-head h2 { font-family: var(--display); font-weight: 600; font-size: 28px; margin: 0; line-height: 1.15; }
+.sc-head .sess { font-size: 12px; font-weight: 600; color: var(--accent); letter-spacing: .05em; text-transform: uppercase; }
+.sc-head ul { margin: 0; padding-left: 18px; color: var(--dim); font-size: 14px; }
+.sc-head ul b { color: var(--fg); font-weight: 600; }
+.winwrap { overflow-x: auto; border-radius: 14px; }
+.win { min-width: 1060px; background: var(--a-chrome); color: var(--a-text); border: 1px solid var(--a-line2); border-radius: 14px; overflow: hidden; font: 13px/1.45 var(--ui); box-shadow: 0 18px 50px rgba(20,16,30,.22); position: relative; }
+.win * { box-sizing: border-box; }
+.note { font-size: 13px; color: var(--dim); margin: 10px 2px 0; }
+
+/* shared mock pieces */
+.bar { height: 46px; display: flex; align-items: center; gap: 12px; padding: 0 16px; border-bottom: 1px solid var(--a-line); }
+.bar .t { font-weight: 600; font-size: 14px; }
+.bar .sub { color: var(--a-dim); font-size: 12px; }
+.bar .sp { flex: 1; }
+.btn { display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 14px; border-radius: 8px; border: 1px solid var(--a-line2); color: var(--a-text); background: transparent; font: 600 13px var(--ui); }
+.btn.pri { background: var(--a-amber); border-color: var(--a-amber); color: #241a0c; }
+.btn.ghost { border-color: transparent; color: var(--a-dim); }
+.btn small { font-weight: 500; opacity: .75; }
+.chip { display: inline-flex; align-items: center; gap: 5px; height: 26px; padding: 0 10px; border-radius: 99px; border: 1px solid var(--a-line2); font-size: 12px; color: var(--a-dim); white-space: nowrap; }
+.chip.on { background: var(--a-amber-bg); border-color: var(--a-amber); color: var(--a-amber); font-weight: 600; }
+.seg { display: inline-flex; background: var(--a-raise); border-radius: 9px; padding: 3px; gap: 2px; }
+.seg span { padding: 5px 12px; border-radius: 7px; color: var(--a-dim); font-size: 12.5px; font-weight: 500; white-space: nowrap; }
+.seg span.on { background: var(--a-chrome); color: var(--a-text); box-shadow: 0 1px 3px rgba(0,0,0,.4); }
+.lbl { font-size: 11px; letter-spacing: .07em; text-transform: uppercase; color: var(--a-faint); font-weight: 600; }
+.slider { display: grid; gap: 6px; }
+.slider .row { display: flex; justify-content: space-between; align-items: baseline; }
+.slider .row b { font-weight: 500; }
+.slider .row span { color: var(--a-amber); font-variant-numeric: tabular-nums; font-weight: 600; }
+.track { height: 4px; background: var(--a-raise); border-radius: 4px; position: relative; }
+.track i { position: absolute; inset: 0 auto 0 0; background: var(--a-amber); border-radius: 4px; }
+.track i::after { content: ""; position: absolute; right: -7px; top: -5px; width: 14px; height: 14px; border-radius: 50%; background: #f6efe3; box-shadow: 0 1px 4px rgba(0,0,0,.5); }
+.track.ends { margin-bottom: 2px; }
+.ends-l { display: flex; justify-content: space-between; font-size: 11px; color: var(--a-faint); }
+.glass { background: var(--a-glass); border: 1px solid var(--a-line2); border-radius: 12px; backdrop-filter: blur(8px); box-shadow: 0 8px 28px rgba(0,0,0,.45); }
+.map { position: relative; background: var(--a-desk); overflow: hidden; }
+.map canvas { display: block; width: 100%; height: 100%; image-rendering: auto; }
+.ml { position: absolute; transform: translate(-50%, -50%); font-family: var(--display); color: #2b2117; text-shadow: 0 0 3px rgba(245,235,215,.85), 0 0 1px rgba(245,235,215,.9); white-space: nowrap; pointer-events: none; }
+.ml.k { font-size: 17px; letter-spacing: .28em; text-transform: uppercase; font-weight: 600; }
+.ml.s { font-size: 14px; font-style: italic; color: #e8f1f6; text-shadow: 0 0 3px rgba(10,30,50,.9); letter-spacing: .12em; }
+.ml.t { font-size: 13.5px; font-weight: 600; }
+.pin { position: absolute; width: 10px; height: 10px; margin: -5px 0 0 -5px; border-radius: 50%; background: #2b2117; border: 2px solid #f4ead6; box-shadow: 0 1px 3px rgba(0,0,0,.6); }
+.pin.cap { width: 14px; height: 14px; margin: -7px 0 0 -7px; background: #8a2c1f; }
+.pin.sel { box-shadow: 0 0 0 4px rgba(224,167,95,.55), 0 1px 3px rgba(0,0,0,.6); }
+svg.ov { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.kbd { font: 600 10.5px var(--ui); color: var(--a-faint); border: 1px solid var(--a-line2); border-radius: 4px; padding: 0 4px; }
+
+/* 1 new map */
+.nm { display: grid; grid-template-columns: 216px 340px minmax(0, 1fr); height: 640px; }
+.rail { border-right: 1px solid var(--a-line); padding: 12px 10px; overflow: hidden; display: grid; align-content: start; gap: 12px; }
+.rail .grp { display: grid; gap: 1px; }
+.rail .grp .lbl { padding: 0 8px 4px; }
+.kind { display: flex; align-items: center; gap: 9px; padding: 5px 8px; border-radius: 7px; color: var(--a-dim); font-size: 13px; }
+.kind svg { width: 16px; height: 16px; flex: none; stroke: currentColor; fill: none; stroke-width: 1.6; }
+.kind.on { background: var(--a-amber-bg); color: var(--a-amber); font-weight: 600; }
+.kind em { margin-left: auto; font-style: normal; font-size: 10px; color: var(--a-faint); }
+.set { border-right: 1px solid var(--a-line); display: flex; flex-direction: column; min-height: 0; }
+.set .scroll { padding: 16px 16px 8px; display: grid; gap: 14px; align-content: start; overflow: hidden; flex: 1; }
+.set h3 { margin: 0; font: 600 18px var(--display); letter-spacing: .01em; }
+.set .desc { color: var(--a-dim); margin: 2px 0 0; font-size: 12.5px; }
+.presets { display: flex; flex-wrap: wrap; gap: 6px; }
+.acc { border: 1px solid var(--a-line); border-radius: 10px; background: var(--a-panel); }
+.acc.open { padding: 12px 14px 14px; display: grid; gap: 14px; }
+.acc .hd { display: flex; align-items: center; gap: 8px; }
+.acc .hd b { font-weight: 600; }
+.acc .hd .sum { margin-left: auto; color: var(--a-dim); font-size: 12px; }
+.acc .hd .car { color: var(--a-faint); font-size: 11px; }
+.acc.closed { padding: 9px 14px; }
+.stack { display: grid; gap: 6px; }
+.step { display: inline-flex; align-items: center; border: 1px solid var(--a-line2); border-radius: 8px; overflow: hidden; }
+.step span { padding: 3px 10px; color: var(--a-dim); }
+.step b { padding: 3px 12px; border-inline: 1px solid var(--a-line2); font-variant-numeric: tabular-nums; }
+.sw { width: 30px; height: 18px; border-radius: 99px; background: var(--a-raise); position: relative; border: 1px solid var(--a-line2); flex: none; }
+.sw::after { content: ""; position: absolute; top: 2px; left: 2px; width: 12px; height: 12px; border-radius: 50%; background: var(--a-dim); }
+.sw.on { background: var(--a-amber); border-color: var(--a-amber); }
+.sw.on::after { left: 14px; background: #fff; }
+.set .foot { border-top: 1px solid var(--a-line); padding: 10px 16px; display: grid; gap: 4px; font-size: 12px; color: var(--a-dim); }
+.set .foot b { color: var(--a-text); font-weight: 600; }
+.pv { display: flex; flex-direction: column; min-width: 0; background: radial-gradient(ellipse at center, #2a241c 0%, #15120e 78%); }
+.pv .top { display: flex; align-items: center; gap: 10px; padding: 12px 16px; }
+.pv .stage { flex: 1; display: grid; place-items: center; padding: 6px 22px; min-height: 0; }
+.globe { width: 100%; aspect-ratio: 2 / 1; border-radius: 10px; overflow: hidden; position: relative; box-shadow: 0 10px 40px rgba(0,0,0,.55); }
+.globe .grat { position: absolute; inset: 0; background-image: linear-gradient(rgba(255,255,255,.12) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,.12) 1px, transparent 1px); background-size: 8.333% 16.666%; }
+.stats { display: flex; gap: 18px; padding: 10px 22px 4px; color: var(--a-dim); font-size: 12.5px; flex-wrap: wrap; }
+.stats b { color: var(--a-text); font-weight: 600; font-variant-numeric: tabular-nums; }
+.pv .actions { display: flex; justify-content: flex-end; gap: 8px; padding: 12px 16px; border-top: 1px solid var(--a-line); background: var(--a-chrome); }
+
+/* 2 generating */
+.gen { display: grid; grid-template-columns: minmax(0, 1fr) 340px; height: 470px; }
+.gen .pv .stage { padding: 20px 24px; }
+.prog { border-left: 1px solid var(--a-line); padding: 18px; display: grid; align-content: start; gap: 14px; }
+.prog h4 { margin: 0; font-size: 15px; display: flex; justify-content: space-between; }
+.prog h4 span { color: var(--a-dim); font-weight: 500; font-variant-numeric: tabular-nums; }
+.pbar { height: 8px; background: var(--a-raise); border-radius: 8px; overflow: hidden; }
+.pbar i { display: block; width: 47%; height: 100%; background: linear-gradient(90deg, #c8873a, #e0a75f); border-radius: 8px; }
+.stg { list-style: none; margin: 0; padding: 0; display: grid; gap: 7px; font-size: 13px; }
+.stg li { display: grid; grid-template-columns: 18px 1fr auto; gap: 8px; color: var(--a-faint); align-items: center; }
+.stg li span { font-variant-numeric: tabular-nums; font-size: 12px; }
+.stg li.d { color: var(--a-text); }
+.stg li.d::before { content: "✓"; color: var(--a-ok); font-weight: 700; }
+.stg li.r { color: var(--a-amber); font-weight: 600; }
+.stg li.r::before { content: ""; width: 10px; height: 10px; border-radius: 50%; border: 2px solid var(--a-amber); border-right-color: transparent; }
+.stg li.w::before { content: "○"; }
+.hint { font-size: 12px; color: var(--a-dim); background: var(--a-panel); border-radius: 8px; padding: 10px 12px; }
+
+/* map-with-panel screens */
+.split { display: grid; grid-template-columns: minmax(0, 1fr) 330px; height: 600px; }
+.split .map { height: 100%; }
+.insp { border-left: 1px solid var(--a-line); display: flex; flex-direction: column; min-height: 0; }
+.insp .bd { padding: 16px; display: grid; gap: 14px; align-content: start; flex: 1; overflow: hidden; }
+.insp .ft { padding: 12px 16px; border-top: 1px solid var(--a-line); display: flex; gap: 8px; justify-content: flex-end; }
+.insp h4 { margin: 0; font: 600 18px var(--display); }
+.insp .meta { color: var(--a-dim); font-size: 12.5px; margin-top: 2px; }
+.read { display: grid; grid-template-columns: auto 1fr; gap: 6px 14px; font-size: 12.5px; }
+.read dt { color: var(--a-dim); }
+.read dd { margin: 0; font-variant-numeric: tabular-nums; font-weight: 500; }
+.fit { display: grid; gap: 6px; }
+.fit div { display: grid; grid-template-columns: 82px 1fr 74px; gap: 10px; align-items: center; font-size: 12px; }
+.fit i { height: 6px; border-radius: 6px; display: block; background: var(--a-raise); position: relative; overflow: hidden; }
+.fit i::after { content: ""; position: absolute; inset: 0 auto 0 0; width: var(--w); background: var(--c); border-radius: 6px; }
+.fit em { font-style: normal; color: var(--a-dim); text-align: right; }
+.modebox { border: 1px solid var(--a-amber); background: var(--a-amber-bg); border-radius: 10px; padding: 10px 12px; font-size: 12.5px; }
+.modebox b { color: var(--a-amber); }
+.selbox { position: absolute; border: 2px solid var(--a-amber); box-shadow: 0 0 0 9999px rgba(10,8,6,.38); border-radius: 2px; }
+.selbox::before { content: attr(data-size); position: absolute; left: -2px; top: -26px; background: var(--a-amber); color: #241a0c; font: 700 12px var(--ui); padding: 3px 8px; border-radius: 6px 6px 6px 0; white-space: nowrap; }
+.selbox b { position: absolute; width: 10px; height: 10px; background: #fff; border: 2px solid var(--a-amber); border-radius: 2px; }
+.real { position: absolute; border: 2px dashed rgba(255,255,255,.85); border-radius: 40% 55% 45% 50%; }
+.real span { position: absolute; bottom: -22px; left: 50%; transform: translateX(-50%); font-size: 11px; color: #fff; background: rgba(0,0,0,.55); padding: 1px 7px; border-radius: 4px; white-space: nowrap; }
+
+/* 4 dialog */
+.dlgwrap { position: relative; height: 560px; }
+.dlgwrap .map { position: absolute; inset: 0; }
+.scrim { position: absolute; inset: 0; background: rgba(8,6,12,.55); }
+.dlg { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); width: 620px; background: var(--a-chrome); border: 1px solid var(--a-line2); border-radius: 14px; box-shadow: 0 24px 60px rgba(0,0,0,.6); }
+.dlg .hd { padding: 18px 20px 6px; }
+.dlg .hd h4 { margin: 0; font: 600 20px var(--display); }
+.dlg .hd p { margin: 4px 0 0; color: var(--a-dim); font-size: 13px; }
+.chain { display: flex; align-items: center; gap: 8px; padding: 10px 20px; font-size: 12.5px; color: var(--a-dim); flex-wrap: wrap; }
+.chain span { padding: 3px 10px; border-radius: 99px; background: var(--a-raise); color: var(--a-text); }
+.chain span.cur { background: var(--a-amber-bg); color: var(--a-amber); font-weight: 600; }
+.chain i { font-style: normal; color: var(--a-faint); }
+.rows { padding: 4px 20px 12px; display: grid; gap: 8px; }
+.crow { border: 1px solid var(--a-line); border-radius: 10px; padding: 10px 12px; display: grid; grid-template-columns: 1fr auto; gap: 4px 12px; align-items: center; }
+.crow .w { font-weight: 600; }
+.crow .d { color: var(--a-dim); font-size: 12px; }
+.crow .ok { color: var(--a-ok); font-size: 12px; font-weight: 600; }
+.crow.cf { border-color: rgba(230,180,80,.5); background: rgba(230,180,80,.06); grid-template-columns: 1fr; }
+.cmp { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 6px; }
+.cmp figure { margin: 0; border-radius: 8px; overflow: hidden; border: 2px solid transparent; position: relative; }
+.cmp figure.pick { border-color: var(--a-amber); }
+.cmp canvas { display: block; width: 100%; height: 110px; }
+.cmp figcaption { position: absolute; left: 6px; bottom: 6px; font-size: 11px; background: rgba(0,0,0,.6); padding: 1px 7px; border-radius: 4px; }
+.dlg .ft { display: flex; align-items: center; gap: 8px; padding: 12px 20px; border-top: 1px solid var(--a-line); }
+.dlg .ft label { display: flex; align-items: center; gap: 8px; color: var(--a-dim); font-size: 12.5px; margin-right: auto; }
+
+/* 5 views */
+.views { position: relative; height: 600px; }
+.views .map { position: absolute; inset: 0; }
+.fl { position: absolute; }
+.legend { padding: 12px 14px; display: grid; gap: 7px; font-size: 12px; min-width: 190px; }
+.legend .it { display: flex; align-items: center; gap: 8px; color: var(--a-dim); }
+.legend .it i { width: 14px; height: 10px; border-radius: 2px; display: inline-block; }
+.legend .it i.ln { height: 0; border-top: 2px solid; border-radius: 0; }
+.pop { padding: 14px; width: 270px; display: grid; gap: 12px; }
+.tiers { display: grid; grid-template-columns: repeat(5, 1fr); gap: 4px; }
+.tiers span { text-align: center; font-size: 11px; padding: 5px 0; border-radius: 6px; background: var(--a-raise); color: var(--a-dim); }
+.tiers span.on { background: var(--a-amber-bg); color: var(--a-amber); font-weight: 600; }
+.tglrow { display: flex; align-items: center; justify-content: space-between; font-size: 12.5px; }
+.zoomc { display: grid; gap: 2px; padding: 4px; }
+.zoomc span { width: 32px; height: 32px; display: grid; place-items: center; border-radius: 8px; color: var(--a-text); font-size: 16px; }
+
+/* 6 town card */
+.shield { width: 64px; height: 76px; flex: none; }
+.th { display: flex; gap: 14px; align-items: center; }
+.facts { display: grid; gap: 10px; }
+.fact { display: grid; grid-template-columns: 86px 1fr; gap: 10px; font-size: 12.5px; align-items: baseline; }
+.fact dt { color: var(--a-dim); margin: 0; }
+.fact dd { margin: 0; }
+.exp { display: flex; align-items: center; gap: 8px; }
+.exp .val { color: var(--a-amber); letter-spacing: 1px; }
+.tagrow { display: flex; flex-wrap: wrap; gap: 5px; }
+.near { display: grid; gap: 6px; }
+.near div { display: grid; grid-template-columns: 22px 1fr auto; gap: 8px; align-items: center; font-size: 12.5px; padding: 6px 8px; border-radius: 8px; background: var(--a-panel); }
+.near div em { font-style: normal; color: var(--a-faint); font-size: 11.5px; }
+.dot { width: 22px; height: 22px; border-radius: 6px; display: grid; place-items: center; font-size: 11px; font-weight: 700; }
+
+/* 7 play */
+.play { display: grid; grid-template-columns: minmax(0, 1fr) 340px; height: 620px; }
+.play .left { display: flex; flex-direction: column; min-width: 0; border-right: 1px solid var(--a-line); }
+.play .left .map { flex: 1; }
+.datebar { display: flex; align-items: center; gap: 10px; padding: 0 14px; height: 46px; border-bottom: 1px solid var(--a-line); }
+.date { display: flex; align-items: center; gap: 2px; background: var(--a-raise); border-radius: 9px; padding: 3px; }
+.date b { padding: 3px 10px; font-weight: 600; }
+.date span { width: 26px; height: 26px; display: grid; place-items: center; border-radius: 7px; color: var(--a-dim); }
+.wx { display: flex; align-items: center; gap: 10px; font-size: 12.5px; color: var(--a-dim); }
+.wx b { color: var(--a-text); font-weight: 600; }
+.wx svg { width: 22px; height: 22px; }
+.tp { padding: 16px; display: grid; gap: 14px; align-content: start; }
+.tp h4 { margin: 0; font: 600 18px var(--display); }
+.route { display: grid; grid-template-columns: 16px 1fr; gap: 4px 10px; font-size: 13px; align-items: center; }
+.route i { width: 10px; height: 10px; border-radius: 50%; border: 2px solid var(--a-amber); justify-self: center; }
+.route i.e { background: var(--a-amber); }
+.route .ln { width: 2px; height: 14px; background: var(--a-line2); justify-self: center; }
+.terrain { display: flex; height: 8px; border-radius: 8px; overflow: hidden; }
+.tlegend { display: flex; gap: 12px; font-size: 11.5px; color: var(--a-dim); flex-wrap: wrap; }
+.tlegend i { display: inline-block; width: 8px; height: 8px; border-radius: 2px; margin-right: 5px; }
+.big { display: flex; align-items: baseline; gap: 16px; }
+.big div b { display: block; font: 600 26px var(--display); color: var(--a-text); line-height: 1.1; }
+.big div span { font-size: 11.5px; color: var(--a-dim); }
+.days { display: grid; gap: 5px; }
+.days div { display: grid; grid-template-columns: 46px 1fr auto; gap: 8px; align-items: center; font-size: 12.5px; padding: 6px 10px; border-radius: 8px; background: var(--a-panel); }
+.days div em { font-style: normal; color: var(--a-faint); }
+.days div.enc { background: rgba(224,122,106,.1); border: 1px solid rgba(224,122,106,.35); }
+.days div.enc b { color: #f0a497; font-weight: 600; }
+
+/* 8 atlas */
+.atlas { position: relative; height: 560px; }
+.atlas .map { position: absolute; inset: 0; }
+.search { width: 380px; }
+.search .in { display: flex; align-items: center; gap: 10px; padding: 0 14px; height: 44px; border-bottom: 1px solid var(--a-line); font-size: 14px; }
+.search .in .caret { width: 1px; height: 18px; background: var(--a-amber); margin-left: -8px; }
+.res { padding: 6px; display: grid; gap: 2px; }
+.res div { padding: 8px 10px; border-radius: 8px; display: grid; gap: 2px; }
+.res div.on { background: var(--a-amber-bg); }
+.res div b { font-weight: 600; }
+.res div span { font-size: 11.5px; color: var(--a-dim); }
+.ladder { padding: 10px 8px; display: grid; gap: 6px; font-size: 11.5px; }
+.ladder div { display: flex; align-items: center; gap: 8px; color: var(--a-faint); }
+.ladder div i { width: 8px; height: 8px; border-radius: 50%; background: var(--a-line2); }
+.ladder div.pass { color: var(--a-dim); }
+.ladder div.pass i { background: var(--a-dim); }
+.ladder div.cur { color: var(--a-amber); font-weight: 600; }
+.ladder div.cur i { background: var(--a-amber); box-shadow: 0 0 0 3px var(--a-amber-bg); }
+.fade { position: absolute; border-radius: 12px; overflow: hidden; border: 1px solid rgba(255,255,255,.25); box-shadow: 0 0 0 1px rgba(0,0,0,.3), 0 10px 30px rgba(0,0,0,.5); }
+.fade canvas { width: 100%; height: 100%; display: block; }
+.fade span { position: absolute; left: 8px; top: 8px; font-size: 11px; background: rgba(0,0,0,.6); padding: 2px 8px; border-radius: 4px; color: #fff; }
+@media (prefers-reduced-motion: no-preference) { .pbar i { animation: g 5s ease-in-out infinite alternate; } @keyframes g { from { width: 40%; } to { width: 54%; } } }
+</style>
+
+<div class="page">
+<header>
+  <div class="eyebrow">WorldWatcher · Plan 12 · UI previews</div>
+  <h1>World builder screens</h1>
+  <p class="lede">How the new screens could look. These are design sketches drawn in HTML on top of maps generated in the page, not screenshots of built features. Each screen shows only what you need at that moment; everything else sits behind one click, with its current value shown so nothing is hidden.</p>
+  <nav class="toc" aria-label="Screens">
+    <a href="#new-map"><b>1</b>New map</a>
+    <a href="#generating"><b>2</b>Generating</a>
+    <a href="#part"><b>3</b>Part of my world</a>
+    <a href="#push"><b>4</b>Updating the maps above</a>
+    <a href="#views"><b>5</b>Map views and landmarks</a>
+    <a href="#town"><b>6</b>A town's card</a>
+    <a href="#table"><b>7</b>At the table</a>
+    <a href="#atlas"><b>8</b>Search and seamless zoom</a>
+  </nav>
+</header>
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-globe" viewBox="0 0 16 16"><circle cx="8" cy="8" r="6.5"/><path d="M1.5 8h13M8 1.5c2 2 2.8 4 2.8 6.5S10 12.5 8 14.5M8 1.5C6 3.5 5.2 5.5 5.2 8S6 12.5 8 14.5"/></symbol>
+  <symbol id="i-cont" viewBox="0 0 16 16"><path d="M3 4.5c2-2 5-1.5 6.5 0s4 .5 4.5 3-2 5-4.5 5-3 1.5-5 0-2.5-6 -1.5-8z"/></symbol>
+  <symbol id="i-region" viewBox="0 0 16 16"><path d="M2 3l4-1 4 2 4-1v11l-4 1-4-2-4 1z M6 2v11 M10 4v11"/></symbol>
+  <symbol id="i-hex" viewBox="0 0 16 16"><path d="M5 2h6l3 6-3 6H5L2 8z"/></symbol>
+  <symbol id="i-point" viewBox="0 0 16 16"><circle cx="3.5" cy="4" r="1.8"/><circle cx="12.5" cy="5" r="1.8"/><circle cx="7" cy="12.5" r="1.8"/><path d="M5 4.4l5.8.5M4.4 5.7l1.8 5M11.6 6.6l-3.5 4.6"/></symbol>
+  <symbol id="i-sea" viewBox="0 0 16 16"><path d="M1.5 6c2-1.5 3.5 1.5 6.5 0s4.5 1.5 6.5 0M1.5 10c2-1.5 3.5 1.5 6.5 0s4.5 1.5 6.5 0"/></symbol>
+  <symbol id="i-city" viewBox="0 0 16 16"><path d="M2 14V7l3-2v9M5 14V4l4-2v12M9 14V6l5 2v6M1 14h14"/></symbol>
+  <symbol id="i-town" viewBox="0 0 16 16"><path d="M2 14V8l3-3 3 3v6M8 14V9l3-3 3 3v5M1 14h14"/></symbol>
+  <symbol id="i-under" viewBox="0 0 16 16"><path d="M1 6c3-3 11-3 14 0M3 14c0-4 2-6 5-6s5 2 5 6"/></symbol>
+  <symbol id="i-plane" viewBox="0 0 16 16"><circle cx="8" cy="8" r="2"/><ellipse cx="8" cy="8" rx="6.5" ry="3"/><ellipse cx="8" cy="8" rx="3" ry="6.5"/></symbol>
+  <symbol id="i-dung" viewBox="0 0 16 16"><path d="M2 2h5v4h3v-4h4v6h-4v6H2z"/></symbol>
+  <symbol id="i-cave" viewBox="0 0 16 16"><path d="M2 13c0-5 2-9 6-9s6 4 6 9M6 13c0-2 1-4 2-4s2 2 2 4"/></symbol>
+  <symbol id="i-wild" viewBox="0 0 16 16"><path d="M4 13l3-7 3 7zM9 13l3-5 3 5M1 13h14"/></symbol>
+  <symbol id="i-build" viewBox="0 0 16 16"><path d="M2 14V7l6-5 6 5v7zM6 14v-4h4v4"/></symbol>
+  <symbol id="i-ship" viewBox="0 0 16 16"><path d="M2 10h12l-2 4H4zM8 2v8M8 3l4 5H8"/></symbol>
+  <symbol id="i-part" viewBox="0 0 16 16"><rect x="1.5" y="1.5" width="13" height="13" rx="1"/><rect x="5" y="5" width="6" height="5" stroke-dasharray="2 1.5"/></symbol>
+  <symbol id="i-tmpl" viewBox="0 0 16 16"><rect x="2" y="2" width="5" height="5"/><rect x="9" y="2" width="5" height="5"/><rect x="2" y="9" width="5" height="5"/><rect x="9" y="9" width="5" height="5"/></symbol>
+  <symbol id="i-imp" viewBox="0 0 16 16"><path d="M8 2v8M5 7l3 3 3-3M2 11v3h12v-3"/></symbol>
+</svg>
+
+<!-- 1 -->
+<section class="screen" id="new-map">
+  <div class="sc-head">
+    <div><div class="sess">Session S1 · S2 · S4</div><h2>1 · New map</h2></div>
+    <ul>
+      <li><b>One screen.</b> Pick a kind on the left, set it in the middle, watch it on the right. No "Blank or Template" step.</li>
+      <li><b>Only the group you're working on is open.</b> Closed groups show their current values, so you can read the whole setup without opening anything.</li>
+      <li>The preview redraws as you drag, and switches between Land, Height, Climate, Biomes and Kingdoms.</li>
+    </ul>
+  </div>
+  <div class="winwrap"><div class="win">
+    <div class="bar"><span class="t">New map</span><span class="sub">in Aerth</span><span class="sp"></span><span class="btn ghost">Close <span class="kbd">Esc</span></span></div>
+    <div class="nm">
+      <nav class="rail" aria-label="Map kinds">
+        <div class="grp"><div class="lbl">Worlds and lands</div>
+          <div class="kind on"><svg><use href="#i-globe"/></svg>World</div>
+          <div class="kind"><svg><use href="#i-cont"/></svg>Continent</div>
+          <div class="kind"><svg><use href="#i-region"/></svg>Kingdom or region</div>
+          <div class="kind"><svg><use href="#i-hex"/></svg>Hex-crawl</div>
+          <div class="kind"><svg><use href="#i-point"/></svg>Point-crawl</div>
+          <div class="kind"><svg><use href="#i-sea"/></svg>Sea chart</div>
+        </div>
+        <div class="grp"><div class="lbl">Settlements</div>
+          <div class="kind"><svg><use href="#i-city"/></svg>City</div>
+          <div class="kind"><svg><use href="#i-town"/></svg>Town or village</div>
+        </div>
+        <div class="grp"><div class="lbl">Below and beyond</div>
+          <div class="kind"><svg><use href="#i-under"/></svg>Underdark</div>
+          <div class="kind"><svg><use href="#i-plane"/></svg>Planar diagram</div>
+        </div>
+        <div class="grp"><div class="lbl">Battle maps</div>
+          <div class="kind"><svg><use href="#i-dung"/></svg>Dungeon level</div>
+          <div class="kind"><svg><use href="#i-cave"/></svg>Cave</div>
+          <div class="kind"><svg><use href="#i-wild"/></svg>Wilderness</div>
+          <div class="kind"><svg><use href="#i-build"/></svg>Building</div>
+          <div class="kind"><svg><use href="#i-ship"/></svg>Ship</div>
+        </div>
+        <div class="grp"><div class="lbl">Start from</div>
+          <div class="kind"><svg><use href="#i-part"/></svg>Part of my world</div>
+          <div class="kind"><svg><use href="#i-tmpl"/></svg>My templates<em>3</em></div>
+          <div class="kind"><svg><use href="#i-imp"/></svg>Import</div>
+        </div>
+      </nav>
+      <div class="set">
+        <div class="scroll">
+          <div><h3>World</h3><p class="desc">A whole planet, shown as a globe and flat.</p></div>
+          <div class="presets"><span class="chip on">Earth-like</span><span class="chip">Many islands</span><span class="chip">Supercontinent</span><span class="chip">Ice age</span><span class="chip">Dry world</span></div>
+          <div class="acc open">
+            <div class="hd"><b>Land</b><span class="car">▲</span></div>
+            <div class="slider"><div class="row"><b>Land vs sea</b><span>34% land</span></div><div class="track"><i style="width:34%"></i></div></div>
+            <div class="tglrow"><b style="font-weight:500">Continents</b><span class="step"><span>−</span><b>4</b><span>+</span></span></div>
+            <div class="slider"><div class="row"><b>Continent sizes</b></div><div class="track ends"><i style="width:58%"></i></div><div class="ends-l"><span>All similar</span><span>One giant</span></div></div>
+            <div class="slider"><div class="row"><b>Islands</b><span>Some</span></div><div class="track"><i style="width:45%"></i></div></div>
+          </div>
+          <div class="acc closed"><div class="hd"><b>Relief</b><span class="sum">9 plates · active · volcanoes some</span><span class="car">▼</span></div></div>
+          <div class="acc closed"><div class="hd"><b>Climate</b><span class="sum">Temperate · tilt 23° · 1 moon</span><span class="car">▼</span></div></div>
+          <div class="acc closed"><div class="hd"><b>Water</b><span class="sum">Rivers many · lakes some</span><span class="car">▼</span></div></div>
+          <div class="acc closed"><div class="hd"><b>People</b><span class="sum">6 kingdoms · 3 cultures</span><span class="car">▼</span></div></div>
+          <div class="acc closed"><div class="hd"><b>Magic</b><span class="sum">Ley lines · 2 floating isles</span><span class="sw on" aria-label="Magic on"></span></div></div>
+          <div class="acc closed"><div class="hd"><b>Look</b><span class="sum">Adventure</span><span class="car">▼</span></div></div>
+        </div>
+        <div class="foot"><div><b>Equator 40,000 km</b> · about Earth's size</div><div>8192 × 4096 px · 4.9 km per pixel · Seed 48213 <span style="color:var(--a-amber)">⟳ new</span></div></div>
+      </div>
+      <div class="pv">
+        <div class="top"><div class="seg"><span>Land</span><span>Height</span><span class="on">Biomes</span><span>Climate</span><span>Kingdoms</span></div><span class="sp" style="flex:1"></span><span class="chip">Globe</span><span class="chip on">Flat</span></div>
+        <div class="stage"><div class="globe"><canvas id="c-world" width="720" height="360"></canvas><div class="grat"></div></div></div>
+        <div class="stats"><span>Land <b>34%</b></span><span>Continents <b>4</b></span><span>Largest <b>31 M km²</b> (about Africa)</span><span>Highest <b>8,420 m</b></span></div>
+        <div class="actions"><span class="btn ghost">Cancel</span><span class="btn">Save as template</span><span class="btn pri">Create world <small>about 40 s</small></span></div>
+      </div>
+    </div>
+  </div></div>
+</section>
+
+<!-- 2 -->
+<section class="screen" id="generating">
+  <div class="sc-head">
+    <div><div class="sess">Session S2 · S4</div><h2>2 · Generating</h2></div>
+    <ul>
+      <li>A real progress bar with each stage named, so a 40-second wait reads as work being done.</li>
+      <li>The preview fills in as each stage finishes, from plates to biomes.</li>
+      <li><b>Keep working:</b> the editor opens on the land as soon as it exists; later stages arrive as layers.</li>
+    </ul>
+  </div>
+  <div class="winwrap"><div class="win">
+    <div class="bar"><span class="t">Creating Aerth</span><span class="sub">World · seed 48213</span><span class="sp"></span></div>
+    <div class="gen">
+      <div class="pv"><div class="stage"><div class="globe"><canvas id="c-gen" width="720" height="360"></canvas><div class="grat"></div></div></div></div>
+      <div class="prog">
+        <h4>Shaping the world <span>47% · about 20 s left</span></h4>
+        <div class="pbar"><i></i></div>
+        <ul class="stg">
+          <li class="d">Plates and crust<span>2.1 s</span></li>
+          <li class="d">Mountains, volcanoes, rock and ores<span>3.4 s</span></li>
+          <li class="d">Rivers, lakes and erosion<span>6.8 s</span></li>
+          <li class="r">Winds, currents and rain<span>…</span></li>
+          <li class="w">Climate and biomes<span></span></li>
+          <li class="w">Towns, roads and trade<span></span></li>
+          <li class="w">Kingdoms, cultures and faiths<span></span></li>
+          <li class="w">Landmarks and names<span></span></li>
+        </ul>
+        <div class="hint">You can open the map now. Climate, people and names will appear as layers when they're ready.</div>
+        <div style="display:flex;gap:8px;justify-content:flex-end"><span class="btn ghost">Stop</span><span class="btn">Open the map now</span></div>
+      </div>
+    </div>
+  </div></div>
+</section>
+
+<!-- 3 -->
+<section class="screen" id="part">
+  <div class="sc-head">
+    <div><div class="sess">Session S5</div><h2>3 · Part of my world</h2></div>
+    <ul>
+      <li><b>Say what you're making first.</b> The box starts at the size that kind usually is, and the fit bars tell you if you've strayed.</li>
+      <li>The size is true km on the globe, wherever the box sits, and a real place outline gives you a sense of scale.</li>
+      <li>The card says how the new map will use this one, in plain words.</li>
+    </ul>
+  </div>
+  <div class="winwrap"><div class="win">
+    <div class="bar"><span class="t">Aerth</span><span class="sub">World</span><span class="sp"></span><span class="chip on">Make a map of an area</span><span class="btn ghost">Cancel <span class="kbd">Esc</span></span></div>
+    <div class="split">
+      <div class="map" id="m-part"><canvas id="c-part" width="760" height="600"></canvas>
+        <div class="selbox" data-size="1,180 × 820 km" style="left:34%;top:30%;width:34%;height:29%"><b style="left:-6px;top:-6px"></b><b style="right:-6px;top:-6px"></b><b style="left:-6px;bottom:-6px"></b><b style="right:-6px;bottom:-6px"></b></div>
+        <div class="real" style="left:43%;top:36%;width:15%;height:15%"><span>France, same scale</span></div>
+        <div class="ml k" style="left:51%;top:24%;color:#2b2117">Varn</div>
+      </div>
+      <div class="insp">
+        <div class="bd">
+          <div><h4>New map from this area</h4><div class="meta">Drag the box or its corners. Hold Shift to keep its shape.</div></div>
+          <div class="stack"><span class="lbl">I'm making a</span><div class="presets"><span class="chip">Continent</span><span class="chip on">Kingdom</span><span class="chip">Province</span><span class="chip">City</span></div></div>
+          <dl class="read">
+            <dt>Area</dt><dd>1,180 × 820 km</dd>
+            <dt>Centre</dt><dd>38° N, 12° E</dd>
+            <dt>New map</dt><dd>8192 × 5690 px · 0.14 km per px</dd>
+            <dt>Detail</dt><dd>34× the world map</dd>
+          </dl>
+          <div class="fit">
+            <div><span>Kingdom</span><i style="--w:88%;--c:var(--a-ok)"></i><em>Good fit</em></div>
+            <div><span>Province</span><i style="--w:38%;--c:var(--a-warn)"></i><em>Too big</em></div>
+            <div><span>City</span><i style="--w:6%;--c:var(--a-bad)"></i><em>Far too big</em></div>
+          </div>
+          <div class="modebox"><b>Follows the world.</b> Coasts, rivers and borders come from Aerth and get finer detail; nothing moves.</div>
+          <div class="tglrow"><span>Compare with <b style="font-weight:600">France</b> ▾</span><span class="sw on"></span></div>
+          <div class="tglrow"><span>Look: same as Aerth</span><span style="color:var(--a-dim)">Change</span></div>
+        </div>
+        <div class="ft"><span class="btn ghost">Cancel</span><span class="btn pri">Create kingdom map</span></div>
+      </div>
+    </div>
+  </div></div>
+</section>
+
+<!-- 4 -->
+<section class="screen" id="push">
+  <div class="sc-head">
+    <div><div class="sess">Session S5</div><h2>4 · Updating the maps above</h2></div>
+    <ul>
+      <li>By default a child's edits go up the whole chain on save, silently, wherever nothing clashes.</li>
+      <li><b>You only see this when there's a clash</b>: you changed the same spot on both maps. Pick one by clicking its picture.</li>
+      <li>"Always" can be switched off here or in the map's settings.</li>
+    </ul>
+  </div>
+  <div class="winwrap"><div class="win">
+    <div class="dlgwrap">
+      <div class="map"><canvas id="c-push" width="1060" height="560"></canvas></div>
+      <div class="scrim"></div>
+      <div class="dlg" role="dialog" aria-label="Update the maps above">
+        <div class="hd"><h4>Update the maps above Saltmere Bay?</h4><p>Your edits will be shrunk into each map above, inside this area only.</p></div>
+        <div class="chain"><span class="cur">Saltmere Bay</span><i>→</i><span>Lowmarch</span><i>→</i><span>Varn</span><i>→</i><span>Aerth</span></div>
+        <div class="rows">
+          <div class="crow"><div><div class="w">River Sallow moved east</div><div class="d">Goes into Lowmarch, Varn and Aerth</div></div><span class="ok">No clash</span></div>
+          <div class="crow"><div><div class="w">2 new villages, 1 road</div><div class="d">Goes into Lowmarch only (too small for Varn)</div></div><span class="ok">No clash</span></div>
+          <div class="crow cf"><div><div class="w">Coast at Gull Point</div><div class="d">You also reshaped this coast on Lowmarch on 28 Nov. Which one stays?</div></div>
+            <div class="cmp"><figure><canvas id="c-cmpA" width="270" height="110"></canvas><figcaption>Lowmarch's coast</figcaption></figure><figure class="pick"><canvas id="c-cmpB" width="270" height="110"></canvas><figcaption>Saltmere's coast ✓</figcaption></figure></div>
+          </div>
+        </div>
+        <div class="ft"><label><span class="sw on"></span>Do this without asking when nothing clashes</label><span class="btn ghost">Not now</span><span class="btn pri">Update 3 maps</span></div>
+      </div>
+    </div>
+  </div></div>
+</section>
+
+<!-- 5 -->
+<section class="screen" id="views">
+  <div class="sc-head">
+    <div><div class="sess">Session S4 · S6 · S7 · S8 · S11</div><h2>5 · Map views and landmarks</h2></div>
+    <ul>
+      <li><b>One switch at the top changes what the map shows:</b> physical, political, climate, trade, faiths or magic. Each view is a saved set of layers, so your own layers stay as they are.</li>
+      <li>The legend writes itself from what's on screen.</li>
+      <li>Landmarks: a density slider and the lowest tier to show. World maps start at tier 1 only.</li>
+    </ul>
+  </div>
+  <div class="winwrap"><div class="win">
+    <div class="views">
+      <div class="map"><canvas id="c-views" width="1060" height="600"></canvas>
+        <div class="ml k" style="left:30%;top:40%">Varn</div><div class="ml k" style="left:62%;top:32%">Esk</div><div class="ml k" style="left:56%;top:68%">Oldmoor</div>
+        <div class="ml s" style="left:16%;top:76%">Sea of Gulls</div>
+        <div class="pin cap" style="left:33%;top:47%"></div><div class="ml t" style="left:33%;top:52%">Varnhold</div>
+        <div class="pin" style="left:22%;top:58%"></div><div class="ml t" style="left:22%;top:62.5%">Saltmere</div>
+        <div class="pin cap" style="left:64%;top:38%"></div><div class="ml t" style="left:64%;top:43%">Eskrow</div>
+        <div class="pin" style="left:48%;top:56%"></div><div class="pin" style="left:58%;top:74%"></div>
+      </div>
+      <div class="fl glass" style="left:50%;top:16px;transform:translateX(-50%)"><div class="seg" style="background:transparent"><span>Physical</span><span class="on">Political</span><span>Climate</span><span>Trade</span><span>Faiths</span><span>Magic</span></div></div>
+      <div class="fl glass legend" style="left:16px;bottom:16px">
+        <span class="lbl">Legend</span>
+        <div class="it"><i style="background:#c97a5a"></i>Varn</div><div class="it"><i style="background:#6f8fbf"></i>Esk</div><div class="it"><i style="background:#8fae6a"></i>Oldmoor</div>
+        <div class="it"><i class="ln" style="border-color:#3b2a1c"></i>Kingdom border</div><div class="it"><i class="ln" style="border-color:#3b2a1c;border-top-style:dashed"></i>Province border</div>
+        <div class="it"><span class="pin cap" style="position:static;margin:0;width:11px;height:11px"></span>Capital</div>
+      </div>
+      <div class="fl glass pop" style="right:16px;top:16px">
+        <div class="tglrow"><b>Landmarks</b><span style="color:var(--a-dim);font-size:12px">18 of 214 shown</span></div>
+        <div class="slider"><div class="row"><b>Density</b><span>40%</span></div><div class="track"><i style="width:40%"></i></div></div>
+        <div class="stack"><span class="lbl">Show from tier</span><div class="tiers"><span class="on">1</span><span class="on">2</span><span class="on">3</span><span>4</span><span>5</span></div><div class="ends-l"><span>Legendary</span><span>Street level</span></div></div>
+        <div class="tglrow"><span>Kingdom fill</span><span class="sw on"></span></div>
+        <div class="tglrow"><span>Province borders</span><span class="sw on"></span></div>
+        <div class="tglrow"><span>Dragon territories</span><span class="sw"></span></div>
+      </div>
+      <div class="fl glass zoomc" style="right:16px;bottom:16px"><span>+</span><span>−</span></div>
+    </div>
+  </div></div>
+</section>
+
+<!-- 6 -->
+<section class="screen" id="town">
+  <div class="sc-head">
+    <div><div class="sess">Session S6 · S7</div><h2>6 · A town's card</h2></div>
+    <ul>
+      <li>Click any town to see why it's there, what it sells and what it lacks. Each fact comes from the generator, and you can edit any of them.</li>
+      <li>Heraldry is drawn with real heraldic rules: tinctures, a division of the field and a charge.</li>
+      <li>From here you can make a city map, make an article or roll an encounter nearby.</li>
+    </ul>
+  </div>
+  <div class="winwrap"><div class="win">
+    <div class="split">
+      <div class="map"><canvas id="c-town" width="760" height="600"></canvas>
+        <svg class="ov" viewBox="0 0 760 600" preserveAspectRatio="none"><path d="M250 330 C 330 300, 420 300, 520 250" stroke="#e0a75f" stroke-width="3" fill="none" stroke-dasharray="8 6"/><path d="M250 330 C 300 380, 360 420, 430 470" stroke="#e0a75f" stroke-width="3" fill="none" stroke-dasharray="8 6" opacity=".6"/></svg>
+        <div class="pin sel" style="left:33%;top:55%"></div><div class="ml t" style="left:33%;top:60%">Saltmere</div>
+        <div class="pin" style="left:68%;top:41.5%"></div><div class="ml t" style="left:68%;top:46%">Corwick</div>
+        <div class="pin" style="left:56.5%;top:78%"></div><div class="ml t" style="left:56.5%;top:82.5%">Fenhollow</div>
+        <div class="ml s" style="left:12%;top:30%">Sea of Gulls</div>
+        <div class="fl glass" style="left:46%;top:38%;padding:4px 10px;font-size:11.5px;color:var(--a-text)">Salt → · ← Grain</div>
+      </div>
+      <div class="insp">
+        <div class="bd">
+          <div class="th">
+            <svg class="shield" viewBox="0 0 64 76" aria-label="Arms of Saltmere: per fess azure and argent, a fish counterchanged">
+              <defs><clipPath id="sh"><path d="M4 4h56v30c0 20-14 32-28 38C18 66 4 54 4 34z"/></clipPath></defs>
+              <g clip-path="url(#sh)"><rect width="64" height="38" fill="#2f5d9a"/><rect y="38" width="64" height="40" fill="#efe9dc"/>
+              <path d="M14 38c6-9 22-11 32 0-10 11-26 9-32 0z M46 38l8-7v14z" fill="#efe9dc"/><path d="M14 38c6 9 22 11 32 0H14z M46 38l8 7v-7z" fill="#2f5d9a"/><circle cx="22" cy="36" r="1.6" fill="#2f5d9a"/></g>
+              <path d="M4 4h56v30c0 20-14 32-28 38C18 66 4 54 4 34z" fill="none" stroke="#c9a352" stroke-width="2.5"/></svg>
+            <div><h4>Saltmere</h4><div class="meta">Town · Lowmarch, Kingdom of Varn</div><div class="tagrow" style="margin-top:6px"><span class="chip">Tier 3 · notable</span><span class="chip">Generated</span></div></div>
+          </div>
+          <dl class="facts">
+            <div class="fact"><dt>People</dt><dd>4,200 · mostly Varnish</dd></div>
+            <div class="fact"><dt>Why here</dt><dd>River mouth and the last ford on the Sallow</dd></div>
+            <div class="fact"><dt>Main export</dt><dd class="exp">Sea salt <span class="val" title="Value">●●○</span></dd></div>
+            <div class="fact"><dt>Imports</dt><dd>Timber, iron tools</dd></div>
+            <div class="fact"><dt>Faith</dt><dd>The Tide Mother</dd></div>
+            <div class="fact"><dt>Trade</dt><dd>Salt to Corwick, 3 days by road</dd></div>
+          </dl>
+          <div class="stack"><span class="lbl">Nearby</span>
+            <div class="near">
+              <div><span class="dot" style="background:#3a3346;color:#c9c0d6">R</span>Old lighthouse ruin<em>4 km · tier 4</em></div>
+              <div><span class="dot" style="background:#2d3a2a;color:#9fc38f">L</span>Young black dragon lair<em>30 km · marsh</em></div>
+              <div><span class="dot" style="background:#3c2f22;color:#e0b880">M</span>Salt pans<em>source of the export</em></div>
+            </div>
+          </div>
+        </div>
+        <div class="ft"><span class="btn ghost">Roll encounter here</span><span class="btn">Make article</span><span class="btn pri">Make city map</span></div>
+      </div>
+    </div>
+  </div></div>
+</section>
+
+<!-- 7 -->
+<section class="screen" id="table">
+  <div class="sc-head">
+    <div><div class="sess">Session S10</div><h2>7 · At the table</h2></div>
+    <ul>
+      <li><b>The world's date and today's weather sit in the Play page's header</b>, one click from changing.</li>
+      <li>The travel planner works out days from distance, pace and terrain, and gives each day its own encounter roll from the land it crosses.</li>
+      <li>"Set out" moves the party token along the route, lifts the blackout and moves the date on.</li>
+    </ul>
+  </div>
+  <div class="winwrap"><div class="win">
+    <div class="play">
+      <div class="left">
+        <div class="datebar">
+          <div class="date"><span>‹</span><b>14 Highsun 1492</b><span>›</span></div><span class="sub" style="color:var(--a-dim)">Late summer · day 3 of the journey</span>
+          <span class="sp" style="flex:1"></span>
+          <div class="wx"><svg viewBox="0 0 24 24" fill="none" stroke="#a7c4de" stroke-width="1.6"><path d="M7 15a4 4 0 0 1 .5-8 5 5 0 0 1 9.6 1.5A3.5 3.5 0 0 1 17 15z"/><path d="M9 18l-1 2M13 18l-1 2M17 18l-1 2"/></svg><span><b>24°C, light rain from the west</b> · clearing tomorrow</span></div>
+        </div>
+        <div class="map"><canvas id="c-play" width="720" height="574"></canvas>
+          <svg class="ov" viewBox="0 0 720 574" preserveAspectRatio="none">
+            <path d="M150 330 C 210 300, 250 300, 300 280" stroke="#f4ead6" stroke-width="3" fill="none" stroke-dasharray="2 6" stroke-linecap="round"/>
+            <path d="M300 280 C 380 250, 470 240, 560 200" stroke="#e0a75f" stroke-width="4" fill="none" stroke-linecap="round"/>
+            <circle cx="300" cy="280" r="11" fill="#e0a75f" stroke="#1c1a23" stroke-width="3"/>
+            <circle cx="380" cy="252" r="5" fill="#1c1a23" stroke="#e0a75f" stroke-width="2"/><circle cx="470" cy="234" r="5" fill="#e07a6a" stroke="#1c1a23" stroke-width="2"/><circle cx="560" cy="200" r="6" fill="#1c1a23" stroke="#e0a75f" stroke-width="2.5"/>
+          </svg>
+          <div class="ml t" style="left:21%;top:62%">Saltmere</div><div class="ml t" style="left:78%;top:30%">Corwick</div>
+          <div class="fl glass" style="left:40%;top:41%;padding:3px 9px;font-size:11.5px">The party</div>
+        </div>
+      </div>
+      <div class="tp">
+        <h4>Travel planner</h4>
+        <div class="route"><i></i><span>Saltmere</span><span class="ln"></span><span style="color:var(--a-faint);font-size:12px">via the salt road</span><i class="e"></i><span>Corwick</span></div>
+        <div class="stack"><span class="lbl">Pace</span><div class="seg"><span>Slow</span><span class="on">Normal</span><span>Fast</span><span>Mounted</span><span>Boat</span></div></div>
+        <div class="big"><div><b>142 km</b><span>distance</span></div><div><b>5 days</b><span>at normal pace</span></div><div><b>2</b><span>encounter rolls</span></div></div>
+        <div class="stack"><div class="terrain"><i style="width:58%;background:#c9a56a"></i><i style="width:27%;background:#6f8f7a"></i><i style="width:15%;background:#4f7a4a"></i></div>
+          <div class="tlegend"><span><i style="background:#c9a56a"></i>Road 58%</span><span><i style="background:#6f8f7a"></i>Marsh 27%</span><span><i style="background:#4f7a4a"></i>Forest 15%</span></div></div>
+        <div class="days">
+          <div><em>Day 1</em><span>Road, open farmland</span><span style="color:var(--a-ok)">Quiet</span></div>
+          <div><em>Day 2</em><span>Road along the marsh</span><span style="color:var(--a-ok)">Quiet</span></div>
+          <div class="enc"><em>Day 3</em><b>Bandits on the salt road</b><span class="btn" style="height:26px;padding:0 10px">Run</span></div>
+          <div><em>Day 4</em><span>Fenwood edge</span><span style="color:var(--a-dim)">Roll</span></div>
+          <div><em>Day 5</em><span>Corwick fields</span><span style="color:var(--a-dim)">—</span></div>
+        </div>
+        <span class="btn pri" style="justify-content:center">Set out · ends 19 Highsun</span>
+      </div>
+    </div>
+  </div></div>
+</section>
+
+<!-- 8 -->
+<section class="screen" id="atlas">
+  <div class="sc-head">
+    <div><div class="sess">Session S9</div><h2>8 · Search and seamless zoom</h2></div>
+    <ul>
+      <li><b>Type a name and fly there</b> through every level: world, kingdom, province and city. Results show each place's path up the chain.</li>
+      <li>The ladder on the right shows how deep you are. A deeper map fades in as you zoom, and its tiles load before you reach it.</li>
+    </ul>
+  </div>
+  <div class="winwrap"><div class="win">
+    <div class="atlas">
+      <div class="map"><canvas id="c-atlas" width="1060" height="560"></canvas></div>
+      <div class="fade" style="left:47%;top:30%;width:26%;height:36%"><canvas id="c-atlas2" width="280" height="200"></canvas><span>Lowmarch · fading in</span></div>
+      <div class="fl glass search" style="left:16px;top:16px">
+        <div class="in"><span style="color:var(--a-dim)">⌕</span>Saltm<span class="caret"></span></div>
+        <div class="res">
+          <div class="on"><b>Saltmere</b><span>Town · Aerth › Varn › Lowmarch</span></div>
+          <div><b>Saltmere Bay</b><span>Bay map · Aerth › Varn › Lowmarch</span></div>
+          <div><b>Salt pans of Saltmere</b><span>Landmark, tier 4 · Lowmarch</span></div>
+        </div>
+      </div>
+      <div class="fl glass ladder" style="right:16px;top:50%;transform:translateY(-50%)">
+        <div class="pass"><i></i>World</div><div class="pass"><i></i>Varn</div><div class="cur"><i></i>Lowmarch</div><div><i></i>Saltmere</div>
+      </div>
+    </div>
+  </div></div>
+  <p class="note">Map pictures on this page are drawn by a small noise generator in the page, as stand-ins. The real ones come from the world engine.</p>
+</section>
+</div>
+
+<script>
+(function () {
+  function rng(a) { return function () { a |= 0; a = a + 0x6D2B79F5 | 0; var t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+  function noise(seed) {
+    var r = rng(seed), P = new Float32Array(65536);
+    for (var i = 0; i < 65536; i++) P[i] = r();
+    return function (x, y) {
+      var xi = Math.floor(x), yi = Math.floor(y), xf = x - xi, yf = y - yi;
+      var u = xf * xf * (3 - 2 * xf), v = yf * yf * (3 - 2 * yf);
+      var a = P[((yi & 255) << 8) | (xi & 255)], b = P[((yi & 255) << 8) | ((xi + 1) & 255)];
+      var c = P[(((yi + 1) & 255) << 8) | (xi & 255)], d = P[(((yi + 1) & 255) << 8) | ((xi + 1) & 255)];
+      return a + (b - a) * u + (c - a) * v + (a - b - c + d) * u * v;
+    };
+  }
+  function fbm(n, x, y, o) { var s = 0, a = .5, f = 1, t = 0; for (var i = 0; i < o; i++) { s += a * n(x * f, y * f); t += a; a *= .5; f *= 2.03; } return s / t; }
+  function lerp(a, b, t) { return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t]; }
+  var KC = [[201,122,90],[111,143,191],[143,174,106],[190,160,90],[150,110,160],[90,160,150],[200,140,150]];
+  function paint(id, o) {
+    var cv = document.getElementById(id); if (!cv) return;
+    var W = cv.width, H = cv.height, ctx = cv.getContext('2d'), img = ctx.createImageData(W, H), D = img.data;
+    var n1 = noise(o.seed), n2 = noise(o.seed + 7), n3 = noise(o.seed + 13);
+    var sc = o.scale || 3, sea = o.sea || .5, h = new Float32Array(W * H), m = new Float32Array(W * H), k = new Int8Array(W * H);
+    var ks = o.kingdoms || [];
+    for (var y = 0; y < H; y++) for (var x = 0; x < W; x++) {
+      var u = x / H * sc + (o.ox || 0), v = y / H * sc + (o.oy || 0);
+      var wu = u + .7 * (fbm(n3, u * .8, v * .8, 3) - .5), wv = v + .7 * (fbm(n3, u * .8 + 9, v * .8, 3) - .5);
+      var e = fbm(n1, wu, wv, 6);
+      if (o.globe) { var lat = Math.abs(y / H - .5) * 2; e -= Math.pow(lat, 5) * .18; }
+      if (o.bias) e += o.bias(x / W, y / H);
+      var i = y * W + x; h[i] = e; m[i] = fbm(n2, u * 1.4, v * 1.4, 4);
+      if (ks.length) { var best = 9, bi = 0, px = x / W + .07 * (fbm(n3, u * 2, v * 2, 3) - .5), py = y / H + .07 * (fbm(n3, u * 2 + 5, v * 2, 3) - .5);
+        for (var q = 0; q < ks.length; q++) { var dx = px - ks[q][0], dy = (py - ks[q][1]) * H / W; var dd = dx * dx + dy * dy; if (dd < best) { best = dd; bi = q; } } k[i] = bi; }
+    }
+    for (y = 0; y < H; y++) for (x = 0; x < W; x++) {
+      i = y * W + x; e = h[i]; var c, land = e >= sea;
+      var tl = o.globe ? 1 - Math.abs(y / H - .5) * 2.1 : (o.temp || .62) - (y / H - .5) * .25;
+      if (!land) {
+        var dep = Math.min(1, (sea - e) * 5);
+        c = o.view === 'parch' ? lerp([196,184,158],[170,158,132],dep) : lerp([92,146,166],[30,62,96],dep);
+        if (tl < .08 && o.globe) c = lerp(c, [220,230,236], .7);
+      } else {
+        var el = (e - sea) / (1 - sea), t = tl - el * .6, mo = m[i];
+        if (o.view === 'climate') { c = t < .3 ? lerp([90,130,200],[120,190,170],t / .3) : t < .6 ? lerp([120,190,170],[230,210,110],(t - .3) / .3) : lerp([230,210,110],[214,100,70],Math.min(1,(t - .6) / .4)); }
+        else if (o.view === 'height') { var g = 60 + el * 190; c = [g, g * .96, g * .9]; }
+        else {
+          if (t < .1) c = [236,240,242];
+          else if (t < .22) c = [158,160,134];
+          else if (mo < .4 && t > .52) c = [214,192,138];
+          else if (mo < .47) c = lerp([170,176,108],[150,166,96], (mo - .4) / .07);
+          else if (t > .7 && mo > .56) c = [62,108,58];
+          else c = lerp([112,146,84],[74,112,68], Math.min(1, (mo - .47) / .15));
+          if (el > .42) c = lerp(c, [138,124,104], Math.min(1, (el - .42) / .18));
+          if (el > .62 && t < .5) c = lerp(c, [240,240,238], Math.min(1, (el - .62) / .1));
+          if (o.view === 'parch') { var l = (c[0] + c[1] + c[2]) / 3; c = lerp([226,212,182], [l * .9 + 30, l * .85 + 20, l * .7 + 10], .35); }
+        }
+        if (ks.length && o.view === 'political') { var kc = KC[k[i] % KC.length]; c = lerp(lerp(c, [l = (c[0]+c[1]+c[2])/3, l, l], .4), kc, .38); }
+        var sh = x > 0 && y > 0 ? (h[i - W - 1] - e) * (o.shade || 90) : 0; sh = Math.max(-.35, Math.min(.35, sh));
+        c = [c[0] * (1 + sh), c[1] * (1 + sh), c[2] * (1 + sh)];
+        var coast = (x > 0 && h[i - 1] < sea) || (x < W - 1 && h[i + 1] < sea) || (y > 0 && h[i - W] < sea) || (y < H - 1 && h[i + W] < sea);
+        if (coast) c = o.view === 'parch' ? [90,70,50] : [58,48,38];
+        else if (ks.length && o.view === 'political' && ((x < W - 1 && k[i + 1] !== k[i] && h[i + 1] >= sea) || (y < H - 1 && k[i + W] !== k[i] && h[i + W] >= sea))) c = [59,42,28];
+      }
+      if (o.reveal && x / W > o.reveal) { var gg = (c[0] + c[1] + c[2]) / 3 * .35 + 20; c = [gg, gg, gg + 4]; }
+      var p = i * 4; D[p] = c[0]; D[p + 1] = c[1]; D[p + 2] = c[2]; D[p + 3] = 255;
+    }
+    ctx.putImageData(img, 0, 0);
+  }
+  var cont = function (cx, cy, r, s) { return function (x, y) { var dx = (x - cx) * 1.6, dy = y - cy; return s * Math.max(0, 1 - Math.sqrt(dx * dx + dy * dy) / r) - s * .45; }; };
+  var jobs = [
+    ['c-world', { seed: 48213, scale: 3.2, globe: 1, sea: .5, shade: 70 }],
+    ['c-gen', { seed: 48213, scale: 3.2, globe: 1, sea: .5, shade: 70, reveal: .58 }],
+    ['c-part', { seed: 911, scale: 2.2, sea: .48, bias: cont(.5, .45, .55, .25), shade: 110 }],
+    ['c-push', { seed: 77, scale: 2.4, sea: .5, bias: cont(.45, .5, .5, .2) }],
+    ['c-cmpA', { seed: 5, scale: 1.2, sea: .5, ox: 3, bias: function (x) { return (x - .45) * .5; } }],
+    ['c-cmpB', { seed: 6, scale: 1.4, sea: .5, ox: 3, bias: function (x) { return (x - .5) * .5; } }],
+    ['c-views', { seed: 911, scale: 2, sea: .47, view: 'political', bias: cont(.48, .52, .6, .28), kingdoms: [[.3,.42],[.64,.33],[.56,.7],[.82,.62]], shade: 80 }],
+    ['c-town', { seed: 3031, scale: 1.3, sea: .48, bias: function (x, y) { return (x - .22) * .5 + (y - .2) * .05; }, shade: 140 }],
+    ['c-play', { seed: 3031, scale: 1.25, sea: .48, view: 'parch', bias: function (x, y) { return (x - .2) * .5; }, shade: 120 }],
+    ['c-atlas', { seed: 911, scale: 2.4, sea: .48, bias: cont(.5, .5, .6, .26), shade: 90 }],
+    ['c-atlas2', { seed: 3031, scale: 1.1, sea: .48, bias: function (x) { return (x - .2) * .5; }, shade: 140 }]
+  ];
+  var j = 0;
+  function next() { if (j >= jobs.length) return; paint(jobs[j][0], jobs[j][1]); j++; setTimeout(next, 0); }
+  next();
+})();
+</script>

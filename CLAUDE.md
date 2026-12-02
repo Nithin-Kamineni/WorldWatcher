@@ -1512,6 +1512,15 @@ cd e2e; npm run desktop        # the Electron shell (E2E_DESKTOP_FLOWS=all = flo
 cd desktop; npm run test:automation   # bridge server: auth, loopback, IPC round trip
 ```
 
+**Tiered checks (the user's call, 2026-12-02): start cheap, escalate only on a reason.**
+Tier 0 while iterating: vitest on the files you touched (node benchmarks instead of browser
+perf for pure engine work). Tier 1 once at the end of a session: `npm test`, `tsc -b`,
+`oxlint`, `build`, pytest for touched backend modules, the e2e specs for the feature, smoke.
+Tier 2 only when a hot path changed (render loop, Pixi layers, MapPage re-renders, tiles,
+interactive-tool workers): the ONE matching perf spec on the RTX, iGPU only if within 20% of
+budget. Tier 3 (full perf + soak) only at the end of a plan or after Tier 2 fails twice. Never
+run the full `npm run flows` or the whole perf suite mid-plan.
+
 **`e2e/` is the browser gate, and it's how to test UI.** It's a Playwright suite in
 its own folder with its own `node_modules`, so installing there never touches
 `Client/node_modules` under a running Vite. First time: `cd e2e;

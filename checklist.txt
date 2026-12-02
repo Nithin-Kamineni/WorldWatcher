@@ -314,6 +314,71 @@ AU7  ✅ The rail was ~40 tools in one strip, taller than the window. DONE
         its last tool, hotkeys unchanged. Light / filter mask got icons.
 
 
+NEW MAP AND WORLD BUILDER (NM) - Plan/mockups/12-new-map.html (planned 2026-12-02)
+-----------------------------------------------------------------------------
+PLAN OF RECORD: Plan/12-world-builder.md (14 sessions S1-S14, prompts, checklists,
+tiered checks). The NM1-NM13 items below map onto those sessions; tick them there.
+Round 3 (2026-12-02): push-up goes up the whole chain, clash dialog; F12 in, F13
+parked; R1 R2 R3 R4 R7 R8 R9 R12 in; minimal calendar OK; Magic stage + floating
+islands in; RR1-5, 7-13, 16-23, 25, 26, 28 in.
+Decided 2026-12-02: flow B (one screen: kind rail, settings, live preview);
+climate stays; people after climate; cities before battle generators; keep
+every map kind (incl. dungeon / building / ship - a kind is a bundle of
+defaults, not a mode). Realism comes from a staged procedural pipeline
+(plates -> relief -> drainage -> climate -> biomes -> people), never a prompt.
+Decided round 2 (2026-12-02): ideas IN = F1 F2 F3 F4 F7 F8 (professional
+heraldry, not clip-art) F9 F10 (auto from world settings) F11 F14 F15 (few
+languages) F16 F17 (a toggle) F18 F20 F21 F22 (with PV). F5 timeline = LATER,
+built with the Calendar page (timelines, chronicles) - do not start now.
+F6 / F19 parked. Child maps keep the parent's theme down to province level.
+Edits flow down automatically; child edits OVERRIDE the parent by default
+(inside the child's area; a setting turns it off). Generated places = pins,
+articles optional. Generated kingdoms create factions ("generated"). Worlds
+are ALWAYS globes. Open: F12 vs F13, R1-R12, push-up conflict rule, world
+calendar, magic geography, realism rules RR1-RR30 (plan sections 16-17); the
+realism list is final.
+
+NM1  ❌ New map screen: kind rail (world, continent, region, hex-crawl,
+        point-crawl, sea chart, city, town, Underdark, dungeon, building,
+        wilderness, ship, planar + my templates / imports / part of my world),
+        templates = saved maps only, built-ins -> presets with random seeds,
+        flat maps get land, size asked in miles/km, live land preview.
+NM2  ❌ Map chat guard: commands declare what they write, plan card shows
+        effects, out-of-scope steps start unticked, "Protect land" switch,
+        world.describe, select-an-area scoping. (Found 2026-12-02: chat made 3
+        kingdoms by hand-drawn territory.add polygons and re-ran
+        landmass.generate, which replaced the island.)
+NM3  ❌ Engine core: sphere / flat cell mesh, plates + crust, boundary
+        mountains, hotspots, shelves, exact land %, landmass count + spread.
+NM4  ❌ Drainage: priority flood, lakes / salt flats, flow accumulation,
+        river trees (split only in deltas), erosion.
+NM5  ❌ Climate: tilt, wind belts, currents, moisture + rain shadow, climate
+        classes, biome painting, forests, mountain art; progress card;
+        doc.worldgen + regenerate one stage; data maps + map views.
+NM6  ❌ Part of my world: scale ladder, area picker with true size + fit
+        readout, globe reprojection, resample / refine / from-context modes,
+        inheritance, push to parent; flat region generator.
+        Found 2026-12-02: detailRect.ts crops raw equirect px, so a detail of a
+        globe at 60 deg latitude is stretched 2x east-west.
+NM7  ❌ People: habitability, settlements, roads, kingdoms + provinces on
+        natural borders, cultures / names, nested borders, domains layer,
+        landmark tiers + density slider; chat generator commands.
+NM8  ❌ Seamless zoom on the Atlas page: stacked pyramids, prefetch,
+        crossfade, camera re-rooting; then globe -> flat hand-over.
+NM9  ❌ City / town generator (vectors), "Make a city map" from a pin.
+NM10 ❌ Dungeon / cave / wilderness / building / ship generators; point-crawl,
+        hex-crawl, sea chart, Underdark, planar kinds.
+NM11 ❌ Economy, faiths, heraldry: F10 demographics, F11 resources + trade
+        routes + each town's main export (user's idea, RR20), F16 religions
+        as a domain layer, F8 heraldry and flags.
+NM12 ❌ At the table: small world calendar (date per campaign, extendable by
+        the Calendar page), F1 travel planner, F2 party on the atlas, F4
+        weather of the day.
+NM13 ❌ Outputs: F9 automatic legend, F7 in-world handout maps, F21 atlas
+        book PDF.
+(F3 -> NM5, F17 -> NM5, F20 -> NM6, F15 -> NM7, F14 + F18 -> NM8, F22 -> PV.)
+
+
 PLAYER VIEW (PV) - its own phase, after map editor Phase 8 (user's call 2026-11-29)
 -----------
 A separate, logged-in screen for PLAYERS - not the DM's app with things hidden.
