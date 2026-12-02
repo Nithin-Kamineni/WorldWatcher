@@ -64,6 +64,9 @@ import { scatterCursorKey, scatterCursorPoints } from '../core/scatter/scatterCu
 import { SCATTER_TOOL_ID } from '../core/tools/scatterTool';
 import { pixiBlendMode, syncBackBuffer } from './blendModes';
 import { FloorHider } from './floorHider';
+import { ViewHider } from './viewHider';
+import { ClimateOverlayRenderer } from './ClimateOverlayRenderer';
+import { mapViewState } from '../core/view/mapView';
 import { GlobeView } from './GlobeView';
 import { seamOverhang, seamShifts, type SeamOverhang } from '../core/globe/seamWrap';
 import type { Texture as GlobeTexture } from 'pixi.js';
@@ -135,6 +138,9 @@ export class EditorScene {
   /** Plan/10 GLB1: the Unexplored blackout (atlas) in overlaySlots.unexplored - GM veil on screen,
    * opaque when previewing as players; exports pick the mode through `exportUnexplored`. */
   readonly unexplored: UnexploredRenderer;
+  /** Plan 12 S4: the climate data maps and the seasons look in overlaySlots.climate (editor-only;
+   * never exported - the globe texture does draw it). */
+  readonly climate: ClimateOverlayRenderer;
   /** Plan/10 GLB2: how a region render draws the Unexplored layer - 'hidden' (default: the GM
    * render and every plain export) or 'player' (the player render, opaque). Set only for the
    * length of a pass, like `exportHiddenLayers` (editor/io/exporter.ts). */
@@ -203,6 +209,9 @@ export class EditorScene {
     /** Plan/10 GLB1: the Unexplored blackout - above labels and overlays (it covers names,
      * compass and frame too), under traceOver / measure / pins. Exported only in 'player' mode. */
     unexplored: new Container(),
+    /** Plan 12 S4: the climate data map / seasons look - above the graded map (right over
+     * traceUnder), under the grid, boxes and labels. Editor-only: never exported. */
+    climate: new Container(),
   };
   /** Phase 8 publish: layer ids a region render draws as hidden (the player render hides the
    * GM-only layers, editor/io/publisher.ts); null = none. Set only for the length of a pass. */
@@ -223,6 +232,8 @@ export class EditorScene {
   readonly layerContainerSources: ((layerId: string) => readonly (Container | null | undefined)[])[] = [];
   /** Phase 7: hides every off-floor layer (render/floorHider.ts). */
   private readonly floorHider = new FloorHider();
+  /** Plan 12 S4: the map views switch's layer hiding (render/viewHider.ts). */
+  private readonly viewHider = new ViewHider();
   /** Phase 6 renderers' export hooks: each runs before a region render (bring its scene up to
    * date, hide its tool UI) and may return a restore function run afterwards. */
   readonly regionRenderHooks: (() => (() => void) | void)[] = [];
@@ -318,6 +329,20 @@ export class EditorScene {
     this.unexplored = new UnexploredRenderer(editor);
     this.regionRenderHooks.push(() => this.unexplored.beginRegionRender(this.exportUnexplored));
     this.layerContainerSources.push((id) => this.unexplored.containersFor(id));
+    // Plan 12 S4: pin groups' containers too (the map views hide pins at render time).
+    this.layerContainerSources.push((id) => this.pins.containersFor(id));
+    // Plan 12 S4: the climate data maps / seasons (editor-only) and the map views' hiding - a
+    // region render (export, minimap, publish) shows the document as the layers have it.
+    this.climate = new ClimateOverlayRenderer(editor);
+    this.regionRenderHooks.push(() => {
+      const restore = this.climate.beginRegionRender();
+      this.viewHider.release(this.editor.doc);
+      this.applyFloor(null);
+      return restore;
+    });
+    // The globe texture shows the view: redraw it whole when the overlay or the view changes.
+    this.globe.invalidateWhen(() => this.climate.version);
+    this.globe.invalidateWhen(() => mapViewState(editor).view);
     this.uninstallWallDetect = installWallDetect(editor, this); // "Detect walls from render"
     // Territory coast snapping reads the live field back on demand (never per frame).
     setCoastFieldProvider(editor, {
@@ -424,6 +449,10 @@ export class EditorScene {
     this.lookRoot.addChild(os.gridUnder);
     this.world.addChildAt(os.traceUnder, this.world.getChildIndex(this.lookRoot) + 1);
     this.world.addChildAt(os.gridOver, this.world.getChildIndex(os.traceUnder) + 1);
+    // Plan 12 S4: the climate overlay between traceUnder and gridOver.
+    os.climate = new Container({ label: 'climate' });
+    this.world.addChildAt(os.climate, this.world.getChildIndex(os.gridOver));
+    this.climate.build(os.climate);
     this.world.addChildAt(os.boxes, this.world.getChildIndex(os.gridOver) + 1);
     this.world.addChildAt(os.labels, this.world.getChildIndex(os.boxes) + 1);
     this.world.addChildAt(os.overlays, this.world.getChildIndex(os.labels) + 1);
@@ -504,6 +533,7 @@ export class EditorScene {
     this.lights.teardown();
     this.filters.teardown();
     this.unexplored.teardown();
+    this.climate.teardown();
     this.lookRoot = null;
     this.app = null;
     this.world = null;
@@ -698,7 +728,9 @@ export class EditorScene {
     this.lights.update(this.frameStart); // before the filters: night binds the light map
     this.filters.update(this.frameStart);
     this.unexplored.update(); // Plan/10 GLB1
+    this.climate.update(); // Plan 12 S4 (a couple of compares while off)
     this.applyFloor(null); // Phase 7: after every renderer's own visibility sync
+    this.viewHider.apply(this.editor.doc, mapViewState(this.editor).view, (id) => this.layerContainers(id)); // Plan 12 S4
     this.selectionOverlay?.update(this.frameStart);
     this.riverOverlay?.update();
     this.objectSelectionOverlay?.update();
@@ -829,7 +861,7 @@ export class EditorScene {
     const texels = this.fieldWidth * this.fieldHeight;
     // GPU field: r16float target + R8 coverage + two u32 seed buffers (+ the half-float staging on WebGPU).
     const field = this.gpuField ? texels * (2 + 1 + 8 + (this.gpuField.backend === 'webgpu' ? 2 : 0)) : (this.fieldCpu?.length ?? 0);
-    return this.gpuTileBytes + field + (this.look?.gpuBytes ?? 0) + (this.fresh?.gpuBytes ?? 0) + (this.elev?.gpuBytes ?? 0) + this.colourPaint.gpuBytes + this.texturePaint.gpuBytes() + this.objects.gpuBytes + this.paths.gpuBytes + this.labels.gpuBytes + this.lights.gpuBytes + this.globe.gpuBytes + this.unexplored.gpuBytes;
+    return this.gpuTileBytes + field + (this.look?.gpuBytes ?? 0) + (this.fresh?.gpuBytes ?? 0) + (this.elev?.gpuBytes ?? 0) + this.colourPaint.gpuBytes + this.texturePaint.gpuBytes() + this.objects.gpuBytes + this.paths.gpuBytes + this.labels.gpuBytes + this.lights.gpuBytes + this.globe.gpuBytes + this.unexplored.gpuBytes + this.climate.gpuBytes;
   }
 
   onGovernorChange(change: GovernorChange): void {

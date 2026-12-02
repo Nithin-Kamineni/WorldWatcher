@@ -24,7 +24,8 @@
 import type { Editor } from '../Editor';
 import { ensureElevationLayer } from '../document/elevation';
 import { landLayerId } from '../procgen/applyLandmass';
-import { buildTileInputs, buildWorld, fullGridSize, WORLD_CELLS, worldRecord, type StageListener, type WorldRunSpec } from './pipeline';
+import { buildClimateFields, buildTileInputs, buildWorld, fullGridSize, WORLD_CELLS, worldRecord, type StageListener, type WorldRunSpec } from './pipeline';
+import type { ClimateFields } from './climateRecord';
 import { ensureFreshwaterLayer } from '../document/freshwater';
 import { riverItemParams, riverPoints, type RiverItem } from '../document/rivers';
 import { riverGeometry, riverRunner } from '../procgen/applyRiver';
@@ -50,6 +51,8 @@ export interface WorldBuildResult {
 export interface WorldgenRunner {
   build(spec: WorldRunSpec, kmPerPx: number | null, onStage?: StageListener): Promise<WorldBuildResult>;
   tiles(inputs: TileInputs, grid: WorldMaskGrid, opts?: { onProgress?: (done: number, total: number) => void; signal?: AbortSignal }): Promise<WorldTile[]>;
+  /** S4: rebuild a world and return only its compact climate fields (data maps, seasons, probe). */
+  fields(spec: WorldRunSpec): Promise<ClimateFields>;
 }
 
 export function abortError(): Error {
@@ -59,6 +62,9 @@ export function abortError(): Error {
 }
 
 export const syncWorldgenRunner: WorldgenRunner = {
+  async fields(spec) {
+    return buildClimateFields(buildWorld(spec));
+  },
   async build(spec, kmPerPx, onStage) {
     const b = buildWorld(spec, onStage);
     return { inputs: buildTileInputs(b), record: worldRecord(b, { kmPerPx }), rivers: b.water.rivers };

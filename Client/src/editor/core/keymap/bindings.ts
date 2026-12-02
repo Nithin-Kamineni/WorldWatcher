@@ -51,6 +51,7 @@ export const ACTION_BINDINGS: readonly BindingDef[] = [
   { id: 'view.panels', label: 'Hide / show panels', group: 'View', defaults: both('Tab'), modes: BOTH },
   { id: 'grid.toggle', label: 'Grid on / off', group: 'View', defaults: both('#'), modes: BOTH },
   { id: 'view.globe', label: 'Flat / Globe view', hint: 'Globe maps (2:1): the map wrapped on a sphere - drag rotates, wheel zooms, Home resets.', group: 'View', defaults: { atlas: 'Alt+G' }, modes: ['atlas'] },
+  { id: 'view.nextMapView', label: 'Next map view', hint: 'Physical → Political → Climate → Biomes → Winds & currents (maps with a generated world).', group: 'View', defaults: { atlas: 'Alt+V' }, modes: ['atlas'] },
   { id: 'view.lighting', label: 'Preview lighting', hint: 'Lights and night filters drawn live (view only).', group: 'View', defaults: {}, modes: ['battlemap'] },
   // Plan/11 UI8 (§3.7, §5.2): the map chat. Ctrl+J opens / closes it in its current layout;
   // chat.layout is the palette's "Map chat: next layout" (a page action, so it can take a key).

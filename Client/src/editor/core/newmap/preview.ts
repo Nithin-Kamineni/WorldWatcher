@@ -4,10 +4,12 @@
  *            water / ground / coast colours.
  *   Height   today's elevation generator (procgen/elevation.ts, the very function
  *            `elevation.generate` runs) on that land; sea depth by distance from the coast.
- *   Climate  STAND-IN until S4: mean temperature from latitude, lapse rate on height, the
- *            climate settings' shift.
- *   Biomes   STAND-IN until S4: a 10-biome classifier on that temperature and a moisture from
- *            distance to the sea (+ a dry subtropical belt).
+ *   Climate  Engine kinds (S4): the world engine's annual mean temperature or annual rain
+ *            (`previewBaseFromMasks`' `engine`) - what Generate makes. Other kinds: a STAND-IN - mean
+ *            temperature from latitude, lapse rate on height, the climate settings' shift.
+ *   Biomes   Engine kinds (S4): the engine's 12 biomes in their data-map colours. Other kinds: a
+ *            STAND-IN 10-biome classifier on that temperature and a moisture from distance to the
+ *            sea (+ a dry subtropical belt).
  *   Kingdoms STAND-IN until S6: a seeded flood fill from N capitals over land.
  *
  * Everything is a pure function of the inputs (integer hashes, polynomial trig - props/math), so
@@ -19,7 +21,7 @@ import { terrainNoise } from '../raster/noise';
 import { cachedHeights, rowWeights, solveWaterLevel } from './landSolve';
 import type { LandmassParams, LandmassProjection } from '../procgen/landmass';
 import type { ClimateSettings, Relief } from './mapKinds';
-import { reliefArgs } from './mapKinds';
+import { climateShift, reliefArgs } from './mapKinds';
 import type { WorldSettings } from '../worldgen/settings';
 
 export type PreviewView = 'land' | 'height' | 'biomes' | 'climate' | 'kingdoms';
@@ -42,7 +44,8 @@ export interface PreviewInput {
   /** Real km per canvas px (null = a diagram: areas are not given). */
   kmPerPx: number | null;
   relief: Relief;
-  climate: ClimateSettings;
+  /** The stand-in previews read only these two (engine kinds take the engine's climate). */
+  climate: Pick<ClimateSettings, 'temperature' | 'rainfall'>;
   /** North and south edge latitudes (globe 90 .. -90). */
   latitudes: [number, number];
   realms: number;
@@ -71,7 +74,25 @@ export interface PreviewBase {
   /** Lazily filled. */
   climate?: { temp: Float32Array; moist: Float32Array };
   realms?: Int16Array;
+  /** S4, engine kinds: the world engine's own climate and biomes (`previewBaseFromMasks`); the
+   * Biomes and Climate views draw these instead of the stand-ins. */
+  engine?: EngineClimate;
 }
+
+/** The world engine's climate at preview size (worldgen/preview.ts `WorldPreview` fields). */
+export interface EngineClimate {
+  /** Biome index per px into `palette`; 255 = sea or lake. */
+  biome: Uint8Array;
+  /** Annual mean °C per px. */
+  tempC: Int8Array;
+  /** Annual rain, mm per px (land). */
+  rainMm: Uint16Array;
+  /** The biome colours, by index (worldgen/biomes.ts BIOMES in BIOME_IDS order). */
+  palette: readonly string[];
+}
+
+/** Which field the Climate view shows. */
+export type ClimateLayer = 'temperature' | 'rain';
 
 // ------------------------------------------------------------------------------ helpers
 
@@ -226,8 +247,9 @@ export function previewBase(input: PreviewInput): PreviewBase {
 
 /** Plan 12 S2: a base from masks someone else made - the world engine's preview
  * (worldgen/preview.ts `previewMasks`) - so every view, the stats and the globe read it exactly
- * like today's generator's. `input.land` only says "there is land"; the shape is the masks. */
-export function previewBaseFromMasks(input: PreviewInput, mask: Uint8Array, elev: Uint8Array): PreviewBase {
+ * like today's generator's. `input.land` only says "there is land"; the shape is the masks.
+ * S4: `engine` = the engine's climate and biomes, which the Biomes and Climate views then draw. */
+export function previewBaseFromMasks(input: PreviewInput, mask: Uint8Array, elev: Uint8Array, engine?: EngineClimate): PreviewBase {
   const { gridW: w, gridH: h, projection } = input;
   const rw = rowWeights(h, projection);
   let land = 0;
@@ -250,6 +272,7 @@ export function previewBaseFromMasks(input: PreviewInput, mask: Uint8Array, elev
     seaDist: chamfer(w, h, (i) => mask[i] >= 128, wrap),
     landDist: chamfer(w, h, (i) => mask[i] < 128, wrap),
     input,
+    ...(engine ? { engine } : {}),
   };
 }
 
@@ -268,12 +291,13 @@ export function climateOf(base: PreviewBase): {
   const noise = terrainNoise((seed ^ 0xc11a7e) >>> 0, Math.max(8, w / 6));
   // Preview px in km (distance to the sea drives rain).
   const kmPerPreviewPx = input.kmPerPx ? (input.kmPerPx * input.canvasW) / w : 10;
+  const shift = climateShift(input.climate);
   for (let y = 0; y < h; y++) {
     const lat = latOf(base, y);
     const alat = Math.abs(lat);
     const c = cosT(lat / 360);
     // Equator ~27 °C, poles ~ -25 °C at sea level (Earth's annual means).
-    const t0 = -25 + 52 * c + input.climate.tempShift;
+    const t0 = -25 + 52 * c + shift.tempShift;
     // The dry subtropical belt near 27°.
     const belt = Math.max(0, 1 - Math.abs(alat - 27) / 12);
     for (let x = 0; x < w; x++) {
@@ -287,7 +311,7 @@ export function climateOf(base: PreviewBase): {
       }
       const dKm = (landDist[i] / 3) * kmPerPreviewPx;
       let m = 1 / (1 + dKm / 1800);
-      m = m * (1 - 0.45 * belt) * input.climate.wetness + n * 0.12;
+      m = m * (1 - 0.45 * belt) * shift.wetness + n * 0.12;
       moist[i] = m < 0 ? 0 : m > 1 ? 1 : m;
     }
   }
@@ -452,10 +476,31 @@ export const TEMP_STOPS: ReadonlyArray<[number, string]> = [
   [30, '#b40426'],
 ];
 const TEMP_RGB: ReadonlyArray<[number, RGB]> = TEMP_STOPS.map(([v, c]) => [v, hexToRgb(c)]);
+/** Annual rain, mm (the engine's Climate view on "Rain"). */
+export const RAIN_STOPS: ReadonlyArray<[number, string]> = [
+  [0, '#e9d8a6'],
+  [250, '#d9c27a'],
+  [600, '#a9c46c'],
+  [1200, '#4f9a5a'],
+  [2200, '#2a7a8c'],
+  [3500, '#23457a'],
+];
+const RAIN_RGB: ReadonlyArray<[number, RGB]> = RAIN_STOPS.map(([v, c]) => [v, hexToRgb(c)]);
 
-/** RGBA bytes of one view. */
-export function renderPreview(base: PreviewBase, view: PreviewView): Uint8ClampedArray {
+const paletteCache = new WeakMap<readonly string[], RGB[]>();
+const paletteRgb = (p: readonly string[]): RGB[] => {
+  let v = paletteCache.get(p);
+  if (!v) paletteCache.set(p, (v = p.map(hexToRgb)));
+  return v;
+};
+
+/** RGBA bytes of one view. `climateLayer` picks temperature or rain for the Climate view (rain
+ * needs the engine; the stand-ins have temperature only). */
+export function renderPreview(base: PreviewBase, view: PreviewView, climateLayer: ClimateLayer = 'temperature'): Uint8ClampedArray {
   const { w, h, mask, elev, seaDist, input } = base;
+  const eng = base.engine && base.engine.biome.length === w * h ? base.engine : null;
+  const pal = eng ? paletteRgb(eng.palette) : null;
+  const rain = !!eng && climateLayer === 'rain';
   const out = new Uint8ClampedArray(w * h * 4);
   const water = hexToRgb(input.colours.water);
   const ground = hexToRgb(input.colours.ground);
@@ -465,7 +510,7 @@ export function renderPreview(base: PreviewBase, view: PreviewView): Uint8Clampe
     const depth = ramp(DEPTH, seaDist[i]);
     return view === 'height' ? depth : mix(water, depth, 0.35);
   };
-  const cl = view === 'climate' || view === 'biomes' ? climateOf(base) : null;
+  const cl = !eng && (view === 'climate' || view === 'biomes') ? climateOf(base) : null;
   const realms = view === 'kingdoms' ? realmsOf(base) : null;
   for (let y = 0; y < h; y++) {
     for (let x = 0; x < w; x++) {
@@ -480,10 +525,14 @@ export function renderPreview(base: PreviewBase, view: PreviewView): Uint8Clampe
           land = ramp(HYPSO, elev[i]);
           break;
         case 'climate':
-          land = ramp(TEMP_RGB, cl!.temp[i]);
+          land = eng ? (rain ? ramp(RAIN_RGB, eng.rainMm[i]) : ramp(TEMP_RGB, eng.tempC[i])) : ramp(TEMP_RGB, cl!.temp[i]);
           break;
         case 'biomes':
-          land = BIOME_RGB[classifyBiome(cl!.temp[i], cl!.moist[i], elev[i])];
+          if (eng) {
+            const b = eng.biome[i];
+            // 255 = a lake (or a coast px the biome grid calls sea): water
+            land = b < pal!.length ? pal![b] : water;
+          } else land = BIOME_RGB[classifyBiome(cl!.temp[i], cl!.moist[i], elev[i])];
           break;
         case 'kingdoms': {
           const r = realms![i];
@@ -500,7 +549,8 @@ export function renderPreview(base: PreviewBase, view: PreviewView): Uint8Clampe
         }
       }
       let sea = seaColour(i);
-      if (view === 'climate' && cl) sea = mix(ramp(TEMP_RGB, cl.temp[i]), water, 0.6);
+      if (view === 'climate' && eng && !rain) sea = mix(ramp(TEMP_RGB, eng.tempC[i]), water, 0.6);
+      else if (view === 'climate' && cl) sea = mix(ramp(TEMP_RGB, cl.temp[i]), water, 0.6);
       let c = a >= 1 ? land : a <= 0 ? sea : mix(sea, land, a);
       // The coast line: strongest where the anti-aliased edge crosses half land, so it stays
       // as smooth as the mask when the preview is scaled up.

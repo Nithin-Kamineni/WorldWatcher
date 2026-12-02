@@ -162,6 +162,69 @@ export function SliderRow({
   );
 }
 
+/** A labelled two-thumb slider (low, high) - SliderRow's look for a span ("Latitudes  62° N – 22° N"). */
+export function RangeRow({
+  label,
+  value,
+  display,
+  min,
+  max,
+  step = 1,
+  minDistance = 1,
+  onChange,
+  testId,
+  ends,
+}: {
+  label: string;
+  value: [number, number];
+  display: string;
+  min: number;
+  max: number;
+  step?: number;
+  minDistance?: number;
+  onChange: (v: [number, number]) => void;
+  testId: string;
+  ends?: [string, string];
+}) {
+  return (
+    <Box>
+      <Stack direction="row" sx={{ alignItems: 'baseline', justifyContent: 'space-between' }}>
+        <Typography variant="body2">{label}</Typography>
+        <Typography variant="body2" color="text.secondary" data-testid={`${testId}-value`}>
+          {display}
+        </Typography>
+      </Stack>
+      <Slider
+        size="small"
+        value={value}
+        min={min}
+        max={max}
+        step={step}
+        disableSwap
+        data-testid={testId}
+        getAriaLabel={(i) => (i === 0 ? `${label}: low end` : `${label}: high end`)}
+        onChange={(_, v, thumb) => {
+          const [a, b] = v as number[];
+          // keep the two ends apart, moving only the thumb being dragged
+          if (b - a < minDistance) onChange(thumb === 0 ? [Math.min(a, max - minDistance), Math.min(a, max - minDistance) + minDistance] : [Math.max(b, min + minDistance) - minDistance, Math.max(b, min + minDistance)]);
+          else onChange([a, b]);
+        }}
+        sx={{ mt: -0.5, mb: ends ? -1 : -0.5 }}
+      />
+      {ends && (
+        <Stack direction="row" sx={{ justifyContent: 'space-between' }}>
+          <Typography variant="caption" color="text.secondary" sx={{ fontSize: '0.7rem' }}>
+            {ends[0]}
+          </Typography>
+          <Typography variant="caption" color="text.secondary" sx={{ fontSize: '0.7rem' }}>
+            {ends[1]}
+          </Typography>
+        </Stack>
+      )}
+    </Box>
+  );
+}
+
 /** A labelled − n + stepper ("Continents   − 4 +"). Arrow keys on the value step it too. */
 export function StepperRow({ label, value, min, max, onChange, testId, unit }: { label: string; value: number; min: number; max: number; onChange: (v: number) => void; testId: string; unit?: (v: number) => string }) {
   const set = (v: number) => onChange(Math.max(min, Math.min(max, v)));

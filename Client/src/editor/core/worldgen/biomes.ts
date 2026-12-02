@@ -16,7 +16,7 @@
 import { cosT } from '../props/math';
 import { pixelPoint, nearestCells, type Mesh, type MeshDomain } from './mesh';
 import { ROCK_TYPES } from './featureLists';
-import type { ClimatePt, ClimateResult } from './climate';
+import { coarseSampler, type ClimatePt, type ClimateResult } from './climate';
 import { fbm3, HEIGHT_UNIT_M } from './tectonics';
 import type { WaterResult } from './water';
 
@@ -203,6 +203,8 @@ export interface BiomeInputs {
   seed: number;
   mesh?: Mesh;
   rock?: Uint8Array;
+  /** Previews: skip volcanic soils and the fertile-spot list. */
+  lite?: boolean;
 }
 
 export function biomeStage(inp: BiomeInputs): BiomeResult {
@@ -215,8 +217,8 @@ export function biomeStage(inp: BiomeInputs): BiomeResult {
   const nm = BIOME_MATERIALS.length;
 
   // ---- three coherent noise fields at half resolution (the soft edges' jitter)
-  const nw = Math.max(8, W >> 1);
-  const nh = Math.max(4, H >> 1);
+  const nw = Math.max(8, W >> 2);
+  const nh = Math.max(4, H >> 2);
   const N = [new Float32Array(nw * nh), new Float32Array(nw * nh), new Float32Array(nw * nh)];
   {
     const p = new Float64Array(3);
@@ -227,11 +229,12 @@ export function biomeStage(inp: BiomeInputs): BiomeResult {
         for (let k = 0; k < 3; k++) N[k][y * nw + x] = fbm3(p[0] * 9 + 3.3 * k, p[1] * 9 + 1.9 * k, zz * 9 + 5.1 * k, 3, (seed ^ (0x61b0 + k * 0x1f3)) | 0);
       }
   }
-  const nAt = (k: number, x: number, y: number) => N[k][Math.min(nh - 1, ((y * nh) / H) | 0) * nw + Math.min(nw - 1, ((x * nw) / W) | 0)];
+  const samplers = N.map((f) => coarseSampler(f, nw, nh, W, H, sphere));
+  const nAt = (k: number, x: number, y: number) => samplers[k](x, y);
 
   // ---- volcanic soils: rock per px at quarter resolution through the mesh
   const volcanic = new Uint8Array(n);
-  if (inp.mesh && inp.rock) {
+  if (inp.mesh && inp.rock && !inp.lite) {
     const VOL = ROCK_TYPES.indexOf('volcanic');
     const BAS = ROCK_TYPES.indexOf('basalt');
     const p = new Float64Array(3);
@@ -368,7 +371,7 @@ export function biomeStage(inp: BiomeInputs): BiomeResult {
       if (pAnn < 150) sl *= 0.5;
       sl = clamp01(sl);
       soil[i] = Math.round(sl * 255);
-      if (kind && sl > 0.7 && (i & 1) === 0) fertCands.push({ i, score: sl + 0.001 * nAt(0, x, y), kind });
+      if (!inp.lite && kind && sl > 0.7 && (i & 1) === 0) fertCands.push({ i, score: sl + 0.001 * nAt(0, x, y), kind });
 
       landW += rw;
       bShare[best] += rw;

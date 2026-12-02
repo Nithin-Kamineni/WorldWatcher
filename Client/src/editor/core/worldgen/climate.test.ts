@@ -29,7 +29,7 @@ const spec = (s: Partial<WorldSettings>, over: Partial<WorldRunSpec> = {}): Worl
   ...over,
 });
 
-const GOLDEN = { climate: '2917a02c' };
+const GOLDEN = { climate: 'ec4c78e5' };
 
 function climateHash(b: ReturnType<typeof buildWorld>): string {
   let h = 0x811c9dc5;

@@ -372,9 +372,19 @@ NM4  ✅ Drainage: priority flood, lakes / salt flats, flow accumulation,
         R3 click-a-source downhill rivers (procgen/downhill.ts). Rain is a
         stand-in until NM5 (climate) replaces moistureProxy; wetlands, karst
         and falls are data until NM5 data maps / NM7 pins draw them.
-NM5  ❌ Climate: tilt, wind belts, currents, moisture + rain shadow, climate
+NM5  ✅ Climate: tilt, wind belts, currents, moisture + rain shadow, climate
         classes, biome painting, forests, mountain art; progress card;
         doc.worldgen + regenerate one stage; data maps + map views.
+        DONE 2026-12-02 (Plan 12 S4): worldgen/climate.ts (RR3 RR10 RR11 RR12
+        RR13 RR16) + biomes.ts (Koppen, 12 biomes, RR17 soft edges, RR18 soil),
+        rain feeds water, Biomes texture layer, regenerate climate, forests +
+        R4 mountain art (world.forests / world.mountains), map views + data
+        maps + F17 seasons + F3 "what's here" encounter tables, New map Climate
+        group on the engine; e2e world-climate.spec.ts. Left: data maps take a
+        few seconds the first time (no spinner); day/night on the globe;
+        hidden territories/pins still editable; views not remembered per map;
+        forest/mountain art sorting by name untested on the full catalogue;
+        New map has no "plant forests" option (Map menu action only).
 NM6  ❌ Part of my world: scale ladder, area picker with true size + fit
         readout, globe reprojection, resample / refine / from-context modes,
         inheritance, push to parent; flat region generator.

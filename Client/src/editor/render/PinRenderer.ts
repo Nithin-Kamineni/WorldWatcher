@@ -454,6 +454,13 @@ export class PinRenderer {
     return { id, x: n.pin.x, y: n.pin.y, k: n.k, display: pinDisplay(ed, n.pin) };
   }
 
+  /** Plan 12 S4 (EditorScene.layerContainerSources): a pin group's container, so the map views
+   * can hide it at render time (the globe skips markers of a hidden group too). */
+  containersFor(layerId: string): Container[] {
+    const g = this.groups.get(layerId);
+    return g ? [g.root] : [];
+  }
+
   /** Plan/10 globe view (render/GlobeView.ts): every marker as drawn - pins of visible groups and
    * the pin tool's ghost - with its image-px tip, texture, hover / selection scale factor and
    * alpha (the group's opacity x the pin's own - faded under the Unexplored mask, `unexplored`).

@@ -19,6 +19,8 @@ import {
   hexPx,
   usesEngine,
   worldSettingsOf,
+  climateShift,
+  climateSummary,
   initialKind,
   kindsInGroup,
   mapKind,
@@ -32,7 +34,7 @@ import {
   type MapKindId,
 } from './mapKinds';
 import { buildNewMapPlan, layoutCommands, layoutSquares, previewGrid, previewInput, solvedWaterLevel, transformLayout } from './newMapPlan';
-import { normalizeWorldSettings } from '../worldgen/settings';
+import { normalizeWorldSettings, temperatureLabel } from '../worldgen/settings';
 
 const mk = (id: MapKindId, pxLong = 8192, seed = 4242) => defaultSettings(id, { pxLong, seed });
 
@@ -273,8 +275,47 @@ describe('recipes', () => {
       erosion: 0.45,
       mountains: RELIEF_MOUNTAINS.some,
       roughness: 0.55,
+      // S4: the Climate group, Earth's on the Earth-like preset; a globe spans the poles
+      temperature: 14,
+      rainfall: 0.5,
+      tilt: 23.5,
+      moons: 1,
+      iceCaps: 0,
+      latNorth: 90,
+      latSouth: -90,
+      paintBiomes: true,
     });
     expect(plan.recipe!.done).toBe('Generated the world on the globe (seed 777, 30% land, plates and relief) - undo (Ctrl+Z) takes it back to open sea');
+  });
+
+  it('S4: presets keep meaning what they meant on the engine (temperature = 14 + shift, rainfall = wetness / 2)', () => {
+    const climate = (kind: 'world' | 'continent' | 'kingdom', preset: string) => applyPreset(mk(kind), preset).climate;
+    expect(climate('world', 'earth-like')).toMatchObject({ temperature: 14, rainfall: 0.5, tilt: 23.5, moons: 1, iceCaps: 0 });
+    // Ice age: -12 °C, 80 % of Earth's rain, and more ice than the temperature alone gives
+    expect(climate('world', 'ice-age')).toMatchObject({ temperature: 2, rainfall: 0.4, iceCaps: 0.5 });
+    expect(temperatureLabel(climate('world', 'ice-age').temperature)).toBe('Ice age');
+    // Dry world: +6 °C, 40 % of Earth's rain
+    expect(climate('world', 'dry-world')).toMatchObject({ temperature: 20, rainfall: 0.2 });
+    expect(climate('continent', 'archipelago')).toMatchObject({ temperature: 18, rainfall: 0.6 });
+    expect(climate('kingdom', 'lakes-marsh')).toMatchObject({ temperature: 14, rainfall: 0.7 });
+    expect(climate('kingdom', 'highlands')).toMatchObject({ temperature: 11, rainfall: 0.5 });
+    // the stand-in previews still see S1's numbers
+    expect(climateShift(climate('world', 'ice-age'))).toEqual({ tempShift: -12, wetness: 0.8 });
+    expect(climateShift(climate('world', 'earth-like'))).toEqual({ tempShift: 0, wetness: 1 });
+  });
+
+  it('S4: a flat kind starts at its own latitudes; a preset keeps the span and Paint biomes; the recipe carries them', () => {
+    const s = mk('continent');
+    expect(s.climate).toMatchObject({ latNorth: 62, latSouth: 22 });
+    const moved = { ...s, climate: { ...s.climate, latNorth: 10, latSouth: -30, paintBiomes: false, tilt: 40 } };
+    const re = applyPreset(moved, 'archipelago');
+    expect(re.climate).toMatchObject({ latNorth: 10, latSouth: -30, paintBiomes: false, tilt: 23.5 });
+    const args = buildNewMapPlan(moved).recipe!.commands.find((c) => c.name === 'world.generate')!.args;
+    expect(args).toMatchObject({ latNorth: 10, latSouth: -30, paintBiomes: false, tilt: 40 });
+    expect(climateSummary(moved.climate, { engine: true, flat: true })).toBe('Temperate 14 °C · Earth-like rain · 40° tilt · 10° N – 30° S');
+    expect(climateSummary(mk('kingdom').climate, { flat: true })).toBe('Temperate 14 °C · Earth-like rain · 50° N – 38° N');
+    // the stand-in preview reads the span too
+    expect(previewInput(moved, { water: '#000000', ground: '#ffffff', coast: '#888888' })!.latitudes).toEqual([10, -30]);
   });
 
   it('flat maps can have land (P3): Continent runs the engine flat, Empty sea does not', () => {

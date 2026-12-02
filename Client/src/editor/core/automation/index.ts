@@ -8,6 +8,8 @@ import { registerFreshwaterCommands } from './freshwaterCommands';
 import { registerElevationCommands } from './elevationCommands';
 import { registerLandmassCommands } from './landmassCommands';
 import { registerWorldCommands } from './worldCommands';
+import { registerClimateCommands } from './climateCommands';
+import { registerVegetationCommands } from './vegetationCommands';
 import { registerLookCommands } from './lookCommands';
 import { registerObjectCommands } from './objectCommands';
 import { registerPathCommands } from './pathCommands';
@@ -55,6 +57,8 @@ export function createAutomationRegistry(): CommandRegistry {
   registerEditorCommands(registry);
   registerLandmassCommands(registry);
   registerWorldCommands(registry);
+  registerClimateCommands(registry);
+  registerVegetationCommands(registry); // Plan 12 S4: world.forests / world.mountains
   registerLookCommands(registry);
   registerTerrainCommands(registry);
   registerFreshwaterCommands(registry);

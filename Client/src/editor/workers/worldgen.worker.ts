@@ -3,10 +3,11 @@
  * tiles from that grid (the pool hands each worker one tile at a time); `preview` is the whole
  * engine at preview size for the New map screen and the Ctrl+G wizard. Results are transferred. */
 import { expose, transfer } from 'comlink';
-import { buildTileInputs, buildWorld, worldRecord, type StageListener, type WorldRunSpec } from '../core/worldgen/pipeline';
+import { buildClimateFields, buildTileInputs, buildWorld, worldRecord, type StageListener, type WorldRunSpec } from '../core/worldgen/pipeline';
 import { renderWorldTile, type TileInputs, type WorldMaskGrid, type WorldTile } from '../core/worldgen/raster';
 import type { WorldBuildResult } from '../core/worldgen/applyWorld';
-import { previewFromBuild, type WorldPreview } from '../core/worldgen/preview';
+import { previewFromBuild, previewTransfer, type WorldPreview } from '../core/worldgen/preview';
+import type { ClimateFields } from '../core/worldgen/climateRecord';
 
 const inputs = new Map<number, TileInputs>();
 
@@ -30,10 +31,13 @@ const api = {
       out.flatMap((r) => [...(r.land ? [r.land.buffer as ArrayBuffer] : []), ...(r.elev ? [r.elev.buffer as ArrayBuffer] : []), ...(r.fresh ? [r.fresh.buffer as ArrayBuffer] : []), ...(r.paint ?? []).flatMap((p) => (p ? [p.buffer as ArrayBuffer] : []))]),
     );
   },
+  fields(spec: WorldRunSpec): ClimateFields {
+    return buildClimateFields(buildWorld(spec));
+  },
   preview(spec: WorldRunSpec): WorldPreview {
     const t0 = performance.now();
     const p = previewFromBuild(buildWorld(spec), performance.now() - t0);
-    return transfer(p, [p.heights.buffer as ArrayBuffer]);
+    return transfer(p, previewTransfer(p));
   },
 };
 

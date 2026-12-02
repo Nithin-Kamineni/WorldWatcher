@@ -5,6 +5,8 @@ import { meshDomain, pixelPoint } from './mesh';
 import { PREVIEW_CELLS, type WorldBuild, type WorldRunSpec } from './pipeline';
 import type { WorldProjection, WorldSettings } from './settings';
 import { HEIGHT_UNIT_M, plateAt } from './tectonics';
+import { BIOME_IDS, BIOMES } from './biomes';
+import type { EngineClimate } from '../newmap/preview';
 
 export interface WorldPreview {
   width: number;
@@ -27,11 +29,31 @@ export interface WorldPreview {
    * preview px, and lakes as a 0/1 mask per px. */
   rivers: Array<{ points: number[]; width: number }>;
   lakes: Uint8Array;
+  /** S4: the climate and biome stages at preview size - what Generate paints. `biome` = BIOME_IDS
+   * index per px (255 = sea or lake); `tempC` = annual mean °C (rounded); `rainMm` = annual rain,
+   * mm (land; 0 on the sea). */
+  biome: Uint8Array;
+  tempC: Int8Array;
+  rainMm: Uint16Array;
   ms: number;
 }
 
+/** S4: the biomes in BIOME_IDS order (index = `WorldPreview.biome`), for the preview legends. */
+export const BIOME_LEGEND: ReadonlyArray<{ id: string; name: string; colour: string }> = BIOME_IDS.map((id) => ({ id, name: BIOMES[id].name, colour: BIOMES[id].colour }));
+const BIOME_PALETTE: readonly string[] = BIOME_LEGEND.map((b) => b.colour);
+
+/** S4: what the New map / Ctrl+G Biomes and Climate views draw from an engine preview. */
+export function previewClimate(p: Pick<WorldPreview, 'biome' | 'tempC' | 'rainMm'>): EngineClimate {
+  return { biome: p.biome, tempC: p.tempC, rainMm: p.rainMm, palette: BIOME_PALETTE };
+}
+
+/** The buffers a worker transfers with a preview. */
+export function previewTransfer(p: WorldPreview): ArrayBuffer[] {
+  return [p.heights.buffer, p.plates.buffer, p.lakes.buffer, p.biome.buffer, p.tempC.buffer, p.rainMm.buffer] as ArrayBuffer[];
+}
+
 export function previewSpec(settings: WorldSettings, projection: WorldProjection, aspect: number, width: number, height: number): WorldRunSpec {
-  return { settings, projection, aspect: projection === 'sphere' ? 2 : aspect, cells: PREVIEW_CELLS, gridW: width, gridH: height, canvas: { width, height } };
+  return { settings, projection, aspect: projection === 'sphere' ? 2 : aspect, cells: PREVIEW_CELLS, gridW: width, gridH: height, canvas: { width, height }, lite: true };
 }
 
 export function previewFromBuild(b: WorldBuild, ms: number): WorldPreview {
@@ -52,6 +74,28 @@ export function previewFromBuild(b: WorldBuild, ms: number): WorldPreview {
       pixelPoint(domain, width, height, x, y, p);
       plates[y * width + x] = plateAt(b.model, p[0], p[1], p[2]);
     }
+  // S4: climate + biomes (their grids are the relief grid; nearest resample in case one differs).
+  const n = width * height;
+  const biome = new Uint8Array(n).fill(255);
+  const tempC = new Int8Array(n);
+  const rainMm = new Uint16Array(n);
+  const cl = b.climate;
+  const bi = b.biomes;
+  for (let y = 0; y < height; y++) {
+    const cy = Math.min(cl.h - 1, ((y * cl.h) / height) | 0);
+    const by = Math.min(bi.h - 1, ((y * bi.h) / height) | 0);
+    for (let x = 0; x < width; x++) {
+      const i = y * width + x;
+      const c = cy * cl.w + Math.min(cl.w - 1, ((x * cl.w) / width) | 0);
+      const t = (cl.tJan[c] + cl.tJul[c]) * 0.5;
+      tempC[i] = t < -127 ? -127 : t > 127 ? 127 : Math.round(t);
+      if (cl.land[c]) {
+        const r = (cl.pJan[c] + cl.pJul[c]) * 6; // the mean of two months, x 12
+        rainMm[i] = r < 0 ? 0 : r > 65535 ? 65535 : Math.round(r);
+      }
+      biome[i] = bi.biome[by * bi.w + Math.min(bi.w - 1, ((x * bi.w) / width) | 0)];
+    }
+  }
   return {
     width,
     height,
@@ -65,6 +109,9 @@ export function previewFromBuild(b: WorldBuild, ms: number): WorldPreview {
     volcanoes: b.features.volcanoes.filter((v) => v.kind !== 'atoll').map((v) => ({ x: v.x, y: v.y, activity: v.activity })),
     rivers,
     lakes,
+    biome,
+    tempC,
+    rainMm,
     ms,
   };
 }

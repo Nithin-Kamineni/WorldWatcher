@@ -16,6 +16,7 @@ import FormControlLabel from '@mui/material/FormControlLabel';
 import IconButton from '@mui/material/IconButton';
 import MenuItem from '@mui/material/MenuItem';
 import Stack from '@mui/material/Stack';
+import Switch from '@mui/material/Switch';
 import TextField from '@mui/material/TextField';
 import ToggleButton from '@mui/material/ToggleButton';
 import ToggleButtonGroup from '@mui/material/ToggleButtonGroup';
@@ -48,6 +49,7 @@ import {
   fmtNum,
   kindsInGroup,
   landSummary,
+  latitudeText,
   mapKind,
   planetHint,
   presetsOf,
@@ -57,6 +59,7 @@ import {
   toKm,
   type AtlasKind,
   type BattleKind,
+  type ClimateSettings,
   type EngineSettings,
   type MapKindId,
   type NewMapSettings,
@@ -74,8 +77,8 @@ import { useVttImport } from '../useVttImport';
 import { KIND_ICONS } from './kindIcons';
 import { AtlasPreview, BattleSchematic } from './PreviewPane';
 import { groundFlat } from './groundColours';
-import { SettingsGroup, SliderRow, StepperRow } from './SettingsGroup';
-import { WORLD_LIMITS, erosionLabel, islandsLabel, lakesLabel, riversLabel, spreadLabel, volcanismLabel } from '../../../editor/core/worldgen/settings';
+import { RangeRow, SettingsGroup, SliderRow, StepperRow } from './SettingsGroup';
+import { WORLD_LIMITS, erosionLabel, iceCapsLabel, islandsLabel, lakesLabel, rainfallLabel, riversLabel, spreadLabel, temperatureLabel, tiltLabel, volcanismLabel } from '../../../editor/core/worldgen/settings';
 import { ImportPane, PartOfWorldPane, TemplatesPane } from './StartFromPanes';
 
 const RAIL_W = su(200);
@@ -468,29 +471,103 @@ export function NewMapScreen({ onClose, worldId, campaignId, defaultKind, pxLong
     </SettingsGroup>
   );
 
+  // Plan 12 S4: engine kinds pass these to world.generate; the other land kinds' climate shapes only
+  // their stand-in previews (they have no climate stage), so they get temperature, rain and where.
+  const setClimate = (patch: Partial<ClimateSettings>) => tweak({ climate: { ...settings.climate, ...patch } });
+  const flatMap = atlas?.projection === 'flat';
+  const cap = (t: string) => t.replace(/^./, (c) => c.toUpperCase());
+  const latitudeRow = flatMap && (
+    <RangeRow
+      label="Latitudes"
+      value={[settings.climate.latSouth, settings.climate.latNorth]}
+      display={`${latitudeText(settings.climate.latNorth)} – ${latitudeText(settings.climate.latSouth)}`}
+      min={-90}
+      max={90}
+      minDistance={2}
+      ends={['South pole', 'North pole']}
+      onChange={([south, north]) => setClimate({ latSouth: south, latNorth: north })}
+      testId="new-map-latitudes"
+    />
+  );
   const climateGroup = atlas?.generates && (
-    <SettingsGroup {...groupProps('climate')} title="Climate" summary={climateSummary(settings.climate)}>
+    <SettingsGroup
+      {...groupProps('climate')}
+      title="Climate"
+      summary={climateSummary(settings.climate, { engine, flat: flatMap })}
+      more={
+        engine ? (
+          <>
+            <StepperRow label="Moons" value={settings.climate.moons} min={WORLD_LIMITS.moons[0]} max={WORLD_LIMITS.moons[1]} onChange={(v) => setClimate({ moons: v })} testId="new-map-moons" />
+            <SliderRow
+              label="Ice caps"
+              value={settings.climate.iceCaps}
+              display={cap(iceCapsLabel(settings.climate.iceCaps))}
+              min={-1}
+              max={1}
+              step={0.05}
+              ends={['Less', 'More']}
+              onChange={(v) => setClimate({ iceCaps: v })}
+              testId="new-map-ice-caps"
+            />
+          </>
+        ) : undefined
+      }
+    >
       <SliderRow
         label="Temperature"
-        value={settings.climate.tempShift}
-        display={`${settings.climate.tempShift > 0 ? '+' : ''}${settings.climate.tempShift} °C vs Earth`}
-        min={-15}
-        max={10}
-        onChange={(v) => tweak({ climate: { ...settings.climate, tempShift: v } })}
+        value={settings.climate.temperature}
+        display={`${temperatureLabel(settings.climate.temperature)} · ${fmtNum(settings.climate.temperature)} °C`}
+        min={WORLD_LIMITS.temperature[0]}
+        max={WORLD_LIMITS.temperature[1]}
+        step={0.5}
+        ends={['Ice age', 'Hothouse']}
+        onChange={(v) => setClimate({ temperature: v })}
         testId="new-map-temperature"
       />
       <SliderRow
         label="Rainfall"
-        value={settings.climate.wetness}
-        display={`${Math.round(settings.climate.wetness * 100)}% of Earth`}
-        min={0.3}
-        max={1.6}
+        value={settings.climate.rainfall}
+        display={cap(rainfallLabel(settings.climate.rainfall))}
+        min={0}
+        max={1}
         step={0.05}
-        onChange={(v) => tweak({ climate: { ...settings.climate, wetness: v } })}
+        ends={['Arid', 'Soaked']}
+        onChange={(v) => setClimate({ rainfall: v })}
         testId="new-map-rainfall"
       />
+      {engine && (
+        <SliderRow
+          label="Tilt & seasons"
+          value={settings.climate.tilt}
+          display={`${fmtNum(settings.climate.tilt)}° · ${tiltLabel(settings.climate.tilt)}`}
+          min={WORLD_LIMITS.tilt[0]}
+          max={WORLD_LIMITS.tilt[1]}
+          step={0.5}
+          ends={['No seasons', 'Extreme']}
+          onChange={(v) => setClimate({ tilt: v })}
+          testId="new-map-tilt"
+        />
+      )}
+      {latitudeRow}
+      {engine && (
+        <FormControlLabel
+          sx={{ ml: 0, justifyContent: 'space-between' }}
+          labelPlacement="start"
+          control={<Switch size="small" checked={settings.climate.paintBiomes} onChange={(_, v) => set({ climate: { ...settings.climate, paintBiomes: v } })} slotProps={{ input: { 'data-testid': 'new-map-paint-biomes' } as Record<string, unknown> }} />}
+          label={
+            <Typography variant="body2">
+              Paint biomes{' '}
+              <Typography component="span" variant="caption" color="text.secondary">
+                - onto a Biomes texture layer
+              </Typography>
+            </Typography>
+          }
+        />
+      )}
       <Typography variant="caption" color="text.secondary">
-        Shapes the Climate and Biomes previews. The map itself gets climate and biome layers in a later update.
+        {engine
+          ? 'Winds, currents and mountains place the rain; tilt sets the seasons. The Biomes and Climate previews are what Create makes.'
+          : 'Shapes the Climate and Biomes previews only - this kind has no climate stage yet.'}
       </Typography>
     </SettingsGroup>
   );
@@ -946,7 +1023,7 @@ export function NewMapScreen({ onClose, worldId, campaignId, defaultKind, pxLong
                     !settings.land
                       ? 'Preview: an empty sheet. Nothing is generated for this kind yet.'
                       : engine
-                        ? 'Preview: the world engine - plates, collision mountains and volcanoes, the same world Create makes. Climate, biomes and kingdoms are quick stand-ins for now.'
+                        ? 'Preview: the world engine - plates, mountains, rivers, climate and biomes, the same world Create makes. Kingdoms are a quick stand-in for now.'
                         : "Preview: today's generator. Climate, biomes and kingdoms are quick stand-ins until the world engine lands."
                   }
                 />

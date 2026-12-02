@@ -1272,6 +1272,68 @@ height grid (no mesh):
   path as a recorded river; it stops at the sea, a lake or another river. Shift+click keeps the
   classic click-the-course draft.
 
+**Climate and biomes (S4, NM5)**, built 2026-12-02 - two more stages on the SAME grid:
+plates -> relief -> **climate** (`worldgen/climate.ts`, on the relief heights) -> water (its rain and
+lake evaporation now come from the climate; `moistureProxy` is only the fallback) -> **biomes**
+(`worldgen/biomes.ts`, after water because floodplains, deltas and wetlands feed it).
+
+- **Two seasons, not twelve**: January and July. Sea-level temperature is a latitude polynomial
+  whose gradient flattens with tilt; the swing grows with tilt, latitude and continentality, and
+  continentality is carried DOWNWIND (a per-row sweep along the belt's wind), which is what makes
+  west coasts in the westerlies mild. Monthly figures (growing months, day length) are derived.
+  Settings `temperature` (°C mean), `rainfall`, `tilt`, `moons`, `iceCaps`, `latNorth`/`latSouth`
+  (flat maps only - a globe spans 90..-90) and `paintBiomes` joined `WorldSettings`.
+- **Rain = moisture swept along each row's wind** (evaporated over the sea by SST, rained out by
+  the latitude belt and by climbing - rain shadow behind a range - partly recycled), then blurred
+  across the wind (running-sum `blur`, cost independent of radius). Rows are independent, so the
+  meridional part of the circulation is only the blur plus a coastal term and the monsoon term.
+- **Currents are a per-row east/west distance rule**, not a flow simulation: subtropics warm on an
+  ocean's west side / cold on its east side, flipped at 45-70 degrees. Cold coasts suppress
+  evaporation, which is where the coastal deserts and `fogCoasts` come from.
+- **Soft biome edges = four jittered samples**: the class and biome are evaluated at the px and at
+  three noise-nudged (T, P) samples; paint weights are the sample shares, so belts are patchy.
+  `raster.ts renderPaintTile` upsamples the weights and nudges only MIXED px by per-slot value
+  noise from the whole-map position - tile splits stay byte-identical.
+- **The Biomes layer** is a `texturePaint` layer marked `params.worldgenBiomes` with the 9
+  `BIOME_MATERIALS` in a FIXED slot order (never reorder); `writeBiomePaint` replaces its stores
+  inside the Generate step. `regenerateWorldStage(ed, 'climate')` rewrites only the paint and
+  `doc.worldgen.climate` (land, heights, rivers untouched).
+- `doc.worldgen.climate` (`climateRecord.ts`) is shares + point lists (monsoons, currents, fog
+  coasts, glaciers, ice-age marks, tides, fertile spots). The per-px fields are NEVER stored:
+  `climateFieldsFor(editor)` (`climateFieldsCache.ts`) rebuilds the world in a short-lived worker
+  (`WorldgenRunner.fields`) and caches compact `ClimateFields` (<= 1024 wide) per record identity;
+  data maps, seasons, the probe and forests all read that.
+- Goldens: `climate.test.ts` (one for the stage) and `water.test.ts` moved with S4 - changing the
+  climate changes every saved world's rivers too. Live previews set `WorldRunSpec.lite` (skips
+  tides, ice-age marks, volcanic soils, fertile spots); the bench times previews in a fresh heap,
+  because the New map previewer is its own worker and never builds an 8K world.
+- **Map views** (`core/view/mapView.ts`, one state per editor, session-only): Physical / Political
+  / Climate / Biomes / Winds & currents + Seasons, switched from the top-centre glass
+  `MapViewChrome` (`map-view-switch`, Alt+V `view.nextMapView`). A view hides layer kinds at
+  RENDER time through `render/viewHider.ts` on `EditorScene.layerContainerSources` (like
+  floorHider) - never a document write or an undo step - and a `regionRenderHook` restores
+  everything before any export / minimap / publish. Data maps and seasons are ONE sprite per
+  (fields, mode) in `overlaySlots.climate` (`render/ClimateOverlayRenderer.ts`, ramps and legends in
+  `core/view/climateOverlay.ts`); nothing is built while the view is Political/Physical with
+  seasons off. Seasons show every place in its OWN hemisphere's season. The globe texture includes
+  the slot. Hidden territories / pins can still be edited by their tools (leftover).
+- **"What's here" (F3)**: while a data view or season is on, hover reads `probeClimate`; a click
+  pins `climate-probe-card` (the tool never sees that click) with random tables matching the
+  place's `env:` tags (`core/view/climateTags.ts`). Automation `climate.at`, `view.set` /
+  `view.get`, `seasons.set` (`automation/climateCommands.ts`, all `writes: []`).
+- **Forests and mountain art** (`worldgen/forests.ts`, `mountainArt.ts`, actions in
+  `applyVegetation.ts`, commands `world.forests` / `world.mountains`, Map menu > World): pure
+  jittered-grid placements from whole-map cell positions (integer hashes, golden-tested), on
+  their own stamps layers ("Forests" `params.worldgenForests`, "Mountains"
+  `params.worldgenMountains`); a re-run replaces only the generated `wf…` / `wm…` ids, hand-placed
+  stamps stay; ONE undo step each. Art comes from `searchCatalog` in the map's style, sorted into
+  conifer / broadleaf / jungle and mountain / hill by name. Mountain art is assumed lit from the
+  left: a stamp flips when the ground rises to its right.
+- **New map screen**: `ClimateSettings` IS the engine's fields now (temperature, rainfall, tilt,
+  moons, iceCaps, latitudes, paintBiomes); S1 presets map as temperature = 14 + old tempShift,
+  rainfall = old wetness / 2. Engine kinds' Biomes / Climate tabs draw the engine's own output
+  (`WorldPreview.biome` / temperature / rain); other kinds keep the S1 stand-ins.
+
 ### Art and the asset catalogue (ART, Plan/09)
 
 Built 2026-11-29 (Sessions A + B). The stamp catalogue is ~40k `editor_assets` rows plus ~200

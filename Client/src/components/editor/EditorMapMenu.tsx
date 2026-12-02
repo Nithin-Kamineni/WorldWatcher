@@ -25,6 +25,8 @@ import CasinoIcon from '@mui/icons-material/Casino';
 import ContentCopyIcon from '@mui/icons-material/ContentCopy';
 import FileDownloadIcon from '@mui/icons-material/FileDownload';
 import FileUploadIcon from '@mui/icons-material/FileUpload';
+import FilterHdrIcon from '@mui/icons-material/FilterHdr';
+import ForestIcon from '@mui/icons-material/Forest';
 import LandscapeIcon from '@mui/icons-material/Landscape';
 import TerrainIcon from '@mui/icons-material/Terrain';
 import WhatshotIcon from '@mui/icons-material/Whatshot';
@@ -54,6 +56,7 @@ import { openLandmassWizard } from '../../store/useLandmassWizardStore';
 import { normalizeWorldgen } from '../../editor/core/worldgen/record';
 import { waterSummaryLine } from '../../editor/core/worldgen/waterRecord';
 import { regenerateWorldStage, type RegenerateStage } from '../../editor/core/worldgen/applyWorld';
+import { hasElevation, placeMountainArt, plantForests } from '../../editor/core/worldgen/applyVegetation';
 import { randomSeed } from '../../editor/core/procgen/landmass';
 import { HeightMapImportDialog } from './HeightMapImportDialog';
 import { exportHeightMap, heightExportBlocker } from './heightMapExport';
@@ -81,8 +84,23 @@ export function EditorMapMenu({ worldId, onNotice, onImportReport }: { worldId: 
   // Plan 12 S2 / F12: the World section (atlas maps).
   const world = battle ? null : normalizeWorldgen(editor.doc.worldgen);
   const [importing, setImporting] = useState(false);
-  const [worldBusy, setWorldBusy] = useState<'regen' | 'export' | null>(null);
+  const [worldBusy, setWorldBusy] = useState<'regen' | 'export' | 'forests' | 'mountains' | null>(null);
   const heightBlocker = battle ? null : heightExportBlocker(editor);
+  const elevationReady = !battle && hasElevation(editor);
+
+  // Plan 12 S4: forests / mountain art - each one undo step; the action explains a no-op itself.
+  const runVegetation = async (kind: 'forests' | 'mountains') => {
+    close();
+    setWorldBusy(kind);
+    try {
+      const out = kind === 'forests' ? await plantForests(editor) : await placeMountainArt(editor);
+      if (out.applied) editor.notify(out.message, 'success');
+    } catch (e) {
+      onNotice(`${kind === 'forests' ? 'Planting forests' : 'Placing mountains'} failed: ${e instanceof Error ? e.message : String(e)}`, 'error');
+    } finally {
+      setWorldBusy(null);
+    }
+  };
 
   const regenerate = async (stage: RegenerateStage) => {
     close();
@@ -304,6 +322,28 @@ export function EditorMapMenu({ worldId, onNotice, onImportReport }: { worldId: 
                     primary="Regenerate rivers and lakes"
                     secondary={world.water ? `Now ${waterSummaryLine(world.water.summary)} - replaces the map's freshwater` : "Land and heights stay - replaces the map's freshwater"}
                   />
+                </MenuItem>,
+              ]
+            : []),
+          // Plan 12 S4: forests from the biomes (needs the climate record), mountain art from the
+          // heights (any map with elevation).
+          ...(world?.climate
+            ? [
+                <MenuItem key="world-forests" data-testid="map-menu-forests" disabled={!!worldBusy} onClick={() => void runVegetation('forests')} sx={{ pl: 4 }}>
+                  <ListItemIcon>
+                    <ForestIcon fontSize="small" />
+                  </ListItemIcon>
+                  <ListItemText primary="Plant forests from biomes" secondary={worldBusy === 'forests' ? 'Planting…' : `${Math.round(world.climate.forestPct)}% of the land is forest · replaces the Forests layer's trees`} />
+                </MenuItem>,
+              ]
+            : []),
+          ...(elevationReady
+            ? [
+                <MenuItem key="world-mountains" data-testid="map-menu-mountains" disabled={!!worldBusy} onClick={() => void runVegetation('mountains')} sx={world ? { pl: 4 } : undefined}>
+                  <ListItemIcon>
+                    <FilterHdrIcon fontSize="small" />
+                  </ListItemIcon>
+                  <ListItemText primary="Place mountains from height" secondary={worldBusy === 'mountains' ? 'Placing…' : 'Mountain and hill art facing down the slopes · replaces the Mountains layer\'s'} />
                 </MenuItem>,
               ]
             : []),

@@ -131,6 +131,8 @@ export interface ClimateInputs {
   sea: number;
   settings: WorldSettings;
   canvas: { width: number; height: number };
+  /** Previews: skip the tides and the ice-age marks (record-only detail). */
+  lite?: boolean;
 }
 
 // ------------------------------------------------------------------------------ helpers
@@ -264,41 +266,66 @@ export function windAt(latDeg: number): { u: number; v: number } {
   return { u: clamp(u, -1, 1), v: clamp(vPole * sgn, -1, 1) };
 }
 
-/** Box blur of a field, separable, `rx` columns (wrapping when `wrap`) and `ry` rows. */
+/** Box blur of a field, separable, `rx` columns (wrapping when `wrap`) and `ry` rows - running sums,
+ * so the cost does not grow with the radius. Off-map taps are left out (the mean of what is there). */
 function blur(src: Float32Array, w: number, h: number, rx: number, ry: number, wrap: boolean): Float32Array {
   const tmp = new Float32Array(w * h);
   const out = new Float32Array(w * h);
   if (rx > 0) {
+    const r = Math.min(rx, wrap ? (w - 1) >> 1 : w);
     for (let y = 0; y < h; y++) {
       const o = y * w;
-      for (let x = 0; x < w; x++) {
+      if (wrap) {
+        let s = 0;
+        for (let k = -r; k <= r; k++) s += src[o + ((k + w) % w)];
+        const c = 2 * r + 1;
+        for (let x = 0; x < w; x++) {
+          tmp[o + x] = s / c;
+          s += src[o + ((x + r + 1) % w)] - src[o + ((x - r + w) % w)];
+        }
+      } else {
         let s = 0;
         let c = 0;
-        for (let k = -rx; k <= rx; k++) {
-          let xx = x + k;
-          if (xx < 0 || xx >= w) {
-            if (!wrap) continue;
-            xx = (xx + w) % w;
-          }
-          s += src[o + xx];
+        for (let k = 0; k <= r && k < w; k++) {
+          s += src[o + k];
           c++;
         }
-        tmp[o + x] = s / c;
+        for (let x = 0; x < w; x++) {
+          tmp[o + x] = s / c;
+          const add = x + r + 1;
+          const del = x - r;
+          if (add < w) {
+            s += src[o + add];
+            c++;
+          }
+          if (del >= 0) {
+            s -= src[o + del];
+            c--;
+          }
+        }
       }
     }
   } else tmp.set(src);
   if (ry > 0) {
     for (let x = 0; x < w; x++) {
+      let s = 0;
+      let c = 0;
+      for (let k = 0; k <= ry && k < h; k++) {
+        s += tmp[k * w + x];
+        c++;
+      }
       for (let y = 0; y < h; y++) {
-        let s = 0;
-        let c = 0;
-        for (let k = -ry; k <= ry; k++) {
-          const yy = y + k;
-          if (yy < 0 || yy >= h) continue;
-          s += tmp[yy * w + x];
+        out[y * w + x] = s / c;
+        const add = y + ry + 1;
+        const del = y - ry;
+        if (add < h) {
+          s += tmp[add * w + x];
           c++;
         }
-        out[y * w + x] = s / c;
+        if (del >= 0) {
+          s -= tmp[del * w + x];
+          c--;
+        }
       }
     }
   } else out.set(tmp);
@@ -326,6 +353,40 @@ function pickSpaced(cands: Array<{ i: number; score: number }>, w: number, minGa
     if (ok) out.push(c.i);
   }
   return out;
+}
+
+/** Bilinear read of a coarse nw x nh field at a W x H grid px (wrapping in x on a globe). */
+export function coarseSampler(f: Float32Array, nw: number, nh: number, W: number, H: number, wrap: boolean): (x: number, y: number) => number {
+  const sx = nw / W;
+  const sy = nh / H;
+  return (x, y) => {
+    let fx = (x + 0.5) * sx - 0.5;
+    let fy = (y + 0.5) * sy - 0.5;
+    if (fy < 0) fy = 0;
+    else if (fy > nh - 1) fy = nh - 1;
+    let x0: number;
+    let x1: number;
+    if (wrap) {
+      if (fx < 0) fx += nw;
+      x0 = Math.floor(fx);
+      if (x0 >= nw) x0 -= nw;
+      x1 = x0 + 1 >= nw ? 0 : x0 + 1;
+    } else {
+      if (fx < 0) fx = 0;
+      else if (fx > nw - 1) fx = nw - 1;
+      x0 = Math.floor(fx);
+      x1 = x0 + 1 < nw ? x0 + 1 : x0;
+    }
+    const y0 = Math.floor(fy);
+    const y1 = y0 + 1 < nh ? y0 + 1 : y0;
+    const tx = fx - Math.floor(fx);
+    const ty = fy - y0;
+    const a = f[y0 * nw + x0];
+    const b = f[y0 * nw + x1];
+    const cc = f[y1 * nw + x0];
+    const d = f[y1 * nw + x1];
+    return a + (b - a) * tx + (cc - a + (a - b + d - cc) * tx) * ty;
+  };
 }
 
 // ------------------------------------------------------------------------------ the stage
@@ -363,8 +424,8 @@ export function climateStage(inp: ClimateInputs): ClimateResult {
   const seaKm = seaDistanceKm(g, seaMask);
 
   // ---- noise (half resolution, bilinear): wanders the belts so they are not ruler lines
-  const nw = Math.max(8, W >> 1);
-  const nh = Math.max(4, H >> 1);
+  const nw = Math.max(8, W >> 2);
+  const nh = Math.max(4, H >> 2);
   const noise = new Float32Array(nw * nh);
   {
     const p = new Float64Array(3);
@@ -375,7 +436,7 @@ export function climateStage(inp: ClimateInputs): ClimateResult {
         noise[y * nw + x] = fbm3(p[0] * 3.1 + 1.3, p[1] * 3.1 + 7.7, zz * 3.1 + 2.2, 3, (seed ^ 0x5c1a7e) | 0);
       }
   }
-  const noiseAt = (x: number, y: number) => noise[Math.min(nh - 1, (y * nh / H) | 0) * nw + Math.min(nw - 1, (x * nw / W) | 0)];
+  const noiseAt = coarseSampler(noise, nw, nh, W, H, wrap);
 
   // ---- winds per row (annual) and per season
   const windU = new Float32Array(H);
@@ -622,8 +683,10 @@ export function climateStage(inp: ClimateInputs): ClimateResult {
       seaW += rw;
       const cold = Math.min(tJan[i], tJul[i]);
       const warm = Math.max(tJan[i], tJul[i]);
-      if (cold > -1.2) continue;
-      if (warm < 0.5) {
+      // a noisy edge: pack ice does not stop on a line of latitude
+      const jit = 2.6 * noiseAt(x, y);
+      if (cold + jit > -1.2) continue;
+      if (warm + jit < 0.5) {
         seaIce[i] = 2;
         seaPerm += rw;
       } else {
@@ -668,7 +731,8 @@ export function climateStage(inp: ClimateInputs): ClimateResult {
   const baseRange = 0.9 * moonsF;
   const tideCands: Array<{ i: number; score: number }> = [];
   const RT = Math.max(2, Math.round(160 / g.cellKm));
-  for (let y = 0; y < H; y++) {
+  const HL = inp.lite ? 0 : H;
+  for (let y = 0; y < HL; y++) {
     for (let x = 0; x < W; x++) {
       const i = y * W + x;
       if (land[i]) continue;
@@ -757,7 +821,7 @@ export function climateStage(inp: ClimateInputs): ClimateResult {
     const ld: Array<{ i: number; score: number }> = [];
     const uv: Array<{ i: number; score: number }> = [];
     const mo: Array<{ i: number; score: number }> = [];
-    for (let y = 1; y < H - 1; y++)
+    for (let y = 1; y < HL - 1; y++)
       for (let x = 0; x < W; x++) {
         const i = y * W + x;
         if (ice[i] !== 2) continue;
@@ -784,7 +848,7 @@ export function climateStage(inp: ClimateInputs): ClimateResult {
   // tidal islands: tiny land specks (1-3 px) next to a high-tide coast
   {
     const cands: Array<{ i: number; score: number }> = [];
-    for (let y = 1; y < H - 1; y++)
+    for (let y = 1; y < HL - 1; y++)
       for (let x = 1; x < W - 1; x++) {
         const i = y * W + x;
         if (!land[i]) continue;

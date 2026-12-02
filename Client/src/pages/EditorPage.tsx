@@ -66,6 +66,7 @@ import { EditorCanvasChrome } from '../components/editor/EditorCanvasChrome';
 import { OutputMenuButton } from '../components/editor/EditorOutputMenu';
 import { PlayersPreviewFrame } from '../components/editor/PlayersPreviewFrame';
 import { ChatPreviewBar } from '../components/editor/ChatPreviewBar';
+import { ClimateProbeHost, MapViewSwitch } from '../components/editor/MapViewChrome';
 import { CanvasSizeHost } from '../components/editor/CanvasSizeDialog';
 import { editorOnlyHost, runPendingRecipe, setDocOpsUrlUpdater } from '../editor/io/docOps';
 import { useEditorCanvasKey, useLeaveBlocker } from '../components/editor/editorPageHooks';
@@ -229,10 +230,14 @@ function EditorWorkspace({ editor, meta }: { editor: Editor; meta: { campaignId:
 
   // Editor -> UI: notices, save status, remembered tool options (U5). Runs per editor
   // notification (batched to one per frame), never per pointer move.
+  // The first-run card follows the land: a world generated from automation or the chat must take it
+  // away without anything else re-rendering the page (it used to sit under the map views switch).
+  const [empty, setEmpty] = useState<boolean | null>(null);
   useEffect(() => {
     let lastNotice = editor.notice?.id ?? 0;
     return editor.subscribe(() => {
       setStatus(editor.status);
+      setEmpty(editorIsEmpty(editor));
       if (editor.notice && editor.notice.id !== lastNotice) {
         lastNotice = editor.notice.id;
         show(editor.notice.message, editor.notice.severity);
@@ -417,6 +422,9 @@ function EditorWorkspace({ editor, meta }: { editor: Editor; meta: { campaignId:
           />
           <AssetBrowser />
           <MeasureReadout />
+          {/* Plan 12 S4: the map views switch (top centre) and the "what's here" probe. */}
+          <MapViewSwitch />
+          <ClimateProbeHost worldId={meta.worldId} campaignId={meta.campaignId} />
           <LabelTextEditor />
           {/* Plan/11 UI4 (W13): the floating bar under a selected trace image. */}
           <TraceMiniBar />
@@ -437,7 +445,7 @@ function EditorWorkspace({ editor, meta }: { editor: Editor; meta: { campaignId:
           {/* Plan/11 UI9: a map chat plan applying / previewing - amber frame + Keep / Discard. */}
           <ChatPreviewBar />
           <CanvasSizeHost onNotice={show} />
-          {ready && editorIsEmpty(editor) && (
+          {ready && (empty ?? editorIsEmpty(editor)) && (
             // Top, not bottom: notices (Snackbar) appear bottom-centre and used to cover it. Only the
             // card takes the pointer, so the rest of the canvas still paints.
             <Box

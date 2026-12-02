@@ -5,6 +5,7 @@ import type { Editor } from '../core/Editor';
 import { labelDoubleClickPress, type LabelPress } from '../core/labels/labelDoubleClick';
 import { mapPick, mapPickPress } from '../core/tools/mapPick';
 import { pressGuard } from '../core/tools/pressGuard';
+import { probeArmed, probePress, setProbeHover } from '../core/view/mapView';
 import type { PointerSample } from '../core/tools/types';
 import type { EditorScene } from './EditorScene';
 
@@ -64,7 +65,8 @@ export function attachCanvasInput(canvas: HTMLCanvasElement, editor: Editor, sce
   const cursor = () => {
     const tool = editor.activeTool;
     const pr = proj();
-    const picking = !!mapPick(editor);
+    // Plan 12 S4: while "what's here" is armed a click pins the readout, not the tool.
+    const picking = !!mapPick(editor) || probeArmed(editor);
     canvas.style.cursor = panning
       ? 'grabbing'
       : picking && !space
@@ -124,6 +126,11 @@ export function attachCanvasInput(canvas: HTMLCanvasElement, editor: Editor, sce
         cursor();
         return;
       }
+      // Plan 12 S4 (F3): a data view's "what's here" pins its readout - the tool never sees it.
+      if (probePress(editor, { x: s.x, y: s.y, sx: s.sx, sy: s.sy })) {
+        cursor();
+        return;
+      }
       // ED6a 5: a double-click on a label opens it for typing from any tool, before the tool
       // sees the press - so the click that opens it does not also paint or stamp.
       const lbl = labelDoubleClickPress(editor, s, labelDown);
@@ -141,6 +148,11 @@ export function attachCanvasInput(canvas: HTMLCanvasElement, editor: Editor, sce
 
   const onMove = (e: PointerEvent) => {
     hover = local(e);
+    // Plan 12 S4: the probe readout follows the pointer (the page coalesces it to a frame).
+    if (!panning && !toolDown && probeArmed(editor)) {
+      const w = space ? null : proj().toWorld(hover);
+      setProbeHover(editor, w ? { x: w.x, y: w.y, sx: hover.x, sy: hover.y } : null);
+    }
     if (panning) {
       proj().dragBy(hover.x - panning.x, hover.y - panning.y, e.timeStamp);
       panning = hover;
@@ -184,6 +196,7 @@ export function attachCanvasInput(canvas: HTMLCanvasElement, editor: Editor, sce
 
   const onLeave = () => {
     hover = null;
+    setProbeHover(editor, null);
     // Hover previews (the lake outline, ED3a 8) must not stick at the edge the pointer left by.
     if (!toolDown && !panning) editor.pointerLeave();
     cursor();

@@ -31,8 +31,9 @@ import { DETAIL_MAX, DETAIL_MIN, LANDMASS_DEFAULTS, LANDMASS_PATTERNS, landFract
 import { createLandmassPreviewer, type PreviewResult } from '../../editor/workers/procgenPool';
 import { createWorldPreviewer } from '../../editor/workers/worldgenPool';
 import { applyWorld, kmPerPxOf } from '../../editor/core/worldgen/applyWorld';
-import { PLATE_COLOURS, previewMasks, previewSpec, type WorldPreview } from '../../editor/core/worldgen/preview';
-import { erosionLabel, islandsLabel, lakesLabel, mountainsLabel, normalizeWorldSettings, riversLabel, spreadLabel, volcanismLabel, WORLD_LIMITS, type WorldSettings } from '../../editor/core/worldgen/settings';
+import { BIOME_LEGEND, PLATE_COLOURS, previewClimate, previewMasks, previewSpec, type WorldPreview } from '../../editor/core/worldgen/preview';
+import { erosionLabel, iceCapsLabel, islandsLabel, lakesLabel, mountainsLabel, normalizeWorldSettings, rainfallLabel, riversLabel, spreadLabel, temperatureLabel, tiltLabel, volcanismLabel, WORLD_LIMITS, type WorldSettings } from '../../editor/core/worldgen/settings';
+import { latitudeText } from '../../editor/core/newmap/mapKinds';
 import { hexToRgb, previewBaseFromMasks, renderPreview, type PreviewBase, type PreviewInput } from '../../editor/core/newmap/preview';
 import { effectiveThemeId, getTheme, themeSwatches } from '../../editor/core/theme/resolve';
 import type { Editor } from '../../editor/core/Editor';
@@ -42,9 +43,10 @@ import { useEditor } from './EditorContext';
 /** Ctrl+G: the landmass wizard. Two generators behind one toggle:
  *
  *   World engine    Plan 12's tectonic world (plates, continents, relief, volcanoes) - land % hit
- *                   exactly, a landmass count, Land / Height / Climate / Plates previews. It
- *                   replaces the map's land AND heights as one "Generate world" undo step; the
- *                   dialog closes at once and the progress card in the corner takes over.
+ *                   exactly, a landmass count, Land / Height / Biomes / Climate / Plates previews
+ *                   (S4: Biomes and Climate are the engine's own). It replaces the map's land AND
+ *                   heights as one "Generate world" undo step; the dialog closes at once and the
+ *                   progress card in the corner takes over.
  *   Classic shapes  the Phase 2 noise-pattern wizard, unchanged (replace / add, one
  *                   "Generate landmass" step).
  *
@@ -144,17 +146,19 @@ function SeedField({ seed, onSeed, disabled, testId, rerollTestId }: { seed: num
 
 // ================================================================================ world engine
 
-type WorldView = 'land' | 'height' | 'climate' | 'plates';
+type WorldView = 'land' | 'height' | 'biomes' | 'climate' | 'plates';
 const WORLD_VIEWS: ReadonlyArray<{ id: WorldView; label: string }> = [
   { id: 'land', label: 'Land' },
   { id: 'height', label: 'Height' },
+  { id: 'biomes', label: 'Biomes' },
   { id: 'climate', label: 'Climate' },
   { id: 'plates', label: 'Plates' },
 ];
 const VIEW_CAPTION: Record<WorldView, string> = {
   land: 'Coastlines at the land share you asked for.',
   height: 'Relief from the plates: ranges where they collide, sea depth by distance from the coast.',
-  climate: 'Mean temperature - a rough guide until the climate engine.',
+  biomes: 'Biomes from the climate: what Paint biomes lays on the map.',
+  climate: 'Annual mean temperature, from latitude, tilt, height, winds and currents.',
   plates: 'Tectonic plates; land lighter, sea darker. Mountains rise where plates meet.',
 };
 const VOLCANO_COLOURS: Record<string, string> = { active: '#e4572e', dormant: '#f0b429', extinct: '#9a9a9a' };
@@ -241,6 +245,33 @@ function SettingSlider(props: { label: string; hint: string; initial: number; mi
   );
 }
 
+/** A switch that owns its checked state (like SettingSlider). */
+function SettingSwitch({ label, hint, initial, onChange, testId }: { label: string; hint: string; initial: boolean; onChange: (v: boolean) => void; testId: string }) {
+  const [v, setV] = useState(initial);
+  return (
+    <FormControlLabel
+      sx={{ ml: 0, justifyContent: 'space-between' }}
+      labelPlacement="start"
+      control={
+        <Switch
+          size="small"
+          checked={v}
+          onChange={(_e, c) => {
+            setV(c);
+            onChange(c);
+          }}
+          slotProps={{ input: { 'data-testid': testId } as never }}
+        />
+      }
+      label={
+        <Tooltip title={hint} placement="left">
+          <Typography variant="body2">{label}</Typography>
+        </Tooltip>
+      }
+    />
+  );
+}
+
 /** A − n + stepper (whole numbers). */
 function SettingStepper({ label, hint, initial, min, max, onChange, testId }: { label: string; hint: string; initial: number; min: number; max: number; onChange: (v: number) => void; testId: string }) {
   const [v, setV] = useState(initial);
@@ -302,7 +333,7 @@ function WorldBody({ editor, registerClose }: { editor: Editor; registerClose: (
       canvasW: canvas.width,
       kmPerPx: kmPerPxOf(editor),
       relief: 'some',
-      climate: { tempShift: 0, wetness: 1 },
+      climate: { temperature: 14, rainfall: 0.5 },
       latitudes: sphere ? [90, -90] : [60, 20],
       realms: 1,
       colours: { water, ground, coast },
@@ -358,7 +389,7 @@ function WorldBody({ editor, registerClose }: { editor: Editor; registerClose: (
     const p = createWorldPreviewer((r) => {
       if (r.width !== pw || r.height !== ph) return;
       const { mask, elev } = previewMasks(r, sphere);
-      latest.current = { preview: r, base: previewBaseFromMasks(input, mask, elev) };
+      latest.current = { preview: r, base: previewBaseFromMasks(input, mask, elev, previewClimate(r)) };
       draw();
       if (statsRef.current) statsRef.current.textContent = statsLine(r);
       if (msRef.current) msRef.current.textContent = `preview ${Math.round(r.ms)} ms`;
@@ -449,6 +480,16 @@ function WorldBody({ editor, registerClose }: { editor: Editor; registerClose: (
                 <Typography variant="caption" color="text.secondary" sx={{ flex: 1, minWidth: su(200) }}>
                   {VIEW_CAPTION[view]}
                 </Typography>
+                {view === 'biomes' && (
+                  <Stack direction="row" aria-label="Biomes" data-testid="world-biome-legend" sx={{ flexWrap: 'wrap', columnGap: 1.25, rowGap: 0.25, width: '100%' }}>
+                    {BIOME_LEGEND.map((b) => (
+                      <Typography key={b.id} variant="caption" color="text.secondary" sx={{ display: 'inline-flex', alignItems: 'center' }}>
+                        <Box component="span" sx={{ width: su(9), height: su(9), borderRadius: '2px', bgcolor: b.colour, mr: 0.5, border: '1px solid rgba(0,0,0,0.2)' }} />
+                        {b.name}
+                      </Typography>
+                    ))}
+                  </Stack>
+                )}
                 {(view === 'land' || view === 'height') && (
                   <Stack direction="row" spacing={1} aria-label="Volcanoes">
                     {(['active', 'dormant', 'extinct'] as const).map((a) => (
@@ -518,6 +559,41 @@ function WorldBody({ editor, registerClose }: { editor: Editor; registerClose: (
                     <SettingSlider label="Erosion" hint="Young sharp ranges .. old worn ones with river-cut valleys" initial={initial.erosion} min={0} max={1} step={0.01} format={erosionLabel} onChange={(v) => set({ erosion: v })} testId="world-erosion" />
                     <SettingSlider label="Rivers" hint="A few big rivers .. dense networks; they join downhill and split only in deltas" initial={initial.rivers} min={0} max={1} step={0.01} format={riversLabel} onChange={(v) => set({ rivers: v })} testId="world-rivers" />
                     <SettingSlider label="Lakes" hint="None .. many; dry closed basins become salt lakes and salt flats" initial={initial.lakes} min={0} max={1} step={0.01} format={lakesLabel} onChange={(v) => set({ lakes: v })} testId="world-lakes" />
+                    <Typography variant="overline" color="text.secondary" sx={{ pt: 0.5, lineHeight: 1.5 }}>
+                      Climate
+                    </Typography>
+                    <SettingSlider
+                      label="Temperature"
+                      hint="The world's mean surface temperature: ice age .. hothouse (Earth 14 °C)"
+                      initial={initial.temperature}
+                      min={WORLD_LIMITS.temperature[0]}
+                      max={WORLD_LIMITS.temperature[1]}
+                      step={0.5}
+                      format={(v) => `${temperatureLabel(v)} · ${v} °C`}
+                      onChange={(v) => set({ temperature: v })}
+                      testId="world-temperature"
+                    />
+                    <SettingSlider label="Rainfall" hint="Arid .. soaked; winds, currents and mountains decide where it falls" initial={initial.rainfall} min={0} max={1} step={0.01} format={rainfallLabel} onChange={(v) => set({ rainfall: v })} testId="world-rainfall" />
+                    <SettingSlider
+                      label="Tilt & seasons"
+                      hint="Axial tilt: how wide the tropics and polar circles are and how harsh winters get (Earth 23.5°)"
+                      initial={initial.tilt}
+                      min={WORLD_LIMITS.tilt[0]}
+                      max={WORLD_LIMITS.tilt[1]}
+                      step={0.5}
+                      format={(v) => `${v}° · ${tiltLabel(v)}`}
+                      onChange={(v) => set({ tilt: v })}
+                      testId="world-tilt"
+                    />
+                    <SettingSlider label="Ice caps" hint="Less .. more ice than the temperature alone gives" initial={initial.iceCaps} min={-1} max={1} step={0.05} format={iceCapsLabel} onChange={(v) => set({ iceCaps: v })} testId="world-iceCaps" />
+                    <SettingSlider label="Moons" hint="Moons raise the tides" initial={initial.moons} min={WORLD_LIMITS.moons[0]} max={WORLD_LIMITS.moons[1]} step={1} format={(v) => (v === 0 ? 'none' : String(v))} onChange={(v) => set({ moons: v })} testId="world-moons" />
+                    {!sphere && (
+                      <>
+                        <SettingSlider label="Top edge" hint="Latitude of the map's top edge (north +)" initial={initial.latNorth} min={-90} max={90} step={1} format={latitudeText} onChange={(v) => set({ latNorth: v })} testId="world-latNorth" />
+                        <SettingSlider label="Bottom edge" hint="Latitude of the map's bottom edge" initial={initial.latSouth} min={-90} max={90} step={1} format={latitudeText} onChange={(v) => set({ latSouth: v })} testId="world-latSouth" />
+                      </>
+                    )}
+                    <SettingSwitch label="Paint biomes" hint="Paint the biomes onto a Biomes texture layer" initial={initial.paintBiomes} onChange={(v) => set({ paintBiomes: v })} testId="world-paintBiomes" />
                   </Stack>
                 </Collapse>
               </Box>

@@ -108,6 +108,18 @@ test.describe('new map screen', () => {
     await expect(page.getByTestId('new-map-rivers')).toBeVisible();
     await expect(page.getByTestId('new-map-lakes')).toBeVisible();
     if (SHOTS) await page.waitForTimeout(600).then(() => page.screenshot({ path: `${SHOTS}/new-map-water.png` }));
+    // Plan 12 S4: the Climate group is the engine's - closed it says temperature, rain and tilt;
+    // open it has Tilt and Paint biomes at rest, Moons and Ice caps under More. Rain is a
+    // Climate-view field on engine kinds.
+    await expect(page.getByTestId('new-map-group-climate')).toContainText(/°C .* tilt/);
+    await page.getByTestId('new-map-group-climate').click();
+    await expect(page.getByTestId('new-map-tilt')).toBeVisible();
+    await expect(page.getByTestId('new-map-paint-biomes')).toBeChecked();
+    await page.getByTestId('new-map-more-climate').click();
+    await expect(page.getByTestId('new-map-moons-value')).toHaveText('1');
+    await page.getByTestId('new-map-preview-tab-climate').click();
+    await page.getByTestId('new-map-climate-rain').click();
+    await page.getByTestId('new-map-preview-tab-land').click();
     // Size: closed groups show their values; 4K keeps the test quick.
     await expect(page.getByTestId('new-map-group-size')).toContainText('40,000 km equator');
     await page.getByTestId('new-map-group-size').click();

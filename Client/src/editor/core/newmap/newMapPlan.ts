@@ -66,7 +66,7 @@ export function previewInput(s: NewMapSettings, colours: PreviewInput['colours']
     kmPerPx: kmPerPixel(s),
     relief: s.relief,
     climate: s.climate,
-    latitudes: kind.latitudes,
+    latitudes: g.projection === 'equirect' ? [90, -90] : [s.climate.latNorth, s.climate.latSouth],
     realms: kind.realms,
     colours,
     ...(kind.engine ? { world: worldSettingsOf(s) } : {}),

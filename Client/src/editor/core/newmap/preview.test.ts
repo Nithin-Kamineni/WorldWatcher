@@ -90,3 +90,30 @@ describe('new map preview', () => {
     expect(ms).toBeLessThan(400); // generous for a loaded CI box; ~tens of ms here
   });
 });
+
+describe('new map preview on the engine (Plan 12 S4)', () => {
+  it("Biomes and Climate draw the engine's own fields, in the biome colours", async () => {
+    const { buildWorld } = await import('../worldgen/pipeline');
+    const { previewClimate, previewFromBuild, previewMasks, previewSpec, BIOME_LEGEND } = await import('../worldgen/preview');
+    const { worldSettingsOf } = await import('./mapKinds');
+    const s = defaultSettings('world', { pxLong: 8192, seed: 4242 });
+    const input = previewInput(s, COLOURS)!;
+    const wp = previewFromBuild(buildWorld(previewSpec(worldSettingsOf(s)!, 'sphere', 2, input.gridW, input.gridH)), 0);
+    expect(wp.biome.length).toBe(wp.width * wp.height);
+    // land has biomes, the sea has none; the poles are colder than the equator
+    let landBiomes = 0;
+    for (let i = 0; i < wp.biome.length; i++) if (wp.heights[i] > 0 && wp.biome[i] < BIOME_LEGEND.length) landBiomes++;
+    expect(landBiomes).toBeGreaterThan(0);
+    expect(wp.tempC[0]).toBeLessThan(wp.tempC[(wp.height >> 1) * wp.width]);
+    const { mask, elev } = previewMasks(wp, true);
+    const { previewBaseFromMasks } = await import('./preview');
+    const base = previewBaseFromMasks(input, mask, elev, previewClimate(wp));
+    const rgba = renderPreview(base, 'biomes');
+    // a fully-land px with a biome is drawn in exactly that biome's colour
+    const i = Array.from(wp.biome).findIndex((b, k) => b < BIOME_LEGEND.length && mask[k] === 255);
+    const hex = BIOME_LEGEND[wp.biome[i]].colour;
+    expect([rgba[i * 4], rgba[i * 4 + 1], rgba[i * 4 + 2]]).toEqual([1, 3, 5].map((o) => parseInt(hex.slice(o, o + 2), 16)));
+    // rain is a different picture from temperature
+    expect(bytesHash(renderPreview(base, 'climate', 'rain'))).not.toBe(bytesHash(renderPreview(base, 'climate', 'temperature')));
+  });
+});

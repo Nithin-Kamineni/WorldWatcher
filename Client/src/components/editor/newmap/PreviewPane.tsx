@@ -3,7 +3,10 @@
  * or a schematic of a battle map's grid and starting layout. Redraws at most once per animation
  * frame while a slider drags (the preview is ~20-60 ms on the main thread, editor/core/newmap).
  * Plan 12 S2: World and Continent (`input.world` set) preview the world engine instead, in a
- * coalescing worker (~150-250 ms) - a skeleton until the first world lands, "Updating" after. */
+ * coalescing worker (~150-250 ms) - a skeleton until the first world lands, "Updating" after.
+ * Plan 12 S4: for those kinds Biomes and Climate are the ENGINE's (its 12 biomes; annual mean
+ * temperature or annual rain), so the preview is what Generate makes; the other kinds keep S1's
+ * stand-ins (temperature only). */
 import { useEffect, useMemo, useRef, useState } from 'react';
 import Box from '@mui/material/Box';
 import CircularProgress from '@mui/material/CircularProgress';
@@ -14,7 +17,7 @@ import Tabs from '@mui/material/Tabs';
 import ToggleButton from '@mui/material/ToggleButton';
 import ToggleButtonGroup from '@mui/material/ToggleButtonGroup';
 import Typography from '@mui/material/Typography';
-import { BIOMES, PREVIEW_VIEWS, REALM_COLOURS, TEMP_STOPS, globeProject, previewBase, previewBaseFromMasks, previewStats, renderPreview, type PreviewBase, type PreviewInput, type PreviewView } from '../../../editor/core/newmap/preview';
+import { BIOMES, PREVIEW_VIEWS, RAIN_STOPS, REALM_COLOURS, TEMP_STOPS, globeProject, previewBase, previewBaseFromMasks, previewStats, renderPreview, type ClimateLayer, type EngineClimate, type PreviewBase, type PreviewInput, type PreviewView } from '../../../editor/core/newmap/preview';
 import type { WorldRunSpec } from '../../../editor/core/worldgen/pipeline';
 import type { WorldPreview } from '../../../editor/core/worldgen/preview';
 import { areaComparison, areaText, type SizeUnit } from '../../../editor/core/newmap/mapKinds';
@@ -32,6 +35,8 @@ type EngineModules = {
   previewSpec: (typeof import('../../../editor/core/worldgen/preview'))['previewSpec'];
   previewMasks: (typeof import('../../../editor/core/worldgen/preview'))['previewMasks'];
   stampPreviewWater: (typeof import('../../../editor/core/worldgen/preview'))['stampPreviewWater'];
+  previewClimate: (typeof import('../../../editor/core/worldgen/preview'))['previewClimate'];
+  biomeLegend: (typeof import('../../../editor/core/worldgen/preview'))['BIOME_LEGEND'];
 };
 let enginePromise: Promise<EngineModules> | null = null;
 const loadEngine = (): Promise<EngineModules> =>
@@ -40,11 +45,15 @@ const loadEngine = (): Promise<EngineModules> =>
     previewSpec: pv.previewSpec,
     previewMasks: pv.previewMasks,
     stampPreviewWater: pv.stampPreviewWater,
+    previewClimate: pv.previewClimate,
+    biomeLegend: pv.BIOME_LEGEND,
   })).then((m) => (engineMods = m)));
 /** The loaded engine modules, for synchronous use once a world preview has arrived. */
 let engineMods: EngineModules | null = null;
 
 const specKey = (spec: WorldRunSpec) => JSON.stringify([spec.settings, spec.projection, spec.aspect, spec.gridW, spec.gridH]);
+/** Paint biomes changes what Create writes, never the picture: one preview serves both. */
+const previewSettings = (w: NonNullable<PreviewInput['world']>) => (w.paintBiomes ? w : { ...w, paintBiomes: true });
 
 /** Plan 12 S2: the world engine's preview as a PreviewBase, for inputs that carry `world`.
  * One coalescing previewer per mounted pane (disposed on unmount); a change that leaves the world
@@ -58,7 +67,7 @@ interface EngineSession {
   /** The key of the world asked for last. */
   wanted: string;
   /** The last finished world and its masks. */
-  last: { key: string; info: WorldPreview; mask: Uint8Array; elev: Uint8Array } | null;
+  last: { key: string; info: WorldPreview; mask: Uint8Array; elev: Uint8Array; climate: EngineClimate } | null;
 }
 
 type EngineShown = { base: PreviewBase; info: WorldPreview };
@@ -67,11 +76,11 @@ type EngineShown = { base: PreviewBase; info: WorldPreview };
 function pumpEngine(s: EngineSession, show: (v: EngineShown) => void, setBusy: (b: boolean) => void): void {
   const { mods: m, previewer: p, latest: inp } = s;
   if (!m || !p || !inp.world) return;
-  const spec = m.previewSpec(inp.world, inp.projection === 'equirect' ? 'sphere' : 'flat', inp.gridW / inp.gridH, inp.gridW, inp.gridH);
+  const spec = m.previewSpec(previewSettings(inp.world), inp.projection === 'equirect' ? 'sphere' : 'flat', inp.gridW / inp.gridH, inp.gridW, inp.gridH);
   const key = specKey(spec);
   s.wanted = key;
   if (s.last && s.last.key === key) {
-    show({ base: previewBaseFromMasks(inp, s.last.mask, s.last.elev), info: s.last.info });
+    show({ base: previewBaseFromMasks(inp, s.last.mask, s.last.elev, s.last.climate), info: s.last.info });
     setBusy(false);
     return;
   }
@@ -95,11 +104,12 @@ function useWorldEngineBase(input: PreviewInput): { base: PreviewBase | null; in
       s.previewer = m.createWorldPreviewer((info, spec) => {
         if (!live) return;
         const { mask, elev } = m.previewMasks(info, spec.projection === 'sphere');
+        const climate = m.previewClimate(info);
         const key = specKey(spec);
-        s.last = { key, info, mask, elev };
+        s.last = { key, info, mask, elev, climate };
         // Draw any finished world whose grid fits (a drag shows each step), in today's colours.
         const inp = s.latest;
-        if (inp.world && info.width === inp.gridW && info.height === inp.gridH) setState({ base: previewBaseFromMasks(inp, mask, elev), info });
+        if (inp.world && info.width === inp.gridW && info.height === inp.gridH) setState({ base: previewBaseFromMasks(inp, mask, elev, climate), info });
         if (key === s.wanted) setBusy(false);
       });
       pumpEngine(s, setState, setBusy);
@@ -153,7 +163,7 @@ function Stat({ label, value, testId }: { label: string; value: string; testId?:
   );
 }
 
-function Legend({ view, realms }: { view: PreviewView; realms: number }) {
+function Legend({ view, realms, biomes, climateLayer, onClimateLayer }: { view: PreviewView; realms: number; biomes: ReadonlyArray<{ id: string; name: string; colour: string }>; climateLayer: ClimateLayer | null; onClimateLayer: (l: ClimateLayer) => void }) {
   const swatch = (c: string) => (
     <Box
       component="span"
@@ -172,7 +182,7 @@ function Legend({ view, realms }: { view: PreviewView; realms: number }) {
   if (view === 'biomes')
     return (
       <Stack direction="row" sx={{ flexWrap: 'wrap', columnGap: 1.5, rowGap: 0.25 }}>
-        {BIOMES.map((b) => (
+        {biomes.map((b) => (
           <Typography key={b.id} variant="caption" color="text.secondary" sx={{ display: 'inline-flex', alignItems: 'center' }}>
             {swatch(b.colour)}
             {b.name}
@@ -181,11 +191,22 @@ function Legend({ view, realms }: { view: PreviewView; realms: number }) {
       </Stack>
     );
   if (view === 'climate' || view === 'height') {
-    const grad = view === 'climate' ? `linear-gradient(90deg, ${TEMP_STOPS.map(([, c]) => c).join(', ')})` : 'linear-gradient(90deg, #1d4a6b, #8fc1d4 30%, #5f9e5a 31%, #d9c98a 60%, #a8845c 80%, #f4f4f2)';
+    const rain = view === 'climate' && climateLayer === 'rain';
+    const grad = view === 'climate' ? `linear-gradient(90deg, ${(rain ? RAIN_STOPS : TEMP_STOPS).map(([, c]) => c).join(', ')})` : 'linear-gradient(90deg, #1d4a6b, #8fc1d4 30%, #5f9e5a 31%, #d9c98a 60%, #a8845c 80%, #f4f4f2)';
     return (
       <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
+        {view === 'climate' && climateLayer && (
+          <ToggleButtonGroup size="small" exclusive value={climateLayer} onChange={(_, v: ClimateLayer | null) => v && onClimateLayer(v)} aria-label="Climate field" sx={{ mr: 1, '& .MuiToggleButton-root': { textTransform: 'none', py: 0, px: 1, typography: 'caption' } }}>
+            <ToggleButton value="temperature" data-testid="new-map-climate-temperature">
+              Temperature
+            </ToggleButton>
+            <ToggleButton value="rain" data-testid="new-map-climate-rain">
+              Rain
+            </ToggleButton>
+          </ToggleButtonGroup>
+        )}
         <Typography variant="caption" color="text.secondary">
-          {view === 'climate' ? '−30 °C' : 'Deep sea'}
+          {view === 'climate' ? (rain ? '0 mm' : '−30 °C') : 'Deep sea'}
         </Typography>
         <Box
           sx={{
@@ -197,7 +218,7 @@ function Legend({ view, realms }: { view: PreviewView; realms: number }) {
           }}
         />
         <Typography variant="caption" color="text.secondary">
-          {view === 'climate' ? '30 °C' : 'Peaks'}
+          {view === 'climate' ? (rain ? '3,500 mm a year' : '30 °C') : 'Peaks'}
         </Typography>
       </Stack>
     );
@@ -221,6 +242,8 @@ export function AtlasPreview({ input, globeAvailable, unit, caption, blank = fal
   const [viewPicked, setView] = useState<PreviewView>('land');
   // A blank sheet has nothing but sea to show.
   const view: PreviewView = blank ? 'land' : viewPicked;
+  // S4: engine kinds' Climate view shows temperature or rain.
+  const [climateLayer, setClimateLayer] = useState<ClimateLayer>('temperature');
   const [globe, setGlobe] = useState(globeAvailable);
   const [base, setBase] = useState<PreviewBase | null>(null);
   const [rot, setRot] = useState({ lon: 0.08, tilt: 18 });
@@ -251,11 +274,11 @@ export function AtlasPreview({ input, globeAvailable, unit, caption, blank = fal
   const engineInfo = input.world === undefined ? null : engine.info;
   const rgba = useMemo(() => {
     if (!shown) return null;
-    const out = renderPreview(shown, view);
+    const out = renderPreview(shown, view, climateLayer);
     // S3: the engine's rivers and lakes on the Land and Height views
     if (engineInfo && engineMods && (view === 'land' || view === 'height') && engineInfo.width === shown.w && engineInfo.height === shown.h) engineMods.stampPreviewWater(out, engineInfo, shown.projection === 'equirect');
     return out;
-  }, [shown, view, engineInfo]);
+  }, [shown, view, engineInfo, climateLayer]);
   const stats = useMemo(() => (shown ? previewStats(shown) : null), [shown]);
 
   useEffect(() => {
@@ -438,7 +461,7 @@ export function AtlasPreview({ input, globeAvailable, unit, caption, blank = fal
             {highest && <Stat label="Highest" value={highest} testId="new-map-stat-highest" />}
           </Stack>
         )}
-        {!blank && <Legend view={view} realms={input.realms} />}
+        {!blank && <Legend view={view} realms={input.realms} biomes={shown?.engine && engineMods ? engineMods.biomeLegend : BIOMES} climateLayer={shown?.engine ? climateLayer : null} onClimateLayer={setClimateLayer} />}
         <Typography variant="caption" color="text.secondary">
           {caption}
         </Typography>

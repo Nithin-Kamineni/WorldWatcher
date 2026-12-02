@@ -45,6 +45,15 @@ function killPool(): void {
 let job = 0;
 
 export const workerWorldgenRunner: WorldgenRunner = {
+  async fields(spec) {
+    // a dedicated short-lived worker, so a data map never waits behind (or kills) a generation
+    const s = spawn();
+    try {
+      return await s.remote.fields(spec);
+    } finally {
+      s.worker.terminate();
+    }
+  },
   async build(spec: WorldRunSpec, kmPerPx, onStage) {
     const s = slots()[0];
     return s.remote.build(spec, kmPerPx, onStage ? proxy(onStage) : undefined);

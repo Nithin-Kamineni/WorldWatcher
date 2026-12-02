@@ -17,7 +17,7 @@
  * (`worldSettingsOf`). The other land kinds keep today's landmass + elevation generators. */
 import type { LandmassPattern } from '../procgen/landmass';
 import type { BuiltinTemplateId } from '../templates/builtins';
-import { erosionLabel, islandsLabel, lakesLabel, normalizeWorldSettings, riversLabel, volcanismLabel, WORLD_DEFAULTS, type WorldSettings } from '../worldgen/settings';
+import { erosionLabel, islandsLabel, lakesLabel, normalizeWorldSettings, rainfallLabel, riversLabel, temperatureLabel, volcanismLabel, WORLD_DEFAULTS, type WorldSettings } from '../worldgen/settings';
 
 export type MapKindId =
   'world' | 'continent' | 'kingdom' | 'hex-crawl' | 'point-crawl' | 'sea-chart' | 'city' | 'town' | 'underdark' | 'planar' | 'dungeon' | 'cave' | 'wilderness' | 'building' | 'ship' | 'part-of-world' | 'templates' | 'import';
@@ -47,12 +47,50 @@ export interface LandSettings {
   detail: number;
 }
 
-/** Preview only until the climate engine (S4): shifts the Climate and Biomes previews. */
+/** Plan 12 S4: the Climate group - the world engine's own climate settings (worldgen/settings.ts),
+ * passed to `world.generate` as they are on engine kinds. On the other land kinds they shape only the
+ * stand-in Climate and Biomes previews (`preview.ts` reads temperature - 14 as the shift and
+ * rainfall x 2 as the wetness, which is what S1's `tempShift` / `wetness` were). */
 export interface ClimateSettings {
-  /** °C added everywhere. */
-  tempShift: number;
-  /** Rainfall multiplier, 1 = Earth-like. */
-  wetness: number;
+  /** Mean surface temperature, °C (-5 ice age .. 30 hothouse; Earth 14). */
+  temperature: number;
+  /** 0..1 arid .. soaked (0.5 = Earth). */
+  rainfall: number;
+  /** Axial tilt, degrees 0..60 (Earth 23.5). */
+  tilt: number;
+  /** 0..4 moons (tides). */
+  moons: number;
+  /** -1..1 less .. more ice than the temperature alone gives. */
+  iceCaps: number;
+  /** Flat maps: latitudes of the top and bottom edges (a globe is always 90 .. -90). */
+  latNorth: number;
+  latSouth: number;
+  /** Engine kinds: paint the biomes onto a "Biomes" texture layer. */
+  paintBiomes: boolean;
+}
+
+/** What a preset says about the climate: anything left out is Earth's. The latitude span comes
+ * from the kind, never the preset. */
+export type ClimatePreset = Partial<Pick<ClimateSettings, 'temperature' | 'rainfall' | 'tilt' | 'moons' | 'iceCaps'>>;
+
+/** Earth: 14 °C, Earth-like rain, 23.5° tilt, one moon, ice from the temperature alone. */
+export const EARTH_CLIMATE: Omit<ClimateSettings, 'latNorth' | 'latSouth'> = {
+  temperature: WORLD_DEFAULTS.temperature,
+  rainfall: WORLD_DEFAULTS.rainfall,
+  tilt: WORLD_DEFAULTS.tilt,
+  moons: WORLD_DEFAULTS.moons,
+  iceCaps: WORLD_DEFAULTS.iceCaps,
+  paintBiomes: WORLD_DEFAULTS.paintBiomes,
+};
+
+/** A preset's climate on a kind: Earth + the preset + the kind's latitude span. */
+export function presetClimate(preset: ClimatePreset | undefined, latitudes: [number, number]): ClimateSettings {
+  return { ...EARTH_CLIMATE, ...preset, latNorth: latitudes[0], latSouth: latitudes[1] };
+}
+
+/** S1's preview-only shift + wetness, which the stand-in previews still read. */
+export function climateShift(c: Pick<ClimateSettings, 'temperature' | 'rainfall'>): { tempShift: number; wetness: number } {
+  return { tempShift: c.temperature - WORLD_DEFAULTS.temperature, wetness: c.rainfall * 2 };
 }
 
 /** Plan 12 S2: the world engine's shape settings a New map carries (engine kinds only). Land %
@@ -85,7 +123,8 @@ export interface AtlasPreset {
   world?: EngineSettings;
   relief: Relief;
   theme: string;
-  climate: ClimateSettings;
+  /** Earth's for every field it leaves out (see `presetClimate`). */
+  climate: ClimatePreset;
   /** The old built-ins put a compass rose in a corner; their presets keep it. */
   compass?: boolean;
 }
@@ -151,7 +190,8 @@ export interface StartKind extends KindBase {
 
 export type MapKind = AtlasKind | BattleKind | StartKind;
 
-const EARTH = { tempShift: 0, wetness: 1 };
+/** Presets that name no climate are Earth's (`presetClimate`). */
+const EARTH: ClimatePreset = {};
 const land = (landPct: number, pattern: LandmassPattern, roughness: number, detail: number): LandSettings => ({ landPct, pattern, roughness, detail });
 /** Water and erosion stay at the engine's defaults unless a preset says otherwise. */
 const world = (continents: number, sizeSpread: number, islands: number, plates: number, volcanism: number, water: Partial<Pick<EngineSettings, 'rivers' | 'lakes' | 'erosion'>> = {}): EngineSettings => ({
@@ -208,7 +248,7 @@ export const MAP_KINDS: readonly MapKind[] = [
         world: world(8, 0.3, 0.9, 12, 0.7),
         relief: 'some',
         theme: 'eastward',
-        climate: { tempShift: 3, wetness: 1.25 },
+        climate: { temperature: 17, rainfall: 0.625 },
       },
       {
         id: 'supercontinent',
@@ -217,7 +257,7 @@ export const MAP_KINDS: readonly MapKind[] = [
         world: world(1, 0.9, 0.25, 8, 0.4),
         relief: 'rugged',
         theme: 'feudal',
-        climate: { tempShift: 2, wetness: 0.8 },
+        climate: { temperature: 16, rainfall: 0.4 },
       },
       {
         id: 'ice-age',
@@ -227,7 +267,7 @@ export const MAP_KINDS: readonly MapKind[] = [
         world: world(4, 0.5, 0.35, 9, 0.3, { lakes: 0.7, erosion: 0.6 }),
         relief: 'rugged',
         theme: 'paper',
-        climate: { tempShift: -12, wetness: 0.8 },
+        climate: { temperature: 2, rainfall: 0.4, iceCaps: 0.5 },
       },
       {
         id: 'dry-world',
@@ -237,7 +277,7 @@ export const MAP_KINDS: readonly MapKind[] = [
         world: world(3, 0.6, 0.2, 10, 0.6, { rivers: 0.15, lakes: 0.15 }),
         relief: 'some',
         theme: 'terra',
-        climate: { tempShift: 6, wetness: 0.4 },
+        climate: { temperature: 20, rainfall: 0.2 },
       },
     ],
   },
@@ -276,7 +316,7 @@ export const MAP_KINDS: readonly MapKind[] = [
         world: world(7, 0.3, 0.9, 9, 0.7),
         relief: 'some',
         theme: 'eastward',
-        climate: { tempShift: 4, wetness: 1.2 },
+        climate: { temperature: 18, rainfall: 0.6 },
         compass: true,
       },
       {
@@ -339,7 +379,7 @@ export const MAP_KINDS: readonly MapKind[] = [
         land: land(76, 'uniform', 0.7, 6),
         relief: 'none',
         theme: 'worn',
-        climate: { tempShift: 0, wetness: 1.4 },
+        climate: { rainfall: 0.7 },
       },
       {
         id: 'highlands',
@@ -347,7 +387,7 @@ export const MAP_KINDS: readonly MapKind[] = [
         land: land(90, 'uniform', 0.6, 5),
         relief: 'rugged',
         theme: 'feudal',
-        climate: { tempShift: -3, wetness: 1 },
+        climate: { temperature: 11 },
       },
       blank('feudal'),
     ],
@@ -431,7 +471,7 @@ export const MAP_KINDS: readonly MapKind[] = [
         land: land(18, 'archipelago', 0.6, 5),
         relief: 'none',
         theme: 'eastward',
-        climate: { tempShift: 3, wetness: 1.1 },
+        climate: { temperature: 17, rainfall: 0.55 },
       },
       {
         id: 'long-coast',
@@ -700,7 +740,7 @@ export function defaultSettings(kindId: MapKindId, opts: { pxLong: number; seed:
     land: null,
     world: null,
     relief: 'none',
-    climate: EARTH,
+    climate: presetClimate(EARTH, kind.flavour === 'atlas' ? kind.latitudes : [90, -90]),
     theme: 'adventure',
     startUnexplored: false,
     sizeKm: null,
@@ -741,7 +781,8 @@ export function applyPreset(s: NewMapSettings, presetId: string): NewMapSettings
       world: kind.engine && p.land ? { ...(p.world ?? ENGINE_DEFAULTS) } : null,
       relief: p.relief,
       theme: p.theme,
-      climate: { ...p.climate },
+      // the latitude span and Paint biomes are where and how, not the preset's shape: kept
+      climate: { ...presetClimate(p.climate, [s.climate.latNorth, s.climate.latSouth]), paintBiomes: s.climate.paintBiomes },
     };
   }
   if (kind.flavour === 'battle') {
@@ -782,10 +823,20 @@ export function usesEngine(s: Pick<NewMapSettings, 'kind'>): boolean {
 }
 
 /** The world engine's settings for a New map (null = not an engine kind, or no land). Land % and
- * coast roughness come from the Land group, mountains from Relief, the seed is the map's. */
+ * coast roughness come from the Land group, mountains from Relief, the climate from the Climate
+ * group (S4), the seed is the map's. */
 export function worldSettingsOf(s: NewMapSettings): WorldSettings | null {
   if (!usesEngine(s) || !s.land || !s.world) return null;
+  const c = s.climate;
   return normalizeWorldSettings({
+    temperature: c.temperature,
+    rainfall: c.rainfall,
+    tilt: c.tilt,
+    moons: c.moons,
+    iceCaps: c.iceCaps,
+    latNorth: c.latNorth,
+    latSouth: c.latSouth,
+    paintBiomes: c.paintBiomes,
     seed: s.seed >>> 0,
     landPct: s.land.landPct,
     continents: s.world.continents,
@@ -1023,10 +1074,19 @@ export function reliefArgs(
   return relief === 'rugged' ? { seed, ruggedness: 0.85, steepness: 0.65, rangePx } : { seed, ruggedness: 0.5, steepness: 0.45, rangePx };
 }
 
-export function climateSummary(c: ClimateSettings): string {
-  const t = c.tempShift <= -8 ? 'Ice age' : c.tempShift <= -3 ? 'Cool' : c.tempShift >= 5 ? 'Hot' : c.tempShift >= 2 ? 'Warm' : 'Temperate';
-  const w = c.wetness <= 0.55 ? 'dry' : c.wetness < 0.85 ? 'drier' : c.wetness > 1.3 ? 'wet' : c.wetness > 1.1 ? 'wetter' : 'normal rain';
-  return `${t} · ${w}`;
+/** "62° N" / "20° S" / "Equator". */
+export function latitudeText(lat: number): string {
+  const a = Math.round(Math.abs(lat));
+  return a === 0 ? 'Equator' : `${a}° ${lat > 0 ? 'N' : 'S'}`;
+}
+
+/** The closed Climate line. Engine kinds: "Temperate 14 °C · Earth-like rain · 23.5° tilt" (+ the
+ * latitude span on a flat map); other kinds only have what their stand-in preview reads. */
+export function climateSummary(c: ClimateSettings, opts: { engine?: boolean; flat?: boolean } = {}): string {
+  const parts = [`${temperatureLabel(c.temperature)} ${fmtNum(Math.round(c.temperature * 10) / 10)} °C`, rainfallLabel(c.rainfall)];
+  if (opts.engine) parts.push(`${fmtNum(Math.round(c.tilt * 10) / 10)}° tilt`);
+  if (opts.flat) parts.push(`${latitudeText(c.latNorth)} – ${latitudeText(c.latSouth)}`);
+  return parts.join(' · ');
 }
 
 export const PATTERN_LABEL: Record<LandmassPattern, string> = {

@@ -39,6 +39,8 @@ export interface WorldRunSpec {
   gridH: number;
   /** Canvas px the features' image coordinates are on. */
   canvas: { width: number; height: number };
+  /** S4: a live preview - skip record-only detail (tides, ice-age marks, volcanic soils, fertile spots). */
+  lite?: boolean;
 }
 
 export interface WorldBuild {
@@ -88,7 +90,8 @@ export function buildWorld(input: WorldRunSpec, onStage?: StageListener): WorldB
   onStage?.('relief', 'done', ms);
   t0 = now();
   onStage?.('climate', 'start', 0);
-  const climate = climateStage({ domain, grid, sea, settings: spec.settings, canvas: spec.canvas });
+  const lite = !!spec.lite;
+  const climate = climateStage({ domain, grid, sea, settings: spec.settings, canvas: spec.canvas, lite });
   ms = now() - t0;
   timings.push({ id: 'climate', ms });
   onStage?.('climate', 'done', ms);
@@ -102,7 +105,7 @@ export function buildWorld(input: WorldRunSpec, onStage?: StageListener): WorldB
   onStage?.('water', 'done', ms);
   t0 = now();
   onStage?.('biomes', 'start', 0);
-  const biomes = biomeStage({ domain, climate, water, canvas: spec.canvas, seed: spec.settings.seed, mesh, rock: features.rock });
+  const biomes = biomeStage({ domain, climate, water, canvas: spec.canvas, seed: spec.settings.seed, mesh, rock: features.rock, lite });
   ms = now() - t0;
   timings.push({ id: 'biomes', ms });
   onStage?.('biomes', 'done', ms);

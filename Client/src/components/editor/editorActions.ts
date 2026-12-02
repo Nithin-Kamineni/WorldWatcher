@@ -14,6 +14,8 @@ import { useEditorChromeStore } from '../../store/useEditorChromeStore';
 import { startEditorTour } from './editorTour';
 import { runCommandBinding } from './paletteRun';
 import { cycleChatLayout, toggleChat } from './chat/chatDockState';
+import { mapViewState, nextMapView, setMapView } from '../../editor/core/view/mapView';
+import { climateFieldsKey } from '../../editor/core/worldgen/climateFieldsCache';
 
 export interface EditorActionContext {
   editor: Editor;
@@ -106,6 +108,16 @@ export function runEditorAction(id: string, ctx: EditorActionContext): boolean {
       }
       toggleGlobe(editor, view());
       return true;
+    case 'view.nextMapView': {
+      if (editor.doc.mode !== 'atlas') return false;
+      if (!climateFieldsKey(editor)) {
+        ctx.notify('Map views need a map with a generated world (and its climate)', 'info');
+        return true;
+      }
+      const next = nextMapView(mapViewState(editor).view);
+      setMapView(editor, { view: next });
+      return true;
+    }
     case 'view.lighting':
       if (editor.doc.mode !== 'battlemap') return false;
       setLightPreview(editor, !lightUi(editor).preview);

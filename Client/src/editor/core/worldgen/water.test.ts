@@ -235,5 +235,5 @@ describe('applyWorld water', () => {
 });
 
 const GOLDEN = {
-  water: '30d0624e',
+  water: 'ea73997a',
 };

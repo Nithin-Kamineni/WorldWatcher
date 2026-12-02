@@ -19,6 +19,15 @@ const on = (globalThis as { process?: { env?: Record<string, string | undefined>
 describe.skipIf(!on)('world engine benchmark', () => {
   it('builds an 8K globe within budget', () => {
     const settings = normalizeWorldSettings({ ...WORLD_DEFAULTS, seed: 48213 });
+    // Previews first, in a fresh heap: the New map screen's previewer is its own worker and never
+    // builds an 8K world (measured after one, GC + deopts added ~150 ms). Median of three after a warm-up.
+    const pv: number[] = [];
+    for (let k = 0; k < 4; k++) {
+      const t2 = performance.now();
+      buildWorld({ settings, projection: 'sphere', aspect: 2, cells: PREVIEW_CELLS, gridW: 256, gridH: 128, canvas: { width: 256, height: 128 } });
+      if (k) pv.push(performance.now() - t2);
+    }
+    const previewMs = [...pv].sort((x, y) => x - y)[1];
     const mask = { w: 4096, h: 2048 };
     const g = fullGridSize(mask.w, mask.h);
     const t0 = performance.now();
@@ -28,9 +37,6 @@ describe.skipIf(!on)('world engine benchmark', () => {
     const t1 = performance.now();
     for (let ty = 0; ty < 4; ty++) for (let tx = 0; tx < 8; tx++) renderWorldTile(inputs, { gridW: mask.w, gridH: mask.h, tileSize: 512, tilesX: 8, tilesY: 4 }, tx, ty);
     const tilesMs = performance.now() - t1;
-    const t2 = performance.now();
-    buildWorld({ settings, projection: 'sphere', aspect: 2, cells: PREVIEW_CELLS, gridW: 256, gridH: 128, canvas: { width: 256, height: 128 } });
-    const previewMs = performance.now() - t2;
     const t3 = performance.now();
     const geometry = { width: 8192, height: 4096, scale: 0.5, tileSize: 512, wrapX: true };
     const work = new Map<number, Uint8Array>();

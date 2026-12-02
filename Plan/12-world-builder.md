@@ -24,7 +24,7 @@ Claude is doing now; time left), `run-*.log` (each ticked item, a heartbeat ever
 | S1 | New map screen + chat guard | One-screen New map (kind rail, grouped settings, live preview), presets with random seeds, sizes in km/mi; the map chat's scope guard and "Protect land" | `Plan 12 S1: build the S1 row of Plan/12-world-builder.md, then commit` | ✅ 2026-12-02 (leftovers: no "Save as template" on the New map screen; new map from an image is guidance only; Climate settings only steer the preview until S4) |
 | S2 | World engine: plates and relief | Cell mesh on the sphere, plates, mountains from collisions, volcanoes, rock types and ores, exact land %, continent count; progress card; height map in/out; Ctrl+G wizard on the engine | `Plan 12 S2: build the S2 row of Plan/12-world-builder.md, then commit` | ✅ 2026-12-02 (leftovers: Ctrl+G wizard and dark theme not screenshot-reviewed; Biomes / Climate / Kingdoms previews stay S1 stand-ins until S4 / S6; the world engine is used for World and Continent kinds only - Kingdom and smaller keep the classic generator; doc.worldgen keeps the record, not the cells, which are rebuilt from the settings; height map export is the elevation layer x 257, land only) |
 | S3 | Water | Rivers downhill that split only in deltas, lakes, erosion, waterfalls and rapids, how far boats go, wetlands, caves; click-a-source rivers | `Plan 12 S3: build the S3 row of Plan/12-world-builder.md, then commit` | ✅ 2026-12-02 (leftovers: rain is a stand-in (latitude belts + distance from the sea) until S4 climate replaces moistureProxy; wetlands, karst / caves and falls / rapids are recorded data (world.info, doc.worldgen.water) but not drawn or pinned yet - S4 data maps / S6 pins; rivers split only in deltas, never around islands; river.downhill is not in the map chat vocabulary. Choices: Downhill is ON by default on the river tool (Shift+click keeps the classic course); Generate world replaces the map's freshwater and doc.rivers; Erosion sits in Relief, Rivers + Lakes in a new Water group) |
-| S4 | Climate and biomes | Seasons from tilt, winds and monsoons, currents, rain shadow, ice, sea ice, tides, soil, soft biome edges, biome painting, mountain art from height; encounter tags by biome; seasons toggle; map views | `Plan 12 S4: build the S4 row of Plan/12-world-builder.md, then commit` | ❌ |
+| S4 | Climate and biomes | Seasons from tilt, winds and monsoons, currents, rain shadow, ice, sea ice, tides, soil, soft biome edges, biome painting, mountain art from height; encounter tags by biome; seasons toggle; map views | `Plan 12 S4: build the S4 row of Plan/12-world-builder.md, then commit` | ✅ 2026-12-02 (leftovers: data maps take a few seconds the first time (fields rebuilt in a worker, no spinner); day/night on the globe not done; a view hides territories/pins but their tools still edit them; the view is session-only, not remembered per map; tree / mountain art is sorted by name and was only tested on made-up names; wetlands, karst and falls are still not pinned (S6). Choices: Paint biomes ON by default (Biomes texture layer, fixed 9-material slot order); forests and mountain art are Map menu actions / world.forests + world.mountains, not New map options; mountain art assumed lit from the left (flips where ground rises to the right); seasons show each place in its own hemisphere's season; S1 climate presets map as temperature = 14 + tempShift, rainfall = wetness / 2; the worldgen bench times previews in a fresh heap (the previewer is its own worker)) |
 | S5 | Part of my world | Area picker with true km and fit bars, globe stretch fix, the three child modes, real-place size overlay, edits flow down, child edits go up the whole chain (clash dialog), one name per river | `Plan 12 S5: build the S5 row of Plan/12-world-builder.md, then commit` | ❌ |
 | S6 | People and kingdoms | Towns where geography favours them (and why), roads, sea lanes, castles at chokepoints, kingdoms on natural borders that create factions, provinces, cultures (few languages), names, landmark tiers + density slider, labels placed for you, the chat's generator commands | `Plan 12 S6: build the S6 row of Plan/12-world-builder.md, then commit` | ❌ |
 | S7 | Economy, faiths, heraldry, monsters | Each town's main export and imports, trade routes, demographics, religions, monster lairs by terrain, ruins with reasons, heraldry and flags | `Plan 12 S7: build the S7 row of Plan/12-world-builder.md, then commit` | ❌ |
@@ -36,7 +36,7 @@ Claude is doing now; time left), `run-*.log` (each ticked item, a heartbeat ever
 | S13 | Battle-style and other kinds | Dungeon, cave, wilderness, building, ship generators; hex-crawl, point-crawl, sea chart, Underdark, planar kinds | `Plan 12 S13: build the S13 row of Plan/12-world-builder.md, then commit` | ❌ |
 | S14 | Final pass | The one full perf + soak run, fixes from it, UI polish pass on every new screen, docs | `Plan 12 S14: build the S14 row of Plan/12-world-builder.md, then commit` | ❌ |
 
-Progress: 3 of 14 sessions done. The old estimate was 26-36 sessions plus the realism rules;
+Progress: 4 of 14 sessions done. The old estimate was 26-36 sessions plus the realism rules;
 this is 14, from bigger sessions and the tiered checks below. Order matters for S1-S7 (each
 engine stage needs the one before); S8-S13 can be reordered if you want something sooner.
 
@@ -110,10 +110,10 @@ Tick as you go. IDs refer to the background page.
 ### S4 Climate and biomes
 - [x] Seasons from tilt (RR13), winds and monsoons (RR11), currents (RR12), rain and rain shadow
 - [x] Ice and its marks (RR3), sea ice (RR16), tides from moons (RR10)
-- [ ] Soil fertility (RR18), soft biome edges (RR17), biome painting, forests, R4 mountain art from height
-- [ ] F3 biome tags feed encounter suggestions; F17 seasons toggle
-- [ ] Data maps and the map views switch (Physical / Political / Climate / ...)
-- [ ] Tier 1; Tier 2 if the views touch the render path
+- [x] Soil fertility (RR18), soft biome edges (RR17), biome painting, forests, R4 mountain art from height
+- [x] F3 biome tags feed encounter suggestions; F17 seasons toggle
+- [x] Data maps and the map views switch (Physical / Political / Climate / ...)
+- [x] Tier 1; Tier 2 if the views touch the render path
 
 ### S5 Part of my world
 - [ ] Scale ladder; area picker with "I'm making a..." chips, true km, fit bars, mode in plain words
