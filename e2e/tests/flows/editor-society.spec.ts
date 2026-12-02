@@ -15,7 +15,7 @@ import { test, expect, type Scratch } from './scratch';
  *   - "Roll encounter here" opens the tables popover (rolls one when a table matches);
  *   - "Make article" makes a world article and links the pin (one "Link pin" step), after which
  *     the button reads "Open article";
- *   - "Make city map" is disabled.
+ *   - "Make city map" is offered (enabled since Plan 12 S12; editor-city covers what it does).
  *
  * Writes go to a scratch world only (its delete cascades to the maps, factions and articles).
  * UI_SOCIETY_SHOTS_DIR=<dir> keeps screenshots, light AND dark (the dark set via emulateMedia).
@@ -162,7 +162,7 @@ test.describe('society and the town card', () => {
     await expect(page.getByTestId('town-name')).toHaveText(card.name);
     for (const key of ['people', 'why', 'export', 'imports', 'faith', 'trade']) await expect(page.getByTestId(`town-fact-${key}`)).toBeVisible();
     await expect(page.getByTestId('pin-people-facts')).toHaveCount(0);
-    await expect(page.getByTestId('town-make-city')).toBeDisabled();
+    await expect(page.getByTestId('town-make-city')).toBeEnabled();
     await expect(page.getByTestId('town-nearby-row')).toHaveCount(card.nearby.length);
     // The pin tool still shows at most six controls at rest (Plan/11 UI2).
     expect(await page.locator('[data-tool-field]:not([data-more])').count()).toBeLessThanOrEqual(6);

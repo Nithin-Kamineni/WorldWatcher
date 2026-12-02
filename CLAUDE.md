@@ -1202,6 +1202,46 @@ follow it where nothing is atlas-only (Plan/11 §3.12). All ten sessions (UI0-UI
   crash guard). Automation `quality.restore`; `debug.allocationFailure` is how a test reaches
   step 3 without filling the GPU.
 
+### World builder (Plan 12, NM) - read this first
+
+Built 2026-12-02 in S1-S14 (`Plan/12-world-builder.md` is the plan of record and its sessions
+table lists every leftover and choice). One New map screen, a staged procedural pipeline, and
+generators that write ordinary editor content. The per-stage notes follow this overview.
+
+- **The pipeline, in order**: plates -> relief -> climate -> water -> biomes
+  (`editor/core/worldgen/pipeline.ts`, a WORLD only) -> people (`worldgen/people/`, ANY map with
+  land) -> society (end of `buildPeople`) -> magic (`worldgen/magic/`, optional). Off the main
+  line: cities (`worldgen/city/`), the five battle generators (`worldgen/battle/`) and the atlas
+  kinds (`worldgen/kinds/`). Realism comes from these stages, never from a prompt.
+- **Every generator obeys the same five rules**, and each was paid for at least once:
+  1. **Pure + seeded**: integer hashes, polynomial trig, sqrt only - no `Math.random` / `sin` /
+     `pow` - and every pixel computed from its whole-map position, so a tile or worker split is
+     byte-identical.
+  2. **ONE golden hash per stage**, not per parameter. Changing a generator changes every saved
+     map made from that seed: do it on purpose and update the golden in the same commit.
+  3. **ONE writer, ONE undo step** (`apply*.ts`), onto layers it finds by a `params.worldgen*`
+     marker, with ids carrying its own prefix + a dot. A re-run replaces only its own ids;
+     hand-made content stays. Server rows a step needs (factions, creature links) are made or
+     resolved BEFORE the undo step.
+  4. **The record, not the cells**: `doc.worldgen` / `doc.people` / `doc.magic` / `doc.city` hold
+     settings + facts (a few kB); per-cell fields are rebuilt from the settings
+     (`climateFieldsFor`, cached per record identity). Players never see any of them -
+     `playerDocument` == `player_document` drop each one (shared cases).
+  5. **Generated content is ordinary editor content**: land / elevation / freshwater rasters,
+     `doc.rivers`, vectors, pins, labels, stamps - so every existing tool, undo, journal, publish,
+     sync, legend and player filter already handles it. The only extra drawing is view-only
+     (the climate / magic overlays of the map views), never exported and never the content.
+- **Commands** are in the automation registry (one per action, with `writes` scopes); the map
+  chat vocabulary carries only the world / people / magic ones because of its 14.5k size budget.
+- **Screens**: New map (`components/editor/newmap/`), Map › World (people, city, forests,
+  mountains), Map › Magic…, Map › Generate battle map…, the town card, the map views chrome, the
+  Part of my world picker, the Atlas page (seamless zoom, search, travel planner) and the Play
+  date bar. Each follows the Plan/11 calm rules (≤ 6 controls at rest, one open group).
+- **Verification**: goldens + node benches (`WORLDGEN_BENCH=1`) while iterating; each stage has
+  an e2e flow (`editor-people`, `editor-society`, `editor-magic`, `editor-city`,
+  `editor-battlegen`, `editor-outputs`, `atlas-seamless`, `table-top`, `new-map`); the release gate
+  is the full perf suite + the 15-minute soak (S14).
+
 ### World engine (Plan 12 S2+, NM3)
 
 Plates and relief built 2026-12-02 (`editor/core/worldgen/`). Later stages (water S3, climate S4,

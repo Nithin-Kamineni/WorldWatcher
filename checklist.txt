@@ -548,6 +548,20 @@ NM14 ✅ Magic stage (optional, off by default): RR29 ley lines on faults,
         flat shape + shadow (no 3D / parallax); zones are blobs, not traced
         from the land; ley line power does not feed the economy / faiths;
         the chat vocabulary cap went 14k -> 14.5k for it.
+NM15 ✅ Final pass (Plan 12 S14): release gate, polish, docs.
+        DONE 2026-12-02: full perf suite 29 / 30 on the RTX - the globe
+        paint / rotate frame-drop check swings 3-83 drops between identical
+        runs while our work stays p95 2.4 ms of a 4.2 ms vsync (display
+        jitter, Parsec running; no code cause - the S4-S10 per-frame hooks
+        are identity compares); SOAK_MINUTES=15 editor + play map PASS on
+        every check (heap slope -0.46 / +0.17 MB/min, 10 / 10 context losses
+        rebuilt, 0 console errors). Light + dark screenshot review of every
+        world-builder screen; travel planner encounter colour is a theme
+        token now; editor-society updated for Make city map (enabled since
+        S12). CLAUDE.md gained a "World builder - read this first" overview.
+        Left: re-run globe.perf alone at native refresh without Parsec to
+        confirm; atlas-seamless's search-and-fly can miss its re-root at 2
+        workers (passes alone) - it waits on the town's tiles.
 (F3 -> NM5, F17 -> NM5, F20 -> NM6, F15 -> NM7, F14 + F18 -> NM8, F22 -> PV.)
 
 

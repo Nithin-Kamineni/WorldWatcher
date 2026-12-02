@@ -352,13 +352,13 @@ export default function TravelPanel({ worldId, model, campaigns, campaignId, onC
                         <Box component="em" sx={{ fontStyle: 'normal', color: 'text.disabled' }}>
                           Day {d.index}
                         </Box>
-                        <Box component="span" sx={{ minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: rolled ? 'normal' : 'nowrap', fontWeight: rolled ? 600 : 400, color: rolled ? (d.encounter ? '#c8604f' : undefined) : undefined }} title={d.text}>
+                        <Box component="span" sx={{ minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: rolled ? 'normal' : 'nowrap', fontWeight: rolled ? 600 : 400, color: rolled ? (d.encounter ? 'error.main' : undefined) : undefined }} title={d.text}>
                           {rolled ?? d.text}
                         </Box>
                         {d.encounter ? (
                           <Box sx={{ display: 'flex', alignItems: 'center', gap: spx(4) }}>
                             {!rolled && (
-                              <Box component="span" sx={{ color: '#c8604f', fontWeight: 600, fontSize: su(11.5) }}>
+                              <Box component="span" sx={{ color: 'error.main', fontWeight: 600, fontSize: su(11.5) }}>
                                 Encounter
                               </Box>
                             )}
