@@ -21,7 +21,13 @@ import MenuItem from '@mui/material/MenuItem';
 import Typography from '@mui/material/Typography';
 import ArrowDropDownIcon from '@mui/icons-material/ArrowDropDown';
 import AspectRatioIcon from '@mui/icons-material/AspectRatio';
+import CasinoIcon from '@mui/icons-material/Casino';
 import ContentCopyIcon from '@mui/icons-material/ContentCopy';
+import FileDownloadIcon from '@mui/icons-material/FileDownload';
+import FileUploadIcon from '@mui/icons-material/FileUpload';
+import LandscapeIcon from '@mui/icons-material/Landscape';
+import TerrainIcon from '@mui/icons-material/Terrain';
+import WhatshotIcon from '@mui/icons-material/Whatshot';
 import CropIcon from '@mui/icons-material/Crop';
 import CropFreeIcon from '@mui/icons-material/CropFree';
 import DriveFileRenameOutlineIcon from '@mui/icons-material/DriveFileRenameOutline';
@@ -43,6 +49,18 @@ import { unexploredMenuItems } from './unexploredMenuItems';
 import { pickTraceImage } from './traceUpload';
 import { useEditor, useEditorVersion } from './EditorContext';
 import { useEditorKeymap } from './editorKeymap';
+import { openLandmassWizard } from '../../store/useLandmassWizardStore';
+import { normalizeWorldgen } from '../../editor/core/worldgen/record';
+import { regenerateWorldStage, type RegenerateStage } from '../../editor/core/worldgen/applyWorld';
+import { randomSeed } from '../../editor/core/procgen/landmass';
+import { HeightMapImportDialog } from './HeightMapImportDialog';
+import { exportHeightMap, heightExportBlocker } from './heightMapExport';
+
+const REGEN_DONE: Record<RegenerateStage, string> = {
+  world: 'World regenerated with a new seed',
+  relief: 'Relief regenerated - your coast is unchanged',
+  features: 'Volcanoes, rock and ores regenerated',
+};
 
 export function EditorMapMenu({ worldId, onNotice, onImportReport }: { worldId: string; onNotice: (msg: string, severity?: 'success' | 'info' | 'warning' | 'error') => void; onImportReport?: () => void }) {
   const editor = useEditor();
@@ -56,9 +74,45 @@ export function EditorMapMenu({ worldId, onNotice, onImportReport }: { worldId: 
   // Phase 9: duplicate / save as template ask for a name first.
   const [naming, setNaming] = useState<'duplicate' | 'template' | null>(null);
   const detail = useDetailMapActions(editor, navigate, worldId, onNotice);
+  // Plan 12 S2 / F12: the World section (atlas maps).
+  const world = battle ? null : normalizeWorldgen(editor.doc.worldgen);
+  const [importing, setImporting] = useState(false);
+  const [worldBusy, setWorldBusy] = useState<'regen' | 'export' | null>(null);
+  const heightBlocker = battle ? null : heightExportBlocker(editor);
+
+  const regenerate = async (stage: RegenerateStage) => {
+    close();
+    setWorldBusy('regen');
+    try {
+      // The progress card follows the run (worldgenProgress); this only reports the end.
+      const out = await regenerateWorldStage(editor, stage, stage === 'world' ? { newSeed: randomSeed() } : {});
+      if (out.applied) {
+        const s = out.record?.summary;
+        editor.notify(stage === 'world' && s ? `${REGEN_DONE.world} - ${Math.round(s.landPct)}% land, ${s.continents} continent${s.continents === 1 ? '' : 's'}` : REGEN_DONE[stage], 'success');
+      } else if (out.cancelled) editor.notify('Regenerate cancelled - nothing changed', 'info');
+    } catch (e) {
+      onNotice(`Regenerate failed: ${e instanceof Error ? e.message : String(e)}`, 'error');
+    } finally {
+      setWorldBusy(null);
+    }
+  };
+
+  const exportHeights = async () => {
+    close();
+    setWorldBusy('export');
+    try {
+      const msg = await exportHeightMap(editor);
+      if (msg) onNotice(msg, 'success');
+    } catch (e) {
+      onNotice(`Height map export failed: ${e instanceof Error ? e.message : String(e)}`, 'error');
+    } finally {
+      setWorldBusy(null);
+    }
+  };
 
   return (
     <>
+      {importing && <HeightMapImportDialog editor={editor} onClose={() => setImporting(false)} />}
       {naming === 'duplicate' && (
         <NameDialog
           open
@@ -191,6 +245,68 @@ export function EditorMapMenu({ worldId, onNotice, onImportReport }: { worldId: 
             <ListItemText primary="Make globe-ready…" secondary={globeReadyHint(editor.doc.canvas)} />
           </MenuItem>
         )}
+
+        {/* Plan 12 S2 / F12: the world engine and height maps (atlas maps). An array, not a
+            Fragment - MUI's Menu walks its direct children for focus. */}
+        {!battle && [
+          <Divider key="world-div" />,
+          <MenuSection key="world-head" label="World" />,
+          <MenuItem
+            key="world-generate"
+            data-testid="map-menu-generate-world"
+            onClick={() => {
+              close();
+              openLandmassWizard();
+            }}
+          >
+            <ListItemIcon>
+              <TerrainIcon fontSize="small" />
+            </ListItemIcon>
+            <ListItemText primary="Generate world…" secondary={world ? `Seed ${world.settings.seed} · ${Math.round(world.summary.landPct)}% land · peaks to ${Math.round(world.summary.highestM).toLocaleString('en-US')} m` : 'Plates, coasts, mountains and heights from a seed'} />
+            <MenuKey k={keys.keyFor('landmass.wizard')} />
+          </MenuItem>,
+          ...(world
+            ? [
+                <MenuItem key="world-regen-world" data-testid="map-menu-regen-world" disabled={!!worldBusy} onClick={() => void regenerate('world')} sx={{ pl: 4 }}>
+                  <ListItemIcon>
+                    <CasinoIcon fontSize="small" />
+                  </ListItemIcon>
+                  <ListItemText primary="Regenerate whole world, new seed" secondary="Same settings, a different world - coast included" />
+                </MenuItem>,
+                <MenuItem key="world-regen-relief" data-testid="map-menu-regen-relief" disabled={!!worldBusy} onClick={() => void regenerate('relief')} sx={{ pl: 4 }}>
+                  <ListItemIcon>
+                    <LandscapeIcon fontSize="small" />
+                  </ListItemIcon>
+                  <ListItemText primary="Regenerate relief only" secondary="New heights over the coast you have" />
+                </MenuItem>,
+                <MenuItem key="world-regen-features" data-testid="map-menu-regen-features" disabled={!!worldBusy} onClick={() => void regenerate('features')} sx={{ pl: 4 }}>
+                  <ListItemIcon>
+                    <WhatshotIcon fontSize="small" />
+                  </ListItemIcon>
+                  <ListItemText primary="Regenerate volcanoes, rock and ores" secondary="Land and heights stay as they are" />
+                </MenuItem>,
+              ]
+            : []),
+          <MenuItem
+            key="world-import-height"
+            data-testid="map-menu-import-height"
+            onClick={() => {
+              close();
+              setImporting(true);
+            }}
+          >
+            <ListItemIcon>
+              <FileUploadIcon fontSize="small" />
+            </ListItemIcon>
+            <ListItemText primary="Import height map…" secondary="A grey picture as heights, and the coast if you like" />
+          </MenuItem>,
+          <MenuItem key="world-export-height" data-testid="map-menu-export-height" disabled={!!heightBlocker || worldBusy === 'export'} onClick={() => void exportHeights()}>
+            <ListItemIcon>
+              <FileDownloadIcon fontSize="small" />
+            </ListItemIcon>
+            <ListItemText primary="Export height map (16-bit PNG)" secondary={worldBusy === 'export' ? 'Encoding…' : (heightBlocker ?? 'For terrain tools; 0 is sea level')} />
+          </MenuItem>,
+        ]}
 
         {!battle && <Divider />}
         {!battle && <MenuSection label="Detail maps" />}

@@ -36,6 +36,8 @@ test('landmass wizard at 8K: preview, generate <= 1.5 s, main thread stays free'
   await page.getByTestId('toolcat-land').click();
   await page.getByTestId('tool-landmass-wizard').click();
   await expect(page.getByTestId('landmass-wizard')).toBeVisible();
+  // Plan 12 S2: Ctrl+G opens on the world engine; this budget is the classic generator's.
+  await page.getByTestId('landmass-kind-classic').click();
   await expect(page.getByTestId('landmass-land-pct')).not.toHaveText('-', { timeout: 10_000 });
   await page.getByTestId('landmass-seed').fill('424242');
   await expect(page.getByTestId('landmass-land-pct')).not.toHaveText('-');

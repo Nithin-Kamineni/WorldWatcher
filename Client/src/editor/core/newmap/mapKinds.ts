@@ -9,9 +9,15 @@
  *
  * Kinds with no generator yet (city, town, Underdark, planar, point-crawl, cave, wilderness, ship)
  * still create a sensible blank map with their defaults and say so (`blankNote`); their
- * generators come in S12 / S13. The recipe a settings object turns into is `newMapPlan.ts`. */
+ * generators come in S12 / S13. The recipe a settings object turns into is `newMapPlan.ts`.
+ *
+ * Plan 12 S2: World and Continent are `engine` kinds - their land is the world engine's
+ * (`world.generate`: plates, collision mountains, volcanoes), set by `NewMapSettings.world`
+ * (continents, sizes, islands, plates, volcanism) plus land % / coastline and Relief
+ * (`worldSettingsOf`). The other land kinds keep today's landmass + elevation generators. */
 import type { LandmassPattern } from '../procgen/landmass';
 import type { BuiltinTemplateId } from '../templates/builtins';
+import { islandsLabel, normalizeWorldSettings, volcanismLabel, type WorldSettings } from '../worldgen/settings';
 
 export type MapKindId =
   'world' | 'continent' | 'kingdom' | 'hex-crawl' | 'point-crawl' | 'sea-chart' | 'city' | 'town' | 'underdark' | 'planar' | 'dungeon' | 'cave' | 'wilderness' | 'building' | 'ship' | 'part-of-world' | 'templates' | 'import';
@@ -49,11 +55,28 @@ export interface ClimateSettings {
   wetness: number;
 }
 
+/** Plan 12 S2: the world engine's shape settings a New map carries (engine kinds only). Land %
+ * and coast roughness stay in `LandSettings`, mountains come from `Relief` - see `worldSettingsOf`. */
+export interface EngineSettings {
+  /** 1..12 major landmasses. */
+  continents: number;
+  /** 0..1: all about equal .. one giant. */
+  sizeSpread: number;
+  /** 0..1: none .. many. */
+  islands: number;
+  /** 4..24 tectonic plates. */
+  plates: number;
+  /** 0..1: none .. active. */
+  volcanism: number;
+}
+
 export interface AtlasPreset {
   id: string;
   name: string;
   /** null = no land generated (an empty sea / blank sheet). */
   land: LandSettings | null;
+  /** Engine kinds: the world engine's shape (ENGINE_DEFAULTS when omitted; other kinds ignore it). */
+  world?: EngineSettings;
   relief: Relief;
   theme: string;
   climate: ClimateSettings;
@@ -92,6 +115,9 @@ export interface AtlasKind extends KindBase {
   aspect: number;
   /** Generates land today (landmass.generate at creation). */
   generates: boolean;
+  /** Plan 12 S2: land comes from the world engine (one `world.generate`: plates, collision
+   * mountains, volcanoes) instead of landmass.generate + elevation.generate. */
+  engine?: boolean;
   /** Hex-crawl: a flat hex grid of this many miles per hex. */
   hexMiles?: number;
   startUnexplored: boolean;
@@ -121,6 +147,7 @@ export type MapKind = AtlasKind | BattleKind | StartKind;
 
 const EARTH = { tempShift: 0, wetness: 1 };
 const land = (landPct: number, pattern: LandmassPattern, roughness: number, detail: number): LandSettings => ({ landPct, pattern, roughness, detail });
+const world = (continents: number, sizeSpread: number, islands: number, plates: number, volcanism: number): EngineSettings => ({ continents, sizeSpread, islands, plates, volcanism });
 const blank = (theme: string): AtlasPreset => ({
   id: 'blank',
   name: 'Blank',
@@ -144,6 +171,7 @@ export const MAP_KINDS: readonly MapKind[] = [
     defaultUnit: 'km',
     aspect: 2,
     generates: true,
+    engine: true,
     startUnexplored: false,
     latitudes: [90, -90],
     realms: 8,
@@ -152,6 +180,7 @@ export const MAP_KINDS: readonly MapKind[] = [
         id: 'earth-like',
         name: 'Earth-like',
         land: land(30, 'continent', 0.55, 5),
+        world: world(5, 0.5, 0.4, 9, 0.5),
         relief: 'some',
         theme: 'adventure',
         climate: EARTH,
@@ -160,6 +189,7 @@ export const MAP_KINDS: readonly MapKind[] = [
         id: 'many-islands',
         name: 'Many islands',
         land: land(18, 'archipelago', 0.6, 5),
+        world: world(8, 0.3, 0.9, 12, 0.7),
         relief: 'some',
         theme: 'eastward',
         climate: { tempShift: 3, wetness: 1.25 },
@@ -168,6 +198,7 @@ export const MAP_KINDS: readonly MapKind[] = [
         id: 'supercontinent',
         name: 'Supercontinent',
         land: land(35, 'pangaea', 0.5, 4),
+        world: world(1, 0.9, 0.25, 8, 0.4),
         relief: 'rugged',
         theme: 'feudal',
         climate: { tempShift: 2, wetness: 0.8 },
@@ -176,6 +207,7 @@ export const MAP_KINDS: readonly MapKind[] = [
         id: 'ice-age',
         name: 'Ice age',
         land: land(38, 'continent', 0.5, 5),
+        world: world(4, 0.5, 0.35, 9, 0.3),
         relief: 'rugged',
         theme: 'paper',
         climate: { tempShift: -12, wetness: 0.8 },
@@ -184,6 +216,7 @@ export const MAP_KINDS: readonly MapKind[] = [
         id: 'dry-world',
         name: 'Dry world',
         land: land(45, 'uniform', 0.55, 4),
+        world: world(3, 0.6, 0.2, 10, 0.6),
         relief: 'some',
         theme: 'terra',
         climate: { tempShift: 6, wetness: 0.4 },
@@ -203,6 +236,7 @@ export const MAP_KINDS: readonly MapKind[] = [
     defaultUnit: 'mi',
     aspect: 2,
     generates: true,
+    engine: true,
     startUnexplored: false,
     latitudes: [62, 22],
     realms: 6,
@@ -211,6 +245,7 @@ export const MAP_KINDS: readonly MapKind[] = [
         id: 'continent',
         name: 'Continent',
         land: land(40, 'continent', 0.55, 5),
+        world: world(1, 0.8, 0.4, 7, 0.4),
         relief: 'some',
         theme: 'adventure',
         climate: EARTH,
@@ -220,6 +255,7 @@ export const MAP_KINDS: readonly MapKind[] = [
         id: 'archipelago',
         name: 'Archipelago',
         land: land(22, 'archipelago', 0.6, 5),
+        world: world(7, 0.3, 0.9, 9, 0.7),
         relief: 'some',
         theme: 'eastward',
         climate: { tempShift: 4, wetness: 1.2 },
@@ -229,6 +265,7 @@ export const MAP_KINDS: readonly MapKind[] = [
         id: 'one-island',
         name: 'One island',
         land: land(30, 'island', 0.5, 5),
+        world: world(1, 1, 0.15, 5, 0.3),
         relief: 'some',
         theme: 'adventure',
         climate: EARTH,
@@ -237,6 +274,7 @@ export const MAP_KINDS: readonly MapKind[] = [
         id: 'coastal',
         name: 'Coastal',
         land: land(55, 'uniform', 0.65, 5),
+        world: world(2, 0.75, 0.4, 7, 0.4),
         relief: 'some',
         theme: 'feudal',
         climate: EARTH,
@@ -611,6 +649,8 @@ export interface NewMapSettings {
   seed: number;
   // atlas
   land: LandSettings | null;
+  /** Engine kinds with land: the world engine's shape (null otherwise). */
+  world: EngineSettings | null;
   relief: Relief;
   climate: ClimateSettings;
   theme: string;
@@ -640,6 +680,7 @@ export function defaultSettings(kindId: MapKindId, opts: { pxLong: number; seed:
     preset: '',
     seed: opts.seed,
     land: null,
+    world: null,
     relief: 'none',
     climate: EARTH,
     theme: 'adventure',
@@ -679,6 +720,7 @@ export function applyPreset(s: NewMapSettings, presetId: string): NewMapSettings
       ...s,
       preset: p.id,
       land: p.land ? { ...p.land } : null,
+      world: kind.engine && p.land ? { ...(p.world ?? ENGINE_DEFAULTS) } : null,
       relief: p.relief,
       theme: p.theme,
       climate: { ...p.climate },
@@ -696,6 +738,53 @@ export function applyPreset(s: NewMapSettings, presetId: string): NewMapSettings
     };
   }
   return s;
+}
+
+// ------------------------------------------------------------------------------ world engine (S2)
+
+/** Engine settings for an engine preset that names none (WORLD_DEFAULTS' shape). */
+export const ENGINE_DEFAULTS: EngineSettings = { continents: 4, sizeSpread: 0.45, islands: 0.4, plates: 9, volcanism: 0.5 };
+
+/** Relief -> the engine's 0..1 mountains. */
+export const RELIEF_MOUNTAINS: Record<Relief, number> = { none: 0.1, some: 0.55, rugged: 0.9 };
+
+/** True when the settings' kind makes its land with the world engine. */
+export function usesEngine(s: Pick<NewMapSettings, 'kind'>): boolean {
+  const k = mapKind(s.kind);
+  return k.flavour === 'atlas' && !!k.engine;
+}
+
+/** The world engine's settings for a New map (null = not an engine kind, or no land). Land % and
+ * coast roughness come from the Land group, mountains from Relief, the seed is the map's. */
+export function worldSettingsOf(s: NewMapSettings): WorldSettings | null {
+  if (!usesEngine(s) || !s.land || !s.world) return null;
+  return normalizeWorldSettings({
+    seed: s.seed >>> 0,
+    landPct: s.land.landPct,
+    continents: s.world.continents,
+    sizeSpread: s.world.sizeSpread,
+    islands: s.world.islands,
+    plates: s.world.plates,
+    volcanism: s.world.volcanism,
+    mountains: RELIEF_MOUNTAINS[s.relief],
+    roughness: s.land.roughness,
+  });
+}
+
+/** Engine kinds' closed Land line: "34% land · 4 continents · some islands". */
+export function engineLandSummary(l: LandSettings | null, w: EngineSettings | null): string {
+  if (!l || !w) return 'No land';
+  const isl = islandsLabel(w.islands).toLowerCase();
+  return `${Math.round(l.landPct)}% land · ${w.continents} ${w.continents === 1 ? 'continent' : 'continents'} · ${isl === 'none' ? 'no' : isl} islands`;
+}
+
+const RELIEF_SHORT: Record<Relief, string> = { none: 'gentle', some: 'mountains', rugged: 'rugged' };
+
+/** Engine kinds' closed Relief line: "9 plates · some volcanoes · rugged". */
+export function engineReliefSummary(w: EngineSettings | null, relief: Relief): string {
+  if (!w) return RELIEF_LABEL[relief];
+  const v = volcanismLabel(w.volcanism);
+  return `${w.plates} plates · ${v === 'active' ? 'active volcanoes' : v} · ${RELIEF_SHORT[relief]}`;
 }
 
 export function presetsOf(kind: MapKind): Array<AtlasPreset | BattlePreset> {
@@ -922,6 +1011,9 @@ export function createTimeHint(s: NewMapSettings): number {
   if (kind.flavour !== 'atlas' || !s.land) return 0;
   const { width, height } = canvasSize(s);
   const mp = (width * height) / (8192 * 4096);
-  const t = 4 + 10 * mp + (s.relief !== 'none' ? 8 * mp : 0);
+  // The world engine: plates and relief on one worker (~3-5 s), then the tiles across the pool -
+  // about 5-10 s at 8K.
+  if (kind.engine) return Math.max(5, Math.round((5 + 5 * mp) / 5) * 5);
+  const t =4 + 10 * mp + (s.relief !== 'none' ? 8 * mp : 0);
   return Math.max(3, Math.round(t / 5) * 5);
 }

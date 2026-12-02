@@ -42,6 +42,8 @@ import {
   createTimeHint,
   defaultSettings,
   displaySize,
+  engineLandSummary,
+  engineReliefSummary,
   fmtNum,
   kindsInGroup,
   landSummary,
@@ -54,6 +56,7 @@ import {
   toKm,
   type AtlasKind,
   type BattleKind,
+  type EngineSettings,
   type MapKindId,
   type NewMapSettings,
   type Relief,
@@ -70,7 +73,8 @@ import { useVttImport } from '../useVttImport';
 import { KIND_ICONS } from './kindIcons';
 import { AtlasPreview, BattleSchematic } from './PreviewPane';
 import { groundFlat } from './groundColours';
-import { SettingsGroup, SliderRow } from './SettingsGroup';
+import { SettingsGroup, SliderRow, StepperRow } from './SettingsGroup';
+import { WORLD_LIMITS, islandsLabel, spreadLabel, volcanismLabel } from '../../../editor/core/worldgen/settings';
 import { ImportPane, PartOfWorldPane, TemplatesPane } from './StartFromPanes';
 
 const RAIL_W = su(200);
@@ -246,6 +250,9 @@ export function NewMapScreen({ onClose, worldId, campaignId, defaultKind, pxLong
   const tweak = (patch: Partial<NewMapSettings>) => setSettings((s) => ({ ...s, ...patch, preset: '' }));
   const set = (patch: Partial<NewMapSettings>) => setSettings((s) => ({ ...s, ...patch }));
   const setLand = (patch: Partial<NonNullable<NewMapSettings['land']>>) => setSettings((s) => (s.land ? { ...s, land: { ...s.land, ...patch }, preset: '' } : s));
+  const setWorld = (patch: Partial<EngineSettings>) => setSettings((s) => (s.world ? { ...s, world: { ...s.world, ...patch }, preset: '' } : s));
+  /** World and Continent make their land with the world engine (Plan 12 S2). */
+  const engine = !!atlas?.engine;
 
   const colours = useMemo(() => {
     const t = BUILTIN_THEMES.find((x) => x.id === settings.theme) ?? BUILTIN_THEMES[0];
@@ -253,7 +260,7 @@ export function NewMapScreen({ onClose, worldId, campaignId, defaultKind, pxLong
     return { water, ground, coast };
   }, [settings.theme]);
   // Keyed on content, so a change that does not touch the picture (name, unexplored) redraws nothing.
-  const inputKey = JSON.stringify([settings.kind, settings.land, settings.seed, settings.relief, settings.climate, settings.sizeKm, settings.pxLong, settings.aspect, colours]);
+  const inputKey = JSON.stringify([settings.kind, settings.land, settings.world, settings.seed, settings.relief, settings.climate, settings.sizeKm, settings.pxLong, settings.aspect, colours]);
   const input = useStableByKey(previewInput(settings, colours), inputKey);
 
   const { width, height } = kind.flavour === 'start' ? { width: 0, height: 0 } : canvasSize(settings);
@@ -304,9 +311,42 @@ export function NewMapScreen({ onClose, worldId, campaignId, defaultKind, pxLong
 
   // ---------------------------------------------------------------- settings groups
 
+  const coastSlider = settings.land && (
+    <SliderRow
+      label="Coastline"
+      value={settings.land.roughness}
+      display={settings.land.roughness < 0.4 ? 'Smooth' : settings.land.roughness > 0.65 ? 'Ragged' : 'Rough'}
+      min={0}
+      max={1}
+      step={0.05}
+      onChange={(v) => setLand({ roughness: v })}
+      testId="new-map-roughness"
+    />
+  );
+
   const landGroup = atlas?.generates && (
-    <SettingsGroup {...groupProps('land')} title="Land" summary={landSummary(settings.land)}>
-      {settings.land ? (
+    <SettingsGroup {...groupProps('land')} title="Land" summary={engine ? engineLandSummary(settings.land, settings.world) : landSummary(settings.land)}>
+      {settings.land && engine && settings.world ? (
+        <>
+          <SliderRow label="Land vs sea" value={settings.land.landPct} display={`${Math.round(settings.land.landPct)}% land`} min={5} max={95} onChange={(v) => setLand({ landPct: v })} testId="new-map-land-pct" />
+          <StepperRow label="Continents" value={settings.world.continents} min={WORLD_LIMITS.continents[0]} max={WORLD_LIMITS.continents[1]} onChange={(v) => setWorld({ continents: v })} testId="new-map-continents" />
+          <SliderRow
+            label="Continent sizes"
+            value={settings.world.sizeSpread}
+            display={spreadLabel(settings.world.sizeSpread)}
+            min={0}
+            max={1}
+            step={0.05}
+            ends={['All similar', 'One giant']}
+            disabled={settings.world.continents === 1}
+            hint="One continent"
+            onChange={(v) => setWorld({ sizeSpread: v })}
+            testId="new-map-spread"
+          />
+          <SliderRow label="Islands" value={settings.world.islands} display={islandsLabel(settings.world.islands)} min={0} max={1} step={0.05} onChange={(v) => setWorld({ islands: v })} testId="new-map-islands" />
+          {coastSlider}
+        </>
+      ) : settings.land ? (
         <>
           <SliderRow label="Land vs sea" value={settings.land.landPct} display={`${Math.round(settings.land.landPct)}% land`} min={5} max={95} onChange={(v) => setLand({ landPct: v })} testId="new-map-land-pct" />
           <TextField select size="small" label="Continents" value={settings.land.pattern} onChange={(e) => setLand({ pattern: e.target.value as LandmassPattern })} slotProps={{ htmlInput: { 'data-testid': 'new-map-pattern' } }}>
@@ -316,16 +356,7 @@ export function NewMapScreen({ onClose, worldId, campaignId, defaultKind, pxLong
               </MenuItem>
             ))}
           </TextField>
-          <SliderRow
-            label="Coastline"
-            value={settings.land.roughness}
-            display={settings.land.roughness < 0.4 ? 'Smooth' : settings.land.roughness > 0.65 ? 'Ragged' : 'Rough'}
-            min={0}
-            max={1}
-            step={0.05}
-            onChange={(v) => setLand({ roughness: v })}
-            testId="new-map-roughness"
-          />
+          {coastSlider}
           <SliderRow label="Islands" value={settings.land.detail} display={settings.land.detail <= 3 ? 'Few' : settings.land.detail >= 6 ? 'Many' : 'Some'} min={1} max={8} onChange={(v) => setLand({ detail: v })} testId="new-map-detail" />
         </>
       ) : (
@@ -341,18 +372,49 @@ export function NewMapScreen({ onClose, worldId, campaignId, defaultKind, pxLong
     </SettingsGroup>
   );
 
+  const reliefToggle = (
+    <ToggleButtonGroup exclusive size="small" fullWidth value={settings.relief} onChange={(_, v: Relief | null) => v && tweak({ relief: v })} aria-label={engine ? 'Mountains' : 'Relief'}>
+      {(['none', 'some', 'rugged'] as Relief[]).map((r) => (
+        <ToggleButton key={r} value={r} data-testid={`new-map-relief-${r}`} sx={{ textTransform: 'none' }}>
+          {r === 'none' ? 'None' : r === 'some' ? 'Some' : 'Rugged'}
+        </ToggleButton>
+      ))}
+    </ToggleButtonGroup>
+  );
+
   const reliefGroup = atlas?.generates && (
-    <SettingsGroup {...groupProps('relief')} title="Relief" summary={RELIEF_LABEL[settings.relief]}>
-      <ToggleButtonGroup exclusive size="small" fullWidth value={settings.relief} onChange={(_, v: Relief | null) => v && tweak({ relief: v })} aria-label="Relief">
-        {(['none', 'some', 'rugged'] as Relief[]).map((r) => (
-          <ToggleButton key={r} value={r} data-testid={`new-map-relief-${r}`} sx={{ textTransform: 'none' }}>
-            {r === 'none' ? 'None' : r === 'some' ? 'Some' : 'Rugged'}
-          </ToggleButton>
-        ))}
-      </ToggleButtonGroup>
-      <Typography variant="caption" color="text.secondary">
-        Ground climbs inland from the coast with seeded mountain ridges - today&apos;s elevation generator, drawn as contours and hill shade in the editor.
-      </Typography>
+    <SettingsGroup {...groupProps('relief')} title="Relief" summary={engine && settings.world ? engineReliefSummary(settings.world, settings.relief) : RELIEF_LABEL[settings.relief]}>
+      {engine && settings.world ? (
+        <>
+          <StepperRow label="Plates" value={settings.world.plates} min={WORLD_LIMITS.plates[0]} max={WORLD_LIMITS.plates[1]} onChange={(v) => setWorld({ plates: v })} testId="new-map-plates" />
+          <SliderRow
+            label="Volcanism"
+            value={settings.world.volcanism}
+            display={volcanismLabel(settings.world.volcanism).replace(/^./, (c) => c.toUpperCase())}
+            min={0}
+            max={1}
+            step={0.05}
+            onChange={(v) => setWorld({ volcanism: v })}
+            testId="new-map-volcanism"
+          />
+          <Box>
+            <Typography variant="body2" sx={{ mb: 0.5 }}>
+              Mountains
+            </Typography>
+            {reliefToggle}
+          </Box>
+          <Typography variant="caption" color="text.secondary">
+            Ranges rise where plates collide; island arcs and hotspot chains bring the volcanoes. Drawn as contours and hill shade in the editor.
+          </Typography>
+        </>
+      ) : (
+        <>
+          {reliefToggle}
+          <Typography variant="caption" color="text.secondary">
+            Ground climbs inland from the coast with seeded mountain ridges - today&apos;s elevation generator, drawn as contours and hill shade in the editor.
+          </Typography>
+        </>
+      )}
     </SettingsGroup>
   );
 
@@ -829,7 +891,13 @@ export function NewMapScreen({ onClose, worldId, campaignId, defaultKind, pxLong
                   globeAvailable={!!globe}
                   blank={!settings.land}
                   unit={settings.unit}
-                  caption={settings.land ? "Preview: today's generator. Climate, biomes and kingdoms are quick stand-ins until the world engine lands." : 'Preview: an empty sheet. Nothing is generated for this kind yet.'}
+                  caption={
+                    !settings.land
+                      ? 'Preview: an empty sheet. Nothing is generated for this kind yet.'
+                      : engine
+                        ? 'Preview: the world engine - plates, collision mountains and volcanoes, the same world Create makes. Climate, biomes and kingdoms are quick stand-ins for now.'
+                        : "Preview: today's generator. Climate, biomes and kingdoms are quick stand-ins until the world engine lands."
+                  }
                 />
               ) : (
                 <BattleSchematic settings={settings} />
@@ -862,7 +930,9 @@ export function NewMapScreen({ onClose, worldId, campaignId, defaultKind, pxLong
         <Box sx={{ flex: 1 }}>
           {kind.flavour === 'atlas' && settings.land && (
             <Typography variant="caption" color="text.secondary">
-              {Math.round(settings.land.landPct)}% land · {PATTERN_LABEL[settings.land.pattern]} · {RELIEF_LABEL[settings.relief].toLowerCase()}
+              {engine && settings.world
+                ? `${engineLandSummary(settings.land, settings.world)} · ${settings.world.plates} plates · ${RELIEF_LABEL[settings.relief].toLowerCase()}`
+                : `${Math.round(settings.land.landPct)}% land · ${PATTERN_LABEL[settings.land.pattern]} · ${RELIEF_LABEL[settings.relief].toLowerCase()}`}
             </Typography>
           )}
         </Box>

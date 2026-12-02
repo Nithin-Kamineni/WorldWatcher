@@ -56,17 +56,23 @@ test.describe('new map screen', () => {
     await expect(page.getByTestId('new-map-kind-world')).toHaveAttribute('aria-current', 'true');
     await expect(page.getByTestId('new-map-preset-earth-like')).toHaveAttribute('aria-checked', 'true');
 
-    // The preview draws (a globe for a World) and reports its land share.
+    // The preview draws (a globe for a World) from the world engine and reports its land share.
     const preview = page.getByTestId('new-map-preview');
     await expect(preview).toHaveAttribute('data-shape', 'globe');
-    await expect.poll(() => drawnCount(page)).toBeGreaterThan(0);
+    await expect(preview).toHaveAttribute('data-source', 'engine');
+    await expect.poll(() => drawnCount(page), { timeout: 20_000 }).toBeGreaterThan(0);
     await expect.poll(async () => Number(await preview.getAttribute('data-land-pct'))).toBeGreaterThan(25);
+    await expect(page.getByTestId('new-map-stat-highest')).toHaveText(/\d m$/);
+    // Relief: plates, volcanism and mountains; the closed group says them.
+    await expect(page.getByTestId('new-map-group-relief')).toContainText('9 plates');
 
-    // A preset changes the shape: Many islands is an archipelago at 18% land.
+    // A preset changes the shape: Many islands = 8 continents, many islands, 18% land.
     await page.getByTestId('new-map-preset-many-islands').click();
     await expect(page.getByTestId('new-map-preset-many-islands')).toHaveAttribute('aria-checked', 'true');
-    await expect(page.getByTestId('new-map-pattern')).toHaveValue('archipelago');
+    await expect(page.getByTestId('new-map-continents-value')).toHaveText('8');
+    await expect(page.getByTestId('new-map-islands-value')).toHaveText('Many');
     await expect(page.getByTestId('new-map-land-pct-value')).toHaveText('18% land');
+    await expect(page.getByTestId('new-map-group-relief')).toContainText('12 plates');
     await expect.poll(async () => Number(await preview.getAttribute('data-land-pct'))).toBeGreaterThanOrEqual(16);
 
     // The land % follows the slider - and the preview hits it (within 2 points).
@@ -79,6 +85,9 @@ test.describe('new map screen', () => {
     expect(await drawnCount(page)).toBeGreaterThan(before);
     // Tweaking a preset's value makes it Custom.
     await expect(page.getByTestId('new-map-preset-many-islands')).toHaveAttribute('aria-checked', 'false');
+    // The Continents stepper.
+    await page.getByTestId('new-map-continents-dec').click();
+    await expect(page.getByTestId('new-map-continents-value')).toHaveText('7');
 
     // The other views draw too.
     for (const v of ['height', 'biomes', 'climate', 'kingdoms', 'land']) {
@@ -106,6 +115,9 @@ test.describe('new map screen', () => {
     expect(await page.evaluate(() => window.__wwEditor!.editor.doc.canvas.projection)).toBe('equirect');
     expect(await page.evaluate(() => window.__wwEditor!.editor.doc.themeId)).toBe('eastward');
     await expect.poll(() => landTiles(page), { timeout: 30_000 }).toBeGreaterThan(0);
+    // The world engine made it: doc.worldgen records the settings the screen showed.
+    const wg = await page.evaluate(() => (window.__wwEditor!.editor.doc as unknown as { worldgen?: { settings?: { continents?: number; plates?: number } } }).worldgen?.settings ?? null);
+    expect(wg).toMatchObject({ continents: 7, plates: 12 });
   });
 
   test('Continent: a flat map with land', async ({ page, scratch }) => {

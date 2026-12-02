@@ -71,6 +71,10 @@ import { editorOnlyHost, runPendingRecipe, setDocOpsUrlUpdater } from '../editor
 import { useEditorCanvasKey, useLeaveBlocker } from '../components/editor/editorPageHooks';
 import { LazyChatDock } from '../components/editor/chat/LazyChatDock';
 import { EDITOR_CHAT_WIDTH } from '../theme/layout';
+import { WorldgenProgressCard } from '../components/editor/WorldgenProgressCard';
+// Plan 12 S2: side effect - installs the worker pool as the world engine's runner (else it runs on
+// the main thread).
+import '../editor/workers/worldgenPool';
 
 type Toast = { message: string; severity: 'info' | 'warning' | 'error' | 'success'; key: number };
 
@@ -422,7 +426,13 @@ function EditorWorkspace({ editor, meta }: { editor: Editor; meta: { campaignId:
           <EditorDetailHost worldId={meta.worldId} campaignId={meta.campaignId} scene={() => handleRef.current?.scene} onNotice={show} />
           {/* Plan/11 UI1: one column bottom-right - progress cards, minimap, globe options, view
               cluster - so none of them can land on another (T7). */}
-          <EditorCanvasChrome run={runBinding} toasts={<PublishProgressCard publisher={publisher} />} minimap={ready ? <EditorMinimap scene={sceneOf} /> : null} />
+          <EditorCanvasChrome run={runBinding} toasts={
+              <>
+                {/* Plan 12 S2: "Shaping the world" - the map stays open while the engine works. */}
+                <WorldgenProgressCard editor={editor} />
+                <PublishProgressCard publisher={publisher} />
+              </>
+            } minimap={ready ? <EditorMinimap scene={sceneOf} /> : null} />
           <PlayersPreviewFrame />
           {/* Plan/11 UI9: a map chat plan applying / previewing - amber frame + Keep / Discard. */}
           <ChatPreviewBar />

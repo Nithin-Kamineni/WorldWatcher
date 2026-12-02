@@ -55,7 +55,8 @@ export function startProgress(editor: Editor, ids: WorldStageId[], abort: AbortC
 }
 
 export function stageProgress(h: ProgressHandle, id: WorldStageId, phase: 'start' | 'tick' | 'done', value: number): void {
-  if (current.get(h.editor) !== h.state) return;
+  // a late tick from the pool after Stop / the end must not revive the run
+  if (current.get(h.editor) !== h.state || h.state.ended !== null) return;
   const st = h.state.stages.find((s) => s.id === id);
   if (!st) return;
   const next: StageState = phase === 'start' ? { ...st, state: 'running', fraction: 0 } : phase === 'tick' ? { ...st, state: 'running', fraction: value } : { ...st, state: 'done', ms: value, fraction: 1 };

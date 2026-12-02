@@ -358,8 +358,12 @@ NM2  ✅ Map chat guard: commands declare what they write, plan card shows
         runner), world.describe (chat/worldDescribe.ts), Area chip
         (chat/chatArea.ts) -> `[Area]` / `[Protect land]` in the turn;
         e2e editor-chat-guard.spec.ts.
-NM3  ❌ Engine core: sphere / flat cell mesh, plates + crust, boundary
+NM3  ✅ Engine core: sphere / flat cell mesh, plates + crust, boundary
         mountains, hotspots, shelves, exact land %, landmass count + spread.
+        DONE 2026-12-02 (Plan 12 S2): editor/core/worldgen (mesh, tectonics,
+        raster, features = RR1 RR2 RR4, doc.worldgen + regenerate a stage),
+        worker pool + progress card, world.* commands, Ctrl+G on the engine
+        (R7), New map World / Continent on the engine, F12 height map in / out.
 NM4  ❌ Drainage: priority flood, lakes / salt flats, flow accumulation,
         river trees (split only in deltas), erosion.
 NM5  ❌ Climate: tilt, wind belts, currents, moisture + rain shadow, climate

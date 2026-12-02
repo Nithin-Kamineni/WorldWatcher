@@ -1202,6 +1202,39 @@ follow it where nothing is atlas-only (Plan/11 §3.12). All ten sessions (UI0-UI
   crash guard). Automation `quality.restore`; `debug.allocationFailure` is how a test reaches
   step 3 without filling the GPU.
 
+### World engine (Plan 12 S2+, NM3)
+
+Plates and relief built 2026-12-02 (`editor/core/worldgen/`). Later stages (water S3, climate S4,
+people S6...) add to the same pipeline.
+
+- **Two kinds of field, on purpose** (`tectonics.ts`): plates (a noise-warped, weighted Voronoi
+  of seeded centres, each with an Euler pole), continental crust (cratons = unions of seeded
+  lobes, domain-warped, sized by the size spread and **calibrated on a fixed 6000-point set** so
+  the crust share follows the land %), old sutures and hotspot seamounts are CONTINUOUS functions
+  of the point - so the 24k-cell preview and the 200k-cell world have the same coasts. Only the
+  boundary fields (each edge cell's convergence from the two plates' motion, smoothed along the
+  boundary - per-cell values striped the ranges - then carried inland by a Dijkstra within the
+  plate) need the mesh (`mesh.ts`: Fibonacci sphere or a jittered flat grid of area 4π, 6-nearest
+  neighbours made symmetric, a bucket grid for nearest-cell lookups).
+- **Pipeline** (`pipeline.ts`): plates -> relief (`heightGrid` at a quarter of the mask size,
+  `solveSeaLevel` = exact land % by cos-latitude-weighted bisection, `landStats`, then
+  `features.ts` volcanoes / rock / ores) -> raster (`renderWorldTile`: bilinear + fine noise near
+  the coast from each pixel's own position, so any tile split is byte-identical; AA coast like
+  landmass.ts). Heights are in 5 km units; elevation byte 255 = `doc.worldgen.elevationPeakM`.
+  Same determinism rules as procgen (integer hashes, polynomial trig, sqrt); goldens in
+  `worldgen.test.ts` - changing the engine changes every saved world, so update them on purpose.
+- **`doc.worldgen` is the record, not the cells** (`record.ts`): settings, summary, plates,
+  volcanoes, deposits, rock shares, stage times - a few kB. The cells are rebuilt from the
+  settings (a second or two), which is what "regenerate a stage" does (`applyWorld.ts`
+  `regenerateWorldStage`: world / relief over the land as it is now / features only).
+- `applyWorld` = build on a worker, tiles across the pool (`workers/worldgenPool.ts`, imported by
+  EditorPage; Stop terminates the pool), land + elevation + record as ONE undo step "Generate
+  world"; progress through `worldgenProgress.ts` to `WorldgenProgressCard` in the toasts column.
+  Automation `world.generate` / `world.preview` / `world.regenerate` / `world.info`.
+- Tier 0 benchmark: `$env:WORLDGEN_BENCH=1; npx vitest run src/editor/core/worldgen/worldgen.bench.test.ts`
+  (budgets: build < 4 s, 32 tiles < 3 s single-threaded, preview < 400 ms; 2026-12-02: 2.0 s /
+  0.3 s / 0.23 s).
+
 ### Art and the asset catalogue (ART, Plan/09)
 
 Built 2026-11-29 (Sessions A + B). The stamp catalogue is ~40k `editor_assets` rows plus ~200

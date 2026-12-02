@@ -8,10 +8,16 @@ import {
   applyPreset,
   areaComparison,
   blankNote,
+  RELIEF_MOUNTAINS,
   canvasSize,
+  createTimeHint,
   defaultSettings,
   documentUnits,
+  engineLandSummary,
+  engineReliefSummary,
   hexPx,
+  usesEngine,
+  worldSettingsOf,
   initialKind,
   kindsInGroup,
   mapKind,
@@ -24,7 +30,8 @@ import {
   displaySize,
   type MapKindId,
 } from './mapKinds';
-import { buildNewMapPlan, layoutCommands, layoutSquares, previewGrid, transformLayout } from './newMapPlan';
+import { buildNewMapPlan, layoutCommands, layoutSquares, previewGrid, previewInput, solvedWaterLevel, transformLayout } from './newMapPlan';
+import { normalizeWorldSettings } from '../worldgen/settings';
 
 const mk = (id: MapKindId, pxLong = 8192, seed = 4242) => defaultSettings(id, { pxLong, seed });
 
@@ -64,6 +71,74 @@ describe('map kinds', () => {
       expect(blankNote(mapKind(id), mk(id))).toMatch(/^No generator yet - starts blank with /);
     }
     for (const id of ['world', 'continent', 'kingdom', 'hex-crawl', 'sea-chart', 'dungeon', 'building'] as MapKindId[]) expect(blankNote(mapKind(id))).toBeNull();
+  });
+});
+
+describe('world engine settings (Plan 12 S2)', () => {
+  it('only World and Continent use the engine', () => {
+    const engine = MAP_KINDS.filter((k) => k.flavour === 'atlas' && k.engine).map((k) => k.id);
+    expect(engine).toEqual(['world', 'continent']);
+    for (const id of ['kingdom', 'hex-crawl', 'sea-chart', 'city'] as MapKindId[]) {
+      expect(usesEngine({ kind: id })).toBe(false);
+      expect(mk(id).world).toBeNull();
+      expect(worldSettingsOf(mk(id))).toBeNull();
+    }
+  });
+
+  it('every engine preset with land carries engine settings in range; a blank one carries none', () => {
+    for (const id of ['world', 'continent'] as MapKindId[]) {
+      for (const p of presetsOf(mapKind(id))) {
+        const s = applyPreset(mk(id), p.id);
+        if (!s.land) {
+          expect(s.world).toBeNull();
+          expect(worldSettingsOf(s)).toBeNull();
+          continue;
+        }
+        const w = worldSettingsOf(s)!;
+        expect(w).toEqual(normalizeWorldSettings(w));
+        expect(w.landPct).toBe(s.land.landPct);
+        expect(w.roughness).toBe(s.land.roughness);
+      }
+    }
+  });
+
+  it('the presets read as named', () => {
+    const w = (p: string) => applyPreset(mk('world'), p).world!;
+    expect(w('earth-like')).toEqual({ continents: 5, sizeSpread: 0.5, islands: 0.4, plates: 9, volcanism: 0.5 });
+    expect(w('supercontinent').continents).toBe(1);
+    expect(w('many-islands')).toMatchObject({ continents: 8, islands: 0.9 });
+    expect(w('ice-age').volcanism).toBeLessThan(0.5);
+    expect(applyPreset(mk('continent'), 'one-island').world!.continents).toBe(1);
+    expect(applyPreset(mk('continent'), 'archipelago').world!.islands).toBeGreaterThan(0.8);
+  });
+
+  it('mountains follow Relief, the seed is the map seed (uint32)', () => {
+    const s = mk('world', 8192, -5);
+    expect(worldSettingsOf({ ...s, relief: 'none' })!.mountains).toBe(0.1);
+    expect(worldSettingsOf({ ...s, relief: 'some' })!.mountains).toBe(0.55);
+    expect(worldSettingsOf({ ...s, relief: 'rugged' })!.mountains).toBe(0.9);
+    expect(worldSettingsOf(s)!.seed).toBe(-5 >>> 0);
+    // Out-of-range values from a hand-edited record are clamped.
+    expect(worldSettingsOf({ ...s, world: { ...s.world!, continents: 40, plates: 1 } })).toMatchObject({ continents: 12, plates: 4 });
+  });
+
+  it('closed groups say the values', () => {
+    const s = mk('world');
+    expect(engineLandSummary(s.land, s.world)).toBe('30% land · 5 continents · some islands');
+    expect(engineLandSummary(s.land, { ...s.world!, continents: 1, islands: 0 })).toBe('30% land · 1 continent · no islands');
+    expect(engineLandSummary(null, null)).toBe('No land');
+    expect(engineReliefSummary(s.world, 'rugged')).toBe('9 plates · some volcanoes · rugged');
+    expect(engineReliefSummary({ ...s.world!, volcanism: 0.9 }, 'some')).toBe('9 plates · active volcanoes · mountains');
+  });
+
+  it('the preview input carries the engine settings for engine kinds only', () => {
+    const colours = { water: '#336699', ground: '#aa9966', coast: '#333333' };
+    expect(previewInput(mk('world', 8192, 9), colours)!.world).toEqual(worldSettingsOf(mk('world', 8192, 9)));
+    expect(previewInput(applyPreset(mk('continent'), 'blank'), colours)!.world).toBeNull();
+    expect(previewInput(mk('kingdom'), colours)!.world).toBeUndefined();
+    // The engine solves its own sea level.
+    expect(solvedWaterLevel(mk('world'))).toBeNull();
+    expect(solvedWaterLevel(mk('kingdom'))).not.toBeNull();
   });
 });
 
@@ -166,7 +241,7 @@ describe('recipes', () => {
     }
   });
 
-  it('a World generates land on the globe with the solved water level and the seed', () => {
+  it('a World runs ONE world.generate on the globe with the full settings and the seed', () => {
     const s = mk('world', 8192, 777);
     const plan = buildNewMapPlan(s);
     expect(plan.create).toMatchObject({
@@ -176,30 +251,43 @@ describe('recipes', () => {
       projection: 'equirect',
       units: { name: 'km' },
     });
-    const land = plan.recipe!.commands.find((c) => c.name === 'landmass.generate')!;
-    expect(land.args).toMatchObject({ pattern: 'continent', seed: 777 });
-    expect((land.args as { waterLevel: number }).waterLevel).toBeGreaterThan(0);
-    expect(plan.recipe!.commands.some((c) => c.name === 'elevation.generate')).toBe(true);
-    expect(plan.recipe!.done).toMatch(/Generated the world on the globe \(seed 777, 30% land\)/);
+    const names = plan.recipe!.commands.map((c) => c.name);
+    expect(names).toEqual(['world.generate']);
+    expect(plan.recipe!.commands[0].args).toEqual({
+      seed: 777,
+      landPct: 30,
+      continents: 5,
+      sizeSpread: 0.5,
+      islands: 0.4,
+      plates: 9,
+      volcanism: 0.5,
+      mountains: RELIEF_MOUNTAINS.some,
+      roughness: 0.55,
+    });
+    expect(plan.recipe!.done).toBe('Generated the world on the globe (seed 777, 30% land, plates and relief) - undo (Ctrl+Z) takes it back to open sea');
   });
 
-  it('flat maps can have land (P3): Continent generates, Empty sea does not', () => {
+  it('flat maps can have land (P3): Continent runs the engine flat, Empty sea does not', () => {
     const s = mk('continent');
     const plan = buildNewMapPlan(s);
     expect(plan.create.projection).toBeUndefined();
-    expect(plan.recipe!.commands.map((c) => c.name)).toEqual(['landmass.generate', 'elevation.generate', 'compass.add']);
+    expect(plan.recipe!.commands.map((c) => c.name)).toEqual(['world.generate', 'compass.add']);
+    expect(plan.recipe!.done).toMatch(/^Generated the continent \(seed 4242, 40% land, plates and relief\)/);
     const empty = buildNewMapPlan(applyPreset(s, 'blank'));
     expect(empty.recipe).toBeNull();
   });
 
-  it('relief none adds no elevation; a theme other than the default is set first', () => {
-    const s = {
-      ...applyPreset(mk('continent'), 'archipelago'),
-      relief: 'none' as const,
-    };
+  it('non-engine kinds keep landmass.generate + elevation.generate; relief none adds no elevation; a theme is set first', () => {
+    const k = buildNewMapPlan(mk('kingdom')).recipe!.commands.map((c) => c.name);
+    expect(k).toEqual(['theme.set', 'landmass.generate', 'elevation.generate']);
+    const s = { ...applyPreset(mk('sea-chart'), 'island-waters'), relief: 'none' as const };
     const names = buildNewMapPlan(s).recipe!.commands.map((c) => c.name);
     expect(names[0]).toBe('theme.set');
+    expect(names).toContain('landmass.generate');
     expect(names).not.toContain('elevation.generate');
+    expect(names).not.toContain('world.generate');
+    // An engine kind keeps its theme first too.
+    expect(buildNewMapPlan(applyPreset(mk('continent'), 'archipelago')).recipe!.commands.map((c) => c.name)).toEqual(['theme.set', 'world.generate', 'compass.add']);
   });
 
   it('a hex-crawl sets a flat hex grid and starts unexplored', () => {
@@ -244,6 +332,15 @@ describe('recipes', () => {
       name: 'shape.add',
       args: { fill: { material: 'grass' } },
     });
+  });
+
+  it('engine kinds take about 5-10 s at 8K; others keep their estimate', () => {
+    expect(createTimeHint(mk('world', 8192))).toBe(10);
+    expect(createTimeHint(mk('world', 4096))).toBe(5);
+    expect(createTimeHint(mk('continent', 8192))).toBeGreaterThanOrEqual(5);
+    expect(createTimeHint(mk('continent', 8192))).toBeLessThanOrEqual(10);
+    expect(createTimeHint(mk('kingdom', 8192))).toBeGreaterThan(0);
+    expect(createTimeHint(applyPreset(mk('continent'), 'blank'))).toBe(0);
   });
 
   it('the preview grid is 256 on the long side (a globe 256 x 128)', () => {

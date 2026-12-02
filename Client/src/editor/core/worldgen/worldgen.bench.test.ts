@@ -1,0 +1,36 @@
+/** Plan 12 S2 Tier 0: the world engine's node benchmark (seconds, no browser). Skipped unless
+ * WORLDGEN_BENCH=1:
+ *
+ *   $env:WORLDGEN_BENCH=1; npx vitest run src/editor/core/worldgen/worldgen.bench.test.ts
+ *
+ * Budgets (one node thread, this laptop): plates + relief at 200k cells under 4 s (the progress
+ * card's "a few seconds"), the 8K globe's 32 mask tiles under 3 s single-threaded (the browser
+ * splits them over the worker pool), a preview under 400 ms (the New map screen coalesces). */
+import { describe, expect, it } from 'vitest';
+import { buildWorld, fullGridSize, PREVIEW_CELLS, WORLD_CELLS } from './pipeline';
+import { renderWorldTile, tileInputsOf } from './raster';
+import { normalizeWorldSettings, WORLD_DEFAULTS } from './settings';
+
+const on = (globalThis as { process?: { env?: Record<string, string | undefined> } }).process?.env?.WORLDGEN_BENCH === '1';
+
+describe.skipIf(!on)('world engine benchmark', () => {
+  it('builds an 8K globe within budget', () => {
+    const settings = normalizeWorldSettings({ ...WORLD_DEFAULTS, seed: 48213 });
+    const mask = { w: 4096, h: 2048 };
+    const g = fullGridSize(mask.w, mask.h);
+    const t0 = performance.now();
+    const b = buildWorld({ settings, projection: 'sphere', aspect: 2, cells: WORLD_CELLS, gridW: g.width, gridH: g.height, canvas: { width: 8192, height: 4096 } });
+    const buildMs = performance.now() - t0;
+    const inputs = tileInputsOf(b.model.domain, b.grid, b.sea, b.stats.peak, b.spec.settings);
+    const t1 = performance.now();
+    for (let ty = 0; ty < 4; ty++) for (let tx = 0; tx < 8; tx++) renderWorldTile(inputs, { gridW: mask.w, gridH: mask.h, tileSize: 512, tilesX: 8, tilesY: 4 }, tx, ty);
+    const tilesMs = performance.now() - t1;
+    const t2 = performance.now();
+    buildWorld({ settings, projection: 'sphere', aspect: 2, cells: PREVIEW_CELLS, gridW: 256, gridH: 128, canvas: { width: 256, height: 128 } });
+    const previewMs = performance.now() - t2;
+    console.log(`[worldgen bench] build ${Math.round(buildMs)} ms (${b.timings.map((t) => `${t.id} ${Math.round(t.ms)}`).join(', ')}), 32 tiles ${Math.round(tilesMs)} ms, preview ${Math.round(previewMs)} ms`);
+    expect(buildMs).toBeLessThan(4000);
+    expect(tilesMs).toBeLessThan(3000);
+    expect(previewMs).toBeLessThan(400);
+  }, 60000);
+});

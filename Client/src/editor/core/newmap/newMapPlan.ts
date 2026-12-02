@@ -5,7 +5,7 @@ import { previewSize, type LandmassProjection } from '../procgen/landmass';
 import type { CommandCall } from '../automation/registry';
 import { builtinTemplate } from '../templates/builtins';
 import { solveWaterLevel } from './landSolve';
-import { canvasSize, documentUnits, hexPx, kmPerPixel, mapKind, reliefArgs, type MapKind, type NewMapSettings } from './mapKinds';
+import { canvasSize, documentUnits, hexPx, kmPerPixel, mapKind, reliefArgs, worldSettingsOf, type MapKind, type NewMapSettings } from './mapKinds';
 import type { PreviewInput } from './preview';
 
 export interface NewMapCreate {
@@ -69,6 +69,7 @@ export function previewInput(s: NewMapSettings, colours: PreviewInput['colours']
     latitudes: kind.latitudes,
     realms: kind.realms,
     colours,
+    ...(kind.engine ? { world: worldSettingsOf(s) } : {}),
   };
 }
 
@@ -87,6 +88,8 @@ export function landParams(s: NewMapSettings, waterLevel = 0.5) {
 
 /** Solve the water level for the settings' land % on the preview grid. */
 export function solvedWaterLevel(s: NewMapSettings): { waterLevel: number; fraction: number } | null {
+  // Engine kinds solve their own sea level (world.generate hits the land % exactly).
+  if (worldSettingsOf(s)) return null;
   const p = landParams(s);
   if (!p || !s.land) return null;
   const g = previewGrid(s);
@@ -175,7 +178,13 @@ export function buildNewMapPlan(s: NewMapSettings, waterLevel?: number): NewMapP
   const commands: CommandCall[] = [];
   if (s.theme !== 'adventure') commands.push({ name: 'theme.set', args: { themeId: s.theme } });
   let landPct: number | null = null;
-  if (s.land) {
+  const world = worldSettingsOf(s);
+  if (world) {
+    // Plan 12 S2: the world engine - plates, collision mountains, volcanoes; land + elevation in
+    // one command (which joins the recipe's undo step).
+    commands.push({ name: 'world.generate', args: { ...world } });
+    landPct = Math.round(world.landPct);
+  } else if (s.land) {
     const wl = waterLevel ?? solvedWaterLevel(s)?.waterLevel ?? 0.5;
     commands.push({ name: 'landmass.generate', args: landParams(s, wl)! });
     landPct = Math.round(s.land.landPct);
@@ -204,7 +213,8 @@ export function buildNewMapPlan(s: NewMapSettings, waterLevel?: number): NewMapP
       },
     });
   const done =
-    landPct != null ? `Generated the ${kindNoun(kind)}${globe ? ' on the globe' : ''} (seed ${s.seed >>> 0}, ${landPct}% land) - undo (Ctrl+Z) takes it back to open sea` : `Set up the ${kindNoun(kind)} - undo (Ctrl+Z) takes it back`;
+    landPct != null
+      ? `Generated the ${kindNoun(kind)}${globe ? ' on the globe' : ''} (seed ${s.seed >>> 0}, ${landPct}% land${world ? ', plates and relief' : ''}) - undo (Ctrl+Z) takes it back to open sea` : `Set up the ${kindNoun(kind)} - undo (Ctrl+Z) takes it back`;
   return {
     create: {
       mode: 'atlas',

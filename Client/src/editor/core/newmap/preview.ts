@@ -20,6 +20,7 @@ import { cachedHeights, rowWeights, solveWaterLevel } from './landSolve';
 import type { LandmassParams, LandmassProjection } from '../procgen/landmass';
 import type { ClimateSettings, Relief } from './mapKinds';
 import { reliefArgs } from './mapKinds';
+import type { WorldSettings } from '../worldgen/settings';
 
 export type PreviewView = 'land' | 'height' | 'biomes' | 'climate' | 'kingdoms';
 export const PREVIEW_VIEWS: ReadonlyArray<{ id: PreviewView; label: string }> = [
@@ -47,6 +48,9 @@ export interface PreviewInput {
   realms: number;
   /** The theme's flat colours: water, ground, coast (themeSwatches()). */
   colours: { water: string; ground: string; coast: string };
+  /** Plan 12 S2: engine kinds - the world engine's settings. The screen then builds the base from
+   * the engine's preview (`previewBaseFromMasks`), never from `previewBase`. */
+  world?: WorldSettings | null;
 }
 
 export interface PreviewBase {

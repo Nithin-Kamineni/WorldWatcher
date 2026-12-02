@@ -1,16 +1,22 @@
 /** The New map screen's right column (Plan 12 S1): the live preview of an atlas kind - Land /
  * Height / Biomes / Climate / Kingdoms, flat or (World) on a globe you can turn - with its stats,
  * or a schematic of a battle map's grid and starting layout. Redraws at most once per animation
- * frame while a slider drags (the preview is ~20-60 ms on the main thread, editor/core/newmap). */
+ * frame while a slider drags (the preview is ~20-60 ms on the main thread, editor/core/newmap).
+ * Plan 12 S2: World and Continent (`input.world` set) preview the world engine instead, in a
+ * coalescing worker (~150-250 ms) - a skeleton until the first world lands, "Updating" after. */
 import { useEffect, useMemo, useRef, useState } from 'react';
 import Box from '@mui/material/Box';
+import CircularProgress from '@mui/material/CircularProgress';
+import Skeleton from '@mui/material/Skeleton';
 import Stack from '@mui/material/Stack';
 import Tab from '@mui/material/Tab';
 import Tabs from '@mui/material/Tabs';
 import ToggleButton from '@mui/material/ToggleButton';
 import ToggleButtonGroup from '@mui/material/ToggleButtonGroup';
 import Typography from '@mui/material/Typography';
-import { BIOMES, PREVIEW_VIEWS, REALM_COLOURS, TEMP_STOPS, globeProject, previewBase, previewStats, renderPreview, type PreviewBase, type PreviewInput, type PreviewView } from '../../../editor/core/newmap/preview';
+import { BIOMES, PREVIEW_VIEWS, REALM_COLOURS, TEMP_STOPS, globeProject, previewBase, previewBaseFromMasks, previewStats, renderPreview, type PreviewBase, type PreviewInput, type PreviewView } from '../../../editor/core/newmap/preview';
+import type { WorldRunSpec } from '../../../editor/core/worldgen/pipeline';
+import type { WorldPreview } from '../../../editor/core/worldgen/preview';
 import { areaComparison, areaText, type SizeUnit } from '../../../editor/core/newmap/mapKinds';
 import { layoutCommands } from '../../../editor/core/newmap/newMapPlan';
 import type { NewMapSettings } from '../../../editor/core/newmap/mapKinds';
@@ -19,6 +25,100 @@ import { groundFlat } from './groundColours';
 
 /** Globe texture size cap (device px): the projection is per pixel, ~15 ms at 640². */
 const GLOBE_MAX_PX = 640;
+
+/** The engine's preview code, loaded on first use (keeps the plates pipeline out of this chunk). */
+type EngineModules = {
+  createWorldPreviewer: (typeof import('../../../editor/workers/worldgenPool'))['createWorldPreviewer'];
+  previewSpec: (typeof import('../../../editor/core/worldgen/preview'))['previewSpec'];
+  previewMasks: (typeof import('../../../editor/core/worldgen/preview'))['previewMasks'];
+};
+let enginePromise: Promise<EngineModules> | null = null;
+const loadEngine = (): Promise<EngineModules> =>
+  (enginePromise ??= Promise.all([import('../../../editor/workers/worldgenPool'), import('../../../editor/core/worldgen/preview')]).then(([pool, pv]) => ({
+    createWorldPreviewer: pool.createWorldPreviewer,
+    previewSpec: pv.previewSpec,
+    previewMasks: pv.previewMasks,
+  })));
+
+const specKey = (spec: WorldRunSpec) => JSON.stringify([spec.settings, spec.projection, spec.aspect, spec.gridW, spec.gridH]);
+
+/** Plan 12 S2: the world engine's preview as a PreviewBase, for inputs that carry `world`.
+ * One coalescing previewer per mounted pane (disposed on unmount); a change that leaves the world
+ * settings alone (theme colours, climate) re-uses the last masks instead of asking the worker.
+ * Inactive (no worker) while `input.world` is undefined; a blank sea while it is null. */
+interface EngineSession {
+  mods: EngineModules | null;
+  previewer: { request(spec: WorldRunSpec): void; dispose(): void } | null;
+  /** The input the screen shows now. */
+  latest: PreviewInput;
+  /** The key of the world asked for last. */
+  wanted: string;
+  /** The last finished world and its masks. */
+  last: { key: string; info: WorldPreview; mask: Uint8Array; elev: Uint8Array } | null;
+}
+
+type EngineShown = { base: PreviewBase; info: WorldPreview };
+
+/** Ask for the latest input's world - or rebuild from the cached masks when it is the same world. */
+function pumpEngine(s: EngineSession, show: (v: EngineShown) => void, setBusy: (b: boolean) => void): void {
+  const { mods: m, previewer: p, latest: inp } = s;
+  if (!m || !p || !inp.world) return;
+  const spec = m.previewSpec(inp.world, inp.projection === 'equirect' ? 'sphere' : 'flat', inp.gridW / inp.gridH, inp.gridW, inp.gridH);
+  const key = specKey(spec);
+  s.wanted = key;
+  if (s.last && s.last.key === key) {
+    show({ base: previewBaseFromMasks(inp, s.last.mask, s.last.elev), info: s.last.info });
+    setBusy(false);
+    return;
+  }
+  setBusy(true);
+  p.request(spec);
+}
+
+function useWorldEngineBase(input: PreviewInput): { base: PreviewBase | null; info: WorldPreview | null; busy: boolean } {
+  const active = input.world != null;
+  const [state, setState] = useState<EngineShown | null>(null);
+  const [busy, setBusy] = useState(false);
+  const session = useRef<EngineSession>({ mods: null, previewer: null, latest: input, wanted: '', last: null });
+
+  useEffect(() => {
+    if (!active) return;
+    const s = session.current;
+    let live = true;
+    void loadEngine().then((m) => {
+      if (!live) return;
+      s.mods = m;
+      s.previewer = m.createWorldPreviewer((info, spec) => {
+        if (!live) return;
+        const { mask, elev } = m.previewMasks(info, spec.projection === 'sphere');
+        const key = specKey(spec);
+        s.last = { key, info, mask, elev };
+        // Draw any finished world whose grid fits (a drag shows each step), in today's colours.
+        const inp = s.latest;
+        if (inp.world && info.width === inp.gridW && info.height === inp.gridH) setState({ base: previewBaseFromMasks(inp, mask, elev), info });
+        if (key === s.wanted) setBusy(false);
+      });
+      pumpEngine(s, setState, setBusy);
+    });
+    return () => {
+      live = false;
+      s.previewer?.dispose();
+      s.previewer = null;
+    };
+  }, [active]);
+
+  useEffect(() => {
+    const s = session.current;
+    s.latest = input;
+    if (input.world) pumpEngine(s, setState, setBusy);
+  }, [input]);
+
+  // A blank sea needs no engine.
+  const blankBase = useMemo(() => (input.world === null ? previewBase(input) : null), [input]);
+  if (input.world === undefined) return { base: null, info: null, busy: false };
+  if (input.world === null) return { base: blankBase, info: null, busy: false };
+  return { base: state?.base ?? null, info: state?.info ?? null, busy };
+}
 
 /** The largest size of the given aspect (w / h) that fits the element's content box. */
 function useFit(aspect: number): [React.RefObject<HTMLDivElement | null>, { width: number; height: number }] {
@@ -123,7 +223,7 @@ export function AtlasPreview({ input, globeAvailable, unit, caption, blank = fal
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const drawn = useRef(0);
   const showGlobe = globe && globeAvailable;
-  const [stageRef, fitBox] = useFit(showGlobe ? 1 : base ? base.w / base.h : input.gridW / input.gridH);
+  const [stageRef, fitBox] = useFit(showGlobe ? 1 : input.gridW / input.gridH);
   // The globe floats in the stage with room round it; a flat map fills it.
   const fit = showGlobe
     ? {
@@ -133,18 +233,23 @@ export function AtlasPreview({ input, globeAvailable, unit, caption, blank = fal
     : fitBox;
   const globePx = Math.max(64, Math.min(GLOBE_MAX_PX, Math.round(fit.width * (typeof window !== 'undefined' ? window.devicePixelRatio || 1 : 1))));
 
-  // One preview per animation frame, however fast the sliders move.
+  // Engine kinds (World, Continent): the world engine's preview, from a coalescing worker.
+  const engine = useWorldEngineBase(input);
+  // Other kinds: today's generator, one preview per animation frame, however fast the sliders move.
+  const syncInput = input.world === undefined ? input : null;
   useEffect(() => {
-    const id = requestAnimationFrame(() => setBase(previewBase(input)));
+    if (!syncInput) return;
+    const id = requestAnimationFrame(() => setBase(previewBase(syncInput)));
     return () => cancelAnimationFrame(id);
-  }, [input]);
+  }, [syncInput]);
+  const shown = input.world === undefined ? base : engine.base;
 
-  const rgba = useMemo(() => (base ? renderPreview(base, view) : null), [base, view]);
-  const stats = useMemo(() => (base ? previewStats(base) : null), [base]);
+  const rgba = useMemo(() => (shown ? renderPreview(shown, view) : null), [shown, view]);
+  const stats = useMemo(() => (shown ? previewStats(shown) : null), [shown]);
 
   useEffect(() => {
     const c = canvasRef.current;
-    if (!c || !base || !rgba) return;
+    if (!c || !shown || !rgba) return;
     const id = requestAnimationFrame(() => {
       const ctx = c.getContext('2d');
       if (!ctx) return;
@@ -152,18 +257,18 @@ export function AtlasPreview({ input, globeAvailable, unit, caption, blank = fal
       if (showGlobe) {
         c.width = globePx;
         c.height = globePx;
-        img = new ImageData(globeProject(rgba, base.w, base.h, globePx, rot) as Uint8ClampedArray<ArrayBuffer>, globePx, globePx);
+        img = new ImageData(globeProject(rgba, shown.w, shown.h, globePx, rot) as Uint8ClampedArray<ArrayBuffer>, globePx, globePx);
       } else {
-        c.width = base.w;
-        c.height = base.h;
-        img = new ImageData(rgba as Uint8ClampedArray<ArrayBuffer>, base.w, base.h);
+        c.width = shown.w;
+        c.height = shown.h;
+        img = new ImageData(rgba as Uint8ClampedArray<ArrayBuffer>, shown.w, shown.h);
       }
       ctx.putImageData(img, 0, 0);
       drawn.current += 1;
       c.dataset.drawn = String(drawn.current);
     });
     return () => cancelAnimationFrame(id);
-  }, [base, rgba, showGlobe, rot, globePx]);
+  }, [shown, rgba, showGlobe, rot, globePx]);
 
   // Drag to turn the globe.
   const drag = useRef<{
@@ -191,6 +296,11 @@ export function AtlasPreview({ input, globeAvailable, unit, caption, blank = fal
   };
 
   const landPct = stats ? Math.round(stats.landPct) : null;
+  const isEngine = input.world !== undefined;
+  // Engine kinds count the engine's major landmasses (what the Continents stepper asks for).
+  const info = isEngine && input.world ? engine.info : null;
+  const continents = info ? info.masses.length : stats ? stats.continents : null;
+  const highest = info && info.highestM > 0 ? (unit === 'mi' ? `${Math.round(info.highestM * 3.28084).toLocaleString('en-US')} ft` : `${info.highestM.toLocaleString('en-US')} m`) : null;
   return (
     <Stack sx={{ height: '100%', minHeight: 0 }}>
       <Stack direction="row" sx={{ alignItems: 'center', px: 2, pt: 1, gap: 1, minHeight: su(48) }}>
@@ -245,33 +355,76 @@ export function AtlasPreview({ input, globeAvailable, unit, caption, blank = fal
           p: 2,
         })}
       >
-        <canvas
-          ref={canvasRef}
-          data-testid="new-map-preview"
-          data-view={view}
-          data-shape={showGlobe ? 'globe' : 'flat'}
-          data-land-pct={landPct ?? ''}
-          onPointerDown={onPointerDown}
-          onPointerMove={onPointerMove}
-          onPointerUp={onPointerUp}
-          onPointerCancel={onPointerUp}
-          style={{
-            display: 'block',
-            width: fit.width,
-            height: fit.height,
-            borderRadius: showGlobe ? '50%' : 6,
-            boxShadow: showGlobe ? '0 10px 40px rgba(0,0,0,0.35)' : '0 4px 18px rgba(0,0,0,0.25)',
-            cursor: showGlobe ? 'grab' : 'default',
-            touchAction: 'none',
-          }}
-        />
+        <Box sx={{ position: 'relative', width: fit.width, height: fit.height, flexShrink: 0 }}>
+          <canvas
+            ref={canvasRef}
+            data-testid="new-map-preview"
+            data-view={view}
+            data-shape={showGlobe ? 'globe' : 'flat'}
+            data-land-pct={landPct ?? ''}
+            data-source={isEngine ? 'engine' : 'generator'}
+            data-ready={shown ? 'true' : 'false'}
+            onPointerDown={onPointerDown}
+            onPointerMove={onPointerMove}
+            onPointerUp={onPointerUp}
+            onPointerCancel={onPointerUp}
+            style={{
+              display: 'block',
+              width: fit.width,
+              height: fit.height,
+              borderRadius: showGlobe ? '50%' : 6,
+              boxShadow: shown ? (showGlobe ? '0 10px 40px rgba(0,0,0,0.35)' : '0 4px 18px rgba(0,0,0,0.25)') : 'none',
+              cursor: showGlobe ? 'grab' : 'default',
+              touchAction: 'none',
+              visibility: shown ? 'visible' : 'hidden',
+            }}
+          />
+          {!shown && (
+            <Stack data-testid="new-map-preview-loading" sx={{ position: 'absolute', inset: 0, alignItems: 'center', justifyContent: 'center', gap: 1 }}>
+              <Skeleton variant={showGlobe ? 'circular' : 'rounded'} animation="wave" sx={{ position: 'absolute', inset: 0, width: '100%', height: '100%', bgcolor: 'action.hover', borderRadius: showGlobe ? '50%' : '6px' }} />
+              <CircularProgress size={su(22)} thickness={4} sx={{ position: 'relative' }} />
+              <Typography variant="caption" color="text.secondary" sx={{ position: 'relative' }}>
+                {isEngine ? 'Building the plates…' : 'Drawing…'}
+              </Typography>
+            </Stack>
+          )}
+          {shown && engine.busy && (
+            <Box
+              data-testid="new-map-preview-updating"
+              aria-label="Updating the preview"
+              role="status"
+              sx={{
+                position: 'absolute',
+                top: su(8),
+                right: su(8),
+                display: 'flex',
+                alignItems: 'center',
+                gap: 0.75,
+                px: 1,
+                py: 0.25,
+                borderRadius: '999px',
+                bgcolor: 'editor.glass',
+                border: 1,
+                borderColor: 'editor.glassBorder',
+                backdropFilter: (t) => t.palette.editor.glassBlur,
+                pointerEvents: 'none',
+              }}
+            >
+              <CircularProgress size={su(11)} thickness={5} />
+              <Typography variant="caption" color="text.secondary" sx={{ lineHeight: 1.6 }}>
+                Updating
+              </Typography>
+            </Box>
+          )}
+        </Box>
       </Box>
       <Stack spacing={1} sx={{ px: 2, pb: 1.5 }}>
         {!blank && (
-          <Stack direction="row" spacing={4} sx={{ alignItems: 'flex-end' }} data-testid="new-map-stats">
+          <Stack direction="row" sx={{ alignItems: 'flex-end', flexWrap: 'wrap', columnGap: 4, rowGap: 0.5 }} data-testid="new-map-stats">
             <Stat label="Land" value={landPct == null ? '–' : `${landPct}%`} testId="new-map-stat-land" />
-            <Stat label="Continents" value={stats ? String(stats.continents) : '–'} testId="new-map-stat-continents" />
+            <Stat label="Continents" value={continents == null ? '–' : String(continents)} testId="new-map-stat-continents" />
             {stats?.largestKm2 != null && stats.largestKm2 > 0 && <Stat label="Largest" value={`${areaText(stats.largestKm2, unit)} (${areaComparison(stats.largestKm2)})`} testId="new-map-stat-largest" />}
+            {highest && <Stat label="Highest" value={highest} testId="new-map-stat-highest" />}
           </Stack>
         )}
         {!blank && <Legend view={view} realms={input.realms} />}
