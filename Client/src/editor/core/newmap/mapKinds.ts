@@ -17,6 +17,8 @@
  * (`worldSettingsOf`). The other land kinds keep today's landmass + elevation generators. */
 import type { LandmassPattern } from '../procgen/landmass';
 import type { BuiltinTemplateId } from '../templates/builtins';
+import { MAGIC_DEFAULTS, magicSummary } from '../worldgen/magic/settings';
+import type { MagicSettings } from '../worldgen/magic/types';
 import { erosionLabel, islandsLabel, lakesLabel, normalizeWorldSettings, rainfallLabel, riversLabel, temperatureLabel, volcanismLabel, WORLD_DEFAULTS, type WorldSettings } from '../worldgen/settings';
 
 export type MapKindId =
@@ -716,6 +718,8 @@ export interface NewMapSettings {
   /** Plan 12 S6: engine kinds' "Life and people" - settle the world after generating it. null = Off
    * (the default; "Off by default; turn it on when you want it"). */
   people: NewMapPeople | null;
+  /** Plan 12 S8: engine kinds' optional Magic stage, woven after People. null = Off (the default). */
+  magic: NewMapMagic | null;
   /** Real size across / round the equator, km (null on a diagram). */
   sizeKm: number | null;
   unit: SizeUnit;
@@ -747,6 +751,7 @@ export function defaultSettings(kindId: MapKindId, opts: { pxLong: number; seed:
     theme: 'adventure',
     startUnexplored: false,
     people: null,
+    magic: null,
     sizeKm: null,
     unit: 'mi',
     pxLong: opts.pxLong,
@@ -1115,6 +1120,17 @@ export function peopleSummary(p: NewMapPeople | null): string {
   const k = p.kingdoms === null ? 'Auto kingdoms' : p.kingdoms === 0 ? 'No kingdoms' : `${p.kingdoms} ${p.kingdoms === 1 ? 'kingdom' : 'kingdoms'}`;
   return `${k} · ${p.cultures} ${p.cultures === 1 ? 'language' : 'languages'}${p.landmarks > 0 ? ' · landmarks' : ''}`;
 }
+
+// ------------------------------------------------------------------------------ magic (S8)
+
+/** The New map's Magic group: what `magic.generate` gets after `people.generate` (the seed is the
+ * map's own, so it is not part of the group). */
+export type NewMapMagic = Omit<MagicSettings, 'seed'>;
+
+export const NEW_MAP_MAGIC_DEFAULTS: NewMapMagic = { ...MAGIC_DEFAULTS };
+
+/** The closed Magic line: "Off", or "Ley lines · few zones · 2 floating isles". */
+export { magicSummary };
 
 export const PATTERN_LABEL: Record<LandmassPattern, string> = {
   continent: 'Continents',

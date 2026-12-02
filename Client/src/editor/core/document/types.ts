@@ -17,6 +17,7 @@ import type { ParentLink } from './parentLink';
 import type { FeatureNames } from './featureNames';
 import type { WorldgenRecord } from '../worldgen/record';
 import type { PeopleRecordV2 } from '../worldgen/people/societyRecord';
+import type { MagicRecord } from '../worldgen/magic/record';
 import type { ThemeExtras } from '../theme/themeExtras';
 
 /** Bump when the shape changes, and teach `migrate()` the step (tested against fixtures). */
@@ -217,6 +218,10 @@ export interface MapProjectDoc {
    * behind each generated town / kingdom / landmark, keyed by document ids. GM-only: the player
    * filter drops it whole. writeDoc(['people']); omitted on maps never settled. S7: version 2 (people/societyRecord.ts). */
   people?: PeopleRecordV2;
+  /** Plan 12 S8 (worldgen/magic/record.ts): the Magic stage - ley nexuses, lines, zones and floating
+   * islands with why each is there, keyed by document ids. GM-only (the player filter drops it).
+   * writeDoc(['magic']); omitted on maps without magic. */
+  magic?: MagicRecord;
   /** Phase 8: what an import could not map (Plan/05 §5.2b: "kept in `raw`, never silently
    * dropped") - e.g. `raw.wonderdraft = { report, unknown }`. Kept whole by migrate(). */
   raw?: Record<string, unknown>;

@@ -11,6 +11,7 @@ import { registerWorldCommands } from './worldCommands';
 import { registerClimateCommands } from './climateCommands';
 import { registerVegetationCommands } from './vegetationCommands';
 import { registerPeopleCommands } from './peopleCommands';
+import { registerMagicCommands } from './magicCommands';
 import { registerLookCommands } from './lookCommands';
 import { registerObjectCommands } from './objectCommands';
 import { registerPathCommands } from './pathCommands';
@@ -62,6 +63,7 @@ export function createAutomationRegistry(): CommandRegistry {
   registerClimateCommands(registry);
   registerVegetationCommands(registry); // Plan 12 S4: world.forests / world.mountains
   registerPeopleCommands(registry); // Plan 12 S6: people.generate / kingdoms.* / settlements.* / roads.* / landmarks.* / cultures.* / people.info; S7: trade.* / religions.* / lairs.* / ruins.* / heraldry.get / town.*
+  registerMagicCommands(registry); // Plan 12 S8: magic.generate / magic.remove / magic.info
   registerLookCommands(registry);
   registerTerrainCommands(registry);
   registerFreshwaterCommands(registry);

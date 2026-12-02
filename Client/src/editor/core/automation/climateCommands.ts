@@ -32,10 +32,10 @@ export function registerClimateCommands(r: CommandRegistry): void {
     writes: [],
     title: 'Map view',
     description:
-      "Switch the map view (view only - the layers' own eye toggles, the document and undo are untouched; exports never show a view): physical (territories and pins hidden), political (everything as the layers have it), climate (physical + a data map: climateMap koppen | temperature | rainfall | soil, month annual | jan | jul for temperature), biomes, winds (winds and warm / cold currents). `probe` turns the \"what's here\" readout on or off. Returns the view state.",
+      "Switch the map view (view only - the layers' own eye toggles, the document and undo are untouched; exports never show a view): physical (territories and pins hidden), political (everything as the layers have it), climate (physical + a data map: climateMap koppen | temperature | rainfall | soil, month annual | jan | jul for temperature), biomes, winds (winds and warm / cold currents), magic (physical + ley lines, nexuses, magic zones and floating islands, hidden magic layers shown). `probe` turns the \"what's here\" readout on or off. Returns the view state.",
     args: S.obj(
       {
-        view: S.str('physical | political | climate | biomes | winds', { enum: [...MAP_VIEW_IDS] }),
+        view: S.str('physical | political | climate | biomes | winds | magic', { enum: [...MAP_VIEW_IDS] }),
         climateMap: S.str('The Climate view\'s data map.', { enum: [...CLIMATE_MAPS] }),
         month: S.str('Temperature month.', { enum: [...TEMP_MONTHS] }),
         probe: S.bool('"What\'s here" on hover / click (default on).'),

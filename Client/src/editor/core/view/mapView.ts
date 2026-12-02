@@ -1,4 +1,4 @@
-/** Plan 12 S4: the map views switch (Physical · Political · Climate · Biomes · Winds & currents),
+/** Plan 12 S4: the map views switch (Physical · Political · Climate · Biomes · Winds & currents; S8 Magic),
  * the seasons look (F17) and the "what's here" probe (F3) - UI state per editor, never the
  * document and never an undo step.
  *
@@ -15,7 +15,7 @@
 import { allLayers } from '../document/createDocument';
 import type { LayerKind, MapProjectDoc } from '../document/types';
 
-export const MAP_VIEW_IDS = ['physical', 'political', 'climate', 'biomes', 'winds'] as const;
+export const MAP_VIEW_IDS = ['physical', 'political', 'climate', 'biomes', 'winds', 'magic'] as const;
 export type MapViewId = (typeof MAP_VIEW_IDS)[number];
 
 export const MAP_VIEWS: Record<MapViewId, { label: string; hint: string }> = {
@@ -24,6 +24,7 @@ export const MAP_VIEWS: Record<MapViewId, { label: string; hint: string }> = {
   climate: { label: 'Climate', hint: 'Physical + a climate data map (classes, temperature, rainfall or soil).' },
   biomes: { label: 'Biomes', hint: 'Physical + the biome map.' },
   winds: { label: 'Winds & currents', hint: 'Physical + prevailing winds and ocean currents (warm red, cold blue).' },
+  magic: { label: 'Magic', hint: 'Physical + ley lines, nexuses, magic zones and floating islands - shown even where their layers are hidden.' },
 };
 
 export const CLIMATE_MAPS = ['koppen', 'temperature', 'rainfall', 'soil'] as const;
@@ -123,9 +124,17 @@ export function setMapView(editor: object, patch: MapViewPatch): MapViewState {
   return s;
 }
 
-/** The next view in switch order (the "Next map view" key). */
-export function nextMapView(view: MapViewId): MapViewId {
-  return MAP_VIEW_IDS[(MAP_VIEW_IDS.indexOf(view) + 1) % MAP_VIEW_IDS.length];
+/** Plan 12 S8: the views a map offers - the climate ones need a world with a climate, Magic needs
+ * the Magic stage's record. Physical and Political are always there. */
+export function availableMapViews(o: { climate: boolean; magic: boolean }): MapViewId[] {
+  return MAP_VIEW_IDS.filter((id) => (id === 'magic' ? o.magic : id === 'physical' || id === 'political' ? true : o.climate));
+}
+
+/** The next view in switch order (the "Next map view" key), among the available ones. */
+export function nextMapView(view: MapViewId, available: readonly MapViewId[] = MAP_VIEW_IDS): MapViewId {
+  const list = available.length ? available : MAP_VIEW_IDS;
+  const i = list.indexOf(view);
+  return list[(i + 1) % list.length];
 }
 
 /** The data overlay a state draws, or null. */
@@ -150,12 +159,25 @@ export function hiddenLayerKinds(view: MapViewId): readonly LayerKind[] {
   return view === 'political' ? [] : PHYSICAL_HIDES;
 }
 
-/** The layer ids of `doc` a view hides. */
+/** Plan 12 S8: a layer the Magic stage made (`params.worldgenMagic`). */
+const isMagicLayer = (l: { params: Record<string, unknown> }): boolean => typeof l.params.worldgenMagic === 'string';
+
+/** The layer ids of `doc` a view hides. The Magic view hides like Physical but keeps the magic
+ * layers. */
 export function hiddenLayerIds(doc: MapProjectDoc, view: MapViewId): string[] {
   const kinds = hiddenLayerKinds(view);
   if (!kinds.length) return [];
   return allLayers(doc)
-    .filter((l) => kinds.includes(l.kind))
+    .filter((l) => kinds.includes(l.kind) && !(view === 'magic' && isMagicLayer(l)))
+    .map((l) => l.id);
+}
+
+/** Plan 12 S8: the layer ids a view SHOWS whatever their eye says (the Magic view: every magic
+ * layer, so the hidden Magic zones read there). Render time only, like the hiding. */
+export function shownLayerIds(doc: MapProjectDoc, view: MapViewId): string[] {
+  if (view !== 'magic') return [];
+  return allLayers(doc)
+    .filter(isMagicLayer)
     .map((l) => l.id);
 }
 
@@ -208,6 +230,7 @@ export function mapViewInfo(editor: object, doc: MapProjectDoc) {
     dataMode: dataModeOf(s),
     hiddenLayerKinds: [...hiddenLayerKinds(s.view)],
     hiddenLayers: hiddenLayerIds(doc, s.view),
+    shownLayers: shownLayerIds(doc, s.view),
     pinned: s.pinned ? { x: Math.round(s.pinned.x), y: Math.round(s.pinned.y) } : null,
   };
 }

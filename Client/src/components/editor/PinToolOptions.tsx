@@ -33,6 +33,7 @@ import {
   setPinLink,
 } from '../../editor/core/atlas/pinActions';
 import { peopleFactsForPin } from '../../editor/core/worldgen/applyPeople';
+import { magicFactsFor, normalizeMagicRecord } from '../../editor/core/worldgen/magic/record';
 import { townCardFor } from '../../editor/core/worldgen/townCard';
 import { entityHref, prepareOpen } from '../atlas/openEntity';
 import { su } from '../../theme/uiScale';
@@ -98,7 +99,8 @@ export function PinToolOptions() {
   const glyph = pinGlyph(pin, layer);
   // Plan 12 S6 (RR22): a generated settlement / stronghold / landmark says why it is there. An
   // unlinked generated pin is a place, not a mistake - so it reads as one, not as "unlinked".
-  const facts = peopleFactsForPin(editor, pin.id);
+  // Plan 12 S8: a ley nexus says why it is there the same way.
+  const facts = peopleFactsForPin(editor, pin.id) ?? magicFactsFor(normalizeMagicRecord(editor.doc.magic), pin.id);
   const generatedPlace = !!facts && d.state === 'unlinked';
   // Plan 12 S7 (preview 6): a generated settlement gets the town card instead of the facts box -
   // while it is unlinked or linked to an article (the one "Make article" made, or one the DM

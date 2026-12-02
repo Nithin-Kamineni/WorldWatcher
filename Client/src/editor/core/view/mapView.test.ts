@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { MapProjectDoc } from '../document/types';
+import { createDocument } from '../document/createDocument';
 import { BIOME_IDS, KOPPEN_IDS } from '../worldgen/biomes';
 import type { ClimateFields } from '../worldgen/climateRecord';
 import { dataArrows, legendFor, paintDataMap, paintSeason, rampColour, seasonTemp, snowCover, TEMP_STOPS } from './climateOverlay';
@@ -225,5 +226,28 @@ describe('encounter tables here (F3)', () => {
     expect(matchTablesToEnv(tables, ['env:forest', 'env:coast'], ids, 1).map((x) => x.table.id)).toEqual(['a']);
     expect(matchTablesToEnv(tables, ['env:swamp'], ids)).toEqual([]);
     expect(untaggedEnv(['env:forest', 'env:swamp'], ids)).toEqual(['env:swamp']);
+  });
+});
+
+describe('Plan 12 S8: the Magic view', () => {
+  it('is offered only with magic, hides like Physical but keeps and shows the magic layers', async () => {
+    const { availableMapViews, shownLayerIds } = await import("./mapView");
+    expect(availableMapViews({ climate: false, magic: true })).toEqual(['physical', 'political', 'magic']);
+    expect(availableMapViews({ climate: true, magic: false })).not.toContain('magic');
+    expect(nextMapView('political', ['physical', 'political', 'magic'])).toBe('magic');
+    expect(nextMapView('magic', ['physical', 'political', 'magic'])).toBe('physical');
+    const doc = createDocument({ mode: 'atlas', width: 1024, height: 512 });
+    const pinsGroup = doc.groups.find((g) => g.layers.some((l) => l.kind === 'pins')) ?? doc.groups[doc.groups.length - 1];
+    pinsGroup.layers.push(
+      { id: 'pinsA', kind: 'pins', name: 'Towns', visible: true, locked: false, opacity: 1, params: {} } as never,
+      { id: 'pinsM', kind: 'pins', name: 'Ley nexuses', visible: true, locked: false, opacity: 1, params: { worldgenMagic: 'nexuses' } } as never,
+      { id: 'zonesM', kind: 'regions', name: 'Magic zones', visible: false, locked: false, opacity: 1, params: { worldgenMagic: 'zones' } } as never,
+    );
+    const hidden = hiddenLayerIds(doc, 'magic');
+    expect(hidden).toContain('pinsA');
+    expect(hidden).not.toContain('pinsM');
+    expect(hidden).not.toContain('zonesM');
+    expect(shownLayerIds(doc, 'magic').sort()).toEqual(['pinsM', 'zonesM']);
+    expect(shownLayerIds(doc, 'political')).toEqual([]);
   });
 });

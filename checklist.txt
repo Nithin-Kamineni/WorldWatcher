@@ -454,6 +454,27 @@ NM12 ❌ At the table: small world calendar (date per campaign, extendable by
         weather of the day.
 NM13 ❌ Outputs: F9 automatic legend, F7 in-world handout maps, F21 atlas
         book PDF.
+NM14 ✅ Magic stage (optional, off by default): RR29 ley lines on faults,
+        RR30 wild / dead / planar zones, floating islands; Magic view.
+        DONE 2026-12-02 (Plan 12 S8): worldgen/magic/ (pure, seeded, one
+        golden) - ley lines are least-cost paths that bend onto plate
+        boundaries / old sutures (faultFieldOf rides buildClimateFields) or,
+        on maps without a world, ridge lines guessed from the heights;
+        nexuses where they meet (tower / temple / mithril deep / stones /
+        maelstrom, each with a why); zones by rule (wild at tangled crossings,
+        rift volcanoes, rifts; dead on war-ruin battlefields, under islands
+        torn from the ground, in ley deserts; thin places by plane); floating
+        islands over nexuses, drifting along lines, or on lodestone. weaveMagic
+        writes Ley lines / Ley nexuses / Magic zones (GM-only) + Floating
+        islands / names as ONE undo step; doc.magic (dropped for players on
+        both sides, shared case); magic.generate / magic.remove / magic.info
+        (generate in the chat vocabulary); Map › Magic… dialog; New map Magic
+        group; Magic view (shows hidden magic layers, additive glow, legend);
+        nexus pin facts; e2e editor-magic + new-map "Continent with Magic".
+        Left: the New map preview does not draw magic; a floating island is a
+        flat shape + shadow (no 3D / parallax); zones are blobs, not traced
+        from the land; ley line power does not feed the economy / faiths;
+        the chat vocabulary cap went 14k -> 14.5k for it.
 (F3 -> NM5, F17 -> NM5, F20 -> NM6, F15 -> NM7, F14 + F18 -> NM8, F22 -> PV.)
 
 

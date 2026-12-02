@@ -23,6 +23,7 @@ import { waterRecord } from './waterRecord';
 import { climateStage, type ClimateResult } from './climate';
 import { biomeStage, BIOME_MATERIALS, type BiomeResult } from './biomes';
 import { climateFieldsOf, climateRecord, type ClimateFields } from './climateRecord';
+import { faultFieldOf } from './magic/faults';
 
 /** Cells of a full run and of the live previews. */
 export const WORLD_CELLS = 200_000;
@@ -193,5 +194,7 @@ export function buildTileInputs(b: WorldBuild): TileInputs {
 
 /** S4: the compact climate fields of a build (data maps, seasons view, probe). */
 export function buildClimateFields(b: WorldBuild): ClimateFields {
-  return climateFieldsOf(b.climate, b.biomes, b.water.lakeField, b.spec.projection, b.spec.canvas, b.spec.settings.tilt);
+  const f = climateFieldsOf(b.climate, b.biomes, b.water.lakeField, b.spec.projection, b.spec.canvas, b.spec.settings.tilt);
+  // Plan 12 S8: the faults the Magic stage lays ley lines along, at the fields' own size.
+  return { ...f, ...faultFieldOf(b, f.w, f.h) };
 }

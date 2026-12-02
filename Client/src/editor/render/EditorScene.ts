@@ -67,6 +67,7 @@ import { FloorHider } from './floorHider';
 import { ViewHider } from './viewHider';
 import { ZoomHider } from './zoomHider';
 import { ClimateOverlayRenderer } from './ClimateOverlayRenderer';
+import { MagicOverlayRenderer } from './MagicOverlayRenderer';
 import { mapViewState } from '../core/view/mapView';
 import { GlobeView } from './GlobeView';
 import { seamOverhang, seamShifts, type SeamOverhang } from '../core/globe/seamWrap';
@@ -142,6 +143,8 @@ export class EditorScene {
   /** Plan 12 S4: the climate data maps and the seasons look in overlaySlots.climate (editor-only;
    * never exported - the globe texture does draw it). */
   readonly climate: ClimateOverlayRenderer;
+  /** Plan 12 S8: the Magic view's glow (same slot, editor-only, never exported). */
+  readonly magic: MagicOverlayRenderer;
   /** Plan/10 GLB2: how a region render draws the Unexplored layer - 'hidden' (default: the GM
    * render and every plain export) or 'player' (the player render, opaque). Set only for the
    * length of a pass, like `exportHiddenLayers` (editor/io/exporter.ts). */
@@ -337,6 +340,8 @@ export class EditorScene {
     // Plan 12 S4: the climate data maps / seasons (editor-only) and the map views' hiding - a
     // region render (export, minimap, publish) shows the document as the layers have it.
     this.climate = new ClimateOverlayRenderer(editor);
+    this.magic = new MagicOverlayRenderer(editor);
+    this.regionRenderHooks.push(() => this.magic.beginRegionRender());
     this.regionRenderHooks.push(() => {
       const restore = this.climate.beginRegionRender();
       this.zoomHider.release(this.editor.doc); // Plan 12 S6: exports never thin labels by zoom
@@ -346,6 +351,7 @@ export class EditorScene {
     });
     // The globe texture shows the view: redraw it whole when the overlay or the view changes.
     this.globe.invalidateWhen(() => this.climate.version);
+    this.globe.invalidateWhen(() => this.magic.version);
     this.globe.invalidateWhen(() => mapViewState(editor).view);
     this.uninstallWallDetect = installWallDetect(editor, this); // "Detect walls from render"
     // Territory coast snapping reads the live field back on demand (never per frame).
@@ -457,6 +463,7 @@ export class EditorScene {
     os.climate = new Container({ label: 'climate' });
     this.world.addChildAt(os.climate, this.world.getChildIndex(os.gridOver));
     this.climate.build(os.climate);
+    this.magic.build(os.climate);
     this.world.addChildAt(os.boxes, this.world.getChildIndex(os.gridOver) + 1);
     this.world.addChildAt(os.labels, this.world.getChildIndex(os.boxes) + 1);
     this.world.addChildAt(os.overlays, this.world.getChildIndex(os.labels) + 1);
@@ -538,6 +545,7 @@ export class EditorScene {
     this.filters.teardown();
     this.unexplored.teardown();
     this.climate.teardown();
+    this.magic.teardown();
     this.lookRoot = null;
     this.app = null;
     this.world = null;
@@ -733,6 +741,7 @@ export class EditorScene {
     this.filters.update(this.frameStart);
     this.unexplored.update(); // Plan/10 GLB1
     this.climate.update(); // Plan 12 S4 (a couple of compares while off)
+    this.magic.update(); // Plan 12 S8 (one compare while off)
     // Plan 12 S6 (R2): label thinning by zoom runs before AND after the floor / view hiders, so
     // whichever of them releases a container this frame, the others' hide still wins. Nothing but an
     // identity compare unless a labels layer has a `minZoom`.

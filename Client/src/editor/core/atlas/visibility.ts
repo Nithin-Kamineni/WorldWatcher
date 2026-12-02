@@ -25,7 +25,7 @@
  *     Unexplored layer the sampler is ignored (output unchanged). The sampler comes from the mask
  *     store (client) or the tiles on disk (server, services/unexplored_mask.py); the shared cases
  *     carry a tiny inline mask.
- *  8. (Plan 12 S6) `people` (worldgen/people/record.ts: why each town is here, kingdoms' facts,
+ *  8. (Plan 12 S6, S8) `people` and `magic` (worldgen/people/record.ts: why each town is here, kingdoms' facts,
  *     landmark names - GM facts, some from GM-only layers) is gone whole. Pin `tier` and a pins
  *     layer's `showFromTier` are view choices, not visibility: they pass through untouched.
  *
@@ -149,7 +149,7 @@ export function playerDocument(doc: MapProjectDoc, opts: PlayerFilterOptions = {
   const regions = doc.regions.filter((r) => keep(r) && !(under && polygonFullyUnexplored(r.points, under))).map(stripRegion);
   const overlays = doc.overlays.filter((o: OverlayItem) => keep(o) && o.kind !== 'trace');
 
-  const { raw: _raw, people: _people, ...rest } = doc;
+  const { raw: _raw, people: _people, magic: _magic, ...rest } = doc;
   return {
     ...rest,
     groups,

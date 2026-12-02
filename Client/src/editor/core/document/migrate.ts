@@ -13,6 +13,7 @@ import { createDocument, defaultGrid } from './createDocument';
 import { normalizeRivers } from './rivers';
 import { normalizeWorldgen } from '../worldgen/record';
 import { normalizePeopleRecord } from '../worldgen/people/record';
+import { normalizeMagicRecord } from '../worldgen/magic/record';
 import { FRESHWATER_LAYER_ID } from './freshwater';
 import { ELEVATION_LAYER_ID } from './elevation';
 import { UNEXPLORED_LAYER_ID } from './unexplored';
@@ -226,5 +227,7 @@ export function migrate(raw: unknown): MapProjectDoc {
     ...(normalizeFeatureNames(src.featureNames) ? { featureNames: normalizeFeatureNames(src.featureNames)! } : {}),
     // Plan 12 S6: the people stage's record (worldgen/people/record.ts), when it ran on this map.
     ...(normalizePeopleRecord(src.people) ? { people: normalizePeopleRecord(src.people)! } : {}),
+    // Plan 12 S8: the Magic stage's record (worldgen/magic/record.ts).
+    ...(normalizeMagicRecord(src.magic) ? { magic: normalizeMagicRecord(src.magic)! } : {}),
   };
 }

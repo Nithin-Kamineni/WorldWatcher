@@ -6,7 +6,7 @@ import type { CommandCall } from '../automation/registry';
 import { builtinTemplate } from '../templates/builtins';
 import { solveWaterLevel } from './landSolve';
 import { tierForScale } from '../worldgen/people/settings';
-import { canvasSize, documentUnits, hexPx, kmPerPixel, mapKind, NEW_MAP_PEOPLE_DEFAULTS, reliefArgs, worldSettingsOf, type MapKind, type NewMapSettings } from './mapKinds';
+import { canvasSize, documentUnits, hexPx, kmPerPixel, mapKind, NEW_MAP_MAGIC_DEFAULTS, NEW_MAP_PEOPLE_DEFAULTS, reliefArgs, worldSettingsOf, type MapKind, type NewMapSettings } from './mapKinds';
 import type { PreviewInput } from './preview';
 
 export interface NewMapCreate {
@@ -152,6 +152,13 @@ export function layoutSquares(layout: NewMapSettings['layout']): [number, number
 
 const kindNoun = (kind: MapKind) => kind.title.toLowerCase();
 
+/** `magic.generate`'s arguments for the Magic group (S8). The seed is the map's, kept inside the
+ * command's 31-bit range. */
+export function magicArgs(s: NewMapSettings): Record<string, unknown> {
+  const m = s.magic ?? NEW_MAP_MAGIC_DEFAULTS;
+  return { seed: (s.seed >>> 0) & 0x7fffffff, ley: m.ley, wild: m.wild, dead: m.dead, planar: m.planar, islands: m.islands };
+}
+
 /** `people.generate`'s arguments for the People group (the seed is the map's, so the preview's
  * kingdoms are the ones Create makes; landmarks show from the tier the map's scale reads at). */
 export function peopleArgs(s: NewMapSettings): Record<string, unknown> {
@@ -214,6 +221,8 @@ export function buildNewMapPlan(s: NewMapSettings, waterLevel?: number): NewMapP
     landPct = Math.round(world.landPct);
     // Plan 12 S6: "Life and people" (off by default) settles the world it just made - same undo step.
     if (s.people) commands.push({ name: 'people.generate', args: peopleArgs(s) });
+    // Plan 12 S8: the optional Magic stage (off by default) - after People, same undo step.
+    if (s.magic) commands.push({ name: 'magic.generate', args: magicArgs(s) });
   } else if (s.land) {
     const wl = waterLevel ?? solvedWaterLevel(s)?.waterLevel ?? 0.5;
     commands.push({ name: 'landmass.generate', args: landParams(s, wl)! });
@@ -244,7 +253,7 @@ export function buildNewMapPlan(s: NewMapSettings, waterLevel?: number): NewMapP
     });
   const done =
     landPct != null
-      ? `Generated the ${kindNoun(kind)}${globe ? ' on the globe' : ''} (seed ${s.seed >>> 0}, ${landPct}% land${world ? ', plates and relief' : ''}${world && s.people ? ', settled' : ''}) - undo (Ctrl+Z) takes it back to open sea` : `Set up the ${kindNoun(kind)} - undo (Ctrl+Z) takes it back`;
+      ? `Generated the ${kindNoun(kind)}${globe ? ' on the globe' : ''} (seed ${s.seed >>> 0}, ${landPct}% land${world ? ', plates and relief' : ''}${world && s.people ? ', settled' : ''}${world && s.magic ? ', magic' : ''}) - undo (Ctrl+Z) takes it back to open sea` : `Set up the ${kindNoun(kind)} - undo (Ctrl+Z) takes it back`;
   return {
     create: {
       mode: 'atlas',

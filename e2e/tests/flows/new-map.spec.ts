@@ -155,6 +155,27 @@ test.describe('new map screen', () => {
     await expect.poll(() => landTiles(page), { timeout: 30_000 }).toBeGreaterThan(0);
   });
 
+  // Plan 12 S8: the Magic group is off by default; on, Create weaves magic in the same step.
+  test('Continent with Magic: ley lines and floating islands in the creation step', async ({ page, scratch }) => {
+    await seedConsent(page);
+    await openNewMap(page, scratch);
+    await page.getByTestId('new-map-kind-continent').click();
+    await page.getByTestId('new-map-group-size').click();
+    await page.getByTestId('new-map-px-2048').click();
+    await page.getByTestId('new-map-group-magic').click();
+    await expect(page.getByTestId('new-map-magic-on')).not.toBeChecked();
+    await page.getByTestId('new-map-magic-on').check();
+    await expect(page.getByTestId('new-map-magic-islands-value')).toContainText('2');
+    await page.getByTestId('new-map-magic-islands-inc').click();
+    if (SHOTS) await page.getByTestId('new-map-dialog').screenshot({ path: `${SHOTS}/new-map-magic-${process.env.NEW_MAP_DARK ? 'dark' : 'light'}.png` });
+    await page.getByTestId('new-map-name').fill('E2E Magic Isle');
+    await page.getByTestId('new-map-create').click();
+    await openedWith(page, scratch, 'New map: Continent');
+    await expect.poll(() => page.evaluate(() => !!(window.__wwEditor!.editor.doc as { magic?: unknown }).magic), { timeout: 60_000 }).toBe(true);
+    const islands = await page.evaluate(() => ((window.__wwEditor!.editor.doc as { magic?: { islands: unknown[] } }).magic?.islands.length ?? 0) as number);
+    expect(islands).toBe(3);
+  });
+
   test('Dungeon level: the Three rooms starting layout', async ({ page, scratch }) => {
     await seedConsent(page);
     await page.goto(scratch.worldUrl('/atlas'));

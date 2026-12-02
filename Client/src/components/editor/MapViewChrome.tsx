@@ -35,11 +35,11 @@ import {
   CLIMATE_MAPS,
   CLIMATE_MAP_LABELS,
   MAP_VIEWS,
-  MAP_VIEW_IDS,
   SEASONS,
   SEASON_LABELS,
   TEMP_MONTHS,
   TEMP_MONTH_LABELS,
+  availableMapViews,
   clearProbePin,
   dataModeOf,
   mapViewState,
@@ -52,6 +52,8 @@ import {
 import { probeClimate, type ClimateFields, type ClimateProbe } from '../../editor/core/worldgen/climateRecord';
 import { climateFieldsFor, climateFieldsKey } from '../../editor/core/worldgen/climateFieldsCache';
 import { normalizeWorldgen } from '../../editor/core/worldgen/record';
+import { magicLegend } from '../../editor/core/worldgen/applyMagic';
+import { normalizeMagicRecord } from '../../editor/core/worldgen/magic/record';
 import { useEditor } from './EditorContext';
 import { EncounterTablesHere } from './EncounterTablesHere';
 import { useEditorKeymap, withKey } from './editorKeymap';
@@ -107,8 +109,15 @@ function useClimateFields(editor: Editor, key: string | null, enabled: boolean):
   return got?.key === key ? { fields: got.fields, loading: false } : { fields: null, loading: true };
 }
 
-function viewsAvailable(editor: Editor, key: string | null): boolean {
-  return editor.doc.mode === 'atlas' && !!key;
+/** Plan 12 S8: re-render when the map gains or loses its magic record. */
+function useHasMagic(editor: Editor): boolean {
+  const read = () => !!editor.doc.magic;
+  return useSyncExternalStore((cb) => editor.subscribe(cb), read, read);
+}
+
+/** The switch shows on atlas maps with a world climate (S4) or a Magic stage (S8). */
+function viewsAvailable(editor: Editor, key: string | null, magic = false): boolean {
+  return editor.doc.mode === 'atlas' && (!!key || magic);
 }
 
 // ------------------------------------------------------------------------------ the switch
@@ -116,6 +125,7 @@ function viewsAvailable(editor: Editor, key: string | null): boolean {
 export function MapViewSwitch() {
   const editor = useEditor();
   const key = useClimateKey(editor);
+  const hasMagic = useHasMagic(editor);
   const s = useMapView(editor);
   const keys = useEditorKeymap();
   const look = dataModeOf(s) !== null || s.season !== 'off';
@@ -124,7 +134,8 @@ export function MapViewSwitch() {
   const [seasonAnchor, setSeasonAnchor] = useState<HTMLElement | null>(null);
   // Plan 12 S5: the area picker's bar takes the top centre while it is open.
   const picking = useDetailUi(editor).picking;
-  if (!viewsAvailable(editor, key) || picking) return null;
+  if (!viewsAvailable(editor, key, hasMagic) || picking) return null;
+  const views = availableMapViews({ climate: !!key, magic: hasMagic });
   const nextKey = keys.keyFor('view.nextMapView');
   const btnSx = {
     py: 0,
@@ -168,7 +179,7 @@ export function MapViewSwitch() {
         aria-label="Map view"
         sx={{ gap: spx(2) }}
       >
-        {MAP_VIEW_IDS.map((id) => (
+        {views.map((id) => (
           <Tooltip key={id} title={withKey(MAP_VIEWS[id].hint, nextKey)}>
             <ToggleButton value={id} data-testid={`map-view-${id}`} sx={btnSx}>
               {MAP_VIEWS[id].label}
@@ -219,41 +230,45 @@ export function MapViewSwitch() {
           </Menu>
         </>
       )}
-      <Divider orientation="vertical" flexItem sx={{ my: 0.5, mx: spx(2), borderColor: 'editor.glassBorder' }} />
-      <Tooltip title="Seasons - a look over the map: snow, sea ice, autumn colours">
-        <ToggleButton value="seasons" selected={s.season !== 'off'} data-testid="map-view-seasons" onClick={(e) => setSeasonAnchor(e.currentTarget)} sx={{ ...btnSx, gap: spx(4) }}>
-          <AcUnitIcon sx={{ fontSize: su(15) }} />
-          {s.season === 'off' ? 'Seasons' : SEASON_LABELS[s.season]}
-        </ToggleButton>
-      </Tooltip>
-      <Menu anchorEl={seasonAnchor} open={!!seasonAnchor} onClose={() => setSeasonAnchor(null)}>
-        {SEASONS.map((season) => (
-          <MenuItem
-            key={season}
-            dense
-            selected={s.season === season}
-            data-testid={`map-view-season-${season}`}
-            onClick={() => {
-              setMapView(editor, { season });
-              setSeasonAnchor(null);
-            }}
-          >
-            <ListItemText primary={SEASON_LABELS[season]} />
-          </MenuItem>
-        ))}
-      </Menu>
-      <Tooltip title={s.probe ? "What's here: hover reads the climate, a click pins it (tools wait). Click to turn off and use tools in this view." : "What's here is off - click to read the climate under the pointer."}>
-        <IconButton
-          size="small"
-          aria-label="What's here"
-          aria-pressed={s.probe}
-          data-testid="map-view-probe"
-          onClick={() => setMapView(editor, { probe: !s.probe })}
-          sx={{ width: su(28), height: su(28), borderRadius: 1.5, color: s.probe ? 'primary.main' : 'text.secondary', bgcolor: s.probe ? 'action.selected' : 'transparent' }}
-        >
-          <TravelExploreIcon sx={{ fontSize: su(16) }} />
-        </IconButton>
-      </Tooltip>
+      {key && (
+        <>
+          <Divider orientation="vertical" flexItem sx={{ my: 0.5, mx: spx(2), borderColor: 'editor.glassBorder' }} />
+          <Tooltip title="Seasons - a look over the map: snow, sea ice, autumn colours">
+            <ToggleButton value="seasons" selected={s.season !== 'off'} data-testid="map-view-seasons" onClick={(e) => setSeasonAnchor(e.currentTarget)} sx={{ ...btnSx, gap: spx(4) }}>
+              <AcUnitIcon sx={{ fontSize: su(15) }} />
+              {s.season === 'off' ? 'Seasons' : SEASON_LABELS[s.season]}
+            </ToggleButton>
+          </Tooltip>
+          <Menu anchorEl={seasonAnchor} open={!!seasonAnchor} onClose={() => setSeasonAnchor(null)}>
+            {SEASONS.map((season) => (
+              <MenuItem
+                key={season}
+                dense
+                selected={s.season === season}
+                data-testid={`map-view-season-${season}`}
+                onClick={() => {
+                  setMapView(editor, { season });
+                  setSeasonAnchor(null);
+                }}
+              >
+                <ListItemText primary={SEASON_LABELS[season]} />
+              </MenuItem>
+            ))}
+          </Menu>
+          <Tooltip title={s.probe ? "What's here: hover reads the climate, a click pins it (tools wait). Click to turn off and use tools in this view." : "What's here is off - click to read the climate under the pointer."}>
+            <IconButton
+              size="small"
+              aria-label="What's here"
+              aria-pressed={s.probe}
+              data-testid="map-view-probe"
+              onClick={() => setMapView(editor, { probe: !s.probe })}
+              sx={{ width: su(28), height: su(28), borderRadius: 1.5, color: s.probe ? 'primary.main' : 'text.secondary', bgcolor: s.probe ? 'action.selected' : 'transparent' }}
+            >
+              <TravelExploreIcon sx={{ fontSize: su(16) }} />
+            </IconButton>
+          </Tooltip>
+        </>
+      )}
       {loading && <CircularProgress size={su(14)} data-testid="map-view-loading" sx={{ mx: spx(4) }} />}
     </Box>
   );
@@ -319,12 +334,14 @@ function LegendBlock({ legend, testId }: { legend: Legend; testId: string }) {
 export function MapViewLegend() {
   const editor = useEditor();
   const key = useClimateKey(editor);
+  const hasMagic = useHasMagic(editor);
   const s = useMapView(editor);
   const mode = dataModeOf(s);
-  if (!viewsAvailable(editor, key)) return null;
+  if (!viewsAvailable(editor, key, hasMagic)) return null;
   const rec = normalizeWorldgen(editor.doc.worldgen)?.climate ?? null;
   const shares = rec ? { biomes: rec.biomes, koppen: rec.koppen } : {};
-  const data = mode ? legendFor(mode, s.month, 'off', shares) : null;
+  // Plan 12 S8: the Magic view's key (ley lines, zone colours, what the nexuses are)
+  const data = mode ? legendFor(mode, s.month, 'off', shares) : s.view === 'magic' ? magicLegend(normalizeMagicRecord(editor.doc.magic)) : null;
   const season = s.season !== 'off' ? legendFor(null, s.month, s.season) : null;
   if (!data && !season) return null;
   return (

@@ -97,6 +97,8 @@ const KEYWORDS: ReadonlyArray<{ re: RegExp; scopes: WriteScope[] }> = [
   { re: /\b(roads?|paths?|trails?|routes?|highways?|tracks?|trade routes?)\b/g, scopes: ['paths'] },
   { re: /\b(names?|label(?:s|led)?|text|titles?|rename)\b/g, scopes: ['labels'] },
   { re: /\b(pins?|markers?)\b/g, scopes: ['pins'] },
+  // Plan 12 S8: magic.generate writes ley lines (paths), nexuses (pins), zones (territories), names
+  { re: /\b(magic(?:al)?|ley ?lines?|nexus(?:es)?|planar|thin places?|floating islands?|sky islands?|arcane)\b/g, scopes: ['paths', 'pins', 'territories', 'labels'] },
   { re: /\b(compass(?:es)?|compass roses?|scale ?bars?|frames?|cartouches?|legends?|grids?|windroses?|rhumb lines?|boxes)\b/g, scopes: ['cartography'] },
   { re: /\b(unexplored|fog|blackout|hidden areas?|reveal|explored)\b/g, scopes: ['unexplored'] },
   { re: /\b(themes?|styles?|looks?|palettes?|vignette|parchment|depth bands?|contours?|hill ?shad\w*|prettier|nicer|moodier|darker|lighter)\b/g, scopes: ['look'] },

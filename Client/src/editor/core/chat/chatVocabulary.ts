@@ -62,6 +62,8 @@ export const CHAT_VOCABULARY: readonly string[] = [
   'religions.generate',
   'lairs.generate',
   'ruins.generate',
+  // magic (Plan 12 S8)
+  'magic.generate',
   // paths and regions
   'path.add',
   'territory.add',
@@ -96,6 +98,7 @@ export const VOCABULARY_BARRIERS: readonly string[] = ['canvas.makeGlobeReady'];
 export const READ_ONLY_QUERIES: readonly string[] = [
   'world.describe',
   'people.info',
+  'magic.info',
   'town.info',
   'heraldry.get',
   'doc.query',
@@ -161,6 +164,7 @@ const NOTES: Record<string, string> = {
   'religions.generate': 'Religions from holy sites, with heresies; every town gets a faith (hidden layer).',
   'lairs.generate': 'Monster lairs by terrain, with hunting ranges (GM-only).',
   'ruins.generate': 'Ruins of failed towns, each with why and when.',
+  'magic.generate': 'Ley lines on faults, nexuses, wild/dead/planar zones, floating islands. Only if magic is asked for.',
   'project.setMapTags': 'Tag what the map is (e.g. "env:coast", "env:mountain"); drives asset.suggest.',
 };
 
@@ -227,7 +231,7 @@ const HEADER = [
   'Coordinates are image px (0,0 = top-left of the canvas). Give an explicit seed to anything random so a replay is identical.',
   'Commands marked BARRIER must be alone in their own step, first in the plan.',
   'Start with editor_query world.describe (landmasses L1...). Change only what was asked; other steps start unticked.',
-  'Never hand-draw what a generator command can make: kingdoms.generate, settlements.generate, roads.generate, landmarks.generate, cultures.generate, trade.generate, religions.generate, lairs.generate, ruins.generate (not territory.add / pin.add for those).',
+  'Never hand-draw what a generator command can make: kingdoms.generate, settlements.generate, roads.generate, landmarks.generate, cultures.generate, trade.generate, religions.generate, lairs.generate, ruins.generate, magic.generate (not territory.add / pin.add for those).',
 ].join('\n');
 
 /** The scopes the plan text names per command: the ones Protect land guards (planScope.ts). */

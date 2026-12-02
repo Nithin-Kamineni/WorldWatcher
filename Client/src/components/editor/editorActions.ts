@@ -14,7 +14,7 @@ import { useEditorChromeStore } from '../../store/useEditorChromeStore';
 import { startEditorTour } from './editorTour';
 import { runCommandBinding } from './paletteRun';
 import { cycleChatLayout, toggleChat } from './chat/chatDockState';
-import { mapViewState, nextMapView, setMapView } from '../../editor/core/view/mapView';
+import { availableMapViews, mapViewState, nextMapView, setMapView } from '../../editor/core/view/mapView';
 import { climateFieldsKey } from '../../editor/core/worldgen/climateFieldsCache';
 
 export interface EditorActionContext {
@@ -110,11 +110,13 @@ export function runEditorAction(id: string, ctx: EditorActionContext): boolean {
       return true;
     case 'view.nextMapView': {
       if (editor.doc.mode !== 'atlas') return false;
-      if (!climateFieldsKey(editor)) {
-        ctx.notify('Map views need a map with a generated world (and its climate)', 'info');
+      const climate = !!climateFieldsKey(editor);
+      const magic = !!editor.doc.magic; // Plan 12 S8: the Magic view
+      if (!climate && !magic) {
+        ctx.notify('Map views need a map with a generated world (and its climate) or magic', 'info');
         return true;
       }
-      const next = nextMapView(mapViewState(editor).view);
+      const next = nextMapView(mapViewState(editor).view, availableMapViews({ climate, magic }));
       setMapView(editor, { view: next });
       return true;
     }

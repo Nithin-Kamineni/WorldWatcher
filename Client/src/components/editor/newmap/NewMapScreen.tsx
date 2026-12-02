@@ -53,6 +53,8 @@ import {
   latitudeText,
   mapKind,
   NEW_MAP_PEOPLE_DEFAULTS,
+  NEW_MAP_MAGIC_DEFAULTS,
+  magicSummary,
   peopleSummary,
   planetHint,
   presetsOf,
@@ -70,6 +72,7 @@ import {
   type Relief,
 } from '../../../editor/core/newmap/mapKinds';
 import { KingdomsRow } from '../people/PeopleFields';
+import { MagicFields } from '../magic/MagicFields';
 import { landmarksDisplay, settlementsDisplay } from '../people/peopleUi';
 import { buildNewMapPlan, layoutSquares, previewInput, solvedWaterLevel } from '../../../editor/core/newmap/newMapPlan';
 import { instantiateTemplate, listTemplates, onTemplatesChanged, requestCreationRecipe } from '../../../editor/io/docOps';
@@ -241,7 +244,7 @@ export function NewMapScreen({ onClose, worldId, campaignId, defaultKind, pxLong
   const kind = mapKind(kindId);
   const atlas = kind.flavour === 'atlas' ? (kind as AtlasKind) : null;
   const battle = kind.flavour === 'battle' ? (kind as BattleKind) : null;
-  const groups = atlas ? (atlas.generates ? ['land', 'relief', ...(atlas.engine ? ['water'] : []), 'climate', ...(atlas.engine && settings.land ? ['people'] : []), 'size', 'look'] : ['size', 'look']) : battle ? [...(battle.presets.length > 1 ? ['layout'] : []), 'grid', 'look'] : [];
+  const groups = atlas ? (atlas.generates ? ['land', 'relief', ...(atlas.engine ? ['water'] : []), 'climate', ...(atlas.engine && settings.land ? ['people', 'magic'] : []), 'size', 'look'] : ['size', 'look']) : battle ? [...(battle.presets.length > 1 ? ['layout'] : []), 'grid', 'look'] : [];
   const openGroup = group === null ? (groups[0] ?? null) : groups.includes(group) ? group : null;
 
   const pickKind = (id: MapKindId) => {
@@ -601,6 +604,25 @@ export function NewMapScreen({ onClose, worldId, campaignId, defaultKind, pxLong
         {people
           ? 'Towns where the land favours them, roads, kingdoms on ridges and rivers, a few languages that name everything. The Kingdoms preview is what Create makes.'
           : 'Off by default. Turn it on to grow kingdoms, towns, roads and names on the world - or later from Map › People and kingdoms.'}
+      </Typography>
+    </SettingsGroup>
+  );
+
+  // Plan 12 S8: Magic (optional) - off by default; on, Create weaves it after People (same step).
+  const magic = settings.magic;
+  const magicGroup = engine && settings.land && (
+    <SettingsGroup {...groupProps('magic')} title="Magic" summary={magicSummary(magic)}>
+      <FormControlLabel
+        sx={{ ml: 0, justifyContent: 'space-between' }}
+        labelPlacement="start"
+        control={<Switch size="small" checked={!!magic} onChange={(_, v) => set({ magic: v ? NEW_MAP_MAGIC_DEFAULTS : null })} slotProps={{ input: { 'data-testid': 'new-map-magic-on' } as Record<string, unknown> }} />}
+        label={<Typography variant="body2">Weave magic</Typography>}
+      />
+      {magic && <MagicFields value={magic} onChange={(patch) => set({ magic: { ...(settings.magic ?? NEW_MAP_MAGIC_DEFAULTS), ...patch } })} testIdPrefix="new-map-magic" />}
+      <Typography variant="caption" color="text.secondary">
+        {magic
+          ? 'Ley lines follow the faults and ridges; zones and floating islands are placed by rule. The preview does not show magic.'
+          : 'Off by default. Turn it on for ley lines along the faults, wild and dead magic, thin places to other planes and floating islands - or later from Map › World › Magic.'}
       </Typography>
     </SettingsGroup>
   );
@@ -983,6 +1005,7 @@ export function NewMapScreen({ onClose, worldId, campaignId, defaultKind, pxLong
                   {waterGroup}
                   {climateGroup}
                   {peopleGroup}
+                  {magicGroup}
                   {sizeGroup}
                   {lookGroup}
                   {layoutGroup}

@@ -1443,6 +1443,34 @@ lake evaporation now come from the climate; `moistureProxy` is only the fallback
   `ruins.generate`, `heraldry.get`, `town.info`, `town.setFact`. e2e `editor-society.spec.ts`
   (`SOCIETY_DARK=1` for dark shots - the app reads the scheme at launch).
 
+**Magic (S8, NM14)**, built 2026-12-02 - optional, OFF by default; contract `worldgen/magic/types.ts`:
+
+- **Pure stage** `magic/build.ts` `buildMagic(input, settings)`: potential = closeness to a fault x
+  how violent it is; nexuses = greedy strongest-potential picks with spacing; each joined to its
+  nearest few by a least-cost path whose step cost is LOWER on faults (`1 + 1.2 (1 - P)`), so lines
+  bend onto faults and ridges (RR29) without wandering; crossings away from a nexus become nexuses.
+  Kinds, zones (RR30) and islands are placed by RULES with a `why` each - never at random. Integer
+  hashes + polynomial trig, ONE golden (`magic.test.ts`). Changing it changes every saved ley web.
+- **Faults**: on an engine world, `magic/faults.ts` `faultFieldOf` samples each px's nearest mesh
+  cell's boundary (`btype` / `bdist`, BOUNDARY_TYPES and FAULT_KINDS share indices 0..7) plus the
+  continent's suture; it rides `buildClimateFields` (optional `ClimateFields.fault` / `faultKind`),
+  so it costs nothing extra on the cached worker rebuild. Without a world, `guessFaults` takes
+  ridge lines from the heights. Input = the people grid + faults + war ruins (`magicInputFor`).
+- **Writer** `worldgen/applyMagic.ts` `weaveMagic` / `removeMagic`: ONE undo step ("Weave magic");
+  layers by `params.worldgenMagic` - Ley lines (paths, GM-only), Ley nexuses (pins, GM-only), Magic
+  zones (regions, domain, GM-only, hidden), Floating islands (paths: a shape + its shadow each) and
+  Floating island names (labels). Ids `mg<n|l|z|i|s|L><seed36>.<ref>` - a re-run replaces only
+  those. Facts in `doc.magic` (`magic/record.ts`, `magicFactsFor` feeds the pin card);
+  `playerDocument` == `player_document` drop it (shared case). Runs on the main thread (~0.3 s).
+- **Magic view** (`mapView.ts` 'magic', offered when `doc.magic` exists - `availableMapViews`):
+  hides like Physical but keeps the magic layers, and SHOWS them whatever their eye says
+  (`shownLayerIds` -> `ViewHider`'s second list); `render/MagicOverlayRenderer.ts` adds one additive
+  glow Graphics in the climate slot (built once per paths / pins / record identity, never
+  exported); legend `magicLegend`. Commands `magic.generate` (chat vocabulary; cap now 14.5k),
+  `magic.remove`, `magic.info`; Map › Magic… (`components/editor/magic/`); New map Magic group
+  (`magic.generate` after `people.generate`, same step). e2e `editor-magic.spec.ts`
+  (`MAGIC_DARK=1`), new-map "Continent with Magic".
+
 ### Art and the asset catalogue (ART, Plan/09)
 
 Built 2026-11-29 (Sessions A + B). The stamp catalogue is ~40k `editor_assets` rows plus ~200

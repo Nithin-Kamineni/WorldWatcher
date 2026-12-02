@@ -69,6 +69,11 @@ import CastleIcon from '@mui/icons-material/Castle';
 import { peopleRecordOf, settleWorld } from '../../editor/core/worldgen/applyPeople';
 import { peopleSummaryText } from '../../editor/core/worldgen/people/record';
 import { PeopleDialog } from './people/PeopleDialog';
+import AutoAwesomeIcon from '@mui/icons-material/AutoAwesome';
+import { magicRecordOf, removeMagic, weaveMagic } from '../../editor/core/worldgen/applyMagic';
+import { magicRecordSummary } from '../../editor/core/worldgen/magic/record';
+import type { MagicSettings } from '../../editor/core/worldgen/magic/types';
+import { MagicDialog } from './magic/MagicDialog';
 import type { PeopleRun } from './people/peopleUi';
 import { exportHeightMap, heightExportBlocker } from './heightMapExport';
 
@@ -96,10 +101,13 @@ export function EditorMapMenu({ worldId, onNotice, onImportReport }: { worldId: 
   // Plan 12 S2 / F12: the World section (atlas maps).
   const world = battle ? null : normalizeWorldgen(editor.doc.worldgen);
   const [importing, setImporting] = useState(false);
-  const [worldBusy, setWorldBusy] = useState<'regen' | 'export' | 'forests' | 'mountains' | 'people' | null>(null);
+  const [worldBusy, setWorldBusy] = useState<'regen' | 'export' | 'forests' | 'mountains' | 'people' | 'magic' | null>(null);
   // Plan 12 S6: People and kingdoms.
   const [peopleOpen, setPeopleOpen] = useState(false);
   const peopleRecord = battle ? null : peopleRecordOf(editor);
+  // Plan 12 S8: Magic.
+  const [magicOpen, setMagicOpen] = useState(false);
+  const magicRecord = battle ? null : magicRecordOf(editor);
   const heightBlocker = battle ? null : heightExportBlocker(editor);
   const elevationReady = !battle && hasElevation(editor);
 
@@ -128,6 +136,22 @@ export function EditorMapMenu({ worldId, onNotice, onImportReport }: { worldId: 
       else if (out.cancelled) editor.notify('Settling cancelled - nothing changed', 'info');
     } catch (e) {
       onNotice(`Settling the world failed: ${e instanceof Error ? e.message : String(e)}`, 'error');
+    } finally {
+      setWorldBusy(null);
+    }
+  };
+
+  // Plan 12 S8: weave / remove magic - each one undo step; weaveMagic explains a no-op itself.
+  const runMagic = async (settings: MagicSettings | null) => {
+    setMagicOpen(false);
+    setWorldBusy('magic');
+    try {
+      if (settings) {
+        const out = await weaveMagic(editor, { settings });
+        if (out.applied) editor.notify(out.message, 'success');
+      } else if (await removeMagic(editor)) editor.notify('Removed the magic - undo brings it back', 'success');
+    } catch (e) {
+      onNotice(`${settings ? 'Weaving magic' : 'Removing magic'} failed: ${e instanceof Error ? e.message : String(e)}`, 'error');
     } finally {
       setWorldBusy(null);
     }
@@ -174,6 +198,7 @@ export function EditorMapMenu({ worldId, onNotice, onImportReport }: { worldId: 
     <>
       {importing && <HeightMapImportDialog editor={editor} onClose={() => setImporting(false)} />}
       {peopleOpen && <PeopleDialog editor={editor} onClose={() => setPeopleOpen(false)} onRun={(r) => void settle(r)} />}
+      {magicOpen && <MagicDialog editor={editor} onClose={() => setMagicOpen(false)} onWeave={(s) => void runMagic(s)} onRemove={() => void runMagic(null)} />}
       {naming === 'duplicate' && (
         <NameDialog
           open
@@ -394,6 +419,21 @@ export function EditorMapMenu({ worldId, onNotice, onImportReport }: { worldId: 
               <CastleIcon fontSize="small" />
             </ListItemIcon>
             <ListItemText primary="People and kingdoms…" secondary={worldBusy === 'people' ? 'Settling…' : peopleRecord ? peopleSummaryText(peopleRecord) : 'Towns, roads, kingdoms and names, from the land'} slotProps={{ secondary: { noWrap: true, sx: { maxWidth: su(300) } } }} />
+          </MenuItem>,
+          // Plan 12 S8: ley lines, wild / dead / planar zones, floating islands - one undo step.
+          <MenuItem
+            key="world-magic"
+            data-testid="map-menu-magic"
+            disabled={worldBusy === 'magic'}
+            onClick={() => {
+              close();
+              setMagicOpen(true);
+            }}
+          >
+            <ListItemIcon>
+              <AutoAwesomeIcon fontSize="small" />
+            </ListItemIcon>
+            <ListItemText primary="Magic…" secondary={worldBusy === 'magic' ? 'Weaving…' : magicRecord ? magicRecordSummary(magicRecord) : 'Ley lines, wild and dead magic, floating islands'} slotProps={{ secondary: { noWrap: true, sx: { maxWidth: su(300) } } }} />
           </MenuItem>,
           <MenuItem
             key="world-import-height"

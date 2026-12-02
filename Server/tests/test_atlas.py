@@ -65,6 +65,9 @@ def test_player_filter_shared_cases():
         # Plan 12 S6: the people record never reaches players; tiers, levels and layer params pass.
         if "people" in e:
             assert ("people" in out) == e["people"], c["name"]
+        # Plan 12 S8: nor does the magic record.
+        if "magic" in e:
+            assert ("magic" in out) == e["magic"], c["name"]
         if "pinTiers" in e:
             assert {p["id"]: p.get("tier") for p in out["pins"]} == e["pinTiers"], c["name"]
         if "regionLevels" in e:

@@ -127,6 +127,10 @@ export interface ClimateFields {
   currU: Int8Array;
   currV: Int8Array;
   sstAnom: Int8Array;
+  /** Plan 12 S8 (magic/faults.ts): 0..255 closeness to a plate boundary or old suture, and its
+   * FAULT_KINDS index. Absent from fields built before S8. */
+  fault?: Uint8Array;
+  faultKind?: Uint8Array;
   /** Wind per row (annual), -1..1. */
   windU: Float32Array;
   windV: Float32Array;

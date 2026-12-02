@@ -33,6 +33,8 @@ import {
   displaySize,
   NEW_MAP_PEOPLE_DEFAULTS,
   peopleSummary,
+  NEW_MAP_MAGIC_DEFAULTS,
+  magicSummary,
   type MapKindId,
 } from './mapKinds';
 import { buildNewMapPlan, layoutCommands, layoutSquares, previewGrid, previewInput, solvedWaterLevel, transformLayout } from './newMapPlan';
@@ -244,7 +246,8 @@ describe('recipes', () => {
     for (const unit of ['km', 'mi'] as const) {
       // S6: People off (the default) and on - kingdoms auto and a fixed count, landmarks on
       for (const people of [null, NEW_MAP_PEOPLE_DEFAULTS, { kingdoms: 4, settlements: 1.6, cultures: 2, landmarks: 5 }]) {
-        const s = { ...applyPreset(mk(kind, 4096, 1234), preset), unit, people };
+        // S8: Magic off with People off, on (defaults) otherwise
+        const s = { ...applyPreset(mk(kind, 4096, 1234), preset), unit, people, magic: people ? NEW_MAP_MAGIC_DEFAULTS : null };
         const plan = buildNewMapPlan(s);
         expect(plan.create.width).toBe(canvasSize(s).width);
         if (plan.recipe) {
@@ -267,6 +270,21 @@ describe('recipes', () => {
     expect('kingdoms' in (buildNewMapPlan({ ...s, people: NEW_MAP_PEOPLE_DEFAULTS }).recipe!.commands[1].args as object)).toBe(false);
     // a kind without the engine never settles
     expect(buildNewMapPlan({ ...mk('kingdom'), people: NEW_MAP_PEOPLE_DEFAULTS }).recipe?.commands.map((c) => c.name) ?? []).not.toContain('people.generate');
+  });
+
+  it('Magic (S8) is off by default; on, magic.generate follows people.generate with the map seed', () => {
+    expect(mk('world').magic).toBeNull();
+    expect(magicSummary(null)).toBe('Off');
+    const s = { ...mk('world', 8192, 777), people: NEW_MAP_PEOPLE_DEFAULTS, magic: { ley: 0.5, wild: 1, dead: 0, planar: 2, islands: 3 } };
+    const plan = buildNewMapPlan(s);
+    const cmds = plan.recipe!.commands;
+    expect(cmds.map((c) => c.name)).toEqual(['world.generate', 'people.generate', 'magic.generate']);
+    expect(cmds[2].args).toEqual({ seed: 777, ley: 0.5, wild: 1, dead: 0, planar: 2, islands: 3 });
+    expect(plan.recipe!.done).toContain(', magic');
+    // without People it still follows world.generate
+    expect(buildNewMapPlan({ ...s, people: null }).recipe!.commands.map((c) => c.name)).toEqual(['world.generate', 'magic.generate']);
+    // a kind without the engine never weaves magic
+    expect(buildNewMapPlan({ ...mk('kingdom'), magic: NEW_MAP_MAGIC_DEFAULTS }).recipe?.commands.map((c) => c.name) ?? []).not.toContain('magic.generate');
   });
 
   it('a World runs ONE world.generate on the globe with the full settings and the seed', () => {
