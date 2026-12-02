@@ -18,6 +18,7 @@ import type { FeatureNames } from './featureNames';
 import type { WorldgenRecord } from '../worldgen/record';
 import type { PeopleRecordV2 } from '../worldgen/people/societyRecord';
 import type { MagicRecord } from '../worldgen/magic/record';
+import type { CityRecord } from '../worldgen/city/record';
 import type { ThemeExtras } from '../theme/themeExtras';
 
 /** Bump when the shape changes, and teach `migrate()` the step (tested against fixtures). */
@@ -222,6 +223,10 @@ export interface MapProjectDoc {
    * islands with why each is there, keyed by document ids. GM-only (the player filter drops it).
    * writeDoc(['magic']); omitted on maps without magic. */
   magic?: MagicRecord;
+  /** Plan 12 S12 (worldgen/city/record.ts): the city generator - what each building is for, its
+   * district, the points of interest and why each is there, keyed by document ids. GM-only (the
+   * player filter drops it). writeDoc(['city']); omitted on maps without a generated city. */
+  city?: CityRecord;
   /** Phase 8: what an import could not map (Plan/05 §5.2b: "kept in `raw`, never silently
    * dropped") - e.g. `raw.wonderdraft = { report, unknown }`. Kept whole by migrate(). */
   raw?: Record<string, unknown>;

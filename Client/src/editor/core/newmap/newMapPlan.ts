@@ -8,6 +8,8 @@ import { solveWaterLevel } from './landSolve';
 import { tierForScale } from '../worldgen/people/settings';
 import { canvasSize, documentUnits, hexPx, kmPerPixel, mapKind, NEW_MAP_MAGIC_DEFAULTS, NEW_MAP_PEOPLE_DEFAULTS, reliefArgs, worldSettingsOf, type MapKind, type NewMapSettings } from './mapKinds';
 import type { PreviewInput } from './preview';
+import { normalizeCitySettings, SIZE_LABELS } from '../worldgen/city/settings';
+import type { CitySettings } from '../worldgen/city/types';
 
 export interface NewMapCreate {
   mode: 'atlas' | 'battlemap';
@@ -159,6 +161,19 @@ export function magicArgs(s: NewMapSettings): Record<string, unknown> {
   return { seed: (s.seed >>> 0) & 0x7fffffff, ley: m.ley, wild: m.wild, dead: m.dead, planar: m.planar, islands: m.islands };
 }
 
+/** `city.generate`'s arguments for a settlement kind (S12): exactly the CitySettings fields, the
+ * seed the map's (31-bit), districts copied. null when the settings carry no city. */
+export function cityArgs(s: NewMapSettings): Record<string, unknown> | null {
+  if (!s.city) return null;
+  const c = normalizeCitySettings({ ...s.city, seed: (s.seed >>> 0) & 0x7fffffff });
+  return { ...c, districts: [...c.districts] };
+}
+
+/** The settings the city preview draws: the map's seed with the city groups. */
+export function cityPreviewSettings(s: NewMapSettings): CitySettings | null {
+  return s.city ? normalizeCitySettings({ ...s.city, seed: (s.seed >>> 0) & 0x7fffffff }) : null;
+}
+
 /** `people.generate`'s arguments for the People group (the seed is the map's, so the preview's
  * kingdoms are the ones Create makes; landmarks show from the tier the map's scale reads at). */
 export function peopleArgs(s: NewMapSettings): Record<string, unknown> {
@@ -230,6 +245,9 @@ export function buildNewMapPlan(s: NewMapSettings, waterLevel?: number): NewMapP
     const relief = reliefArgs(s.relief, s.seed >>> 0, width);
     if (relief) commands.push({ name: 'elevation.generate', args: relief });
   }
+  // Plan 12 S12: settlement kinds lay out the city - its own site, streets, walls and places.
+  const city = kind.city ? cityArgs(s) : null;
+  if (city) commands.push({ name: 'city.generate', args: city });
   const hex = hexPx(s);
   if (hex)
     commands.push({
@@ -251,8 +269,9 @@ export function buildNewMapPlan(s: NewMapSettings, waterLevel?: number): NewMapP
         size: Math.max(8, Math.round((420 * width) / 8192)),
       },
     });
-  const done =
-    landPct != null
+  const done = city
+    ? `Laid out the ${SIZE_LABELS[city.size as CitySettings['size']].toLowerCase()} (seed ${city.seed as number}) - undo (Ctrl+Z) takes it back to a blank map`
+    : landPct != null
       ? `Generated the ${kindNoun(kind)}${globe ? ' on the globe' : ''} (seed ${s.seed >>> 0}, ${landPct}% land${world ? ', plates and relief' : ''}${world && s.people ? ', settled' : ''}${world && s.magic ? ', magic' : ''}) - undo (Ctrl+Z) takes it back to open sea` : `Set up the ${kindNoun(kind)} - undo (Ctrl+Z) takes it back`;
   return {
     create: {

@@ -14,14 +14,14 @@ import ExpandMoreIcon from '@mui/icons-material/ExpandMore';
 import RemoveIcon from '@mui/icons-material/Remove';
 import { su } from '../../../theme/uiScale';
 
-export function SettingsGroup({ id, title, summary, open, onToggle, children, more }: { id: string; title: string; summary: string; open: boolean; onToggle: () => void; children: ReactNode; more?: ReactNode }) {
+export function SettingsGroup({ id, title, summary, open, onToggle, children, more, testId }: { id: string; title: string; summary: string; open: boolean; onToggle: () => void; children: ReactNode; more?: ReactNode; /** The header's test id (default `new-map-group-<id>`). */ testId?: string }) {
   const [moreOpen, setMoreOpen] = useState(false);
   return (
     <Box sx={{ borderBottom: 1, borderColor: 'divider' }}>
       <ButtonBase
         onClick={onToggle}
         aria-expanded={open}
-        data-testid={`new-map-group-${id}`}
+        data-testid={testId ?? `new-map-group-${id}`}
         sx={{
           width: '100%',
           display: 'flex',

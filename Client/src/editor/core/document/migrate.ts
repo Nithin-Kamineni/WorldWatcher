@@ -14,6 +14,7 @@ import { normalizeRivers } from './rivers';
 import { normalizeWorldgen } from '../worldgen/record';
 import { normalizePeopleRecord } from '../worldgen/people/record';
 import { normalizeMagicRecord } from '../worldgen/magic/record';
+import { normalizeCityRecord } from '../worldgen/city/record';
 import { FRESHWATER_LAYER_ID } from './freshwater';
 import { ELEVATION_LAYER_ID } from './elevation';
 import { UNEXPLORED_LAYER_ID } from './unexplored';
@@ -229,5 +230,7 @@ export function migrate(raw: unknown): MapProjectDoc {
     ...(normalizePeopleRecord(src.people) ? { people: normalizePeopleRecord(src.people)! } : {}),
     // Plan 12 S8: the Magic stage's record (worldgen/magic/record.ts).
     ...(normalizeMagicRecord(src.magic) ? { magic: normalizeMagicRecord(src.magic)! } : {}),
+    // Plan 12 S12: the city generator's record (worldgen/city/record.ts).
+    ...(normalizeCityRecord(src.city) ? { city: normalizeCityRecord(src.city)! } : {}),
   };
 }

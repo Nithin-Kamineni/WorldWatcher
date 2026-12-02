@@ -74,6 +74,11 @@ import { magicRecordOf, removeMagic, weaveMagic } from '../../editor/core/worldg
 import { magicRecordSummary } from '../../editor/core/worldgen/magic/record';
 import type { MagicSettings } from '../../editor/core/worldgen/magic/types';
 import { MagicDialog } from './magic/MagicDialog';
+import LocationCityIcon from '@mui/icons-material/LocationCity';
+import { cityRecordOf, generateCity, removeCity } from '../../editor/core/worldgen/applyCity';
+import { cityRecordSummary } from '../../editor/core/worldgen/city/record';
+import type { CitySettings } from '../../editor/core/worldgen/city/types';
+import { CityDialog } from './city/CityDialog';
 import type { PeopleRun } from './people/peopleUi';
 import { exportHeightMap, heightExportBlocker } from './heightMapExport';
 
@@ -101,13 +106,16 @@ export function EditorMapMenu({ worldId, onNotice, onImportReport }: { worldId: 
   // Plan 12 S2 / F12: the World section (atlas maps).
   const world = battle ? null : normalizeWorldgen(editor.doc.worldgen);
   const [importing, setImporting] = useState(false);
-  const [worldBusy, setWorldBusy] = useState<'regen' | 'export' | 'forests' | 'mountains' | 'people' | 'magic' | null>(null);
+  const [worldBusy, setWorldBusy] = useState<'regen' | 'export' | 'forests' | 'mountains' | 'people' | 'magic' | 'city' | null>(null);
   // Plan 12 S6: People and kingdoms.
   const [peopleOpen, setPeopleOpen] = useState(false);
   const peopleRecord = battle ? null : peopleRecordOf(editor);
   // Plan 12 S8: Magic.
   const [magicOpen, setMagicOpen] = useState(false);
   const magicRecord = battle ? null : magicRecordOf(editor);
+  // Plan 12 S12: City or town.
+  const [cityOpen, setCityOpen] = useState(false);
+  const cityRecord = battle ? null : cityRecordOf(editor);
   const heightBlocker = battle ? null : heightExportBlocker(editor);
   const elevationReady = !battle && hasElevation(editor);
 
@@ -157,6 +165,21 @@ export function EditorMapMenu({ worldId, onNotice, onImportReport }: { worldId: 
     }
   };
 
+  // Plan 12 S12: generate / remove the city - each one undo step; generateCity reports its own
+  // result (editor.notify), so only a remove and a failure are said here.
+  const runCity = async (settings: CitySettings | null) => {
+    setCityOpen(false);
+    setWorldBusy('city');
+    try {
+      if (settings) await generateCity(editor, { settings });
+      else if (await removeCity(editor)) editor.notify('Removed the city - undo brings it back', 'success');
+    } catch (e) {
+      onNotice(`${settings ? 'Generating the city' : 'Removing the city'} failed: ${e instanceof Error ? e.message : String(e)}`, 'error');
+    } finally {
+      setWorldBusy(null);
+    }
+  };
+
   const regenerate = async (stage: RegenerateStage) => {
     close();
     setWorldBusy('regen');
@@ -199,6 +222,7 @@ export function EditorMapMenu({ worldId, onNotice, onImportReport }: { worldId: 
       {importing && <HeightMapImportDialog editor={editor} onClose={() => setImporting(false)} />}
       {peopleOpen && <PeopleDialog editor={editor} onClose={() => setPeopleOpen(false)} onRun={(r) => void settle(r)} />}
       {magicOpen && <MagicDialog editor={editor} onClose={() => setMagicOpen(false)} onWeave={(s) => void runMagic(s)} onRemove={() => void runMagic(null)} />}
+      {cityOpen && <CityDialog editor={editor} onClose={() => setCityOpen(false)} onGenerate={(s) => void runCity(s)} onRemove={() => void runCity(null)} />}
       {naming === 'duplicate' && (
         <NameDialog
           open
@@ -434,6 +458,21 @@ export function EditorMapMenu({ worldId, onNotice, onImportReport }: { worldId: 
               <AutoAwesomeIcon fontSize="small" />
             </ListItemIcon>
             <ListItemText primary="Magic…" secondary={worldBusy === 'magic' ? 'Weaving…' : magicRecord ? magicRecordSummary(magicRecord) : 'Ley lines, wild and dead magic, floating islands'} slotProps={{ secondary: { noWrap: true, sx: { maxWidth: su(300) } } }} />
+          </MenuItem>,
+          // Plan 12 S12: streets, walls, districts, buildings and places - one undo step.
+          <MenuItem
+            key="world-city"
+            data-testid="map-menu-city"
+            disabled={worldBusy === 'city'}
+            onClick={() => {
+              close();
+              setCityOpen(true);
+            }}
+          >
+            <ListItemIcon>
+              <LocationCityIcon fontSize="small" />
+            </ListItemIcon>
+            <ListItemText primary="City or town…" secondary={worldBusy === 'city' ? 'Building…' : cityRecord ? cityRecordSummary(cityRecord) : 'Streets, walls, districts and places'} slotProps={{ secondary: { noWrap: true, sx: { maxWidth: su(300) } } }} />
           </MenuItem>,
           <MenuItem
             key="world-import-height"

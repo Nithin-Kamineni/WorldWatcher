@@ -144,7 +144,7 @@ def player_document(doc: dict[str, Any], is_unexplored: Optional[Sampler] = None
         x, y = _num(it.get("x")), _num(it.get("y"))
         return x is None or y is None or not under(x, y)
 
-    out = _without(doc, "raw", "people", "magic")
+    out = _without(doc, "raw", "people", "magic", "city")
     out["groups"] = [
         {
             **g,

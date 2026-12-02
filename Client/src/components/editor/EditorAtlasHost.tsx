@@ -12,6 +12,7 @@ import DeleteOutlineIcon from '@mui/icons-material/DeleteOutlined';
 import LinkIcon from '@mui/icons-material/Link';
 import LinkOffIcon from '@mui/icons-material/LinkOff';
 import LockPersonIcon from '@mui/icons-material/LockPerson';
+import LocationCityOutlinedIcon from '@mui/icons-material/LocationCityOutlined';
 import OpenInNewIcon from '@mui/icons-material/OpenInNew';
 import { resolveAtlasLinks } from '../../api/resources/atlas';
 import { attachEditorLinks, editorAtlas, refreshEditorLinks } from '../../editor/core/atlas/editorLinks';
@@ -40,6 +41,9 @@ import { entityHref, prepareOpen } from '../atlas/openEntity';
 import { pinMarkerSvg } from '../../editor/core/atlas/pinGlyphPaths';
 import { canvasToImage } from '../../editor/core/globe/globeState';
 import { peopleFactsForPin } from '../../editor/core/worldgen/applyPeople';
+import { cityFactsForPin } from '../../editor/core/worldgen/applyCity';
+import { canMakeCityMap } from '../../editor/io/cityMapIo';
+import { useCityMapRunner } from './useCityMapRunner';
 import { su } from '../../theme/uiScale';
 import { useEditor } from './EditorContext';
 import { EntityPicker } from './EntityPicker';
@@ -214,7 +218,7 @@ function PinHoverCard() {
         entity={d.resolved}
         group={layer ? { name: layer.name, colour: style.colour, glyph: pinGlyph(pin, layer), gmOnly: layer.gmOnly } : undefined}
         gmOnly={!!pin.gmOnly}
-        generated={pin.link ? null : peopleFactsForPin(editor, pin.id)}
+        generated={pin.link ? null : (peopleFactsForPin(editor, pin.id) ?? cityPoiPreview(editor, pin.id))}
         hint={pin.link ? 'Double-click to relink · right-click for more' : 'Double-click to link'}
       />
     </Box>
@@ -223,6 +227,13 @@ function PinHoverCard() {
 
 /** Screen px a right-button press may travel and still be a click (right-drag pans). */
 const CLICK_PX = 4;
+
+/** Plan 12 S12: a city's generated point of interest, in the hover card's title + lines shape. */
+function cityPoiPreview(editor: Editor, pinId: string): { title: string; lines: string[] } | null {
+  const f = cityFactsForPin(editor, pinId);
+  if (!f) return null;
+  return { title: f.name, lines: [[f.kindLabel, f.district].filter(Boolean).join(' · '), f.why].filter(Boolean) };
+}
 
 /** Right-click on a pin (U10) while the pin tool is active: link / change link, open the entity,
  * clear the link, GM-only, move to another group, delete. Every entry is the action the panel,
@@ -259,6 +270,7 @@ function PinContextMenu() {
     };
   }, [editor]);
 
+  const city = useCityMapRunner(editor);
   const pin = menu ? editor.vectorItem('pins', menu.id) : undefined;
   const close = () => setMenu(null);
   const act = (fn: () => unknown) => () => {
@@ -325,6 +337,22 @@ function PinContextMenu() {
         <ListItemIcon>{pin.gmOnly ? <CheckIcon fontSize="small" /> : <LockPersonIcon fontSize="small" />}</ListItemIcon>
         <ListItemText>GM-only</ListItemText>
       </MenuItem>
+      {canMakeCityMap(editor, pin.id) && (
+        <MenuItem
+          dense
+          disabled={!!city.busy}
+          onClick={act(() => {
+            editor.notify('Making a city map - it opens when it is ready…', 'info');
+            return city.makeCity(pin.id);
+          })}
+          data-testid="pin-menu-make-city"
+        >
+          <ListItemIcon>
+            <LocationCityOutlinedIcon fontSize="small" />
+          </ListItemIcon>
+          <ListItemText>{city.busy ? 'Making a city map…' : 'Make a city map'}</ListItemText>
+        </MenuItem>
+      )}
       {groups.length > 1 && <Divider />}
       {groups.length > 1 && <ListSubheader sx={{ lineHeight: 2.2, bgcolor: 'transparent' }}>Move to group</ListSubheader>}
       {groups.length > 1 &&

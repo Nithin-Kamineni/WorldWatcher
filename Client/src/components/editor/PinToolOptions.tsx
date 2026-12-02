@@ -35,6 +35,8 @@ import {
 import { peopleFactsForPin } from '../../editor/core/worldgen/applyPeople';
 import { magicFactsFor, normalizeMagicRecord } from '../../editor/core/worldgen/magic/record';
 import { townCardFor } from '../../editor/core/worldgen/townCard';
+import { cityFactsForPin } from '../../editor/core/worldgen/applyCity';
+import { CityPoiCard } from './CityCards';
 import { entityHref, prepareOpen } from '../atlas/openEntity';
 import { su } from '../../theme/uiScale';
 import { useEditor, useEditorVersion } from './EditorContext';
@@ -101,7 +103,10 @@ export function PinToolOptions() {
   // unlinked generated pin is a place, not a mistake - so it reads as one, not as "unlinked".
   // Plan 12 S8: a ley nexus says why it is there the same way.
   const facts = peopleFactsForPin(editor, pin.id) ?? magicFactsFor(normalizeMagicRecord(editor.doc.magic), pin.id);
-  const generatedPlace = !!facts && d.state === 'unlinked';
+  // Plan 12 S12: a city's generated point of interest (inn, temple...) gets its own card below.
+  const cityPoi = facts ? null : cityFactsForPin(editor, pin.id);
+  const generatedPlace = (!!facts || !!cityPoi) && d.state === 'unlinked';
+  const generatedTitle = facts?.title ?? cityPoi?.name ?? '';
   // Plan 12 S7 (preview 6): a generated settlement gets the town card instead of the facts box -
   // while it is unlinked or linked to an article (the one "Make article" made, or one the DM
   // picked). Linked to an NPC / faction / ..., the link card stays the pin's headline.
@@ -150,7 +155,7 @@ export function PinToolOptions() {
                 {pin.link ? <EntityTypeBadge type={pin.link.type} size={su(34)} /> : <Marker colour={style.colour} glyph={glyph} size={su(34)} />}
                 <Box sx={{ minWidth: 0, flex: 1 }}>
                   <Typography variant="body2" noWrap sx={{ fontWeight: 700, fontStyle: d.state === 'ok' || generatedPlace ? 'normal' : 'italic', color: d.state === 'missing' ? 'error.main' : undefined }} data-testid="pin-link-name">
-                    {generatedPlace ? facts.title : d.text}
+                    {generatedPlace ? generatedTitle : d.text}
                   </Typography>
                   <Typography variant="caption" color="text.secondary" noWrap={!generatedPlace} component="div">
                     {d.state === 'missing'
@@ -178,6 +183,7 @@ export function PinToolOptions() {
                   ))}
                 </Box>
               )}
+              {cityPoi && <CityPoiCard editor={editor} facts={cityPoi} colour={style.colour} showName={!generatedPlace} />}
               {d.resolved?.campaignName && <Chip size="small" variant="outlined" label={d.resolved.campaignName} sx={{ mt: 0.75, height: su(20), fontSize: su(10.5) }} />}
               <Stack direction="row" sx={{ gap: 0.5, mt: 1, flexWrap: 'wrap' }}>
                 <Button size="small" variant={pin.link && d.state !== 'missing' ? 'outlined' : 'contained'} startIcon={<LinkIcon />} onClick={() => requestPinLink(editor, pin.id, 'relink')} data-testid="pin-link-change">

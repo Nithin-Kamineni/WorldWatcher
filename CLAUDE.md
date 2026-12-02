@@ -1563,6 +1563,39 @@ its detail maps with no page change:
   Players' copy is the default. `book.make`; e2e `editor-outputs.spec.ts` (`OUTPUTS_SHOTS=<dir>`,
   `OUTPUTS_DARK=1`).
 
+**Cities and towns (S12, NM9)**, built 2026-12-02 - contract `worldgen/city/types.ts`:
+
+- **Pure generator** `city/build.ts` `buildCity(input, settings)`: convex ward cells (half-plane
+  clipping, seeded by layout), wall loop pulled in off the water, gates on the arriving roads, main
+  streets gate -> market, districts by rule, lots split recursively into buildings, points of
+  interest picked by rule with a `why`. Integer hashes, ONE golden (`city.test.ts`). The site is a
+  `CityInput` (water grid, rivers, roads, coast facing): from the map's land / freshwater layers and
+  `doc.parent.context` (`applyCity.ts cityInputFor`), or synthetic from the settings for a blank map
+  and the New map preview (`city/site.ts`, the SAME coast / river builders S5's From-context children
+  use).
+- **Writer** `worldgen/applyCity.ts` `generateCity`: ONE undo step "Generate city" onto layers found
+  by `params.worldgenCity` (Districts regions, Fields / Streets / Buildings / City walls paths +
+  shapes, Places pins, City names labels); a blank map first gets its ground (land + a recorded
+  river). Ids `ct<part><seed36>.<ref>` - a re-run replaces only those. Facts in `doc.city`
+  (`city/record.ts`: building use / district per shape id, places with why, `mPerPx`); the player
+  filter drops it on both sides (shared case); fence / thieves' den / haunted house pins are GM-only.
+  `mPerPx` (option and arg) sets the map's km units in the same step.
+- **Make city map** (`editor/io/cityMapIo.ts`): a From-context child at the pin (S5
+  `createDetailMap`, kind city / town, true km on globes) + `requestCreationRecipe` queueing
+  `city.generate` with settings read off the settlement (population -> size, site reason -> site,
+  rank -> walls). A flat parent's crop is a 64 px dot, so the true scale rides on the recipe's
+  `mPerPx`. The pin links to the new map. Town card button, pin right-click menu.
+- **Battle map from a building**: `makeBuildingBattleMap` makes a battlemap the building's size (5 ft
+  squares from the record's `mPerPx`, door on the side its nearest street is) and queues
+  `interior.generate` (`worldgen/applyInterior.ts` + pure `city/interior.ts`: rooms named by use,
+  every room reachable from the front door, walls cut at doors, lights; golden). The place pin links
+  to it. From the place card (`CityCards.tsx`, pin inspector) or a selected building shape.
+- UI: Map › World › City or town… (`components/editor/city/CityDialog.tsx` + `CityFields.tsx`, shared
+  with the New map screen's City / Town kinds, whose live preview draws `buildCity` on a canvas -
+  `CityPreview.tsx`). Commands `city.generate` / `city.remove` / `city.info` / `cityBuilding.get` /
+  `interior.generate` (not in the chat vocabulary - its size budget). e2e `editor-city.spec.ts`
+  (`CITY_SHOTS=<dir>`, `CITY_DARK=1`).
+
 ### Art and the asset catalogue (ART, Plan/09)
 
 Built 2026-11-29 (Sessions A + B). The stamp catalogue is ~40k `editor_assets` rows plus ~200

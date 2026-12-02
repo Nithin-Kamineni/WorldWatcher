@@ -25,6 +25,7 @@ import { layoutCommands } from '../../../editor/core/newmap/newMapPlan';
 import type { NewMapSettings } from '../../../editor/core/newmap/mapKinds';
 import { su } from '../../../theme/uiScale';
 import { groundFlat } from './groundColours';
+import { useFit } from './useFit';
 
 /** Globe texture size cap (device px): the projection is per pixel, ~15 ms at 640². */
 const GLOBE_MAX_PX = 640;
@@ -135,22 +136,6 @@ function useWorldEngineBase(input: PreviewInput): { base: PreviewBase | null; in
   if (input.world === undefined) return { base: null, info: null, busy: false };
   if (input.world === null) return { base: blankBase, info: null, busy: false };
   return { base: state?.base ?? null, info: state?.info ?? null, busy };
-}
-
-/** The largest size of the given aspect (w / h) that fits the element's content box. */
-function useFit(aspect: number): [React.RefObject<HTMLDivElement | null>, { width: number; height: number }] {
-  const ref = useRef<HTMLDivElement | null>(null);
-  const [box, setBox] = useState({ width: 0, height: 0 });
-  useEffect(() => {
-    const el = ref.current;
-    if (!el) return;
-    const ro = new ResizeObserver(([e]) => setBox({ width: e.contentRect.width, height: e.contentRect.height }));
-    ro.observe(el);
-    return () => ro.disconnect();
-  }, []);
-  const a = aspect > 0 ? aspect : 1;
-  const width = Math.max(0, Math.min(box.width, box.height * a));
-  return [ref, { width: Math.floor(width), height: Math.floor(width / a) }];
 }
 
 function Stat({ label, value, testId }: { label: string; value: string; testId?: string }) {

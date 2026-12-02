@@ -448,7 +448,20 @@ NM8  ✅ Seamless zoom on the Atlas page: stacked pyramids, prefetch,
         the stack (no zooming out above it - the breadcrumb does that); the
         editor does not show children read-only yet; pins of a map's parent
         vanish on entering it (only the root's pins draw).
-NM9  ❌ City / town generator (vectors), "Make a city map" from a pin.
+NM9  ✅ City / town generator (vectors), "Make a city map" from a pin.
+        DONE 2026-12-02 (Plan 12 S12): pure buildCity (wards, walls + gates,
+        streets, districts, buildings, docks, bridges, fields, tier 3-5 places
+        with reasons; golden) written by city.generate as one undo step on
+        the editor's own paths / shapes / territories / pins / labels;
+        doc.city facts (player filter drops it, both sides); Map > World >
+        City or town..., New map City / Town kinds with a live plan preview;
+        Make city map (town card, pin menu) = From-context child + queued
+        city.generate; Make battle map from a building / place = battlemap +
+        interior.generate (rooms, walls, doors, lights; golden). Leftovers:
+        a flat parent's city child is square (the 64 px crop); city.generate
+        is not in the map chat vocabulary (size budget); buildings carry no
+        links of their own (their place pins do); interiors are one floor;
+        an arriving road can run along a shore.
 NM10 ❌ Dungeon / cave / wilderness / building / ship generators; point-crawl,
         hex-crawl, sea chart, Underdark, planar kinds.
 NM11 ✅ Economy, faiths, heraldry: F10 demographics, F11 resources + trade

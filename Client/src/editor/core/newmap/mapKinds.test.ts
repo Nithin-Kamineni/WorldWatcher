@@ -35,9 +35,10 @@ import {
   peopleSummary,
   NEW_MAP_MAGIC_DEFAULTS,
   magicSummary,
+  cityOf,
   type MapKindId,
 } from './mapKinds';
-import { buildNewMapPlan, layoutCommands, layoutSquares, previewGrid, previewInput, solvedWaterLevel, transformLayout } from './newMapPlan';
+import { buildNewMapPlan, cityArgs, cityPreviewSettings, layoutCommands, layoutSquares, previewGrid, previewInput, solvedWaterLevel, transformLayout } from './newMapPlan';
 import { normalizeWorldSettings, temperatureLabel } from '../worldgen/settings';
 
 const mk = (id: MapKindId, pxLong = 8192, seed = 4242) => defaultSettings(id, { pxLong, seed });
@@ -74,10 +75,10 @@ describe('map kinds', () => {
   });
 
   it('kinds with no generator say so, plainly', () => {
-    for (const id of ['city', 'town', 'underdark', 'planar', 'point-crawl', 'cave', 'wilderness', 'ship'] as MapKindId[]) {
+    for (const id of ['underdark', 'planar', 'point-crawl', 'cave', 'wilderness', 'ship'] as MapKindId[]) {
       expect(blankNote(mapKind(id), mk(id))).toMatch(/^No generator yet - starts blank with /);
     }
-    for (const id of ['world', 'continent', 'kingdom', 'hex-crawl', 'sea-chart', 'dungeon', 'building'] as MapKindId[]) expect(blankNote(mapKind(id))).toBeNull();
+    for (const id of ['world', 'continent', 'kingdom', 'hex-crawl', 'sea-chart', 'city', 'town', 'dungeon', 'building'] as MapKindId[]) expect(blankNote(mapKind(id))).toBeNull();
   });
 });
 
@@ -442,5 +443,51 @@ describe('recipes', () => {
       height: 128,
       projection: 'flat',
     });
+  });
+});
+
+describe('settlement kinds (Plan 12 S12)', () => {
+  it('City and Town carry city settings; no other kind does', () => {
+    expect(mk('city').city).toMatchObject({ size: 'city' });
+    expect(mk('town').city).toMatchObject({ size: 'village' });
+    for (const k of MAP_KINDS) if (k.id !== 'city' && k.id !== 'town' && k.flavour !== 'start') expect(mk(k.id).city).toBeUndefined();
+  });
+
+  it('every settlement preset is a valid, clamped city with no land', () => {
+    for (const id of ['city', 'town'] as MapKindId[])
+      for (const p of presetsOf(mapKind(id))) {
+        const s = applyPreset(mk(id), p.id);
+        expect(s.land).toBeNull();
+        expect(s.city).toEqual(cityOf(s.city!));
+      }
+    expect(applyPreset(mk('town'), 'fishing-village').city).toMatchObject({ site: 'coast', defences: 'none', districts: ['docks', 'outside'] });
+  });
+
+  it('the recipe runs city.generate with exactly the CitySettings fields and the map seed (31-bit)', () => {
+    const s = { ...mk('city', 4096, 0xfffffff5), city: { ...mk('city').city!, name: 'Saltmere', gates: 4 } };
+    const plan = buildNewMapPlan(s);
+    expect(plan.create.mode).toBe('atlas');
+    const cmds = plan.recipe!.commands;
+    expect(cmds.map((c) => c.name)).toEqual(['theme.set', 'city.generate']);
+    const args = cmds[1].args as Record<string, unknown>;
+    expect(Object.keys(args).sort()).toEqual(['defences', 'density', 'districts', 'gates', 'labels', 'landmarks', 'layout', 'name', 'seed', 'site', 'size', 'topTier'].sort());
+    expect(args).toMatchObject({ seed: 0xfffffff5 & 0x7fffffff, name: 'Saltmere', gates: 4, size: 'city' });
+    expect(cityArgs(s)).toEqual(args);
+    expect(plan.recipe!.done).toMatch(/^Laid out the city \(seed \d+\)/);
+    // no land generator runs for a settlement
+    expect(cmds.map((c) => c.name)).not.toContain('landmass.generate');
+  });
+
+  it('city settings on a non-settlement kind are ignored; the city preview uses the map seed', () => {
+    const w = { ...mk('kingdom'), city: cityOf({}) };
+    expect(buildNewMapPlan(w).recipe?.commands.map((c) => c.name) ?? []).not.toContain('city.generate');
+    expect(cityPreviewSettings(mk('town', 4096, 99))).toMatchObject({ seed: 99, size: 'village' });
+    expect(cityPreviewSettings(mk('kingdom'))).toBeNull();
+  });
+
+  it('a city or metropolis takes a few seconds; a town is instant', () => {
+    expect(createTimeHint(mk('town'))).toBe(0);
+    expect(createTimeHint(mk('city'))).toBe(5);
+    expect(createTimeHint({ ...mk('city'), city: { ...mk('city').city!, size: 'metropolis' } })).toBe(10);
   });
 });

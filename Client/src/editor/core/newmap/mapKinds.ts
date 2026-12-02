@@ -7,9 +7,13 @@
  * is a different continent every time (P2) - and the built-in Dungeon floor / Tavern are
  * starting layouts of Dungeon level / Building (P4).
  *
- * Kinds with no generator yet (city, town, Underdark, planar, point-crawl, cave, wilderness, ship)
- * still create a sensible blank map with their defaults and say so (`blankNote`); their
- * generators come in S12 / S13. The recipe a settings object turns into is `newMapPlan.ts`.
+ * Kinds with no generator yet (Underdark, planar, point-crawl, cave, wilderness, ship) still
+ * create a sensible blank map with their defaults and say so (`blankNote`); their generators
+ * come in S13. The recipe a settings object turns into is `newMapPlan.ts`.
+ *
+ * Plan 12 S12: City and Town are SETTLEMENT kinds (`AtlasKind.city`): no land is generated -
+ * Create runs the city generator (`city.generate`) with `NewMapSettings.city`, and the map's
+ * name is the settlement's name.
  *
  * Plan 12 S2: World and Continent are `engine` kinds - their land is the world engine's
  * (`world.generate`: plates, collision mountains, volcanoes), set by `NewMapSettings.world`
@@ -19,6 +23,8 @@ import type { LandmassPattern } from '../procgen/landmass';
 import type { BuiltinTemplateId } from '../templates/builtins';
 import { MAGIC_DEFAULTS, magicSummary } from '../worldgen/magic/settings';
 import type { MagicSettings } from '../worldgen/magic/types';
+import { CITY_DEFAULTS, normalizeCitySettings } from '../worldgen/city/settings';
+import type { CitySettings } from '../worldgen/city/types';
 import { erosionLabel, islandsLabel, lakesLabel, normalizeWorldSettings, rainfallLabel, riversLabel, temperatureLabel, volcanismLabel, WORLD_DEFAULTS, type WorldSettings } from '../worldgen/settings';
 
 export type MapKindId =
@@ -129,6 +135,9 @@ export interface AtlasPreset {
   climate: ClimatePreset;
   /** The old built-ins put a compass rose in a corner; their presets keep it. */
   compass?: boolean;
+  /** Plan 12 S12, settlement kinds: the city generator's settings this preset starts from (over
+   * the kind's own `city` defaults). */
+  city?: Partial<NewMapCity>;
 }
 
 export interface BattlePreset {
@@ -175,6 +184,9 @@ export interface AtlasKind extends KindBase {
   presets: AtlasPreset[];
   /** Said plainly for kinds with no generator yet. */
   blankNote?: string;
+  /** Plan 12 S12: a settlement kind - Create runs the city generator (`city.generate`) with these
+   * defaults (CITY_DEFAULTS for anything left out; presets override). */
+  city?: Partial<NewMapCity>;
 }
 
 export interface BattleKind extends KindBase {
@@ -213,6 +225,17 @@ const blank = (theme: string): AtlasPreset => ({
   relief: 'none',
   theme,
   climate: EARTH,
+});
+/** Plan 12 S12: a settlement preset - no land (the city generator lays its own site), the Paper
+ * look, and the city settings it changes from the kind's defaults. */
+const settlement = (id: string, name: string, city: Partial<NewMapCity>): AtlasPreset => ({
+  id,
+  name,
+  land: null,
+  relief: 'none',
+  theme: 'paper',
+  climate: EARTH,
+  city,
 });
 
 export const MAP_KINDS: readonly MapKind[] = [
@@ -502,7 +525,13 @@ export const MAP_KINDS: readonly MapKind[] = [
     startUnexplored: false,
     latitudes: [48, 46],
     realms: 1,
-    presets: [blank('paper')],
+    city: { size: 'city', site: 'river', defences: 'walls', layout: 'organic', districts: ['temple', 'noble', 'docks', 'craft', 'slums', 'outside'], density: 0.65, landmarks: 2, topTier: 3 },
+    presets: [
+      settlement('river-city', 'Walled river city', {}),
+      settlement('harbour', 'Harbour city', { site: 'coast' }),
+      settlement('capital', 'Planned capital', { layout: 'grid', defences: 'citadel', density: 0.7 }),
+      settlement('hill-city', 'Hilltop stronghold', { site: 'hilltop', layout: 'radial', defences: 'citadel', districts: ['temple', 'noble', 'craft', 'outside'] }),
+    ],
   },
   {
     id: 'town',
@@ -520,7 +549,13 @@ export const MAP_KINDS: readonly MapKind[] = [
     startUnexplored: false,
     latitudes: [48, 46],
     realms: 1,
-    presets: [blank('paper')],
+    city: { size: 'village', site: 'crossroads', defences: 'palisade', layout: 'organic', districts: ['temple', 'outside'], density: 0.4, landmarks: 1, topTier: 4 },
+    presets: [
+      settlement('crossroads-village', 'Crossroads village', {}),
+      settlement('fishing-village', 'Fishing village', { site: 'coast', defences: 'none', districts: ['docks', 'outside'] }),
+      settlement('market-town', 'Walled market town', { size: 'town', site: 'river', defences: 'walls', districts: ['temple', 'craft', 'slums', 'outside'], density: 0.6, landmarks: 2 }),
+      settlement('hamlet', 'Hamlet', { size: 'hamlet', site: 'plain', defences: 'none', districts: ['outside'], density: 0.25, topTier: 5 }),
+    ],
   },
   {
     id: 'underdark',
@@ -675,6 +710,7 @@ export const initialKind = (mode: 'atlas' | 'battlemap'): MapKindId => (mode ===
 export function blankNote(kind: MapKind, s?: NewMapSettings): string | null {
   if (kind.flavour === 'start') return null;
   if (kind.flavour === 'atlas' && kind.generates) return null;
+  if (kind.flavour === 'atlas' && kind.city) return null;
   if (kind.flavour === 'battle' && kind.presets.length > 1) return null;
   let defaults: string;
   if (kind.flavour === 'battle') {
@@ -720,6 +756,9 @@ export interface NewMapSettings {
   people: NewMapPeople | null;
   /** Plan 12 S8: engine kinds' optional Magic stage, woven after People. null = Off (the default). */
   magic: NewMapMagic | null;
+  /** Plan 12 S12: settlement kinds' city generator settings (the seed is the map's). Absent on every
+   * other kind. */
+  city?: NewMapCity;
   /** Real size across / round the equator, km (null on a diagram). */
   sizeKm: number | null;
   unit: SizeUnit;
@@ -792,6 +831,7 @@ export function applyPreset(s: NewMapSettings, presetId: string): NewMapSettings
       theme: p.theme,
       // the latitude span and Paint biomes are where and how, not the preset's shape: kept
       climate: { ...presetClimate(p.climate, [s.climate.latNorth, s.climate.latSouth]), paintBiomes: s.climate.paintBiomes },
+      ...(kind.city ? { city: cityOf(kind.city, p.city) } : {}),
     };
   }
   if (kind.flavour === 'battle') {
@@ -1132,6 +1172,18 @@ export const NEW_MAP_MAGIC_DEFAULTS: NewMapMagic = { ...MAGIC_DEFAULTS };
 /** The closed Magic line: "Off", or "Ley lines · few zones · 2 floating isles". */
 export { magicSummary };
 
+// ------------------------------------------------------------------------------ city (S12)
+
+/** The New map's city groups: what `city.generate` gets (the seed is the map's own). */
+export type NewMapCity = Omit<CitySettings, 'seed'>;
+
+/** A settlement kind's city settings: CITY_DEFAULTS, then the kind's, then the preset's - clamped. */
+export function cityOf(kindCity: Partial<NewMapCity>, presetCity?: Partial<NewMapCity>): NewMapCity {
+  const { seed: _seed, ...rest } = normalizeCitySettings({ ...CITY_DEFAULTS, ...kindCity, ...presetCity, seed: 0 });
+  void _seed;
+  return rest;
+}
+
 export const PATTERN_LABEL: Record<LandmassPattern, string> = {
   continent: 'Continents',
   archipelago: 'Archipelago',
@@ -1149,6 +1201,8 @@ export function landSummary(l: LandSettings | null): string {
 /** Rough wall-clock for "Create" (landmass + elevation at the canvas size), in seconds; 0 = instant. */
 export function createTimeHint(s: NewMapSettings): number {
   const kind = mapKind(s.kind);
+  // S12: the city generator - instant to a town, a few seconds for a city or metropolis.
+  if (kind.flavour === 'atlas' && s.city) return s.city.size === 'metropolis' ? 10 : s.city.size === 'city' ? 5 : 0;
   if (kind.flavour !== 'atlas' || !s.land) return 0;
   const { width, height } = canvasSize(s);
   const mp = (width * height) / (8192 * 4096);

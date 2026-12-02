@@ -38,6 +38,8 @@ import { useEditor, useEditorVersion } from './EditorContext';
 import { BlocksSightSwitch } from './BlocksSightSwitch';
 import { MaterialSwatch } from './TexturePaintOptions';
 import { SelectionCard } from './SelectionCard';
+import { CityBuildingCard } from './CityCards';
+import { cityBuildingInfo } from '../../editor/core/worldgen/applyCity';
 import { ToolField } from './ToolFields';
 
 const MODE_HINT: Record<string, string> = {
@@ -60,6 +62,8 @@ export function ShapeToolOptions() {
   const material = materialOfOption(o);
   const border = val('border') >= 0.5;
   const sel = selectedShape(editor);
+  // Plan 12 S12: a generated city building says what it is (and offers its battle map).
+  const building = sel ? cityBuildingInfo(editor, sel.id) : null;
   const set = (values: Record<string, number>) => void setShapeOptions(editor, values);
   const preview = (values: Record<string, number>) => previewShapeOptions(editor, values);
   const commit = (keys: string[]) => void commitShapeOptions(editor, keys);
@@ -78,6 +82,7 @@ export function ShapeToolOptions() {
           subtitle={`${SHAPE_MODE_LABEL[sel.kind].toLowerCase()} on ${shapeLayerName(editor, sel)} · ${formatArea(shapeGeometry(sel).area, units.perPixel, units.name)} · the options below edit it`}
         >
           <BlocksSightSwitch coll="shapes" item={sel} />
+          {building && <CityBuildingCard editor={editor} info={building} />}
         </SelectionCard>
       )}
       <ToolField id="kind">

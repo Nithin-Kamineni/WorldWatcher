@@ -73,8 +73,12 @@ import {
 } from '../../../editor/core/newmap/mapKinds';
 import { KingdomsRow } from '../people/PeopleFields';
 import { MagicFields } from '../magic/MagicFields';
+import { CityFields } from '../city/CityFields';
+import { CityPreview } from '../city/CityPreview';
+import { CITY_GROUPS, type CityGroupId } from '../city/cityUi';
+import { citySummary } from '../../../editor/core/worldgen/city/settings';
 import { landmarksDisplay, settlementsDisplay } from '../people/peopleUi';
-import { buildNewMapPlan, layoutSquares, previewInput, solvedWaterLevel } from '../../../editor/core/newmap/newMapPlan';
+import { buildNewMapPlan, cityPreviewSettings, layoutSquares, previewInput, solvedWaterLevel } from '../../../editor/core/newmap/newMapPlan';
 import { instantiateTemplate, listTemplates, onTemplatesChanged, requestCreationRecipe } from '../../../editor/io/docOps';
 import { editorPath } from '../../../routes/paths';
 import { useMapProjectStore } from '../../../store/useMapProjectStore';
@@ -244,7 +248,9 @@ export function NewMapScreen({ onClose, worldId, campaignId, defaultKind, pxLong
   const kind = mapKind(kindId);
   const atlas = kind.flavour === 'atlas' ? (kind as AtlasKind) : null;
   const battle = kind.flavour === 'battle' ? (kind as BattleKind) : null;
-  const groups = atlas ? (atlas.generates ? ['land', 'relief', ...(atlas.engine ? ['water'] : []), 'climate', ...(atlas.engine && settings.land ? ['people', 'magic'] : []), 'size', 'look'] : ['size', 'look']) : battle ? [...(battle.presets.length > 1 ? ['layout'] : []), 'grid', 'look'] : [];
+  // S12: settlement kinds show the city generator's five groups (ids `city-<group>`) before Size.
+  const cityGroupIds = atlas?.city ? CITY_GROUPS.map((g) => `city-${g}`) : [];
+  const groups = atlas ? (atlas.generates ? ['land', 'relief', ...(atlas.engine ? ['water'] : []), 'climate', ...(atlas.engine && settings.land ? ['people', 'magic'] : []), 'size', 'look'] : [...cityGroupIds, 'size', 'look']) : battle ? [...(battle.presets.length > 1 ? ['layout'] : []), 'grid', 'look'] : [];
   const openGroup = group === null ? (groups[0] ?? null) : groups.includes(group) ? group : null;
 
   const pickKind = (id: MapKindId) => {
@@ -275,6 +281,8 @@ export function NewMapScreen({ onClose, worldId, campaignId, defaultKind, pxLong
   // Keyed on content, so a change that does not touch the picture (name, unexplored) redraws nothing.
   const inputKey = JSON.stringify([settings.kind, settings.land, settings.world, settings.seed, settings.relief, settings.climate, settings.people, settings.sizeKm, settings.pxLong, settings.aspect, colours]);
   const input = useStableByKey(previewInput(settings, colours), inputKey);
+  // S12: settlement kinds preview the city generator instead (keyed on content, like `input`).
+  const cityPreview = useStableByKey(cityPreviewSettings(settings), JSON.stringify([settings.city, settings.seed]));
 
   const { width, height } = kind.flavour === 'start' ? { width: 0, height: 0 } : canvasSize(settings);
   const tooBig = width > MAX_CANVAS || height > MAX_CANVAS;
@@ -297,7 +305,9 @@ export function NewMapScreen({ onClose, worldId, campaignId, defaultKind, pxLong
         navigate(editorPath(made.worldId, made.projectId));
         return;
       }
-      const plan = buildNewMapPlan(settings, solvedWaterLevel(settings)?.waterLevel);
+      // S12: a settlement takes the map's name (empty = the generator names it).
+      const forPlan = settings.city ? { ...settings, city: { ...settings.city, name: name.trim() } } : settings;
+      const plan = buildNewMapPlan(forPlan, solvedWaterLevel(settings)?.waterLevel);
       const row = await create({
         worldId,
         campaignId,
@@ -625,6 +635,20 @@ export function NewMapScreen({ onClose, worldId, campaignId, defaultKind, pxLong
           : 'Off by default. Turn it on for ley lines along the faults, wild and dead magic, thin places to other planes and floating islands - or later from Map › World › Magic.'}
       </Typography>
     </SettingsGroup>
+  );
+
+  // Plan 12 S12: City and Town - the city generator's groups (shared with Map › World › City or
+  // town…), in this screen's one-open-group rule. The settlement's name is the map's Name above.
+  const cityOpen = openGroup?.startsWith('city-') ? (openGroup.slice(5) as CityGroupId) : null;
+  const cityGroups = atlas?.city && settings.city && (
+    <CityFields
+      value={settings.city}
+      onChange={(patch) => setSettings((s) => (s.city ? { ...s, city: { ...s.city, ...patch }, preset: '' } : s))}
+      open={cityOpen}
+      onToggle={(g) => toggle(`city-${g}`)}
+      groupTestIdPrefix="new-map-group-city"
+      showName={false}
+    />
   );
 
   const globe = atlas?.projection === 'equirect';
@@ -958,7 +982,7 @@ export function NewMapScreen({ onClose, worldId, campaignId, defaultKind, pxLong
                     value={name}
                     onChange={(e) => setName(e.target.value)}
                     autoFocus
-                    placeholder={NAME_HINTS[kindId] ?? `New ${kind.title.toLowerCase()}`}
+                    placeholder={settings.city ? `${NAME_HINTS[kindId] ?? ''} - or leave empty for a generated name` : (NAME_HINTS[kindId] ?? `New ${kind.title.toLowerCase()}`)}
                     slotProps={{ htmlInput: { 'data-testid': 'new-map-name' } }}
                     sx={{ mb: 2 }}
                   />
@@ -1006,6 +1030,7 @@ export function NewMapScreen({ onClose, worldId, campaignId, defaultKind, pxLong
                   {climateGroup}
                   {peopleGroup}
                   {magicGroup}
+                  {cityGroups}
                   {sizeGroup}
                   {lookGroup}
                   {layoutGroup}
@@ -1042,7 +1067,7 @@ export function NewMapScreen({ onClose, worldId, campaignId, defaultKind, pxLong
                   <Typography variant="caption" color="text.secondary" sx={{ flex: 1, minWidth: 0 }} data-testid="new-map-scale">
                     {scaleLine(settings)}
                   </Typography>
-                  {atlas && settings.land && (
+                  {atlas && (settings.land || settings.city) && (
                     <Stack direction="row" sx={{ alignItems: 'center', flexShrink: 0 }}>
                       <Typography variant="caption" color="text.secondary">
                         Seed{' '}
@@ -1069,7 +1094,9 @@ export function NewMapScreen({ onClose, worldId, campaignId, defaultKind, pxLong
             </Stack>
             {/* Preview */}
             <Box sx={{ flex: 1, minWidth: 0, minHeight: 0 }}>
-              {input ? (
+              {cityPreview ? (
+                <CityPreview key={kindId} settings={cityPreview} sizeKm={settings.sizeKm} aspect={settings.aspect} />
+              ) : input ? (
                 <AtlasPreview
                   key={kindId}
                   input={input}
@@ -1113,6 +1140,11 @@ export function NewMapScreen({ onClose, worldId, campaignId, defaultKind, pxLong
         }}
       >
         <Box sx={{ flex: 1 }}>
+          {kind.flavour === 'atlas' && settings.city && (
+            <Typography variant="caption" color="text.secondary" data-testid="new-map-city-summary">
+              {citySummary(settings.city)}
+            </Typography>
+          )}
           {kind.flavour === 'atlas' && settings.land && (
             <Typography variant="caption" color="text.secondary">
               {engine && settings.world

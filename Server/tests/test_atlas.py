@@ -68,6 +68,9 @@ def test_player_filter_shared_cases():
         # Plan 12 S8: nor does the magic record.
         if "magic" in e:
             assert ("magic" in out) == e["magic"], c["name"]
+        # Plan 12 S12: nor does the city record.
+        if "city" in e:
+            assert ("city" in out) == e["city"], c["name"]
         if "pinTiers" in e:
             assert {p["id"]: p.get("tier") for p in out["pins"]} == e["pinTiers"], c["name"]
         if "regionLevels" in e:

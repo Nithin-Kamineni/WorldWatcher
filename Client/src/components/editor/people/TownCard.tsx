@@ -11,7 +11,8 @@
  *   nearby   one-letter badge · name · "4 km · tier 4"; a click selects that pin, a lair links
  *            its creature's stat block
  *   actions  Roll encounter here (tables matching the town's env:) · Make / Open article ·
- *            Make city map (comes with the city generator) */
+ *            Make city map (Plan 12 S12: a From-context street map of the town made where it sits,
+ *            then opened - `useCityMapRunner`) */
 import { useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { useNavigate } from 'react-router-dom';
 import Box from '@mui/material/Box';
@@ -42,6 +43,7 @@ import { articlePath, worldPath } from '../../../routes/paths';
 import { DISPLAY_FONT } from '../../../theme/editorTokens';
 import { su } from '../../../theme/uiScale';
 import { useEditorVersion } from '../EditorContext';
+import { useCityMapRunner } from '../useCityMapRunner';
 import { EncounterTablesHere } from '../EncounterTablesHere';
 import { ArmsSvg } from './ArmsSvg';
 import { makeTownArticle } from './townArticle';
@@ -403,6 +405,8 @@ function TownActions({ editor, worldId, data, linkedArticleId }: { editor: Edito
   const navigate = useNavigate();
   const [rollAnchor, setRollAnchor] = useState<HTMLElement | null>(null);
   const [busy, setBusy] = useState(false);
+  const city = useCityMapRunner(editor);
+  const cityBusy = city.busy === `city:${data.pinId}`;
   const btnSx = { fontSize: su(12), minHeight: su(30), textTransform: 'none', whiteSpace: 'nowrap', '& .MuiButton-startIcon': { mr: spx(4) } } as const;
   const iconSx = { fontSize: `${su(16)}px !important` };
   return (
@@ -449,14 +453,30 @@ function TownActions({ editor, worldId, data, linkedArticleId }: { editor: Edito
             </span>
           </Tooltip>
         )}
-        <Tooltip title="Comes with the city generator" disableInteractive>
+        <Tooltip title={cityBusy ? (city.message ?? `Making a street map of ${data.name}…`) : `A street map of ${data.name}, made from where it sits`} disableInteractive>
           <span>
-            <Button fullWidth size="small" variant="contained" disableElevation disabled startIcon={<LocationCityOutlinedIcon sx={iconSx} />} data-testid="town-make-city" sx={btnSx}>
-              Make city map
+            <Button
+              fullWidth
+              size="small"
+              variant="contained"
+              disableElevation
+              disabled={!!city.busy}
+              startIcon={<LocationCityOutlinedIcon sx={iconSx} />}
+              onClick={() => void city.makeCity(data.pinId)}
+              data-testid="town-make-city"
+              data-state={cityBusy ? 'busy' : 'idle'}
+              sx={btnSx}
+            >
+              {cityBusy ? 'Making…' : 'Make city map'}
             </Button>
           </span>
         </Tooltip>
       </Box>
+      {cityBusy && city.message && (
+        <Typography data-testid="town-make-city-progress" sx={{ fontSize: su(11), color: 'text.secondary' }} noWrap>
+          {city.message}
+        </Typography>
+      )}
       <Popover
         open={!!rollAnchor}
         anchorEl={rollAnchor}

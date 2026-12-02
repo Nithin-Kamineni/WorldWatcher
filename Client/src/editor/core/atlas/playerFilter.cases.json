@@ -6,86 +6,413 @@
       "doc": {
         "schemaVersion": 1,
         "mode": "atlas",
-        "canvas": { "width": 4096, "height": 2048 },
+        "canvas": {
+          "width": 4096,
+          "height": 2048
+        },
         "groups": [
-          { "id": "terrain", "layers": [
-            { "id": "land", "kind": "land", "name": "Land" },
-            { "id": "colourPaint_gm", "kind": "colourPaint", "name": "Secret paint", "gmOnly": true }
-          ] },
-          { "id": "paths", "layers": [
-            { "id": "paths_a", "kind": "paths", "name": "Roads" },
-            { "id": "paths_gm", "kind": "paths", "name": "Smuggler routes", "gmOnly": true }
-          ] },
-          { "id": "objects", "layers": [
-            { "id": "stamps_a", "kind": "stamps", "name": "Towns" },
-            { "id": "stamps_gm", "kind": "stamps", "name": "Hidden lairs", "gmOnly": true }
-          ] },
-          { "id": "regions", "layers": [
-            { "id": "regions_a", "kind": "regions", "name": "Kingdoms" },
-            { "id": "regions_gm", "kind": "regions", "name": "Cult reach", "gmOnly": true }
-          ] },
-          { "id": "labels", "layers": [
-            { "id": "labels_a", "kind": "labels", "name": "Names" },
-            { "id": "labels_gm", "kind": "labels", "name": "GM labels", "gmOnly": true }
-          ] },
-          { "id": "overlay", "layers": [
-            { "id": "overlays_a", "kind": "overlays", "name": "Overlays" },
-            { "id": "pins_cities", "kind": "pins", "name": "Cities", "params": { "colour": "#b23a2a", "glyph": "city" } },
-            { "id": "pins_gm", "kind": "pins", "name": "GM notes", "gmOnly": true }
-          ] }
+          {
+            "id": "terrain",
+            "layers": [
+              {
+                "id": "land",
+                "kind": "land",
+                "name": "Land"
+              },
+              {
+                "id": "colourPaint_gm",
+                "kind": "colourPaint",
+                "name": "Secret paint",
+                "gmOnly": true
+              }
+            ]
+          },
+          {
+            "id": "paths",
+            "layers": [
+              {
+                "id": "paths_a",
+                "kind": "paths",
+                "name": "Roads"
+              },
+              {
+                "id": "paths_gm",
+                "kind": "paths",
+                "name": "Smuggler routes",
+                "gmOnly": true
+              }
+            ]
+          },
+          {
+            "id": "objects",
+            "layers": [
+              {
+                "id": "stamps_a",
+                "kind": "stamps",
+                "name": "Towns"
+              },
+              {
+                "id": "stamps_gm",
+                "kind": "stamps",
+                "name": "Hidden lairs",
+                "gmOnly": true
+              }
+            ]
+          },
+          {
+            "id": "regions",
+            "layers": [
+              {
+                "id": "regions_a",
+                "kind": "regions",
+                "name": "Kingdoms"
+              },
+              {
+                "id": "regions_gm",
+                "kind": "regions",
+                "name": "Cult reach",
+                "gmOnly": true
+              }
+            ]
+          },
+          {
+            "id": "labels",
+            "layers": [
+              {
+                "id": "labels_a",
+                "kind": "labels",
+                "name": "Names"
+              },
+              {
+                "id": "labels_gm",
+                "kind": "labels",
+                "name": "GM labels",
+                "gmOnly": true
+              }
+            ]
+          },
+          {
+            "id": "overlay",
+            "layers": [
+              {
+                "id": "overlays_a",
+                "kind": "overlays",
+                "name": "Overlays"
+              },
+              {
+                "id": "pins_cities",
+                "kind": "pins",
+                "name": "Cities",
+                "params": {
+                  "colour": "#b23a2a",
+                  "glyph": "city"
+                }
+              },
+              {
+                "id": "pins_gm",
+                "kind": "pins",
+                "name": "GM notes",
+                "gmOnly": true
+              }
+            ]
+          }
         ],
         "objects": {
-          "stamps_a": [{ "id": "o1", "assetId": "a", "x": 10, "y": 10 }],
-          "stamps_gm": [{ "id": "o2", "assetId": "a", "x": 20, "y": 20 }]
+          "stamps_a": [
+            {
+              "id": "o1",
+              "assetId": "a",
+              "x": 10,
+              "y": 10
+            }
+          ],
+          "stamps_gm": [
+            {
+              "id": "o2",
+              "assetId": "a",
+              "x": 20,
+              "y": 20
+            }
+          ]
         },
         "paths": [
-          { "id": "p1", "layer": "paths_a", "points": [0, 0, 10, 10], "style": "solid", "colour": "#000000", "width": 3 },
-          { "id": "p2", "layer": "paths_gm", "points": [0, 0, 10, 10], "style": "solid", "colour": "#000000", "width": 3 }
+          {
+            "id": "p1",
+            "layer": "paths_a",
+            "points": [
+              0,
+              0,
+              10,
+              10
+            ],
+            "style": "solid",
+            "colour": "#000000",
+            "width": 3
+          },
+          {
+            "id": "p2",
+            "layer": "paths_gm",
+            "points": [
+              0,
+              0,
+              10,
+              10
+            ],
+            "style": "solid",
+            "colour": "#000000",
+            "width": 3
+          }
         ],
         "shapes": [
-          { "id": "s1", "layer": "paths_a", "kind": "polygon", "points": [0, 0, 10, 0, 10, 10], "fill": { "material": null, "colour": "#888888", "opacity": 1 } },
-          { "id": "s2", "layer": "paths_gm", "kind": "polygon", "points": [0, 0, 10, 0, 10, 10], "fill": { "material": null, "colour": "#888888", "opacity": 1 } }
+          {
+            "id": "s1",
+            "layer": "paths_a",
+            "kind": "polygon",
+            "points": [
+              0,
+              0,
+              10,
+              0,
+              10,
+              10
+            ],
+            "fill": {
+              "material": null,
+              "colour": "#888888",
+              "opacity": 1
+            }
+          },
+          {
+            "id": "s2",
+            "layer": "paths_gm",
+            "kind": "polygon",
+            "points": [
+              0,
+              0,
+              10,
+              0,
+              10,
+              10
+            ],
+            "fill": {
+              "material": null,
+              "colour": "#888888",
+              "opacity": 1
+            }
+          }
         ],
         "regions": [
-          { "id": "r1", "layer": "regions_a", "points": [0, 0, 100, 0, 100, 100], "name": "Aldmark", "factionId": "11111111-1111-4111-8111-111111111111", "colour": "#b03a2e", "borderWidth": 4, "borderStyle": "solid", "innerOpacity": 0.25 },
-          { "id": "r2", "layer": "regions_a", "points": [0, 0, 50, 0, 50, 50], "name": "The Veiled Court", "factionId": "22222222-2222-4222-8222-222222222222", "gmOnly": true, "colour": "#202020", "borderWidth": 4, "borderStyle": "solid", "innerOpacity": 0.25 },
-          { "id": "r3", "layer": "regions_gm", "points": [0, 0, 20, 0, 20, 20], "name": "Cult", "colour": "#202020", "borderWidth": 4, "borderStyle": "solid", "innerOpacity": 0.25 }
+          {
+            "id": "r1",
+            "layer": "regions_a",
+            "points": [
+              0,
+              0,
+              100,
+              0,
+              100,
+              100
+            ],
+            "name": "Aldmark",
+            "factionId": "11111111-1111-4111-8111-111111111111",
+            "colour": "#b03a2e",
+            "borderWidth": 4,
+            "borderStyle": "solid",
+            "innerOpacity": 0.25
+          },
+          {
+            "id": "r2",
+            "layer": "regions_a",
+            "points": [
+              0,
+              0,
+              50,
+              0,
+              50,
+              50
+            ],
+            "name": "The Veiled Court",
+            "factionId": "22222222-2222-4222-8222-222222222222",
+            "gmOnly": true,
+            "colour": "#202020",
+            "borderWidth": 4,
+            "borderStyle": "solid",
+            "innerOpacity": 0.25
+          },
+          {
+            "id": "r3",
+            "layer": "regions_gm",
+            "points": [
+              0,
+              0,
+              20,
+              0,
+              20,
+              20
+            ],
+            "name": "Cult",
+            "colour": "#202020",
+            "borderWidth": 4,
+            "borderStyle": "solid",
+            "innerOpacity": 0.25
+          }
         ],
         "labels": [
-          { "id": "l1", "layer": "labels_a", "text": "Aldmark", "x": 50, "y": 50 },
-          { "id": "l2", "layer": "labels_gm", "text": "Lair", "x": 60, "y": 60 }
+          {
+            "id": "l1",
+            "layer": "labels_a",
+            "text": "Aldmark",
+            "x": 50,
+            "y": 50
+          },
+          {
+            "id": "l2",
+            "layer": "labels_gm",
+            "text": "Lair",
+            "x": 60,
+            "y": 60
+          }
         ],
         "overlays": [
-          { "id": "c1", "kind": "compass", "layer": "overlays_a", "x": 100, "y": 100 },
-          { "id": "t1", "kind": "trace", "layer": "overlays_a", "assetId": "trace-asset", "cx": 10, "cy": 10 }
+          {
+            "id": "c1",
+            "kind": "compass",
+            "layer": "overlays_a",
+            "x": 100,
+            "y": 100
+          },
+          {
+            "id": "t1",
+            "kind": "trace",
+            "layer": "overlays_a",
+            "assetId": "trace-asset",
+            "cx": 10,
+            "cy": 10
+          }
         ],
         "pins": [
-          { "id": "n1", "layer": "pins_cities", "x": 10, "y": 10, "link": { "type": "article", "id": "33333333-3333-4333-8333-333333333333" } },
-          { "id": "n2", "layer": "pins_cities", "x": 20, "y": 20, "link": { "type": "npc", "id": "44444444-4444-4444-8444-444444444444" }, "gmOnly": true },
-          { "id": "n3", "layer": "pins_cities", "x": 30, "y": 30, "link": { "type": "note", "id": "55555555-5555-4555-8555-555555555555" } },
-          { "id": "n4", "layer": "pins_gm", "x": 40, "y": 40, "link": { "type": "faction", "id": "66666666-6666-4666-8666-666666666666" } },
-          { "id": "n5", "layer": "pins_cities", "x": 50, "y": 50 },
-          { "id": "n6", "layer": "pins_missing_layer", "x": 60, "y": 60 }
+          {
+            "id": "n1",
+            "layer": "pins_cities",
+            "x": 10,
+            "y": 10,
+            "link": {
+              "type": "article",
+              "id": "33333333-3333-4333-8333-333333333333"
+            }
+          },
+          {
+            "id": "n2",
+            "layer": "pins_cities",
+            "x": 20,
+            "y": 20,
+            "link": {
+              "type": "npc",
+              "id": "44444444-4444-4444-8444-444444444444"
+            },
+            "gmOnly": true
+          },
+          {
+            "id": "n3",
+            "layer": "pins_cities",
+            "x": 30,
+            "y": 30,
+            "link": {
+              "type": "note",
+              "id": "55555555-5555-4555-8555-555555555555"
+            }
+          },
+          {
+            "id": "n4",
+            "layer": "pins_gm",
+            "x": 40,
+            "y": 40,
+            "link": {
+              "type": "faction",
+              "id": "66666666-6666-4666-8666-666666666666"
+            }
+          },
+          {
+            "id": "n5",
+            "layer": "pins_cities",
+            "x": 50,
+            "y": 50
+          },
+          {
+            "id": "n6",
+            "layer": "pins_missing_layer",
+            "x": 60,
+            "y": 60
+          }
         ],
-        "raster": { "tileSize": 512, "scale": 0.5, "tiles": [
-          { "layer": "land", "key": 0, "hash": "0000000000000000000000000000000000000000000000000000000000000001" },
-          { "layer": "colourPaint_gm", "key": 0, "hash": "0000000000000000000000000000000000000000000000000000000000000002" }
-        ] },
-        "raw": { "wonderdraft": { "unknown": ["mask.G"] } }
+        "raster": {
+          "tileSize": 512,
+          "scale": 0.5,
+          "tiles": [
+            {
+              "layer": "land",
+              "key": 0,
+              "hash": "0000000000000000000000000000000000000000000000000000000000000001"
+            },
+            {
+              "layer": "colourPaint_gm",
+              "key": 0,
+              "hash": "0000000000000000000000000000000000000000000000000000000000000002"
+            }
+          ]
+        },
+        "raw": {
+          "wonderdraft": {
+            "unknown": [
+              "mask.G"
+            ]
+          }
+        }
       },
       "expect": {
-        "layers": ["land", "paths_a", "stamps_a", "regions_a", "labels_a", "overlays_a", "pins_cities"],
-        "objects": ["stamps_a"],
-        "paths": ["p1"],
-        "shapes": ["s1"],
-        "labels": ["l1"],
-        "overlays": ["c1"],
-        "pins": ["n1", "n5"],
-        "regions": [
-          { "id": "r1", "name": "Aldmark", "factionId": "11111111-1111-4111-8111-111111111111" },
-          { "id": "r2", "name": null, "factionId": null }
+        "layers": [
+          "land",
+          "paths_a",
+          "stamps_a",
+          "regions_a",
+          "labels_a",
+          "overlays_a",
+          "pins_cities"
         ],
-        "tiles": ["land:0"],
+        "objects": [
+          "stamps_a"
+        ],
+        "paths": [
+          "p1"
+        ],
+        "shapes": [
+          "s1"
+        ],
+        "labels": [
+          "l1"
+        ],
+        "overlays": [
+          "c1"
+        ],
+        "pins": [
+          "n1",
+          "n5"
+        ],
+        "regions": [
+          {
+            "id": "r1",
+            "name": "Aldmark",
+            "factionId": "11111111-1111-4111-8111-111111111111"
+          },
+          {
+            "id": "r2",
+            "name": null,
+            "factionId": null
+          }
+        ],
+        "tiles": [
+          "land:0"
+        ],
         "raw": false,
         "anyGmOnlyFlag": false
       }
@@ -95,21 +422,69 @@
       "doc": {
         "schemaVersion": 1,
         "mode": "atlas",
-        "canvas": { "width": 1024, "height": 1024 },
+        "canvas": {
+          "width": 1024,
+          "height": 1024
+        },
         "groups": [
-          { "id": "terrain", "layers": [{ "id": "land", "kind": "land", "name": "Land" }] },
-          { "id": "overlay", "layers": [{ "id": "pins_a", "kind": "pins", "name": "Pins" }] }
+          {
+            "id": "terrain",
+            "layers": [
+              {
+                "id": "land",
+                "kind": "land",
+                "name": "Land"
+              }
+            ]
+          },
+          {
+            "id": "overlay",
+            "layers": [
+              {
+                "id": "pins_a",
+                "kind": "pins",
+                "name": "Pins"
+              }
+            ]
+          }
         ],
         "objects": {},
-        "paths": [], "shapes": [], "labels": [], "overlays": [], "regions": [],
-        "pins": [{ "id": "n1", "layer": "pins_a", "x": 1, "y": 2, "link": { "type": "quest", "id": "77777777-7777-4777-8777-777777777777" } }],
-        "raster": { "tileSize": 512, "scale": 0.5, "tiles": [] }
+        "paths": [],
+        "shapes": [],
+        "labels": [],
+        "overlays": [],
+        "regions": [],
+        "pins": [
+          {
+            "id": "n1",
+            "layer": "pins_a",
+            "x": 1,
+            "y": 2,
+            "link": {
+              "type": "quest",
+              "id": "77777777-7777-4777-8777-777777777777"
+            }
+          }
+        ],
+        "raster": {
+          "tileSize": 512,
+          "scale": 0.5,
+          "tiles": []
+        }
       },
       "expect": {
-        "layers": ["land", "pins_a"],
+        "layers": [
+          "land",
+          "pins_a"
+        ],
         "objects": [],
-        "paths": [], "shapes": [], "labels": [], "overlays": [],
-        "pins": ["n1"],
+        "paths": [],
+        "shapes": [],
+        "labels": [],
+        "overlays": [],
+        "pins": [
+          "n1"
+        ],
         "regions": [],
         "tiles": [],
         "raw": false,
@@ -119,89 +494,420 @@
     {
       "name": "unexplored: pins and labels under it, territories fully / partly covered, detail link covered, a revealed hole",
       "_mask": "Plan/10 GLB2. `unexplored` is the sampler both test harnesses build: cell = image px per character, rows top to bottom, '1' = unexplored (out of range = explored). Right half hidden, with one revealed cell at (6, 6) = x 768-896, y 768-896.",
-      "unexplored": { "cell": 128, "rows": ["00001111", "00001111", "00001111", "00001111", "00001111", "00001111", "00001101", "00001111"] },
+      "unexplored": {
+        "cell": 128,
+        "rows": [
+          "00001111",
+          "00001111",
+          "00001111",
+          "00001111",
+          "00001111",
+          "00001111",
+          "00001101",
+          "00001111"
+        ]
+      },
       "doc": {
         "schemaVersion": 1,
         "mode": "atlas",
-        "canvas": { "width": 1024, "height": 1024 },
+        "canvas": {
+          "width": 1024,
+          "height": 1024
+        },
         "groups": [
-          { "id": "terrain", "layers": [{ "id": "land", "kind": "land", "name": "Land" }] },
-          { "id": "regions", "layers": [{ "id": "regions_a", "kind": "regions", "name": "Kingdoms" }] },
-          { "id": "labels", "layers": [{ "id": "labels_a", "kind": "labels", "name": "Names" }] },
-          { "id": "overlay", "layers": [
-            { "id": "unexplored", "kind": "unexplored", "name": "Unexplored", "gmOnly": true, "params": { "style": "parchment", "edge": 0.5, "gmOpacity": 0.55 } },
-            { "id": "pins_a", "kind": "pins", "name": "Pins" }
-          ] }
+          {
+            "id": "terrain",
+            "layers": [
+              {
+                "id": "land",
+                "kind": "land",
+                "name": "Land"
+              }
+            ]
+          },
+          {
+            "id": "regions",
+            "layers": [
+              {
+                "id": "regions_a",
+                "kind": "regions",
+                "name": "Kingdoms"
+              }
+            ]
+          },
+          {
+            "id": "labels",
+            "layers": [
+              {
+                "id": "labels_a",
+                "kind": "labels",
+                "name": "Names"
+              }
+            ]
+          },
+          {
+            "id": "overlay",
+            "layers": [
+              {
+                "id": "unexplored",
+                "kind": "unexplored",
+                "name": "Unexplored",
+                "gmOnly": true,
+                "params": {
+                  "style": "parchment",
+                  "edge": 0.5,
+                  "gmOpacity": 0.55
+                }
+              },
+              {
+                "id": "pins_a",
+                "kind": "pins",
+                "name": "Pins"
+              }
+            ]
+          }
         ],
         "objects": {},
-        "paths": [], "shapes": [], "overlays": [],
+        "paths": [],
+        "shapes": [],
+        "overlays": [],
         "regions": [
-          { "id": "r1", "layer": "regions_a", "points": [600, 100, 900, 100, 900, 400, 600, 400], "name": "Ost Wastes", "colour": "#b03a2e", "borderWidth": 4, "borderStyle": "solid", "innerOpacity": 0.25 },
-          { "id": "r2", "layer": "regions_a", "points": [300, 100, 700, 100, 700, 300, 300, 300], "name": "Aureland", "colour": "#2e6ab0", "borderWidth": 4, "borderStyle": "solid", "innerOpacity": 0.25 },
-          { "id": "r3", "layer": "regions_a", "points": [550, 500, 700, 500, 700, 700, 550, 700], "colour": "#888888", "borderWidth": 2, "borderStyle": "solid", "innerOpacity": 0, "detailProjectId": "88888888-8888-4888-8888-888888888888" },
-          { "id": "r4", "layer": "regions_a", "points": [780, 780, 880, 780, 880, 880, 780, 880], "name": "Kel Varos", "colour": "#2eb06a", "borderWidth": 4, "borderStyle": "solid", "innerOpacity": 0.25 },
-          { "id": "r5", "layer": "regions_a", "points": [530, 530, 1000, 530, 1000, 1000, 530, 1000], "name": "The Far Coast", "colour": "#b0a02e", "borderWidth": 4, "borderStyle": "solid", "innerOpacity": 0.25 }
+          {
+            "id": "r1",
+            "layer": "regions_a",
+            "points": [
+              600,
+              100,
+              900,
+              100,
+              900,
+              400,
+              600,
+              400
+            ],
+            "name": "Ost Wastes",
+            "colour": "#b03a2e",
+            "borderWidth": 4,
+            "borderStyle": "solid",
+            "innerOpacity": 0.25
+          },
+          {
+            "id": "r2",
+            "layer": "regions_a",
+            "points": [
+              300,
+              100,
+              700,
+              100,
+              700,
+              300,
+              300,
+              300
+            ],
+            "name": "Aureland",
+            "colour": "#2e6ab0",
+            "borderWidth": 4,
+            "borderStyle": "solid",
+            "innerOpacity": 0.25
+          },
+          {
+            "id": "r3",
+            "layer": "regions_a",
+            "points": [
+              550,
+              500,
+              700,
+              500,
+              700,
+              700,
+              550,
+              700
+            ],
+            "colour": "#888888",
+            "borderWidth": 2,
+            "borderStyle": "solid",
+            "innerOpacity": 0,
+            "detailProjectId": "88888888-8888-4888-8888-888888888888"
+          },
+          {
+            "id": "r4",
+            "layer": "regions_a",
+            "points": [
+              780,
+              780,
+              880,
+              780,
+              880,
+              880,
+              780,
+              880
+            ],
+            "name": "Kel Varos",
+            "colour": "#2eb06a",
+            "borderWidth": 4,
+            "borderStyle": "solid",
+            "innerOpacity": 0.25
+          },
+          {
+            "id": "r5",
+            "layer": "regions_a",
+            "points": [
+              530,
+              530,
+              1000,
+              530,
+              1000,
+              1000,
+              530,
+              1000
+            ],
+            "name": "The Far Coast",
+            "colour": "#b0a02e",
+            "borderWidth": 4,
+            "borderStyle": "solid",
+            "innerOpacity": 0.25
+          }
         ],
         "labels": [
-          { "id": "l1", "layer": "labels_a", "text": "Ruins of Ost", "x": 700, "y": 200 },
-          { "id": "l2", "layer": "labels_a", "text": "Valdren", "x": 200, "y": 200 }
+          {
+            "id": "l1",
+            "layer": "labels_a",
+            "text": "Ruins of Ost",
+            "x": 700,
+            "y": 200
+          },
+          {
+            "id": "l2",
+            "layer": "labels_a",
+            "text": "Valdren",
+            "x": 200,
+            "y": 200
+          }
         ],
         "pins": [
-          { "id": "n1", "layer": "pins_a", "x": 100, "y": 100 },
-          { "id": "n2", "layer": "pins_a", "x": 700, "y": 300 },
-          { "id": "n3", "layer": "pins_a", "x": 830, "y": 830 },
-          { "id": "n4", "layer": "pins_a", "x": 500, "y": 300 }
+          {
+            "id": "n1",
+            "layer": "pins_a",
+            "x": 100,
+            "y": 100
+          },
+          {
+            "id": "n2",
+            "layer": "pins_a",
+            "x": 700,
+            "y": 300
+          },
+          {
+            "id": "n3",
+            "layer": "pins_a",
+            "x": 830,
+            "y": 830
+          },
+          {
+            "id": "n4",
+            "layer": "pins_a",
+            "x": 500,
+            "y": 300
+          }
         ],
-        "raster": { "tileSize": 512, "scale": 0.5, "tiles": [
-          { "layer": "land", "key": 0, "hash": "0000000000000000000000000000000000000000000000000000000000000001" },
-          { "layer": "unexplored", "key": 0, "hash": "0000000000000000000000000000000000000000000000000000000000000003" }
-        ] }
+        "raster": {
+          "tileSize": 512,
+          "scale": 0.5,
+          "tiles": [
+            {
+              "layer": "land",
+              "key": 0,
+              "hash": "0000000000000000000000000000000000000000000000000000000000000001"
+            },
+            {
+              "layer": "unexplored",
+              "key": 0,
+              "hash": "0000000000000000000000000000000000000000000000000000000000000003"
+            }
+          ]
+        }
       },
       "expect": {
-        "layers": ["land", "regions_a", "labels_a", "unexplored", "pins_a"],
-        "objects": [],
-        "paths": [], "shapes": [], "overlays": [],
-        "labels": ["l2"],
-        "pins": ["n1", "n3", "n4"],
-        "regions": [
-          { "id": "r2", "name": "Aureland", "factionId": null },
-          { "id": "r4", "name": "Kel Varos", "factionId": null },
-          { "id": "r5", "name": "The Far Coast", "factionId": null }
+        "layers": [
+          "land",
+          "regions_a",
+          "labels_a",
+          "unexplored",
+          "pins_a"
         ],
-        "tiles": ["land:0", "unexplored:0"],
+        "objects": [],
+        "paths": [],
+        "shapes": [],
+        "overlays": [],
+        "labels": [
+          "l2"
+        ],
+        "pins": [
+          "n1",
+          "n3",
+          "n4"
+        ],
+        "regions": [
+          {
+            "id": "r2",
+            "name": "Aureland",
+            "factionId": null
+          },
+          {
+            "id": "r4",
+            "name": "Kel Varos",
+            "factionId": null
+          },
+          {
+            "id": "r5",
+            "name": "The Far Coast",
+            "factionId": null
+          }
+        ],
+        "tiles": [
+          "land:0",
+          "unexplored:0"
+        ],
         "raw": false,
         "anyGmOnlyFlag": false
       }
     },
     {
       "name": "no unexplored layer: the same mask changes nothing",
-      "unexplored": { "cell": 128, "rows": ["00001111", "00001111", "00001111", "00001111", "00001111", "00001111", "00001111", "00001111"] },
+      "unexplored": {
+        "cell": 128,
+        "rows": [
+          "00001111",
+          "00001111",
+          "00001111",
+          "00001111",
+          "00001111",
+          "00001111",
+          "00001111",
+          "00001111"
+        ]
+      },
       "doc": {
         "schemaVersion": 1,
         "mode": "atlas",
-        "canvas": { "width": 1024, "height": 1024 },
+        "canvas": {
+          "width": 1024,
+          "height": 1024
+        },
         "groups": [
-          { "id": "terrain", "layers": [{ "id": "land", "kind": "land", "name": "Land" }] },
-          { "id": "regions", "layers": [{ "id": "regions_a", "kind": "regions", "name": "Kingdoms" }] },
-          { "id": "labels", "layers": [{ "id": "labels_a", "kind": "labels", "name": "Names" }] },
-          { "id": "overlay", "layers": [{ "id": "pins_a", "kind": "pins", "name": "Pins" }] }
+          {
+            "id": "terrain",
+            "layers": [
+              {
+                "id": "land",
+                "kind": "land",
+                "name": "Land"
+              }
+            ]
+          },
+          {
+            "id": "regions",
+            "layers": [
+              {
+                "id": "regions_a",
+                "kind": "regions",
+                "name": "Kingdoms"
+              }
+            ]
+          },
+          {
+            "id": "labels",
+            "layers": [
+              {
+                "id": "labels_a",
+                "kind": "labels",
+                "name": "Names"
+              }
+            ]
+          },
+          {
+            "id": "overlay",
+            "layers": [
+              {
+                "id": "pins_a",
+                "kind": "pins",
+                "name": "Pins"
+              }
+            ]
+          }
         ],
         "objects": {},
-        "paths": [], "shapes": [], "overlays": [],
+        "paths": [],
+        "shapes": [],
+        "overlays": [],
         "regions": [
-          { "id": "r1", "layer": "regions_a", "points": [600, 100, 900, 100, 900, 400, 600, 400], "name": "Ost Wastes", "colour": "#b03a2e", "borderWidth": 4, "borderStyle": "solid", "innerOpacity": 0.25 }
+          {
+            "id": "r1",
+            "layer": "regions_a",
+            "points": [
+              600,
+              100,
+              900,
+              100,
+              900,
+              400,
+              600,
+              400
+            ],
+            "name": "Ost Wastes",
+            "colour": "#b03a2e",
+            "borderWidth": 4,
+            "borderStyle": "solid",
+            "innerOpacity": 0.25
+          }
         ],
-        "labels": [{ "id": "l1", "layer": "labels_a", "text": "Ruins of Ost", "x": 700, "y": 200 }],
-        "pins": [{ "id": "n2", "layer": "pins_a", "x": 700, "y": 300 }],
-        "raster": { "tileSize": 512, "scale": 0.5, "tiles": [] }
+        "labels": [
+          {
+            "id": "l1",
+            "layer": "labels_a",
+            "text": "Ruins of Ost",
+            "x": 700,
+            "y": 200
+          }
+        ],
+        "pins": [
+          {
+            "id": "n2",
+            "layer": "pins_a",
+            "x": 700,
+            "y": 300
+          }
+        ],
+        "raster": {
+          "tileSize": 512,
+          "scale": 0.5,
+          "tiles": []
+        }
       },
       "expect": {
-        "layers": ["land", "regions_a", "labels_a", "pins_a"],
+        "layers": [
+          "land",
+          "regions_a",
+          "labels_a",
+          "pins_a"
+        ],
         "objects": [],
-        "paths": [], "shapes": [], "overlays": [],
-        "labels": ["l1"],
-        "pins": ["n2"],
-        "regions": [{ "id": "r1", "name": "Ost Wastes", "factionId": null }],
+        "paths": [],
+        "shapes": [],
+        "overlays": [],
+        "labels": [
+          "l1"
+        ],
+        "pins": [
+          "n2"
+        ],
+        "regions": [
+          {
+            "id": "r1",
+            "name": "Ost Wastes",
+            "factionId": null
+          }
+        ],
         "tiles": [],
         "raw": false,
         "anyGmOnlyFlag": false
@@ -212,57 +918,298 @@
       "doc": {
         "schemaVersion": 1,
         "mode": "atlas",
-        "canvas": { "width": 2048, "height": 1024 },
+        "canvas": {
+          "width": 2048,
+          "height": 1024
+        },
         "groups": [
-          { "id": "terrain", "layers": [{ "id": "land", "kind": "land", "name": "Land" }] },
-          { "id": "regions", "layers": [
-            { "id": "regions_k", "kind": "regions", "name": "Kingdoms" },
-            { "id": "regions_d", "kind": "regions", "name": "Cultures", "params": { "domain": true, "domainFade": 0.5, "border": false } }
-          ] },
-          { "id": "overlay", "layers": [
-            { "id": "pins_towns", "kind": "pins", "name": "Towns", "params": { "colour": "#b23a2a", "glyph": "town", "showFromTier": 2 } },
-            { "id": "pins_lairs", "kind": "pins", "name": "Lairs", "gmOnly": true, "params": { "glyph": "skull" } }
-          ] }
+          {
+            "id": "terrain",
+            "layers": [
+              {
+                "id": "land",
+                "kind": "land",
+                "name": "Land"
+              }
+            ]
+          },
+          {
+            "id": "regions",
+            "layers": [
+              {
+                "id": "regions_k",
+                "kind": "regions",
+                "name": "Kingdoms"
+              },
+              {
+                "id": "regions_d",
+                "kind": "regions",
+                "name": "Cultures",
+                "params": {
+                  "domain": true,
+                  "domainFade": 0.5,
+                  "border": false
+                }
+              }
+            ]
+          },
+          {
+            "id": "overlay",
+            "layers": [
+              {
+                "id": "pins_towns",
+                "kind": "pins",
+                "name": "Towns",
+                "params": {
+                  "colour": "#b23a2a",
+                  "glyph": "town",
+                  "showFromTier": 2
+                }
+              },
+              {
+                "id": "pins_lairs",
+                "kind": "pins",
+                "name": "Lairs",
+                "gmOnly": true,
+                "params": {
+                  "glyph": "skull"
+                }
+              }
+            ]
+          }
         ],
         "objects": {},
-        "paths": [], "shapes": [], "labels": [], "overlays": [],
+        "paths": [],
+        "shapes": [],
+        "labels": [],
+        "overlays": [],
         "regions": [
-          { "id": "k1", "layer": "regions_k", "points": [0, 0, 1000, 0, 1000, 1000, 0, 1000], "name": "Valdmark", "level": "kingdom", "colour": "#b03a2e", "borderWidth": 6, "borderStyle": "solid", "innerOpacity": 0.2 },
-          { "id": "p1", "layer": "regions_k", "points": [0, 0, 500, 0, 500, 500, 0, 500], "name": "Low March", "level": "province", "parentId": "k1", "colour": "#b03a2e", "borderWidth": 6, "borderStyle": "solid", "innerOpacity": 0 },
-          { "id": "c1", "layer": "regions_d", "points": [0, 0, 1500, 0, 1500, 900], "name": "Valdic", "colour": "#2e6ab0", "borderWidth": 2, "borderStyle": "solid", "innerOpacity": 0.3 }
+          {
+            "id": "k1",
+            "layer": "regions_k",
+            "points": [
+              0,
+              0,
+              1000,
+              0,
+              1000,
+              1000,
+              0,
+              1000
+            ],
+            "name": "Valdmark",
+            "level": "kingdom",
+            "colour": "#b03a2e",
+            "borderWidth": 6,
+            "borderStyle": "solid",
+            "innerOpacity": 0.2
+          },
+          {
+            "id": "p1",
+            "layer": "regions_k",
+            "points": [
+              0,
+              0,
+              500,
+              0,
+              500,
+              500,
+              0,
+              500
+            ],
+            "name": "Low March",
+            "level": "province",
+            "parentId": "k1",
+            "colour": "#b03a2e",
+            "borderWidth": 6,
+            "borderStyle": "solid",
+            "innerOpacity": 0
+          },
+          {
+            "id": "c1",
+            "layer": "regions_d",
+            "points": [
+              0,
+              0,
+              1500,
+              0,
+              1500,
+              900
+            ],
+            "name": "Valdic",
+            "colour": "#2e6ab0",
+            "borderWidth": 2,
+            "borderStyle": "solid",
+            "innerOpacity": 0.3
+          }
         ],
         "pins": [
-          { "id": "n1", "layer": "pins_towns", "x": 100, "y": 100, "tier": 1 },
-          { "id": "n2", "layer": "pins_towns", "x": 200, "y": 200, "tier": 4 },
-          { "id": "n3", "layer": "pins_lairs", "x": 300, "y": 300, "tier": 2 }
+          {
+            "id": "n1",
+            "layer": "pins_towns",
+            "x": 100,
+            "y": 100,
+            "tier": 1
+          },
+          {
+            "id": "n2",
+            "layer": "pins_towns",
+            "x": 200,
+            "y": 200,
+            "tier": 4
+          },
+          {
+            "id": "n3",
+            "layer": "pins_lairs",
+            "x": 300,
+            "y": 300,
+            "tier": 2
+          }
         ],
-        "raster": { "tileSize": 512, "scale": 0.5, "tiles": [] },
+        "raster": {
+          "tileSize": 512,
+          "scale": 0.5,
+          "tiles": []
+        },
         "people": {
           "version": 1,
-          "settings": { "seed": 7, "kingdoms": 1, "provinces": 1, "followRidges": true, "followRivers": true, "settlements": 1, "cultures": 1, "roads": true, "seaLanes": false, "strongholds": true, "landmarks": 2, "landmarkTier": 4, "landmarkKinds": ["lair"], "labels": true, "factions": false },
-          "settlements": [{ "pinId": "n1", "name": "Valdhold", "tier": "capital", "reason": "harbour", "population": 42000, "port": true, "culture": 0, "kingdom": 0, "province": 0 }],
-          "kingdoms": [{ "regionIds": ["k1"], "name": "Valdmark", "culture": 0, "areaKm2": 120000, "provinces": [{ "regionIds": ["p1"], "name": "Low March" }] }],
-          "cultures": [{ "name": "Valdic", "language": "Valdic", "regionIds": ["c1"] }],
+          "settings": {
+            "seed": 7,
+            "kingdoms": 1,
+            "provinces": 1,
+            "followRidges": true,
+            "followRivers": true,
+            "settlements": 1,
+            "cultures": 1,
+            "roads": true,
+            "seaLanes": false,
+            "strongholds": true,
+            "landmarks": 2,
+            "landmarkTier": 4,
+            "landmarkKinds": [
+              "lair"
+            ],
+            "labels": true,
+            "factions": false
+          },
+          "settlements": [
+            {
+              "pinId": "n1",
+              "name": "Valdhold",
+              "tier": "capital",
+              "reason": "harbour",
+              "population": 42000,
+              "port": true,
+              "culture": 0,
+              "kingdom": 0,
+              "province": 0
+            }
+          ],
+          "kingdoms": [
+            {
+              "regionIds": [
+                "k1"
+              ],
+              "name": "Valdmark",
+              "culture": 0,
+              "areaKm2": 120000,
+              "provinces": [
+                {
+                  "regionIds": [
+                    "p1"
+                  ],
+                  "name": "Low March"
+                }
+              ]
+            }
+          ],
+          "cultures": [
+            {
+              "name": "Valdic",
+              "language": "Valdic",
+              "regionIds": [
+                "c1"
+              ]
+            }
+          ],
           "strongholds": [],
-          "landmarks": [{ "pinId": "n3", "name": "The Wyrm's Hollow", "kind": "lair", "tier": 2, "why": "in the deepest cave of the range" }],
+          "landmarks": [
+            {
+              "pinId": "n3",
+              "name": "The Wyrm's Hollow",
+              "kind": "lair",
+              "tier": 2,
+              "why": "in the deepest cave of the range"
+            }
+          ],
           "roads": 3,
           "seaLanes": 0,
           "generatedAt": "2026-12-02T00:00:00Z"
         }
       },
       "expect": {
-        "layers": ["land", "regions_k", "regions_d", "pins_towns"],
-        "objects": [],
-        "paths": [], "shapes": [], "labels": [], "overlays": [],
-        "pins": ["n1", "n2"],
-        "pinTiers": { "n1": 1, "n2": 4 },
-        "regions": [
-          { "id": "k1", "name": "Valdmark", "factionId": null },
-          { "id": "p1", "name": "Low March", "factionId": null },
-          { "id": "c1", "name": "Valdic", "factionId": null }
+        "layers": [
+          "land",
+          "regions_k",
+          "regions_d",
+          "pins_towns"
         ],
-        "regionLevels": { "k1": ["kingdom", null], "p1": ["province", "k1"], "c1": [null, null] },
-        "layerParams": { "pins_towns": { "colour": "#b23a2a", "glyph": "town", "showFromTier": 2 }, "regions_d": { "domain": true, "domainFade": 0.5, "border": false } },
+        "objects": [],
+        "paths": [],
+        "shapes": [],
+        "labels": [],
+        "overlays": [],
+        "pins": [
+          "n1",
+          "n2"
+        ],
+        "pinTiers": {
+          "n1": 1,
+          "n2": 4
+        },
+        "regions": [
+          {
+            "id": "k1",
+            "name": "Valdmark",
+            "factionId": null
+          },
+          {
+            "id": "p1",
+            "name": "Low March",
+            "factionId": null
+          },
+          {
+            "id": "c1",
+            "name": "Valdic",
+            "factionId": null
+          }
+        ],
+        "regionLevels": {
+          "k1": [
+            "kingdom",
+            null
+          ],
+          "p1": [
+            "province",
+            "k1"
+          ],
+          "c1": [
+            null,
+            null
+          ]
+        },
+        "layerParams": {
+          "pins_towns": {
+            "colour": "#b23a2a",
+            "glyph": "town",
+            "showFromTier": 2
+          },
+          "regions_d": {
+            "domain": true,
+            "domainFade": 0.5,
+            "border": false
+          }
+        },
         "people": false,
         "tiles": [],
         "raw": false,
@@ -459,6 +1406,123 @@
         "raw": false,
         "anyGmOnlyFlag": false,
         "magic": false
+      }
+    },
+    {
+      "name": "city (Plan 12 S12): the record is gone, GM-only places (a thieves' den) gone, the inn stays",
+      "doc": {
+        "schemaVersion": 1,
+        "mode": "atlas",
+        "canvas": {
+          "width": 2048,
+          "height": 1024
+        },
+        "groups": [
+          {
+            "id": "terrain",
+            "layers": [
+              {
+                "id": "land",
+                "kind": "land",
+                "name": "Land"
+              }
+            ]
+          },
+          {
+            "id": "overlay",
+            "layers": [
+              {
+                "id": "pins_places",
+                "kind": "pins",
+                "name": "Places"
+              }
+            ]
+          }
+        ],
+        "pins": [
+          {
+            "id": "ctn7.p0",
+            "layer": "pins_places",
+            "x": 400,
+            "y": 400,
+            "tier": 4
+          },
+          {
+            "id": "ctn7.p1",
+            "layer": "pins_places",
+            "x": 500,
+            "y": 500,
+            "tier": 5,
+            "gmOnly": true
+          }
+        ],
+        "raster": {
+          "tileSize": 512,
+          "scale": 0.5,
+          "tiles": []
+        },
+        "city": {
+          "version": 1,
+          "settings": {
+            "seed": 7
+          },
+          "generatedAt": "2026-12-02T00:00:00Z",
+          "name": "Thornwick",
+          "mPerPx": 0.5,
+          "centre": {
+            "x": 1024,
+            "y": 512
+          },
+          "districts": [
+            {
+              "regionId": "ctd7.d0",
+              "name": "Old Market",
+              "kind": "market"
+            }
+          ],
+          "buildings": {
+            "ctb7.b0": {
+              "use": "inn",
+              "district": 0,
+              "storeys": 2
+            }
+          },
+          "landmarks": [
+            {
+              "pinId": "ctn7.p1",
+              "shapeId": "ctb7.b0",
+              "name": "The Rat Hole",
+              "kind": "thieves-den",
+              "district": 0,
+              "why": "down by the docks"
+            }
+          ],
+          "stats": {
+            "buildings": 1,
+            "population": 5,
+            "areaHa": 1,
+            "streets": 0
+          }
+        }
+      },
+      "expect": {
+        "layers": [
+          "land",
+          "pins_places"
+        ],
+        "objects": [],
+        "paths": [],
+        "shapes": [],
+        "labels": [],
+        "overlays": [],
+        "pins": [
+          "ctn7.p0"
+        ],
+        "regions": [],
+        "tiles": [],
+        "raw": false,
+        "anyGmOnlyFlag": false,
+        "city": false
       }
     }
   ]

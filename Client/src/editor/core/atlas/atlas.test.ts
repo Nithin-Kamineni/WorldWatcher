@@ -40,6 +40,9 @@ describe('player filter (shared cases with pytest)', () => {
       // Plan 12 S8: nor does the magic record (ley nexuses, zones and why they are there)
       const s8 = e as { magic?: boolean };
       if (s8.magic !== undefined) expect('magic' in out).toBe(s8.magic);
+      // Plan 12 S12: nor does the city record
+      const s12 = e as { city?: boolean };
+      if (s12.city !== undefined) expect('city' in out).toBe(s12.city);
       if (s6.pinTiers) expect(Object.fromEntries(out.pins.map((p) => [p.id, p.tier]))).toEqual(s6.pinTiers);
       if (s6.regionLevels) expect(Object.fromEntries(out.regions.map((r) => [r.id, [r.level ?? null, r.parentId ?? null]]))).toEqual(s6.regionLevels);
       if (s6.layerParams) {
